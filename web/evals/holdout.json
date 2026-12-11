@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "primary": "libquartz_word.so",
+  "cases": [
+    {
+      "path": "inputs/libquartz_word.so",
+      "sha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+      "group": "holdout",
+      "tags": [
+        "C"
+      ],
+      "origin": "独立生成的三函数整数库，在本轮恢复器修改前固定，生成端仅保留 ELF。"
+    },
+    {
+      "path": "inputs/libsealed_leaf.so",
+      "sha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+      "group": "holdout",
+      "tags": [
+        "C",
+        "stripped"
+      ],
+      "origin": "去掉符号且隐藏函数的 ELF，用于检查证据不足的终态。"
+    },
+    {
+      "path": "inputs/libmeter_client.so",
+      "sha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+      "group": "holdout",
+      "tags": [
+        "C++",
+        "DT_NEEDED"
+      ],
+      "origin": "带命名空间的 C++ 动态调用，依赖同一盲测组中的 C 库。"
+    }
+  ]
+}

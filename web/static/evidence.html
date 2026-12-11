@@ -5,23 +5,52 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>ELF 字段取证</title>
     <link rel="stylesheet" href="/atlas/style.css" />
+    <link rel="stylesheet" href="/theme.css" />
     <style>
-      body {
-        background: #fafbf8;
+      :root {
+        font-family: var(--font-ui);
+        color: var(--label);
+        background: var(--bg-grouped);
+        --ink: var(--label);
+        --muted: var(--label-2);
+        --teal: var(--accent);
+        --mono: var(--font-mono);
       }
       main {
-        padding: 12px;
+        padding: 0.75rem;
       }
       .panel {
-        background: #fff;
+        margin: 0;
+        background: var(--surface);
+        border-radius: 0.75rem;
       }
-      h2 {
-        overflow-wrap: anywhere;
+      h2, .panel-head small { overflow-wrap: anywhere; }
+      .panel-head, .toolbar { flex-wrap: wrap; }
+      .panel-head, .toolbar, .pager, .data-table td { border-color: var(--line); }
+      .panel-head small, .toolbar label, .pager, .native-record summary small { color: var(--label-2); }
+      .toolbar input, .toolbar select, .outline, .pager .outline {
+        min-height: 2.375rem;
+        height: auto;
+        max-width: 100%;
+        background: var(--surface);
+        color: var(--label);
+        border-color: var(--field-line);
+        border-radius: 0.625rem;
+      }
+      .outline:hover { background: var(--surface-hover); }
+      .data-table th { background: var(--surface-subtle); color: var(--label-2); white-space: normal; }
+      .data-table td:first-child, .data-table td { color: var(--label); }
+      .jump { color: var(--accent); }
+      .native-record summary { padding-block: 0.375rem; }
+      .warnings { background: var(--warning-bg); color: var(--warning); border-color: var(--line); }
+      :is(button, a, select, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      @media (max-width: 47rem) {
+        .toolbar input, .toolbar select, .outline, .pager .outline, .jump, .native-record summary { min-height: 2.75rem; }
       }
     </style>
   </head>
   <body>
-    <main id="evidence" aria-live="polite">正在读取字段目录…</main>
+    <main id="evidence"><p role="status">正在读取字段目录…</p></main>
     <script src="/atlas/labels.js"></script>
     <script src="/atlas/native.js"></script>
     <script>

@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#132c27" />
+    <meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#171d2a" media="(prefers-color-scheme: dark)" />
     <title>so2src · 还原工作台</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/ui.css" />
@@ -11,36 +12,53 @@
     <script type="module" src="/workbench.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#view">跳到主内容</a>
     <aside id="rail" aria-label="项目导航">
-      <a href="#overview" class="brand"
-        ><span class="brandmark"><i data-lucide="layers-3"></i></span
-        ><span>so<span class="brand-two">2</span>src</span></a
-      >
-      <nav id="nav"></nav>
-      <div class="rail-foot">
-        <div class="host-icon"><i data-lucide="monitor"></i></div>
-        <div><strong>本机工作空间</strong><small>macOS · local</small></div>
-        <span class="signal"></span>
+      <div class="rail-head">
+        <a href="#overview" class="brand">
+          <span class="brandmark"><i data-lucide="layers-3" aria-hidden="true"></i></span>
+          <span><strong>so2src</strong><small>还原工作台</small></span>
+        </a>
+        <button
+          class="iconbtn mobile-menu"
+          type="button"
+          aria-label="收起导航"
+          data-action="close-menu"
+        >
+          <i data-lucide="x" aria-hidden="true"></i>
+        </button>
       </div>
+      <nav id="nav" aria-label="工作台页面"></nav>
     </aside>
-    <button id="backdrop" aria-label="收起导航" hidden></button>
+    <div id="backdrop" aria-hidden="true" hidden></div>
     <div id="frame">
       <header id="topbar">
         <div class="crumb">
           <button
             class="iconbtn mobile-menu"
             aria-label="打开导航"
+            aria-controls="rail"
+            aria-expanded="false"
             data-action="menu"
           >
-            <i data-lucide="panel-left"></i></button
-          ><i class="desk" data-lucide="panels-top-left"></i
-          ><span>工作空间</span><em>/</em><strong id="crumb">总览</strong>
+            <i data-lucide="panel-left" aria-hidden="true"></i>
+          </button>
+          <i class="desk" data-lucide="panels-top-left" aria-hidden="true"></i>
+          <span>工作空间</span>
+          <i class="crumb-separator" data-lucide="chevron-right" aria-hidden="true"></i>
+          <strong id="crumb">总览</strong>
         </div>
         <div class="bar-tools">
-          <button class="search-launch" data-action="search">
-            <i data-lucide="search"></i><span>搜索工作台</span
-            ><kbd>⌘ K</kbd></button
-          ><span id="online" class="local-status"><i></i>连接中</span>
+          <button
+            class="search-launch"
+            data-action="search"
+            aria-label="搜索工作台"
+            aria-keyshortcuts="Meta+K Control+K"
+          >
+            <i data-lucide="search" aria-hidden="true"></i><span>搜索工作台</span>
+            <kbd aria-hidden="true">⌘ K</kbd>
+          </button>
+          <span id="online" class="local-status" role="status">连接中</span>
         </div>
       </header>
       <main id="view" tabindex="-1">

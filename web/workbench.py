@@ -22,6 +22,8 @@ from elftools.common.exceptions import ELFError
 from elftools.elf.elffile import ELFFile
 from serve import AtlasHandler, DIST, Library, UPLOAD_LIMIT
 from run_store import RunStore
+from instruction_view import render as instruction_view
+from toolchains import default_data
 from executor import Runner
 
 
@@ -44,13 +46,11 @@ class Workspace:
         self.uploads.mkdir(parents=True, exist_ok=True)
         self.db = data / "workspace.sqlite"
         with closing(sqlite3.connect(self.db)) as db, db:
-            db.executescript(
-                """
+            db.executescript("""
                 CREATE TABLE IF NOT EXISTS imports(id TEXT PRIMARY KEY,name TEXT NOT NULL,size INTEGER NOT NULL);
                 CREATE TABLE IF NOT EXISTS batches(id TEXT PRIMARY KEY,name TEXT NOT NULL,created TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS members(batch TEXT NOT NULL,lib TEXT NOT NULL,PRIMARY KEY(batch,lib));
-            """
-            )
+            """)
             for key, name, size in db.execute("SELECT id,name,size FROM imports"):
                 path = self.uploads / key
                 if path.is_file():
@@ -207,7 +207,7 @@ class Handler(AtlasHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         ws = self.server.workspace
-        if url.path in ("/api/job", "/api/artifact"):
+        if url.path in ("/api/job", "/api/artifact", "/api/instructions"):
             if not self.local_request():
                 return
             query = parse_qs(url.query)
@@ -216,6 +216,34 @@ class Handler(AtlasHandler):
                 return self.json_response({"error": "任务不存在"}, 404)
             if url.path == "/api/job":
                 return self.json_response(job)
+            if url.path == "/api/instructions":
+                try:
+                    turn = int(query.get("turn", ["0"])[0])
+                    if not any(
+                        e["stage"] == "verify" and e["turn"] == turn and e["finished"]
+                        for e in job["events"]
+                    ):
+                        return self.json_response({"error": "本轮尚无比对记录"}, 404)
+                    path = (
+                        ws.data
+                        / "runs"
+                        / job["id"]
+                        / f"attempt-{turn}"
+                        / "instructions.jsonl"
+                    )
+                    if not path.is_file():
+                        return self.json_response(
+                            {"error": "此历史记录未保存逐指令明细"}, 404
+                        )
+                    body = instruction_view(path, job, turn, query).encode()
+                except ValueError as exc:
+                    return self.json_response({"error": str(exc)}, 400)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             name = query.get("file", [""])[0]
             if name not in ("report.json", "project.zip") or job["state"] in (
                 "queued",
@@ -350,12 +378,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8780)
     parser.add_argument(
-        "--library-dir", type=Path, default=ROOT.parent / "935553.probe.files/vast/lib"
+        "--library-dir",
+        type=Path,
+        default=(
+            ROOT.parent / "935553.probe.files/vast/lib"
+            if (ROOT.parent / "935553.probe.files/vast/lib").is_dir()
+            else ROOT / "static/sample"
+        ),
     )
     parser.add_argument(
         "--data-dir",
         type=Path,
-        default=Path.home() / "Library/Application Support/so2src-workbench",
+        default=default_data(),
     )
     args = parser.parse_args()
     workspace = Workspace(args.library_dir, args.data_dir)

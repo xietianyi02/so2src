@@ -1,6 +1,7 @@
 export function drawLayers(canvas) {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
+  if (!ctx) return;
   const paint = () => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -10,12 +11,12 @@ export function drawLayers(canvas) {
     canvas.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const scale = Math.min(w / 460, h / 220);
-    ctx.translate((w - 460 * scale) * 0.52, (h - 220 * scale) / 2);
+    const scale = Math.min(w / 460, h / 242);
+    ctx.translate((w - 440 * scale) / 2, (h - 218 * scale) / 2);
     ctx.scale(scale, scale);
     const project = (u, v, z) => [
-      223 + u * 1.08 - v * 0.91,
-      166 + u * 0.32 + v * 0.43 - z,
+      210 + u * 1.08 - v * 0.91,
+      163 + u * 0.32 + v * 0.43 - z,
     ];
     function path(points, fill, stroke, width = 1) {
       ctx.beginPath();
@@ -56,18 +57,18 @@ export function drawLayers(canvas) {
     for (let n = -130; n <= 150; n += 10)
       for (let m = -105; m <= 95; m += 10) {
         const [x, y] = project(n, m, -6);
-        pin(x, y, 0.65, "rgba(118,206,163,.28)");
+        if (y < 212) pin(x, y, 0.65, "rgba(155,185,255,.25)");
       }
     const glow = ctx.createRadialGradient(222, 120, 3, 222, 120, 125);
-    glow.addColorStop(0, "rgba(70,219,144,.25)");
-    glow.addColorStop(1, "rgba(28,97,72,0)");
+    glow.addColorStop(0, "rgba(133,176,255,.25)");
+    glow.addColorStop(1, "rgba(75,120,220,0)");
     ctx.fillStyle = glow;
     ctx.fillRect(65, 6, 295, 212);
     const layers = [
-      { z: 13, r: 65, fill: "#193d33", side: "#102f26", edge: "#4c846b" },
-      { z: 45, r: 65, fill: "#225943", side: "#173d30", edge: "#79b28a" },
-      { z: 81, r: 65, fill: "#286949", side: "#184832", edge: "#a4dfa1" },
-      { z: 116, r: 65, fill: "#367e52", side: "#225b3d", edge: "#c5eeb1" },
+      { z: 13, r: 65, fill: "#334879", side: "#1e305b", edge: "#748ab8" },
+      { z: 45, r: 65, fill: "#425a94", side: "#273d6f", edge: "#9eb4e3" },
+      { z: 81, r: 65, fill: "#5673aa", side: "#314a7e", edge: "#b9ccf7" },
+      { z: 116, r: 65, fill: "#92b0ed", side: "#4969a7", edge: "#e4eeff" },
     ];
     ctx.setLineDash([2, 4]);
     for (const [u, v] of [
@@ -79,7 +80,7 @@ export function drawLayers(canvas) {
       path(
         [project(u, v, 9), project(u, v, 116)],
         null,
-        "rgba(166,229,175,.42)",
+        "rgba(188,210,255,.52)",
       );
     }
     ctx.setLineDash([]);
@@ -89,14 +90,17 @@ export function drawLayers(canvas) {
         bot = quad(-r, -r, r, r, z - 7);
       path([top[1], bot[1], bot[2], top[2]], l.side, l.edge, 0.8);
       path([top[2], bot[2], bot[3], top[3]], l.side, l.edge, 0.8);
-      path(top, l.fill, l.edge, 1.3);
+      const face = ctx.createLinearGradient(top[3][0], top[0][1], top[1][0], top[2][1]);
+      face.addColorStop(0, l.fill);
+      face.addColorStop(1, l.side);
+      path(top, face, l.edge, 1.15);
       path(
         quad(-r + 4, -r + 4, r - 4, r - 4, z),
         null,
-        "rgba(173,232,174,.62)",
+        "rgba(202,222,255,.62)",
         0.65,
       );
-      const color = index === 3 ? "#a2d5a1" : "#73b28b";
+      const color = index === 3 ? "#e1ebff" : "#a3b9e6";
       for (let k = 0; k < 10; k++) {
         const s = -52 + k * 11;
         track(
@@ -141,17 +145,17 @@ export function drawLayers(canvas) {
         [-54, 54],
       ]) {
         const [x, y] = project(u, v, z);
-        pin(x, y, 2.1, "#b9dcae");
+        pin(x, y, 2.1, "#d0e0ff");
         pin(x, y, 1, l.side);
       }
       if (index === 3) {
-        path(quad(-25, -24, 27, 26, z + 0.3), "#254e35", "#b3dfaa");
-        path(quad(-21, -21, 24, 22, z + 1), "#467c4d", "#8dbb87", 0.75);
+        path(quad(-25, -24, 27, 26, z + 0.3), "#243d70", "#d9e6ff");
+        path(quad(-21, -21, 24, 22, z + 1), "#4e70ad", "#98b5e8", 0.75);
         for (let a = -17; a < 21; a += 7)
           for (let d = -16; d < 20; d += 7) {
             path(
               quad(a, d, a + 3.5, d + 3.5, z + 1.4),
-              (a + d) % 3 === 0 ? "#d4eeb0" : "#779e6c",
+              (a + d) % 3 === 0 ? "#e1edff" : "#83a3db",
               null,
             );
           }
@@ -169,11 +173,11 @@ export function drawLayers(canvas) {
           );
       }
     }
-    ctx.font = '9px "IBM Plex Mono",monospace';
+    ctx.font = "10px ui-monospace, monospace";
     for (const [z, label, bump] of [
       [116, ".text", -14],
-      [73, ".rodata", 2],
-      [33, ".data", 10],
+      [81, ".rodata", 2],
+      [45, ".data", 10],
     ]) {
       const [x, y] = project(64, -27, z);
       path(
@@ -181,15 +185,15 @@ export function drawLayers(canvas) {
           [x, y],
           [x + 17, y],
           [x + 28, y + bump],
-          [375, y + bump],
+          [357, y + bump],
         ],
         null,
-        "rgba(174,222,183,.6)",
+        "rgba(188,210,255,.72)",
         0.8,
       );
-      pin(x, y, 1.6, "#b1dfab");
-      ctx.fillStyle = "#b3cbb9";
-      ctx.fillText(label, 380, y + bump + 3);
+      pin(x, y, 1.6, "#d7e6ff");
+      ctx.fillStyle = "#e0eaff";
+      ctx.fillText(label, 364, y + bump + 3);
     }
   };
   const observer = new ResizeObserver(paint);

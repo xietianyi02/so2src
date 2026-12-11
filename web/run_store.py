@@ -15,8 +15,7 @@ class RunStore:
     def __init__(self, path):
         self.path = path
         with closing(self.connect()) as db:
-            db.executescript(
-                """
+            db.executescript("""
                 PRAGMA journal_mode=WAL;
                 CREATE TABLE IF NOT EXISTS jobs(
                     id TEXT PRIMARY KEY, batch TEXT, lib TEXT, name TEXT, state TEXT,
@@ -25,8 +24,7 @@ class RunStore:
                     seq INTEGER PRIMARY KEY, job TEXT, stage TEXT, turn INTEGER, started TEXT,
                     finished TEXT, payload TEXT, UNIQUE(job, stage, turn));
                 CREATE INDEX IF NOT EXISTS events_by_job ON events(job, seq);
-            """
-            )
+            """)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=20)
@@ -78,10 +76,16 @@ class RunStore:
                 events.append(dict(r) | {"payload": json.loads(r["payload"])})
             return dict(row) | {"events": events}
 
+    def recover_jobs(self):
+        # Called only by the new workspace lock owner before it starts any worker.
+        with closing(self.connect()) as db, db:
+            db.execute("UPDATE jobs SET state='queued' WHERE state='running'")
+
     def next_job(self):
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT * FROM jobs WHERE state IN ('running','queued') ORDER BY rowid LIMIT 1"
+                "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
             ).fetchone()
             if row:
                 db.execute(

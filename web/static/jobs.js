@@ -26,9 +26,11 @@ export function runViews(ui) {
         ? ""
         : s === "running"
           ? "blue"
-          : s === "partial" || s === "blocked" || s === "failed"
-            ? "amber"
-            : "gray",
+          : s === "failed"
+            ? "red"
+            : s === "partial" || s === "blocked"
+              ? "amber"
+              : "gray",
     );
   const timestamp = (s) =>
     s ? new Date(s).toLocaleTimeString("zh-CN", { hour12: false }) : "";
@@ -40,7 +42,7 @@ export function runViews(ui) {
         "尚无运行记录",
         "选择一组输入库并开始批次后，执行记录将出现在这里。",
       );
-    return `<div class="table-scroll"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
   }
   function commands(logs) {
     return (logs || [])
@@ -50,19 +52,75 @@ export function runViews(ui) {
       )
       .join("");
   }
-  function comparison(p) {
+  function ledgerLinks(job, turn) {
+    const url =
+      "/api/instructions?id=" + encodeURIComponent(job) + "&amp;turn=" + turn;
+    return (
+      '<div class="actions"><a class="btn" href="' +
+      url +
+      '">完整逐指令对照</a><a class="btn" href="' +
+      url +
+      '&amp;mode=diff">仅看差异</a></div>'
+    );
+  }
+  function comparison(p, job) {
     if (!p.ranges) return "";
     return (
       factrows([
         ["可执行区字节", p.originalBytes + " B → " + p.candidateBytes + " B"],
-        ["指令编码与地址", p.instructionExact ? "一致" : "存在差异或未知范围"],
-        ["已匹配并解码", p.instructions + " 条指令"],
+        ...(typeof p.executableMappingsEqual === "boolean" ? [
+          ["可执行映射逐字节", p.executableMappingsEqual ? "一致" : "存在差异"],
+        ] : []),
+        ["指令编码与地址", p.instructionExact ? "一致" : p.executableMappingsEqual ? "指令边界待确认" : "存在差异或未知范围"],
+        [
+          "同址同编码",
+          p.originalInstructions !== undefined
+            ? p.instructions + " / " + p.originalInstructions + " 条"
+            : p.instructions + " 条",
+        ],
+        ...(p.originalInstructions !== undefined
+          ? [
+              ["原库待匹配", p.unmatchedOriginal + " 条"],
+              [
+                "重编新增或编码不同",
+                p.candidateInstructions - p.instructions + " 条",
+              ],
+            ]
+          : []),
+        ...(p.dataChecks
+          ? [
+              [
+                "重定位目标与加数",
+                p.dataChecks.relocationsEqual
+                  ? p.dataChecks.originalRelocations + " 项一致"
+                  : "有差异",
+              ],
+              [
+                "GNU Build ID", p.dataChecks.buildIdEqual === undefined ? "未记录" : p.dataChecks.buildIdEqual ? "一致" : "不同",
+              ],
+              [
+                "常量、全局数据与展开信息",
+                p.dataChecks.compatible
+                  ? "通过"
+                  : Object.keys(p.dataChecks.sections)
+                      .filter((k) => !p.dataChecks.sections[k])
+                      .join("、") || "重定位有差异",
+              ],
+            ]
+          : []),
+        ...(p.abiEqual !== undefined
+          ? [["导入、导出及依赖版本", p.abiEqual ? "一致" : "有差异"]]
+          : []),
         ["已分配节", p.allocatedSectionsEqual ? "一致" : "有差异"],
         ...(p.sourceUnitsComplete !== undefined
           ? [["函数与依赖覆盖", p.sourceUnitsComplete ? "完整" : "有未解项"]]
           : []),
         ["整文件 SHA-256", p.originalSha === p.candidateSha ? "一致" : "不同"],
       ]) +
+      (p.ledgerTurn && job ? ledgerLinks(job.id, p.ledgerTurn) : "") +
+      (p.abiEqual === false
+        ? pre(JSON.stringify(p.abiDifferences, null, 2))
+        : "") +
       (p.preview.length
         ? `<div class="table-scroll"><table><thead><tr><th>地址</th><th>原库编码</th><th>重编编码</th><th>指令</th></tr></thead><tbody>${p.preview.map((i) => `<tr>${[i.address, i.original, i.candidate, i.instruction].map((v) => `<td class="small mono">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
         : "") +
@@ -94,9 +152,37 @@ export function runViews(ui) {
           factrows([
             ["反编译工具", p.provider || "Kuna"],
             ["有符号的候选函数", p.functions],
-            ["本次选取 / 得到 C", p.selected + " / " + p.recovered],
+            [
+              p.types ? "纳入还原的源码函数" : "本次选取 / 得到 C",
+              p.selected + " / " + p.recovered,
+            ],
             ["动态依赖", p.dependencies.join(", ") || "无"],
           ]) +
+          (p.types
+            ? '<h3 class="minor">DWARF 类型与声明</h3>' +
+              p.types
+                .map(
+                  (t) =>
+                    '<details class="run-event"><summary>' +
+                    esc(t.name) +
+                    (t.provider ? " · " + esc(t.provider) : "") +
+                    " · " +
+                    esc(t.size == null ? "仅声明" : t.size + " B") +
+                    " · DIE " +
+                    esc(t.die) +
+                    "</summary>" +
+                    pre(
+                      t.members
+                        .map(
+                          (m) => "+" + m.offset + "  " + m.type + "  " + m.name,
+                        )
+                        .concat(t.methods)
+                        .join("\n") || "本编译单元仅记录前置声明",
+                    ) +
+                    "</details>",
+                )
+                .join("")
+            : "") +
           pre(
             [...p.units.map((x) => x.address + "  " + x.name), ...p.notes].join(
               "\n",
@@ -107,6 +193,8 @@ export function runViews(ui) {
         return (
           factrows([
             ["源码生成", p.agent],
+            ...(p.modelCall ? [["模型", p.modelCall.model + " · " + p.modelCall.auth],
+              ["模型候选", p.modelCall.accepted ? "已采用" : "未采用"]] : []),
             [
               "构建配置",
               p.oldProfile && p.oldProfile !== p.profile
@@ -117,7 +205,9 @@ export function runViews(ui) {
             ["源文件 SHA-256", p.sha256],
           ]) +
           (p.note ? `<p class="subnote">${esc(p.note)}</p>` : "") +
-          (p.omitted?.length
+          (p.unresolved?.length
+            ? pre(p.unresolved.map((u) => [u.address, u.name, u.declaration, u.error].join("\n")).join("\n\n"))
+            : p.omitted?.length
             ? pre("本轮未纳入的函数\n" + p.omitted.join("\n"))
             : "") +
           (p.diff ? pre(p.diff) : '<p class="subnote">本轮源码内容相同。</p>')
@@ -126,15 +216,20 @@ export function runViews(ui) {
         return (
           (p.tools
             ? factrows([
-                ["编译器", p.tools.Clang],
-                ["链接器", p.tools.LLD],
+                ["编译器", p.tools.compiler || p.tools.Clang],
+                ["链接器", p.tools.linker || p.tools.LLD],
+                ...(p.toolchain ? [["工具链", p.toolchain.name], ["实际编译参数", p.toolchain.selectedFlags.join(" ")]] : []),
               ])
-            : "") + commands(p.commands)
+            : "") +
+          (p.diagnosis ? pre(JSON.stringify(p.diagnosis, null, 2)) : "") +
+          commands(p.commands)
         );
       case "verify":
-        return comparison(p);
+        return comparison(p, j);
       case "clean":
-        return commands(p.commands) + comparison(p.comparison || {});
+        return commands(p.commands) + comparison(p.comparison || {}) +
+          (p.independent?.decoder ? factrows([["独立解码器", p.independent.decoder],
+            ["独立复验同址同编码指令", p.independent.matchedInstructions + " / " + p.independent.originalInstructions]]) : "");
       case "publish":
         return `<div class="actions">${(p.files || []).map((file) => `<a class="btn" download href="/api/artifact?id=${esc(j.id)}&amp;file=${encodeURIComponent(file)}">${icon("download")}${esc(file)}</a>`).join("")}</div>`;
       default:
@@ -163,7 +258,7 @@ export function runViews(ui) {
     if (e.stage === "verify")
       return badge(
         !p.instructionExact
-          ? "指令或地址有差异"
+          ? (p.executableMappingsEqual ? "指令边界待确认" : "指令或地址有差异")
           : p.exact && p.sourceUnitsComplete
             ? "匹配"
             : "仍有未解项",
@@ -177,6 +272,34 @@ export function runViews(ui) {
     const events = j.events.filter(
       (e) => !filters[page] || filters[page].includes(e.stage),
     );
+    const latest = events.filter(
+      (e) =>
+        e.stage === "verify" &&
+        e.finished &&
+        e.payload.originalInstructions !== undefined,
+    );
+    const rounds = latest.length
+      ? '<section class="panel full-gap">' +
+        panelhead("整库指令验收", "binary", badge("全部可执行映射", "gray")) +
+        '<div class="table-scroll"><table><thead><tr><th>轮次</th><th>同址同编码 / 原库指令</th><th>原库待匹配</th><th>逐地址证据</th></tr></thead><tbody>' +
+        latest
+          .map(
+            (e) =>
+              "<tr><td>第 " +
+              e.turn +
+              ' 轮</td><td class="mono">' +
+              e.payload.instructions +
+              " / " +
+              e.payload.originalInstructions +
+              "</td><td>" +
+              e.payload.unmatchedOriginal +
+              "</td><td>" +
+              ledgerLinks(j.id, e.turn) +
+              "</td></tr>",
+          )
+          .join("") +
+        "</tbody></table></div></section>"
+      : "";
     const timeline = `<div class="run-stages">${Object.entries(labels)
       .map(([id, name]) => {
         const e = j.events.filter((e) => e.stage === id).at(-1);
@@ -193,7 +316,7 @@ export function runViews(ui) {
       })
       .join("")}</div>`;
     return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
-      <section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
+      ${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }
   return { list, details, tag, titles };
 }

@@ -18,7 +18,7 @@ const link = (text, href, ic = "arrow-up-right") =>
 const btn = (text, action, ic = "", primary = false) =>
   `<button class="btn ${primary ? "primary" : ""}" data-action="${esc(action)}">${ic ? icon(ic) : ""}${esc(text)}</button>`;
 const pagehead = (title, sub = "", actions = "") =>
-  `<div class="heading"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div><div class="actions">${actions}</div></div>`;
+  `<header class="heading"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${actions ? `<div class="actions">${actions}</div>` : ""}</header>`;
 const panelhead = (title, ic = "", extra = "") =>
   `<header class="panelhead"><h2>${ic ? icon(ic) : ""}${esc(title)}</h2>${extra}</header>`;
 const route = () => {
@@ -235,6 +235,21 @@ let data = null,
 let tableState = { query: "", order: "name", page: 0 };
 const view = $("#view"),
   dialog = $("#dialog");
+const menuButton = $('[data-action="menu"]');
+const compactNav = matchMedia("(max-width: 47rem)");
+function setMenu(open, restoreFocus = false) {
+  document.body.classList.toggle("menu-open", open);
+  $("#backdrop").hidden = !open;
+  $("#frame").inert = open;
+  menuButton.setAttribute("aria-expanded", String(open));
+  if (open) $('[data-action="close-menu"]').focus();
+  else if (restoreFocus) menuButton.focus();
+}
+compactNav.addEventListener("change", () => setMenu(false));
+$(".skip-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  view.focus();
+});
 async function request(path, opt) {
   const r = await fetch(path, { cache: "no-store", ...opt });
   let j;
@@ -255,25 +270,26 @@ function nav(active) {
   $("#nav").innerHTML = navGroups
     .map(
       ([group, items]) =>
-        `<div class="navgroup">${esc(group)}</div>${items.map(([k, t, ic]) => `<a class="navitem ${active === k ? "active" : ""}" ${active === k ? 'aria-current="page"' : ""} href="#${k}">${icon(ic)}<span>${esc(t)}</span>${k === "libraries" ? `<span class="navnum">${data?.libraries.length ?? "–"}</span>` : ""}</a>`).join("")}`,
+        `<div class="navgroup">${esc(group)}</div>${items.map(([k, t, ic]) => `<a class="navitem" ${active === k ? 'aria-current="page"' : ""} href="#${k}">${icon(ic)}<span>${esc(t)}</span>${k === "libraries" && data ? `<span class="navnum">${data.libraries.length}</span>` : ""}</a>`).join("")}`,
     )
     .join("");
 }
 function stageStrip(selected = "") {
-  return `<div class="pipe">${stages.map((s) => `<a class="stage ${s.state || ""} ${selected === s.id ? "active" : ""}" href="#pipeline/${s.id}"><span class="stage-icon">${icon(s.ic)}</span><strong>${s.name}</strong><small class="${s.state === "note" ? "note" : ""}"><i></i>${s.status}</small></a>`).join("")}</div>`;
+  return `<ol class="pipe">${stages.map((s) => `<li><a class="stage" ${selected === s.id ? 'aria-current="step"' : ""} href="#pipeline/${s.id}"><span class="stage-icon">${icon(s.ic)}</span><strong>${s.name}</strong>${selected ? `<small>${s.status}</small>` : ""}</a></li>`).join("")}</ol>`;
 }
 function metric(label, value, unit, ic) {
-  return `<div class="metric"><span class="ico">${icon(ic)}</span><div class="metric-name">${esc(label)}</div><div class="metric-val">${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ""}</div></div>`;
+  return `<div class="metric"><dt><span class="ico">${icon(ic)}</span>${esc(label)}</dt><dd>${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ""}</dd></div>`;
 }
 function table(libs, compact = false) {
-  return `<div class="table-scroll"><table><thead><tr><th>库文件</th>${compact ? "" : "<th>对象格式</th>"}<th>架构</th><th>大小</th><th aria-label="打开"></th></tr></thead><tbody>${libs.map((l) => `<tr data-href="#library/${esc(l.id)}"><td><a href="#library/${esc(l.id)}" class="filename">${icon("file-box")}${esc(l.name)}</a></td>${compact ? "" : `<td class="mono small">${esc(l.kind)}</td>`}<td class="small mono">${esc(l.arch)}</td><td class="small mono">${formatSize(l.size)}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table>${libs.length ? "" : blank("search-x", "没有匹配的输入库", "调整查询后重试。")}</div>`;
+  if (!libs.length) return blank("search-x", "没有匹配的输入库", "调整查询后重试。");
+  return `<div class="table-scroll" tabindex="0" role="region" aria-label="输入库列表"><table><thead><tr><th>库文件</th>${compact ? "" : "<th>对象格式</th>"}<th>架构</th><th>大小</th><th aria-label="打开"></th></tr></thead><tbody>${libs.map((l) => `<tr data-href="#library/${esc(l.id)}"><td><a href="#library/${esc(l.id)}" class="filename">${icon("file-box")}${esc(l.name)}</a></td>${compact ? "" : `<td class="mono small">${esc(l.kind)}</td>`}<td class="small mono">${esc(l.arch)}</td><td class="small mono">${formatSize(l.size)}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function sampleCard() {
   const orig = data.sample.original,
     cand = data.sample.bucket_rea,
     same = orig.text === cand.text;
   return `<div class="record"><div class="record-title"><strong>bucket<span class="dim">()</span></strong>${badge(same ? "指令一致" : "存在差异", same ? "" : "amber")}</div>
- <div class="record-data"><b>${same ? orig.size : 0} / ${orig.size}</b><small>B · .text 实际编码</small></div><div class="bar"><i style="width:${same ? 100 : 0}%"></i></div><p class="subnote">Linux x86-64 · 独立实验样例</p></div>`;
+ <div class="record-data"><b>${same ? orig.size : 0} / ${orig.size}</b><small>B · .text 实际编码</small></div><div class="bar" aria-hidden="true"><i style="width:${same ? 100 : 0}%"></i></div><p class="subnote">Linux x86-64 · 独立实验样例</p></div>`;
 }
 function overview() {
   const libs = data.libraries,
@@ -294,15 +310,16 @@ function overview() {
   return (
     pagehead(
       "工作台总览",
-      `${icon("folder-closed")} 输入目录 <code>${esc(data.directory)}</code>`,
+      "",
       btn("创建批次", "new", "plus", true),
     ) +
-    `<section class="hero"><canvas class="hero-art" aria-hidden="true"></canvas><div class="hero-content"><div class="hero-label">${icon("workflow")} 还原工作流</div><h2>ELF <span>→</span> SRC</h2><p>Linux 共享库的源码还原与逐指令验收</p><a class="hero-link" href="#pipeline">查看流程编排 ${icon("arrow-right")}</a></div></section>
- <section class="metrics" aria-label="工作区指标">${metric("已登记输入库", libs.length, "个", "database")}${metric("输入总大小", formatSize(bytes).split(" ")[0], formatSize(bytes).split(" ")[1], "hard-drive")}${metric("已建批次", data.batches.length, "个", "layers-3")}${metric("指令复验通过", new Set(data.jobs.filter((j) => j.state === "passed").map((j) => j.lib)).size, "个", "badge-check")}</section>
- ${data.jobs.length ? `<section class="panel full-gap">${panelhead("最近运行", "activity", link("查看批次", "#batches", "arrow-right"))}${runUI.list(data.jobs.slice(0, 4))}</section>` : ""}
- <section class="panel full-gap">${panelhead("还原流水线", "git-branch", link("节点详情", "#pipeline", "arrow-right"))}${stageStrip()}</section>
+    `<section class="hero"><div class="hero-content"><h2>ELF <span>→</span> SRC</h2><p>Linux 共享库的源码还原与逐指令验收</p><a class="hero-link" href="#pipeline">查看流程编排 ${icon("arrow-right")}</a></div><div class="hero-visual" aria-hidden="true"><canvas class="hero-art"></canvas></div></section>
+ <dl class="metrics" aria-label="工作区指标">${metric("已登记输入库", libs.length, "个", "database")}${metric("输入总大小", formatSize(bytes).split(" ")[0], formatSize(bytes).split(" ")[1], "hard-drive")}${metric("已建批次", data.batches.length, "个", "layers-3")}${metric("指令复验通过", new Set(data.jobs.filter((j) => j.state === "passed").map((j) => j.lib)).size, "个", "badge-check")}</dl>
+ <section class="panel full-gap">${panelhead("最近运行", "activity", link("查看批次", "#batches", "arrow-right"))}${runUI.list(data.jobs.slice(0, 4))}</section>
+ <section class="panel full-gap">${panelhead("还原流水线", "git-branch")}${stageStrip()}</section>
  <div class="split"><section class="panel">${panelhead("输入库", "database", link("查看全部", "#libraries", "arrow-right"))}${table(rows, true)}</section>
- <section class="panel">${panelhead("验证记录", "fingerprint", badge("历史实测", "gray"))}${sampleCard()}<a class="row-link" href="#build/history">查看样例字节对照 ${icon("arrow-right")}</a></section></div>`
+ <section class="panel">${panelhead("历史验证样例", "fingerprint")}${sampleCard()}<a class="row-link" href="#build/history">查看样例字节对照 ${icon("arrow-right")}</a></section></div>
+ <p class="workspace-path">${icon("folder-closed")}<span>输入目录 <code>${esc(data.directory)}</code></span></p>`
   );
 }
 function libraries() {
@@ -560,7 +577,7 @@ function historicalBuild(tab) {
       "自建 bucket 样例 · 历史实测",
       badge("样例记录", "gray"),
     ) +
-    `<div class="sectionnav"><button data-href="#build/verify" class="${check ? "chosen" : ""}">字节对照</button><button data-href="#build/compile" class="${check ? "" : "chosen"}">构建记录</button></div>` +
+    `<nav class="flow-tabs" aria-label="样例记录"><a href="#build/verify" ${check ? 'aria-current="page"' : ""}>字节对照</a><a href="#build/compile" ${check ? "" : 'aria-current="page"'}>构建记录</a></nav>` +
     (check
       ? `<div class="split" style="margin-top:0"><section class="panel">${panelhead("最终 .text 编码", "binary", badge(a.text === b.text ? "一致" : "存在差异"))}<h3 class="minor">原库 · original.so</h3>${hex(a.text)}<h3 class="minor">重编 · bucket_rea.so</h3>${hex(b.text)}<p class="subnote" style="margin-top:15px">字节由工作台从两份已保存的 ELF 实际读取。</p></section><section class="panel">${panelhead("验证范围", "fingerprint")}${factrows(
           [
@@ -691,8 +708,6 @@ function render() {
     { library: "libraries", batch: "batches", job: "batches" }[page] || page;
   graphCleanup?.();
   graphCleanup = null;
-  document.body.classList.remove("menu-open");
-  $("#backdrop").hidden = true;
   $("#crumb").textContent = titles[parent] || "总览";
   document.title = `${titles[parent] || "工作台"} · so2src`;
   nav(parent);
@@ -769,7 +784,7 @@ function newBatch() {
   submitting = false;
   modal(
     "创建批次",
-    `<p class="subnote">选择一组输入库，开始后可离开页面。</p><label class="field-label full-gap" for="batch-name">批次名称</label><input id="batch-name" class="input" maxlength="96" value="还原批次 ${String(data.batches.length + 1).padStart(2, "0")}">
+    `<p class="subnote">通用还原通过已登录的 ChatGPT 账号将函数证据提交给 OpenAI Codex。编译和验证在本机完成。</p><label class="field-label full-gap" for="batch-name">批次名称</label><input id="batch-name" class="input" maxlength="96" value="还原批次 ${String(data.batches.length + 1).padStart(2, "0")}">
  <div class="label-row full-gap"><label class="field-label" for="pick-filter">输入库</label><button class="linkbtn" data-action="pick-all">选择筛选结果</button></div>
  <div class="filter">${icon("search")}<input id="pick-filter" placeholder="按文件名筛选"></div><div class="pickbox" id="pickbox"></div><p id="modal-error" role="alert" class="error"></p>`,
     `<small id="pick-count"></small><button class="btn" id="save-batch" data-action="save-batch">保存草稿</button><button class="btn primary" id="start-selected" data-action="start-selected">开始运行</button>`,
@@ -885,12 +900,12 @@ function commandResults(q) {
 async function boot() {
   try {
     await refreshWorkspace();
-    $("#online").innerHTML = "<i></i>本机在线";
+    $("#online").textContent = "本机在线";
     $("#online").classList.remove("off");
     render();
   } catch (e) {
     $("#online").classList.add("off");
-    $("#online").innerHTML = "<i></i>连接异常";
+    $("#online").textContent = "连接异常";
     nav("");
     view.innerHTML = `<section class="panel">${blank("unplug", "工作区未连接", e.message, btn("重试", "reload", "refresh-cw"))}</section>`;
     icons();
@@ -905,6 +920,10 @@ document.addEventListener("click", (event) => {
   }
   const el = event.target.closest("[data-action]");
   if (!el) {
+    if (event.target.closest("#rail a")?.hash === location.hash) {
+      setMenu(false);
+      view.focus({ preventScroll: true });
+    }
     const dest = event.target.closest("[data-href]")?.dataset.href;
     if (dest && !event.target.closest("a")) location.hash = dest;
     return;
@@ -914,9 +933,8 @@ document.addEventListener("click", (event) => {
     if (!uploading && !submitting) dialog.close();
     return;
   }
-  if (a === "menu") {
-    document.body.classList.add("menu-open");
-    $("#backdrop").hidden = false;
+  if (a === "menu" || a === "close-menu") {
+    setMenu(a === "menu", a === "close-menu");
     return;
   }
   if (a === "reload") {
@@ -1024,15 +1042,14 @@ function workspaceShortcut(e) {
     !submitting
   ) {
     e.preventDefault();
+    setMenu(false);
     searchDialog();
   }
 }
 document.addEventListener("keydown", (e) => {
   workspaceShortcut(e);
-  if (e.key === "Escape") {
-    document.body.classList.remove("menu-open");
-    $("#backdrop").hidden = true;
-  }
+  if (e.key === "Escape" && document.body.classList.contains("menu-open"))
+    setMenu(false, true);
   if (e.key === "Enter" && e.target.id === "cmd-query") {
     const first = $("#cmd-results a");
     if (first) {
@@ -1041,10 +1058,7 @@ document.addEventListener("keydown", (e) => {
     }
   }
 });
-$("#backdrop").onclick = () => {
-  document.body.classList.remove("menu-open");
-  $("#backdrop").hidden = true;
-};
+$("#backdrop").onclick = () => setMenu(false, true);
 dialog.addEventListener("cancel", (e) => {
   if (uploading || submitting) e.preventDefault();
 });
@@ -1061,8 +1075,10 @@ dialog.addEventListener("click", (e) => {
   }
 });
 window.addEventListener("hashchange", () => {
+  setMenu(false);
   window.scrollTo(0, 0);
   render();
+  view.focus({ preventScroll: true });
 });
 nav(route().page);
 icons();
@@ -1073,7 +1089,7 @@ async function pollRuns() {
     if (data && !document.hidden && !dialog.open) {
       const updated = await refreshWorkspace();
       if ($("#online").classList.contains("off")) {
-        $("#online").innerHTML = "<i></i>本机在线";
+        $("#online").textContent = "本机在线";
         $("#online").classList.remove("off");
       }
       if (updated) {

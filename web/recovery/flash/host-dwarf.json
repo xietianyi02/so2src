@@ -1,0 +1,70 @@
+{
+  "library": "liborion_cpp.so",
+  "sha256": "41730ca2df9d1f2fce03da5152a20db6448e10a7748d978b73f969e122c473a0",
+  "cu": "0x0908f866",
+  "types": [
+    {
+      "name": "RpcServer",
+      "die": "0x9095445",
+      "size": 16,
+      "members": [
+        {
+          "name": "_vptr$RpcServer",
+          "type": "__vtbl_ptr_type*",
+          "offset": 0
+        },
+        {
+          "name": "_should_serve_op_func",
+          "type": "should_serve_op_func_t",
+          "offset": 8
+        }
+      ],
+      "methods": [
+        "void ~RpcServer()",
+        "RpcServerId get_server_id()",
+        "bool has_op(uint8_t)",
+        "FiberGroupId get_op_fiber_group(uint8_t)",
+        "void run_op(uint8_t, void*, uint32_t, void*, uint32_t*)",
+        "bool should_serve_op(uint8_t)",
+        "void set_should_serve_op_callback(should_serve_op_func_t)",
+        "const_type char* op_to_str(RpcServerId, uint8_t)",
+        "const_type char* op_to_str_safe(RpcServerId, uint8_t)"
+      ],
+      "provider": "liborion_cpp.so"
+    },
+    {
+      "name": "FlashModulesAddressServer",
+      "die": "0x91594e6",
+      "size": 32,
+      "members": [
+        {
+          "name": "(基类)",
+          "type": "RpcServer",
+          "offset": 0
+        },
+        {
+          "name": "_default_fiber_group",
+          "type": "FiberGroupId",
+          "offset": 16
+        },
+        {
+          "name": "_n_active_requests",
+          "type": "uint64_t",
+          "offset": 24
+        }
+      ],
+      "methods": [
+        "void register_server(SiloId, ModuleId, FiberGroupId, bool)",
+        "bool has_op(uint8_t)",
+        "RpcServerId get_server_id()",
+        "FiberGroupId get_op_fiber_group(uint8_t)",
+        "const_type char* op_to_str(uint8_t)",
+        "const_type char* op_to_str_safe(uint8_t)",
+        "void run_op(uint8_t, void*, uint32_t, void*, uint32_t*)",
+        "void assign_module(RootReader*, RootBuilder*)",
+        "void ~FlashModulesAddressServer()"
+      ],
+      "provider": "liborion_cpp.so"
+    }
+  ]
+}

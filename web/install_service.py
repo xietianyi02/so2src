@@ -14,7 +14,7 @@ subprocess.run(
     [
         python,
         "-c",
-        "import langgraph.graph, langgraph.checkpoint.sqlite, elftools, capstone, ziglang",
+        "import langgraph.graph, langgraph.checkpoint.sqlite, elftools, capstone, ziglang, iced_x86",
     ],
     check=True,
 )
@@ -28,6 +28,22 @@ config = dict(
     Label=label,
     ProgramArguments=[str(python), "-B", str(web / "workbench.py")],
     WorkingDirectory=str(web),
+    EnvironmentVariables={
+        k: v
+        for k, v in os.environ.items()
+        if k
+        in (
+            "PATH",
+            "SO2SRC_TOOLCHAINS",
+            "SO2SRC_WORKERS",
+            "SO2SRC_MAX_TURNS",
+            "SO2SRC_KUNA",
+            "SO2SRC_SYSROOT",
+            "SO2SRC_LIBDIR",
+            "DOCKER_CONTEXT",
+            "DOCKER_HOST",
+        )
+    },
     RunAtLoad=True,
     KeepAlive=True,
     StandardOutPath=str(log / "server.log"),

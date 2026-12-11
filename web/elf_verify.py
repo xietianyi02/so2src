@@ -2,13 +2,10 @@
 
 from hashlib import sha256, file_digest
 from pathlib import Path
-import re
+import json
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 from elftools.elf.elffile import ELFFile
-
-FUNCTION_BUDGET = 8
-C_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*\Z")
 
 
 def digest(path):
@@ -17,7 +14,7 @@ def digest(path):
 
 
 def inspect(path):
-    """Find bounded, address-ordered units. Keep unknown coverage for the verifier."""
+    """Index every sized function in .text. The verifier independently covers every executable mapping."""
     with path.open("rb") as stream:
         elf = ELFFile(stream)
         if (elf["e_machine"], elf.elfclass, elf.little_endian, elf["e_type"]) != (
@@ -38,6 +35,7 @@ def inspect(path):
         if text is None:
             raise ValueError("缺少可定位的 .text 节，无法建立源码任务")
         functions = {}
+        unsized = {}
         # Prefer exported names over internal aliases at the same address.
         for section in (
             elf.get_section_by_name(".dynsym"),
@@ -48,32 +46,89 @@ def inspect(path):
             for sym in section.iter_symbols():
                 addr, size = sym["st_value"], sym["st_size"]
                 if (
+                    not size
+                    and sym.name
+                    and sym["st_info"]["type"] == "STT_FUNC"
+                    and sym["st_shndx"] != "SHN_UNDEF"
+                ):
+                    unsized.setdefault(addr, (sym.name, section.name != ".dynsym"))
+                if (
                     sym["st_info"]["type"] != "STT_FUNC"
                     or not size
                     or addr < text["sh_addr"]
                     or addr + size > text["sh_addr"] + text["sh_size"]
                 ):
                     continue
-                if addr not in functions and C_NAME.fullmatch(sym.name):
+                if addr not in functions and sym.name:
                     functions[addr] = dict(name=sym.name, address=addr, size=size)
+        dwarf = elf.get_dwarf_info() if elf.has_dwarf_info() else None
+        producers = set()
+        if dwarf:
+            for cu in dwarf.iter_CUs():
+                attr = cu.get_top_DIE().attributes.get("DW_AT_producer")
+                if attr and isinstance(attr.value, bytes):
+                    producers.add(attr.value.decode(errors="replace"))
+        if dwarf and dwarf.has_EH_CFI():
+            for entry in dwarf.EH_CFI_entries():
+                header = getattr(entry, "header", {})
+                addr, size = header.get("initial_location"), header.get(
+                    "address_range", 0
+                )
+                if (
+                    addr is not None
+                    and size
+                    and text["sh_addr"] <= addr
+                    and addr + size <= text["sh_addr"] + text["sh_size"]
+                ):
+                    name_hint, hidden = unsized.get(addr, (f"sub_{addr:x}", True))
+                    functions.setdefault(
+                        addr,
+                        dict(
+                            name=name_hint,
+                            address=addr,
+                            size=size,
+                            origin=".eh_frame",
+                            hidden=hidden,
+                        ),
+                    )
+        comments = elf.get_section_by_name(".comment")
+        switches = elf.get_section_by_name(".GCC.command.line")
+        versions = elf.get_section_by_name(".gnu.version_r")
+        version_requirements = {}
+        if versions:
+            for dep, entries in versions.iter_versions():
+                version_requirements[dep.name] = [entry.name for entry in entries]
         units = sorted(functions.values(), key=lambda u: u["address"])
-        # Give small named functions a chance in a large library; preserve final order.
-        selected = sorted(
-            sorted(units, key=lambda u: u["size"])[:FUNCTION_BUDGET],
-            key=lambda u: u["address"],
-        )
-        for unit in selected:
+        for unit in units:
             stream.seek(text["sh_offset"] + unit["address"] - text["sh_addr"])
-            raw = stream.read(min(192, unit["size"]))
+            raw = stream.read(unit["size"])
             unit["asm"] = "\n".join(
                 f"{i.address:#x}  {i.mnemonic} {i.op_str}"
                 for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(raw, unit["address"])
             )
         return dict(
             soname=name,
+            usesCRT=elf.get_section_by_name(".init") is not None,
+            producers=sorted(producers),
+            commandLines=(
+                [
+                    line.decode(errors="replace")
+                    for line in switches.data().split(b"\0")
+                    if line
+                ]
+                if switches
+                else []
+            ),
+            versionRequirements=version_requirements,
+            endbrFunctions=sum("endbr64" in u["asm"].split("\n", 1)[0] for u in units),
+            comments=(
+                [s.decode(errors="replace") for s in comments.data().split(b"\0") if s]
+                if comments
+                else []
+            ),
             dependencies=deps,
             eligible=len(units),
-            units=selected,
+            units=units,
             textBytes=text["sh_size"],
             sha256=digest(path),
         )
@@ -113,75 +168,163 @@ def layout(path):
         return rx, sorted(allocated)
 
 
-def compare(original, candidate):
-    left, left_sections = layout(original)
-    right, right_sections = layout(candidate)
-    spans, preview, instructions, equality = [], [], 0, bool(left)
+def data_ranges(path):
+    """Identify allocated data sections and explicitly sized data objects in code."""
+    from elftools.elf.sections import SymbolTableSection
+
+    with path.open("rb") as f:
+        elf = ELFFile(f)
+        sections = list(elf.iter_sections())
+        data = [
+            (s["sh_addr"], s["sh_addr"] + s["sh_size"])
+            for s in sections
+            if s["sh_flags"] & 2 and not s["sh_flags"] & 4 and s["sh_size"]
+        ]
+        for table in sections:
+            if isinstance(table, SymbolTableSection):
+                for sym in table.iter_symbols():
+                    idx = sym["st_shndx"]
+                    if not isinstance(idx, int) or not 0 < idx < len(sections):
+                        continue
+                    sec = sections[idx]
+                    lo, hi = sym["st_value"], sym["st_value"] + sym["st_size"]
+                    if (
+                        sym["st_info"]["type"] == "STT_OBJECT"
+                        and sec["sh_flags"] & 4
+                        and sec["sh_addr"] <= lo < hi <= sec["sh_addr"] + sec["sh_size"]
+                    ):
+                        data.append((lo, hi))
+        return sorted(set(data))
+
+
+def decoded_rows(rx, ranges=()):
     decoder = Cs(CS_ARCH_X86, CS_MODE_64)
-    for address in sorted(left.keys() | right.keys()):
-        a, ma, fa = left.get(address, (b"", 0, None))
-        b, mb, fb = right.get(address, (b"", 0, None))
-        first = (
-            len(a)
-            if a == b
-            else next(
-                (n for n, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b))
-            )
+    decoder.skipdata = True
+    for address, (data, _, _) in sorted(rx.items()):
+        end = address + len(data)
+        pos = address
+        for lo, hi in [*ranges, (end, end)]:
+            if hi <= pos or lo > end:
+                continue
+            stop = min(lo, end)
+            if pos < stop:
+                for pc, size, op, args in decoder.disasm_lite(
+                    data[pos - address : stop - address], pos
+                ):
+                    yield pc, data[
+                        pc - address : pc - address + size
+                    ], f"{op} {args}".strip(), op != ".byte"
+            pos = max(pos, stop)
+            while pos < min(hi, end):
+                size = min(32, hi - pos, end - pos)
+                yield pos, data[pos - address : pos - address + size], "ELF data", None
+                pos += size
+
+
+def compare(original, candidate, detail=None):
+    left, ls = layout(original)
+    right, rs = layout(candidate)
+    # Range geometry, actual bytes, and independent decoder boundaries are three separate checks.
+    spans = []
+    for base in sorted(left.keys() | right.keys()):
+        a, am, af = left.get(base, (b"", 0, None))
+        b, bm, bf = right.get(base, (b"", 0, None))
+        same = base in left and base in right and (am, af) == (bm, bf) and a == b
+        pos = next(
+            (i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b))
         )
-        position = first
-        geometry = (
-            address in left and address in right and ma == mb == len(a) and fa == fb
-        )
-        count, decoded = 0, 0
-        for offset, size, mnemonic, operands in decoder.disasm_lite(a, address):
-            pos = offset - address
-            old = a[pos : pos + size]
-            new = b[pos : pos + size]
-            equal_line = old == new
-            if len(preview) < 24 or (not equal_line and len(preview) == 24):
-                preview.append(
-                    dict(
-                        address=hex(offset),
-                        original=old.hex(" "),
-                        candidate=new.hex(" "),
-                        instruction=f"{mnemonic} {operands}".strip(),
-                        equal=equal_line,
-                    )
-                )
-            if not equal_line:
-                break
-            count += 1
-            decoded += size
-        equal = geometry and a == b and decoded == len(a)
-        if not geometry and a == b:
-            position = 0
-        elif decoded < len(a) and a == b:
-            position = decoded
-        equality &= equal
-        instructions += count
-        delta = None if equal else hex(address + position)
+        if a == b and not same:
+            pos = 0
         spans.append(
             dict(
-                address=hex(address),
+                address=hex(base),
                 originalSize=len(a),
                 candidateSize=len(b),
-                equal=equal,
-                decoded=decoded,
-                firstDifference=delta,
-                original=a[position : position + 16].hex(" "),
-                candidate=b[position : position + 16].hex(" "),
+                equal=same,
+                decoded=0,
+                firstDifference=None if same else hex(base + pos),
+                original=a[pos : pos + 16].hex(" "),
+                candidate=b[pos : pos + 16].hex(" "),
             )
         )
-    same_layout = left_sections == right_sections
+    l, r = iter(decoded_rows(left, data_ranges(original))), iter(
+        decoded_rows(right, data_ranges(candidate))
+    )
+    x, y = next(l, None), next(r, None)
+    matches = old_count = new_count = total = unknown = matched_bytes = 0
+    preview = []
+    from bisect import bisect_right
+
+    bases = sorted(left)
+    spans_by_base = {int(v["address"], 16): v for v in spans}
+    writer = detail.open("w") if detail else None
+    try:
+        while x is not None or y is not None:
+            pc = min(row[0] for row in (x, y) if row is not None)
+            old = x if x and x[0] == pc else None
+            new = y if y and y[0] == pc else None
+            same = bool(old and new and old[3] and new[3] and old[1] == new[1])
+            same_data = bool(
+                old and new and old[3] is None and new[3] is None and old[1] == new[1]
+            )
+            old_count += bool(old and old[3])
+            new_count += bool(new and new[3])
+            unknown += bool(old and old[3] is False) + bool(new and new[3] is False)
+            matches += same
+            if same_data:
+                matched_bytes += len(old[1])
+            if same:
+                matched_bytes += len(old[1])
+                spans_by_base[bases[bisect_right(bases, pc) - 1]]["decoded"] += len(
+                    old[1]
+                )
+            total += 1
+            row = dict(
+                address=hex(pc),
+                original=old[1].hex(" ") if old else "",
+                candidate=new[1].hex(" ") if new else "",
+                instruction=old[2] if old else "",
+                candidateInstruction=new[2] if new else "",
+                equal=same or same_data,
+                kind="data" if old and old[3] is None else "instruction",
+            )
+            if len(preview) < 16:
+                preview.append(row)
+            if writer:
+                writer.write(json.dumps(row, separators=(",", ":")) + "\n")
+            if old:
+                x = next(l, None)
+            if new:
+                y = next(r, None)
+    finally:
+        if writer:
+            writer.close()
+    original_bytes = sum(len(v[0]) for v in left.values())
+    exact = (
+        bool(old_count)
+        and all(s["equal"] for s in spans)
+        and not unknown
+        and matched_bytes == original_bytes
+    )
     return dict(
-        instructionExact=bool(equality),
-        allocatedSectionsEqual=same_layout,
-        exact=bool(equality and same_layout),
+        instructionExact=exact,
+        executableMappingsEqual=bool(original_bytes) and all(s["equal"] for s in spans),
+        boundariesConfirmed=bool(old_count)
+        and not unknown
+        and matched_bytes == original_bytes,
+        allocatedSectionsEqual=ls == rs,
+        exact=exact,
         ranges=spans,
-        instructions=instructions,
+        instructions=matches,
+        originalInstructions=old_count,
+        candidateInstructions=new_count,
+        unmatchedOriginal=old_count - matches,
+        undecoded=unknown,
+        rowCount=total,
+        matchedBytes=matched_bytes,
         preview=preview,
-        originalBytes=sum(len(s[0]) for s in left.values()),
-        candidateBytes=sum(len(s[0]) for s in right.values()),
+        originalBytes=original_bytes,
+        candidateBytes=sum(len(v[0]) for v in right.values()),
         originalSha=digest(original),
         candidateSha=digest(candidate),
     )
@@ -203,6 +346,18 @@ def compare_units(original, candidate, units):
                     ):
                         targets[sym.name] = (sym["st_value"], sym["st_size"])
 
+        for unit in runtime_units(candidate):
+            targets[unit["name"]] = (unit["address"], unit["size"])
+
+        if any(
+            u.get("origin") == ".eh_frame" and u["name"] not in targets for u in units
+        ):
+            for candidate_unit in inspect(candidate)["units"]:
+                targets.setdefault(
+                    candidate_unit["name"],
+                    (candidate_unit["address"], candidate_unit["size"]),
+                )
+
         def region(elf, stream, addr, size):
             off = next(elf.address_offsets(addr, size), None)
             if off is None:
@@ -221,9 +376,156 @@ def compare_units(original, candidate, units):
                     name=u["name"],
                     address=hex(addr),
                     candidateAddress=hex(target[0]) if target else None,
+                    origin=u.get("origin", "源码"),
                     originalBytes=size,
                     candidateBytes=len(new) if new is not None else 0,
                     encodingEqual=old is not None and old == new,
                 )
             )
         return rows
+
+
+def runtime_units(path):
+    """Bound zero-sized CRT routines at the next symbol or section end; include PLT."""
+    with path.open("rb") as f:
+        elf = ELFFile(f)
+        syms = elf.get_section_by_name(".symtab")
+        if not syms:
+            return []
+        result = []
+        for ix, sec in enumerate(elf.iter_sections()):
+            if not sec["sh_flags"] & 4:
+                continue
+            symbols = sorted(
+                (s["st_value"], s["st_size"], s.name)
+                for s in syms.iter_symbols()
+                if s["st_info"]["type"] == "STT_FUNC" and s["st_shndx"] == ix
+            )
+            for i, (addr, size, name) in enumerate(symbols):
+                if size:
+                    continue
+                end = next(
+                    (a for a, _, _ in symbols[i + 1 :] if a > addr),
+                    sec["sh_addr"] + sec["sh_size"],
+                )
+                result.append(
+                    dict(name=name, address=addr, size=end - addr, origin="CRT")
+                )
+            if sec.name == ".plt":
+                result.append(
+                    dict(
+                        name=".plt",
+                        address=sec["sh_addr"],
+                        size=sec["sh_size"],
+                        origin="LLD",
+                    )
+                )
+        return result
+
+
+def dynamic_contract(path):
+    with path.open("rb") as f:
+        elf = ELFFile(f)
+        dyn = elf.get_section_by_name(".dynamic")
+        syms = elf.get_section_by_name(".dynsym")
+        versions = elf.get_section_by_name(".gnu.version")
+        need = elf.get_section_by_name(".gnu.version_r")
+        ids = {}
+        if need:
+            for lib, auxiliaries in need.iter_versions():
+                for aux in auxiliaries:
+                    ids[aux["vna_other"]] = lib.name + "@" + aux.name
+        imports = []
+        exports = []
+        if syms:
+            for i, s in enumerate(syms.iter_symbols()):
+                if not s.name:
+                    continue
+                k = versions.get_symbol(i)["ndx"] if versions else None
+                vs = ids.get(k & 0x7FFF if isinstance(k, int) else k, "")
+                row = "|".join(
+                    (s.name, s["st_info"]["bind"], s["st_other"]["visibility"], vs)
+                )
+                (imports if s["st_shndx"] == "SHN_UNDEF" else exports).append(row)
+        return dict(
+            needed=[t.needed for t in dyn.iter_tags("DT_NEEDED")] if dyn else [],
+            soname=[t.soname for t in dyn.iter_tags("DT_SONAME")] if dyn else [],
+            imports=sorted(imports),
+            exports=sorted(exports),
+        )
+
+
+def load_data_checks(original, candidate):
+    """Compare loaded constants, runtime metadata and relocations by their actual targets."""
+
+    def evidence(path):
+        from elftools.elf.relocation import RelocationSection
+
+        sections = {}
+        relocs = []
+        build_ids = []
+        with path.open("rb") as f:
+            elf = ELFFile(f)
+            for section in elf.iter_sections():
+                if not section["sh_flags"] & 2 or section["sh_flags"] & 4:
+                    continue
+                if isinstance(section, RelocationSection):
+                    names = elf.get_section(section["sh_link"])
+                    for rel in section.iter_relocations():
+                        relocs.append(
+                            (
+                                section.name,
+                                rel["r_offset"],
+                                rel["r_info_type"],
+                                names.get_symbol(rel["r_info_sym"]).name,
+                                rel.entry.get("r_addend"),
+                            )
+                        )
+                elif section.name not in {
+                    ".dynsym",
+                    ".dynstr",
+                    ".dynamic",
+                    ".hash",
+                    ".gnu.hash",
+                    ".gnu.version",
+                    ".gnu.version_r",
+                    ".gnu.version_d",
+                }:
+                    payload = (
+                        None
+                        if section["sh_type"] == "SHT_NOBITS"
+                        else sha256(section.data()).hexdigest()
+                    )
+                    if (
+                        section.name == ".note.gnu.build-id"
+                        and section["sh_type"] == "SHT_NOTE"
+                    ):
+                        notes = list(section.iter_notes())
+                        if notes and all(
+                            n["n_name"] == "GNU" and n["n_type"] == "NT_GNU_BUILD_ID"
+                            for n in notes
+                        ):
+                            # Preserve note geometry in the runtime comparison. Its identifier is build metadata.
+                            build_ids.extend(n["n_desc"] for n in notes)
+                            payload = tuple(n["n_descsz"] for n in notes)
+                    sections[section.name] = (
+                        section["sh_addr"],
+                        section["sh_size"],
+                        section["sh_flags"] & 7,
+                        payload,
+                    )
+            return sections, sorted(relocs), build_ids
+
+    a, ra, original_ids = evidence(original)
+    b, rb, candidate_ids = evidence(candidate)
+    fields = {n: a.get(n) == b.get(n) for n in sorted(a.keys() | b.keys())}
+    return dict(
+        sections=fields,
+        buildIdEqual=original_ids == candidate_ids,
+        originalBuildIds=original_ids,
+        candidateBuildIds=candidate_ids,
+        relocationsEqual=ra == rb,
+        originalRelocations=len(ra),
+        candidateRelocations=len(rb),
+        compatible=all(fields.values()) and ra == rb,
+    )

@@ -1,0 +1,6 @@
+candidate.c:1:10: error: expected ';' after top level declarator
+    1 | int Meter::measure(void)
+      |          ^
+      |          ;
+1 error generated.
+Command '['/usr/bin/sandbox-exec', '-f', '/Users/xty/so2src/results/holdout-01/libmeter_client.so-bb57439a590c/rebuilt/.tmp/build.sb', '/bin/sh', 'build.sh']' returned non-zero exit status 1.

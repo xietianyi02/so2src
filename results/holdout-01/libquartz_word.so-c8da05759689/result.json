@@ -1,0 +1,22 @@
+{
+  "name": "libquartz_word.so",
+  "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+  "group": "holdout",
+  "tags": [
+    "C"
+  ],
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 39,
+  "originalBytes": 39,
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 2,
+    "verifiedDependencies": 301,
+    "sha256": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0"
+  },
+  "independentExact": true,
+  "seconds": 6.806
+}

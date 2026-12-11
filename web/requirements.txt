@@ -2,3 +2,4 @@
 langgraph==1.3.2
 langgraph-checkpoint-sqlite==3.2.0
 ziglang==0.14.1
+iced-x86==1.21.0

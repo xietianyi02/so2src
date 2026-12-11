@@ -1,0 +1,224 @@
+"""Select a reproducible build environment from ELF evidence and trusted build records."""
+
+from functools import lru_cache
+import itertools
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+import ziglang
+
+ZIG = Path(ziglang.__file__).with_name("zig")
+HOST = {"name": "host-clang-lld", "kind": "host"}
+
+
+def version(argv):
+    result = subprocess.run(
+        argv, text=True, capture_output=True, timeout=30, check=True
+    )
+    return (result.stdout or result.stderr).splitlines()[0]
+
+
+def host_clang():
+    requested = os.environ.get("CLANG")
+    if requested:
+        return shutil.which(requested) or requested
+    if sys.platform == "darwin":
+        return subprocess.check_output(["xcrun", "-f", "clang"], text=True).strip()
+    return shutil.which("clang") or "clang"
+
+
+@lru_cache
+def host_versions():
+    return {
+        "compiler": version([host_clang(), "--version"]),
+        "linker": version([ZIG, "ld.lld", "--version"]),
+    }
+
+
+def native_gcc(evidence, info):
+    versions = set()
+    for line in evidence:
+        match = re.search(
+            r"(?:GCC: (?:\([^)]*\) )?|GNU (?:C\+\+|C)\w* )(\d+\.\d+(?:\.\d+)?)", line
+        )
+        if match:
+            versions.add(match[1])
+    if len(versions) != 1:
+        return None
+    expected = versions.pop()
+    major = expected.split(".")[0]
+    fallback = None
+    vendors = {m[1] for line in evidence if (m := re.search(r"GCC: \(([^)]+)\)", line))}
+    for name in (
+        f"x86_64-linux-gnu-gcc-{major}",
+        "x86_64-linux-gnu-gcc",
+        f"gcc-{major}",
+        "gcc",
+    ):
+        cc = shutil.which(name)
+        if not cc:
+            continue
+        try:
+            target = version([cc, "-dumpmachine"])
+            if not re.fullmatch(r"x86_64-(?:[\w]+-)?linux-(?:gnu|musl)", target):
+                continue
+            if version([cc, "-dumpfullversion"]) != expected:
+                continue
+            candidate = dict(
+                name=name,
+                kind="native",
+                cc=cc,
+                compiler=version([cc, "--version"]),
+                linkDriver=info.get("usesCRT", True),
+                route="gcc-version-candidate",
+            )
+            if vendors and all(vendor in candidate["compiler"] for vendor in vendors):
+                return dict(candidate, route="elf-fingerprint")
+            fallback = fallback or candidate
+        except (OSError, subprocess.SubprocessError, IndexError):
+            continue
+    return fallback
+
+
+def select(info):
+    config = os.environ.get("SO2SRC_TOOLCHAINS")
+    catalog = json.loads(Path(config).read_text()) if config else {}
+    profiles = catalog.get("profiles", {})
+    record = catalog.get("inputs", {}).get(info["sha256"], {})
+    if not record:
+        reference = Path(__file__).with_name("evals") / "toolchains.json"
+        bundled = json.loads(reference.read_text())
+        record = bundled["inputs"].get(info["sha256"], {})
+    evidence = info["producers"] + info["comments"]
+    if record:
+        key = record["profile"]
+        profile = HOST if key == HOST["name"] else dict(profiles[key], name=key)
+        route = "input-sha256"
+    else:
+        matches = [
+            (name, p)
+            for name, p in profiles.items()
+            if p.get("match")
+            and all(any(token in s for s in evidence) for token in p["match"])
+        ]
+        if len(matches) > 1:
+            raise ValueError("多个工具链符合 ELF 指纹，请按输入 SHA-256 指定 profile")
+        if matches:
+            key, profile = matches[0]
+            profile = dict(profile, name=key)
+            route = "elf-fingerprint"
+        elif gcc := native_gcc(evidence, info):
+            profile, route = gcc, gcc["route"]
+        else:
+            profile = HOST
+            known = [
+                s
+                for s in evidence
+                if re.search(r"(?i)GCC:|(?:Apple |Debian |Ubuntu )?clang version ", s)
+            ]
+            compiler = host_versions()["compiler"]
+            linker = host_versions()["linker"]
+            linker_ids = [
+                s.removeprefix("Linker: ") for s in evidence if s.startswith("Linker: ")
+            ]
+            if (
+                known and not all(compiler in s or s in compiler for s in known)
+            ) or any(s not in linker for s in linker_ids):
+                raise ValueError(
+                    "原工具链与宿主不符，请在 SO2SRC_TOOLCHAINS 登记原环境 · "
+                    + " / ".join(known + linker_ids)
+                )
+            route = "elf-fingerprint" if known else "host-candidate"
+    profile = dict(profile, route=route)
+    if profile["kind"] == "oci":
+        # Resolve mutable tags once. The package and every subsequent attempt use the image ID.
+        image = profile["image"]
+        engine = shutil.which("docker") or "docker"
+        ident = subprocess.check_output(
+            [engine, "image", "inspect", "-f", "{{.Id}}", image], text=True, timeout=30
+        ).strip()
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", ident):
+            raise ValueError("无法锁定工具链镜像 " + image)
+        expected_id = record.get("imageId", profile.get("imageId"))
+        if expected_id and expected_id != ident:
+            raise ValueError("OCI 镜像与原始构建记录不一致")
+        profile.update(imageId=ident)
+    elif profile["kind"] == "native":
+        cc = shutil.which(profile["cc"])
+        if not cc:
+            raise ValueError("找不到登记的编译器 " + profile["cc"])
+        triple = version([cc, "-dumpmachine"])
+        if not re.match(r"x86_64-(?:[\w]+-)?linux-(?:gnu|musl)$", triple):
+            raise ValueError("原生工具链需要以 x86-64 Linux 为目标")
+        driver = profile.get("linkDriver", "ld" not in profile)
+        ld = profile.get("ld") or (
+            cc if driver else version([cc, "-print-prog-name=ld"])
+        )
+        profile.update(
+            cc=cc,
+            ld=shutil.which(ld) or ld,
+            compiler=version([cc, "--version"]),
+            linkDriver=driver,
+        )
+    elif profile["kind"] == "host":
+        for key in ("compiler", "linker"):
+            expected = record.get(key)
+            if expected and host_versions()[key] != expected:
+                raise ValueError("输入构建记录要求 " + expected + "，请登记对应工具链")
+    else:
+        raise ValueError("未知工具链类型")
+    # ELF content is untrusted. Never turn producer strings into arbitrary driver switches.
+    recorded = []
+    allowed = re.compile(
+        r"-O(?:[0-3sgz]|fast)|-f(?:no-)?(?:PIC|pic|omit-frame-pointer|stack-protector(?:-strong|-all)?|plt)|-fcf-protection=(?:full|branch|return|none)"
+    )
+    for line in info.get("commandLines", []) + info["producers"]:
+        options = [word for word in line.split() if allowed.fullmatch(word)]
+        if options:
+            recorded.append(options)
+    common = (
+        [flag for flag in recorded[0] if all(flag in row for row in recorded)]
+        if recorded
+        else []
+    )
+    flags = record.get("cflags", profile.get("cflags", common))
+    link = record.get("ldflags", profile.get("ldflags", []))
+    if not all(
+        isinstance(v, list) and all(isinstance(f, str) for f in v)
+        for v in (flags, link)
+    ):
+        raise ValueError("工具链参数须为字符串数组")
+    return dict(
+        profile,
+        language=record.get("language", profile.get("language", "c")),
+        cflags=flags,
+        ldflags=link,
+        flagsKnown="cflags" in record,
+    )
+
+
+def variants(profile):
+    """Order candidates reproducibly. An explicit build record fixes the flags."""
+    if profile.get("flagsKnown"):
+        return
+    base = profile.get("cflags", [])
+    for opt, frame, cf in itertools.product(
+        ("-O2", "-Os", "-O1", "-O3", "-O0"),
+        ("", "-fno-omit-frame-pointer", "-fomit-frame-pointer"),
+        ("", "-fcf-protection=full", "-fcf-protection=none"),
+    ):
+        yield [*base, opt, *filter(None, (frame, cf))]
+
+
+def default_data():
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/so2src-workbench"
+    return (
+        Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+        / "so2src-workbench"
+    )

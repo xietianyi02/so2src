@@ -1,0 +1,18 @@
+{
+  "started": "2026-12-11T14:11:08.910561+00:00",
+  "suiteSha256": null,
+  "inputs": [
+    "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d"
+  ],
+  "modules": {
+    "executor.py": "511401f9454ad429bd447de90f62bf139f399ee090440694ff937b2a224d0ce9",
+    "model_agent.py": "d18a258fbe160c613afb804c83165f824e982dbd86823ea1e69dc5d36b1090e2",
+    "diagnostics.py": "559a835e1f32cc574c73546301ac72c7e8dcad80da5cdf4c9b2d9c475472d206",
+    "elf_verify.py": "d1d29f64ef6e9dd5bcf43373014122aace9b3f03ed48765e00ea8baf8cf9cfc2",
+    "flash_recovery.py": "2e83b59ff63393205f0666f5261c7fb4d882b3e1798718b6bb0592e13f845363",
+    "rebuild.py": "aec0746b20c49f1eef60353cd12bca98f5ad5f47cf1cf06974b43599d3b5c299",
+    "independent_verify.py": "e45360d1fb1f3f8a06845c7f5a25fac08a0bde23afd65c7bf723d8e2d8b58bdd",
+    "harness.py": "bc09ab9c632b264ae610b42a7b8e2808812bd79474972e3269922ae6285ab84d",
+    "requirements.txt": "61a9c21b9072eebcd84fde8d59b2f387212070945ab9556a132328c7ef129308"
+  }
+}

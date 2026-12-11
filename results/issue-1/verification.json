@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "date": "2026-12-11",
+  "tests": {
+    "workbench": {
+      "passed": 24
+    },
+    "elfAtlasPython": {
+      "passed": 7
+    },
+    "linuxNativeGcc": {
+      "passed": 1
+    },
+    "linuxOciGcc": {
+      "passed": 1
+    },
+    "elfAtlasNode": {
+      "passed": 7
+    }
+  },
+  "linuxHost": {
+    "system": "Ubuntu 24.04 ARM64",
+    "native": "GCC 13.3.0 with bubblewrap 0.9.0, run as root inside the validation VM",
+    "oci": "ordinary user, Debian GCC 12.2.0"
+  },
+  "fixedSuite": {
+    "before": {
+      "passed": 1,
+      "total": 3
+    },
+    "after": {
+      "passed": 3,
+      "total": 3
+    }
+  },
+  "cases": [
+    {
+      "name": "libquartz_word.so",
+      "group": "fixed-suite",
+      "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+      "started": "2026-12-11T14:51:20.509442+00:00",
+      "status": "passed",
+      "toolchain": {
+        "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+        "linker": "LLD 19.1.7 (https://github.com/ziglang/zig-bootstrap de1b01a8c1dddf75a560123ac1c2ab182b4830da) (compatible with GNU linkers)",
+        "Zig": "0.14.1"
+      },
+      "selection": "input-sha256",
+      "flags": [
+        "-O2",
+        "-fPIC"
+      ],
+      "sandbox": "macOS Seatbelt",
+      "rebuiltSha256": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 11,
+      "matchedBytes": 39,
+      "executableBytes": 39,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "2fb7cb90ecc1e29c023fd4a1babec893dca806b0a597370aa5ba0e01f3d40289",
+      "buildIdEqual": true
+    },
+    {
+      "name": "libsealed_leaf.so",
+      "group": "fixed-suite",
+      "inputSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+      "started": "2026-12-11T14:51:20.509442+00:00",
+      "status": "passed",
+      "toolchain": {
+        "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+        "linker": "LLD 19.1.7 (https://github.com/ziglang/zig-bootstrap de1b01a8c1dddf75a560123ac1c2ab182b4830da) (compatible with GNU linkers)",
+        "Zig": "0.14.1"
+      },
+      "selection": "input-sha256",
+      "flags": [
+        "-O2",
+        "-fPIC"
+      ],
+      "sandbox": "macOS Seatbelt",
+      "rebuiltSha256": "a527cd3baf8aa90fb6b7b91e8e022316460bbb96f763bc5a8d455757f6294f9c",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 3,
+      "matchedBytes": 7,
+      "executableBytes": 7,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "2fb7cb90ecc1e29c023fd4a1babec893dca806b0a597370aa5ba0e01f3d40289",
+      "buildIdEqual": true
+    },
+    {
+      "name": "libmeter_client.so",
+      "group": "fixed-suite",
+      "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+      "started": "2026-12-11T14:51:20.509442+00:00",
+      "status": "passed",
+      "toolchain": {
+        "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+        "linker": "LLD 19.1.7 (https://github.com/ziglang/zig-bootstrap de1b01a8c1dddf75a560123ac1c2ab182b4830da) (compatible with GNU linkers)",
+        "Zig": "0.14.1"
+      },
+      "selection": "input-sha256",
+      "flags": [
+        "-O2",
+        "-fPIC"
+      ],
+      "sandbox": "macOS Seatbelt",
+      "rebuiltSha256": "373ea742733a1891c75abebc2104e8941c9ca213a6fccdc95302b0f4403ddbca",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 14,
+      "matchedBytes": 48,
+      "executableBytes": 48,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "2fb7cb90ecc1e29c023fd4a1babec893dca806b0a597370aa5ba0e01f3d40289",
+      "buildIdEqual": true
+    },
+    {
+      "name": "libzigzag.so",
+      "group": "new-native-gcc",
+      "inputSha256": "1aeed687f11b2dade4b16fb8dcb11e9378803a52a9dba3a5c0e4df947b1aeebf",
+      "started": "2026-12-11T14:46:43.061545+00:00",
+      "status": "passed",
+      "toolchain": {
+        "compiler": "x86_64-linux-gnu-gcc (GCC) 15.2.0",
+        "linker": "/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/bin/ld"
+      },
+      "selection": "gcc-version-candidate",
+      "flags": [
+        "-O2",
+        "-fcf-protection=full"
+      ],
+      "sandbox": "macOS Seatbelt",
+      "rebuiltSha256": "91ec84146cf7c29ce8921473206da8afd375b4d87c2edd3b4c539a530f1e1cfe",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 3,
+      "matchedBytes": 8,
+      "executableBytes": 8,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "9b1c7503c23e8c873cb84fe11bfea586b52b1835baf63e3068399a8db29e7832"
+    },
+    {
+      "name": "libpinned.so",
+      "group": "new-oci-gcc",
+      "inputSha256": "e90d18559e4d483600d0a6424ebc03e692d929f536bf6db50d7f47a79d26826a",
+      "started": "2026-12-11T14:47:25.369050+00:00",
+      "status": "passed",
+      "toolchain": {
+        "image": "sha256:eafa173090aa6410889671a7a8ae6f9a6d12f9e5a185b97defc573042074c929",
+        "compiler": "x86_64-linux-gnu-gcc"
+      },
+      "selection": "input-sha256",
+      "flags": [
+        "-O2",
+        "-fPIC"
+      ],
+      "sandbox": "OCI",
+      "rebuiltSha256": "2a0a35175dccb669f8c498c6c377094bafc2d18d96b9a881d734f36e82cccbd0",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 72,
+      "matchedBytes": 269,
+      "executableBytes": 269,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "9b1c7503c23e8c873cb84fe11bfea586b52b1835baf63e3068399a8db29e7832",
+      "buildIdEqual": false
+    },
+    {
+      "name": "liblength.so",
+      "group": "new-oci-libc",
+      "inputSha256": "48a11cbab670031815f3d527bba1d870513bc00e1e058ec882abde4d5e5bcff2",
+      "started": "2026-12-11T14:50:15.947796+00:00",
+      "status": "passed",
+      "toolchain": {
+        "image": "sha256:eafa173090aa6410889671a7a8ae6f9a6d12f9e5a185b97defc573042074c929",
+        "compiler": "x86_64-linux-gnu-gcc"
+      },
+      "selection": "input-sha256",
+      "flags": [
+        "-O2",
+        "-fPIC"
+      ],
+      "sandbox": "OCI",
+      "rebuiltSha256": "93936499ca0f51c258088ec79b183a2a2344a3154a8c3f01b9d2aa3417d2d3a5",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 79,
+      "matchedBytes": 301,
+      "executableBytes": 301,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "4bc539df1b637a560081b49020d846f977879fe0a4720d451e4fa2e0f729438d",
+      "buildIdEqual": false
+    },
+    {
+      "name": "liborion_cpp_flash_modules_address_agent.so",
+      "group": "specialized-regression",
+      "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "started": "2026-12-11T14:46:43.062371+00:00",
+      "status": "passed",
+      "toolchain": {
+        "Clang": "10.0.0",
+        "LLD": "10.0.0",
+        "Blink": "3747a3a"
+      },
+      "selection": "specialized-recipe",
+      "flags": null,
+      "sandbox": "macOS Seatbelt",
+      "rebuiltSha256": "15996f8f52c10d23c55b428553e20096b21379a1bffac5b00addb3f0edc8569c",
+      "decoder": "iced-x86 1.21.0",
+      "matchedInstructions": 2803,
+      "matchedBytes": 12784,
+      "executableBytes": 12784,
+      "independentExact": true,
+      "abiEqual": true,
+      "runtimeDataCompatible": true,
+      "workerSha256": "9b1c7503c23e8c873cb84fe11bfea586b52b1835baf63e3068399a8db29e7832"
+    }
+  ]
+}

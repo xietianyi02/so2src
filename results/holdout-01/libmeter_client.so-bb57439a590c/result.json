@@ -1,0 +1,15 @@
+{
+  "name": "libmeter_client.so",
+  "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+  "group": "holdout",
+  "tags": [
+    "C++",
+    "DT_NEEDED"
+  ],
+  "workerStatus": "partial",
+  "status": "partial",
+  "matchedBytes": 0,
+  "originalBytes": 48,
+  "reason": "缺少可编译声明 · <stdin>:4:10: error: use of undeclared identifier 'quartz_slot'",
+  "seconds": 3.097
+}

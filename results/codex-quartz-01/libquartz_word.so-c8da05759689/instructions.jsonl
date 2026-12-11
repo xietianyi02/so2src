@@ -1,0 +1,11 @@
+{"address": "0x1320", "original": "31f7", "rebuilt": "31f7", "instruction": "XOR EDI, ESI", "rebuiltInstruction": "XOR EDI, ESI", "equal": true}
+{"address": "0x1322", "original": "8d4760", "rebuilt": "8d4760", "instruction": "LEA EAX, [RDI+0x60]", "rebuiltInstruction": "LEA EAX, [RDI+0x60]", "equal": true}
+{"address": "0x1325", "original": "c3", "rebuilt": "c3", "instruction": "RET", "rebuiltInstruction": "RET", "equal": true}
+{"address": "0x1326", "original": "662e0f1f840000000000", "rebuilt": "662e0f1f840000000000", "instruction": "NOP WORD [RAX+RAX+0x0]", "rebuiltInstruction": "NOP WORD [RAX+RAX+0x0]", "equal": true}
+{"address": "0x1330", "original": "83e76e", "rebuilt": "83e76e", "instruction": "AND EDI, 0x6e", "rebuiltInstruction": "AND EDI, 0x6e", "equal": true}
+{"address": "0x1333", "original": "8d04bf", "rebuilt": "8d04bf", "instruction": "LEA EAX, [RDI+RDI*4]", "rebuiltInstruction": "LEA EAX, [RDI+RDI*4]", "equal": true}
+{"address": "0x1336", "original": "c3", "rebuilt": "c3", "instruction": "RET", "rebuiltInstruction": "RET", "equal": true}
+{"address": "0x1337", "original": "660f1f840000000000", "rebuilt": "660f1f840000000000", "instruction": "NOP WORD [RAX+RAX+0x0]", "rebuiltInstruction": "NOP WORD [RAX+RAX+0x0]", "equal": true}
+{"address": "0x1340", "original": "8d047f", "rebuilt": "8d047f", "instruction": "LEA EAX, [RDI+RDI*2]", "rebuiltInstruction": "LEA EAX, [RDI+RDI*2]", "equal": true}
+{"address": "0x1343", "original": "83c060", "rebuilt": "83c060", "instruction": "ADD EAX, 0x60", "rebuiltInstruction": "ADD EAX, 0x60", "equal": true}
+{"address": "0x1346", "original": "c3", "rebuilt": "c3", "instruction": "RET", "rebuiltInstruction": "RET", "equal": true}

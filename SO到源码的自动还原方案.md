@@ -46,7 +46,7 @@
 | ELF 与反编译适配器 | Atlas、pyelftools 0.32、Capstone 5.0.7 提供可定位的原始证据；REA/Kuna 产出函数伪 C。仅在间接分支、原型或边界有争议时增加 Ghidra p-code、angr 或 LLVM 的独立视图 |
 | 构建与验证适配器 | 在 Mac 上用 Clang、LLD 和目标 sysroot 为 Linux x86-64 交叉编译；如确需只能在 Linux 运行的旧工具，可调用同一台 Mac 上的 Linux 环境。验证器读两份 ELF 的磁盘字节。objdiff 3.8.3 用于有可信目标对象时的局部诊断 |
 
-框架选择依据是**有状态的条件循环**：类型问题回到声明恢复，立即数错误回到源码生成，位移错误可能回到链接布局；每条边都要能测试、保存和恢复。首版由 LangGraph 统一编排。模型通过一个支持结构化输出的适配器接入，可选用部署时已配置的本地模型或服务端点；配置记录模型标识、版本和允许发送的证据范围。没有配置可用模型时，仍可尝试已导出的 C，受阻项会写明缺少模型。[LangGraph 图 API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [持久化机制](https://docs.langchain.com/oss/python/langgraph/persistence) · [Clang 交叉编译](https://clang.llvm.org/docs/CrossCompilation.html)
+框架选择依据是**有状态的条件循环**：类型问题回到声明恢复，立即数错误回到源码生成，位移错误可能回到链接布局；每条边都要能测试、保存和恢复。首版由 LangGraph 统一编排。模型通过一个支持结构化输出的适配器接入，当前实现使用已通过 ChatGPT 登录的 Codex CLI。执行记录包含请求模型、CLI 版本和候选采用结果。订阅登录或服务调用失败时保留已有证据并报告原因。[LangGraph 图 API](https://docs.langchain.com/oss/python/langgraph/graph-api) · [持久化机制](https://docs.langchain.com/oss/python/langgraph/persistence) · [Clang 交叉编译](https://clang.llvm.org/docs/CrossCompilation.html)
 
 工程建议使用独立的 Python 3.12 环境。按本次核对的包元数据，首轮集成候选为 `langgraph==1.3.2` 和 `langgraph-checkpoint-sqlite==3.2.0`；两者均要求 Python ≥3.11。这是待集成验证的组合，实施时把实际解析的依赖、版本、摘要、安装和冒烟命令写入工具链清单。已有 Atlas 和 REA 环境通过接口复用。[LangGraph 包](https://pypi.org/project/langgraph/1.3.2/) · [SQLite checkpointer 包](https://pypi.org/project/langgraph-checkpoint-sqlite/3.2.0/) · [已有 Atlas 接口](elf-inspector/README.md)
 

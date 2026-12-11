@@ -10,7 +10,9 @@ from elftools.elf.elffile import ELFFile
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 from executor import safe_source
-from elf_verify import compare
+from elf_verify import compare, inspect, load_data_checks
+from instruction_view import render as ledger_view
+import json
 from workbench import Workspace
 
 
@@ -45,6 +47,34 @@ class ExecutorRegression(unittest.TestCase):
         self.assertFalse(report["exact"])
         self.assertFalse(report["instructionExact"])
         self.assertEqual(report["ranges"][0]["firstDifference"], address)
+
+    def test_mismatch_does_not_hide_later_instruction_rows(self):
+        self.flip(".text", 4)
+        ledger = self.root / "instructions.jsonl"
+        report = compare(self.original, self.copy, ledger)
+        rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+        different = next(i for i, r in enumerate(rows) if not r["equal"])
+        self.assertTrue(any(r["equal"] for r in rows[different + 1 :]))
+        self.assertEqual(sum(r["equal"] for r in rows), report["instructions"])
+        html = ledger_view(
+            ledger, dict(id="unit", name="tiny.so"), 1, dict(mode=["diff"])
+        )
+        self.assertIn(rows[different]["address"], html)
+        self.assertNotIn(">" + rows[-1]["address"] + "<", html)
+
+    def test_real_cxx_index_includes_named_startup(self):
+        target = (
+            WEB.parent
+            / "935553.probe.files/vast/lib/liborion_cpp_flash_modules_address_agent.so"
+        )
+        if not target.exists():
+            self.skipTest("真实库未安装")
+        info = inspect(target)
+        self.assertEqual(len(info["units"]), info["eligible"])
+        self.assertGreater(info["eligible"], 8)
+        init = next(u for u in info["units"] if u["name"].startswith("_GLOBAL__sub_I"))
+        self.assertEqual(init["size"], 11901)
+        self.assertIn("0x6627", init["asm"])
 
     def test_nonallocated_comment_has_separate_file_verdict(self):
         self.flip(".comment", 1)

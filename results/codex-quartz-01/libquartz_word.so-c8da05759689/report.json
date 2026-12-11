@@ -1,0 +1,584 @@
+{
+  "status": "passed",
+  "reason": "隔离源码复建通过",
+  "selectedAttempt": 1,
+  "job": "d815e3a779814d348ec9751460cfeaf2",
+  "events": [
+    {
+      "stage": "input",
+      "turn": 0,
+      "started": "2026-12-11T14:11:08.921+00:00",
+      "finished": "2026-12-11T14:11:08.922+00:00",
+      "payload": {
+        "sha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+        "bytes": 2256
+      }
+    },
+    {
+      "stage": "evidence",
+      "turn": 0,
+      "started": "2026-12-11T14:11:08.923+00:00",
+      "finished": "2026-12-11T14:11:09.154+00:00",
+      "payload": {
+        "provider": "kuna 1.1017",
+        "inputSha": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+        "functions": 3,
+        "selected": 3,
+        "recovered": 3,
+        "dependencies": [],
+        "notes": [],
+        "units": [
+          {
+            "name": "quartz_fold",
+            "address": "0x1320"
+          },
+          {
+            "name": "quartz_slot",
+            "address": "0x1330"
+          },
+          {
+            "name": "quartz_advance",
+            "address": "0x1340"
+          }
+        ]
+      }
+    },
+    {
+      "stage": "source",
+      "turn": 1,
+      "started": "2026-12-11T14:11:09.156+00:00",
+      "finished": "2026-12-11T14:11:20.289+00:00",
+      "payload": {
+        "agent": "OpenAI Codex · gpt-6.2-astra · ChatGPT",
+        "modelCall": {
+          "provider": "OpenAI Codex",
+          "model": "gpt-6.2-astra",
+          "auth": "ChatGPT",
+          "cli": "codex-cli 0.176.0-alpha.10",
+          "accepted": true
+        },
+        "profile": "-O2",
+        "oldProfile": null,
+        "feedback": "首次根据反编译和反汇编证据生成",
+        "note": "",
+        "diff": "--- r0/candidate.c\n+++ r1/candidate.c\n@@ -0,0 +1,14 @@\n+int quartz_fold(unsigned int a0, unsigned int a1)\n+{\n+    return (int)((a0 ^ a1) + 0x60u);\n+}\n+\n+int quartz_slot(unsigned int a0)\n+{\n+    return (int)((a0 & 0x6eu) * 5u);\n+}\n+\n+int quartz_advance(int a0)\n+{\n+    return (int)((unsigned int)a0 * 3u + 0x60u);\n+}\n",
+        "plan": {},
+        "unresolved": [],
+        "language": "c",
+        "omitted": [],
+        "sha256": "4448fc0d39601d8c4f9527ba4334ff82467ae9ccd108f8d77953ba7c111df93a",
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ]
+      }
+    },
+    {
+      "stage": "compile",
+      "turn": 1,
+      "started": "2026-12-11T14:11:20.294+00:00",
+      "finished": "2026-12-11T14:11:20.373+00:00",
+      "payload": {
+        "commands": [
+          {
+            "command": "/usr/bin/xcrun clang --target=x86_64-unknown-linux-gnu -O2 -fPIC -x c -nostdlibinc -c candidate.c -o candidate.o",
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          },
+          {
+            "command": "/Users/xty/so2src/web/.venv/lib/python3.12/site-packages/ziglang/zig ld.lld -shared --no-undefined --soname=libquartz_word.so candidate.o -o candidate.so",
+            "code": 0,
+            "stdout": "",
+            "stderr": ""
+          }
+        ],
+        "diagnosis": null,
+        "ok": true,
+        "optimization": "-O2",
+        "tools": {
+          "Clang": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+          "LLD": "LLD 19.1.7 (https://github.com/ziglang/zig-bootstrap de1b01a8c1dddf75a560123ac1c2ab182b4830da) (compatible with GNU linkers)",
+          "Kuna": "kuna 1.1017"
+        }
+      }
+    },
+    {
+      "stage": "verify",
+      "turn": 1,
+      "started": "2026-12-11T14:11:20.375+00:00",
+      "finished": "2026-12-11T14:11:20.383+00:00",
+      "payload": {
+        "instructionExact": true,
+        "allocatedSectionsEqual": true,
+        "exact": true,
+        "ranges": [
+          {
+            "address": "0x1320",
+            "originalSize": 39,
+            "candidateSize": 39,
+            "equal": true,
+            "decoded": 39,
+            "firstDifference": null,
+            "original": "",
+            "candidate": ""
+          }
+        ],
+        "instructions": 11,
+        "originalInstructions": 11,
+        "candidateInstructions": 11,
+        "unmatchedOriginal": 0,
+        "undecoded": 0,
+        "rowCount": 11,
+        "matchedBytes": 39,
+        "preview": [
+          {
+            "address": "0x1320",
+            "original": "31 f7",
+            "candidate": "31 f7",
+            "instruction": "xor edi, esi",
+            "candidateInstruction": "xor edi, esi",
+            "equal": true
+          },
+          {
+            "address": "0x1322",
+            "original": "8d 47 60",
+            "candidate": "8d 47 60",
+            "instruction": "lea eax, [rdi + 0x60]",
+            "candidateInstruction": "lea eax, [rdi + 0x60]",
+            "equal": true
+          },
+          {
+            "address": "0x1325",
+            "original": "c3",
+            "candidate": "c3",
+            "instruction": "ret",
+            "candidateInstruction": "ret",
+            "equal": true
+          },
+          {
+            "address": "0x1326",
+            "original": "66 2e 0f 1f 84 00 00 00 00 00",
+            "candidate": "66 2e 0f 1f 84 00 00 00 00 00",
+            "instruction": "nop word ptr cs:[rax + rax]",
+            "candidateInstruction": "nop word ptr cs:[rax + rax]",
+            "equal": true
+          },
+          {
+            "address": "0x1330",
+            "original": "83 e7 6e",
+            "candidate": "83 e7 6e",
+            "instruction": "and edi, 0x6e",
+            "candidateInstruction": "and edi, 0x6e",
+            "equal": true
+          },
+          {
+            "address": "0x1333",
+            "original": "8d 04 bf",
+            "candidate": "8d 04 bf",
+            "instruction": "lea eax, [rdi + rdi*4]",
+            "candidateInstruction": "lea eax, [rdi + rdi*4]",
+            "equal": true
+          },
+          {
+            "address": "0x1336",
+            "original": "c3",
+            "candidate": "c3",
+            "instruction": "ret",
+            "candidateInstruction": "ret",
+            "equal": true
+          },
+          {
+            "address": "0x1337",
+            "original": "66 0f 1f 84 00 00 00 00 00",
+            "candidate": "66 0f 1f 84 00 00 00 00 00",
+            "instruction": "nop word ptr [rax + rax]",
+            "candidateInstruction": "nop word ptr [rax + rax]",
+            "equal": true
+          },
+          {
+            "address": "0x1340",
+            "original": "8d 04 7f",
+            "candidate": "8d 04 7f",
+            "instruction": "lea eax, [rdi + rdi*2]",
+            "candidateInstruction": "lea eax, [rdi + rdi*2]",
+            "equal": true
+          },
+          {
+            "address": "0x1343",
+            "original": "83 c0 60",
+            "candidate": "83 c0 60",
+            "instruction": "add eax, 0x60",
+            "candidateInstruction": "add eax, 0x60",
+            "equal": true
+          },
+          {
+            "address": "0x1346",
+            "original": "c3",
+            "candidate": "c3",
+            "instruction": "ret",
+            "candidateInstruction": "ret",
+            "equal": true
+          }
+        ],
+        "originalBytes": 39,
+        "candidateBytes": 39,
+        "originalSha": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+        "candidateSha": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0",
+        "units": [
+          {
+            "name": "quartz_fold",
+            "address": "0x1320",
+            "candidateAddress": "0x1320",
+            "origin": "源码",
+            "originalBytes": 6,
+            "candidateBytes": 6,
+            "encodingEqual": true
+          },
+          {
+            "name": "quartz_slot",
+            "address": "0x1330",
+            "candidateAddress": "0x1330",
+            "origin": "源码",
+            "originalBytes": 7,
+            "candidateBytes": 7,
+            "encodingEqual": true
+          },
+          {
+            "name": "quartz_advance",
+            "address": "0x1340",
+            "candidateAddress": "0x1340",
+            "origin": "源码",
+            "originalBytes": 7,
+            "candidateBytes": 7,
+            "encodingEqual": true
+          }
+        ],
+        "abiEqual": true,
+        "abiDifferences": {},
+        "sourceUnitsComplete": true,
+        "ledgerTurn": 1,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".relro_padding": true
+          },
+          "relocationsEqual": true,
+          "originalRelocations": 0,
+          "candidateRelocations": 0,
+          "compatible": true
+        }
+      }
+    },
+    {
+      "stage": "clean",
+      "turn": 1,
+      "started": "2026-12-11T14:11:20.385+00:00",
+      "finished": "2026-12-11T14:11:20.900+00:00",
+      "payload": {
+        "commands": [
+          {
+            "command": "/Users/xty/so2src/web/.venv/bin/python /Users/xty/so2src/web/rebuild.py --source /var/folders/0s/kktlx9mx6l94cbfry_fz0nlh0000gn/T/so2src-eval-s9cegcyv/data/runs/d815e3a779814d348ec9751460cfeaf2/attempt-1 --out /var/folders/0s/kktlx9mx6l94cbfry_fz0nlh0000gn/T/so2src-eval-s9cegcyv/data/runs/d815e3a779814d348ec9751460cfeaf2/clean",
+            "code": 0,
+            "stdout": "{\"sandbox\": \"macOS Seatbelt\", \"network\": false, \"verifiedInputs\": 2, \"verifiedDependencies\": 301, \"sha256\": \"ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0\"}\n",
+            "stderr": ""
+          }
+        ],
+        "comparison": {
+          "instructionExact": true,
+          "allocatedSectionsEqual": true,
+          "exact": true,
+          "ranges": [
+            {
+              "address": "0x1320",
+              "originalSize": 39,
+              "candidateSize": 39,
+              "equal": true,
+              "decoded": 39,
+              "firstDifference": null,
+              "original": "",
+              "candidate": ""
+            }
+          ],
+          "instructions": 11,
+          "originalInstructions": 11,
+          "candidateInstructions": 11,
+          "unmatchedOriginal": 0,
+          "undecoded": 0,
+          "rowCount": 11,
+          "matchedBytes": 39,
+          "preview": [
+            {
+              "address": "0x1320",
+              "original": "31 f7",
+              "candidate": "31 f7",
+              "instruction": "xor edi, esi",
+              "candidateInstruction": "xor edi, esi",
+              "equal": true
+            },
+            {
+              "address": "0x1322",
+              "original": "8d 47 60",
+              "candidate": "8d 47 60",
+              "instruction": "lea eax, [rdi + 0x60]",
+              "candidateInstruction": "lea eax, [rdi + 0x60]",
+              "equal": true
+            },
+            {
+              "address": "0x1325",
+              "original": "c3",
+              "candidate": "c3",
+              "instruction": "ret",
+              "candidateInstruction": "ret",
+              "equal": true
+            },
+            {
+              "address": "0x1326",
+              "original": "66 2e 0f 1f 84 00 00 00 00 00",
+              "candidate": "66 2e 0f 1f 84 00 00 00 00 00",
+              "instruction": "nop word ptr cs:[rax + rax]",
+              "candidateInstruction": "nop word ptr cs:[rax + rax]",
+              "equal": true
+            },
+            {
+              "address": "0x1330",
+              "original": "83 e7 6e",
+              "candidate": "83 e7 6e",
+              "instruction": "and edi, 0x6e",
+              "candidateInstruction": "and edi, 0x6e",
+              "equal": true
+            },
+            {
+              "address": "0x1333",
+              "original": "8d 04 bf",
+              "candidate": "8d 04 bf",
+              "instruction": "lea eax, [rdi + rdi*4]",
+              "candidateInstruction": "lea eax, [rdi + rdi*4]",
+              "equal": true
+            },
+            {
+              "address": "0x1336",
+              "original": "c3",
+              "candidate": "c3",
+              "instruction": "ret",
+              "candidateInstruction": "ret",
+              "equal": true
+            },
+            {
+              "address": "0x1337",
+              "original": "66 0f 1f 84 00 00 00 00 00",
+              "candidate": "66 0f 1f 84 00 00 00 00 00",
+              "instruction": "nop word ptr [rax + rax]",
+              "candidateInstruction": "nop word ptr [rax + rax]",
+              "equal": true
+            },
+            {
+              "address": "0x1340",
+              "original": "8d 04 7f",
+              "candidate": "8d 04 7f",
+              "instruction": "lea eax, [rdi + rdi*2]",
+              "candidateInstruction": "lea eax, [rdi + rdi*2]",
+              "equal": true
+            },
+            {
+              "address": "0x1343",
+              "original": "83 c0 60",
+              "candidate": "83 c0 60",
+              "instruction": "add eax, 0x60",
+              "candidateInstruction": "add eax, 0x60",
+              "equal": true
+            },
+            {
+              "address": "0x1346",
+              "original": "c3",
+              "candidate": "c3",
+              "instruction": "ret",
+              "candidateInstruction": "ret",
+              "equal": true
+            }
+          ],
+          "originalBytes": 39,
+          "candidateBytes": 39,
+          "originalSha": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+          "candidateSha": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0"
+        },
+        "independent": {
+          "exact": true,
+          "decoder": "diStorm3 3.5.2",
+          "originalSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+          "rebuiltSha256": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0",
+          "originalInstructions": 11,
+          "rebuiltInstructions": 11,
+          "matchedInstructions": 11,
+          "originalBytes": 39,
+          "matchedBytes": 39,
+          "undecoded": 0,
+          "executableMappingsEqual": true
+        },
+        "ok": true
+      }
+    }
+  ],
+  "comparison": {
+    "instructionExact": true,
+    "allocatedSectionsEqual": true,
+    "exact": true,
+    "ranges": [
+      {
+        "address": "0x1320",
+        "originalSize": 39,
+        "candidateSize": 39,
+        "equal": true,
+        "decoded": 39,
+        "firstDifference": null,
+        "original": "",
+        "candidate": ""
+      }
+    ],
+    "instructions": 11,
+    "originalInstructions": 11,
+    "candidateInstructions": 11,
+    "unmatchedOriginal": 0,
+    "undecoded": 0,
+    "rowCount": 11,
+    "matchedBytes": 39,
+    "preview": [
+      {
+        "address": "0x1320",
+        "original": "31 f7",
+        "candidate": "31 f7",
+        "instruction": "xor edi, esi",
+        "candidateInstruction": "xor edi, esi",
+        "equal": true
+      },
+      {
+        "address": "0x1322",
+        "original": "8d 47 60",
+        "candidate": "8d 47 60",
+        "instruction": "lea eax, [rdi + 0x60]",
+        "candidateInstruction": "lea eax, [rdi + 0x60]",
+        "equal": true
+      },
+      {
+        "address": "0x1325",
+        "original": "c3",
+        "candidate": "c3",
+        "instruction": "ret",
+        "candidateInstruction": "ret",
+        "equal": true
+      },
+      {
+        "address": "0x1326",
+        "original": "66 2e 0f 1f 84 00 00 00 00 00",
+        "candidate": "66 2e 0f 1f 84 00 00 00 00 00",
+        "instruction": "nop word ptr cs:[rax + rax]",
+        "candidateInstruction": "nop word ptr cs:[rax + rax]",
+        "equal": true
+      },
+      {
+        "address": "0x1330",
+        "original": "83 e7 6e",
+        "candidate": "83 e7 6e",
+        "instruction": "and edi, 0x6e",
+        "candidateInstruction": "and edi, 0x6e",
+        "equal": true
+      },
+      {
+        "address": "0x1333",
+        "original": "8d 04 bf",
+        "candidate": "8d 04 bf",
+        "instruction": "lea eax, [rdi + rdi*4]",
+        "candidateInstruction": "lea eax, [rdi + rdi*4]",
+        "equal": true
+      },
+      {
+        "address": "0x1336",
+        "original": "c3",
+        "candidate": "c3",
+        "instruction": "ret",
+        "candidateInstruction": "ret",
+        "equal": true
+      },
+      {
+        "address": "0x1337",
+        "original": "66 0f 1f 84 00 00 00 00 00",
+        "candidate": "66 0f 1f 84 00 00 00 00 00",
+        "instruction": "nop word ptr [rax + rax]",
+        "candidateInstruction": "nop word ptr [rax + rax]",
+        "equal": true
+      },
+      {
+        "address": "0x1340",
+        "original": "8d 04 7f",
+        "candidate": "8d 04 7f",
+        "instruction": "lea eax, [rdi + rdi*2]",
+        "candidateInstruction": "lea eax, [rdi + rdi*2]",
+        "equal": true
+      },
+      {
+        "address": "0x1343",
+        "original": "83 c0 60",
+        "candidate": "83 c0 60",
+        "instruction": "add eax, 0x60",
+        "candidateInstruction": "add eax, 0x60",
+        "equal": true
+      },
+      {
+        "address": "0x1346",
+        "original": "c3",
+        "candidate": "c3",
+        "instruction": "ret",
+        "candidateInstruction": "ret",
+        "equal": true
+      }
+    ],
+    "originalBytes": 39,
+    "candidateBytes": 39,
+    "originalSha": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+    "candidateSha": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0",
+    "units": [
+      {
+        "name": "quartz_fold",
+        "address": "0x1320",
+        "candidateAddress": "0x1320",
+        "origin": "源码",
+        "originalBytes": 6,
+        "candidateBytes": 6,
+        "encodingEqual": true
+      },
+      {
+        "name": "quartz_slot",
+        "address": "0x1330",
+        "candidateAddress": "0x1330",
+        "origin": "源码",
+        "originalBytes": 7,
+        "candidateBytes": 7,
+        "encodingEqual": true
+      },
+      {
+        "name": "quartz_advance",
+        "address": "0x1340",
+        "candidateAddress": "0x1340",
+        "origin": "源码",
+        "originalBytes": 7,
+        "candidateBytes": 7,
+        "encodingEqual": true
+      }
+    ],
+    "abiEqual": true,
+    "abiDifferences": {},
+    "sourceUnitsComplete": true,
+    "ledgerTurn": 1,
+    "dataChecks": {
+      "sections": {
+        ".eh_frame": true,
+        ".relro_padding": true
+      },
+      "relocationsEqual": true,
+      "originalRelocations": 0,
+      "candidateRelocations": 0,
+      "compatible": true
+    }
+  }
+}

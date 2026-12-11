@@ -1,20 +1,36 @@
 # so2src 本机还原工作台
 
-打开[工作台](http://127.0.0.1:8780/)，进入「输入库 → 创建批次」，勾选一组 ELF，点击「开始运行」。也可以先保存草稿，在批次详情启动。提交完成后可关闭页面。一个后台 worker 依次处理各库，失败或阻塞的库会保留证据，队列继续运行。
+打开[工作台](http://127.0.0.1:8780/)，进入「输入库 → 创建批次」，勾选一组 ELF，点击「开始运行」。也可以先保存草稿，在批次详情启动。提交完成后可关闭页面。后台 worker 按库并行处理，默认同时运行两个任务，可通过 `SO2SRC_WORKERS` 调整。失败或阻塞的库会保留证据，队列继续运行。
+
+## 从一个 .so 导出源码并独立复验
+
+在仓库根目录执行下面的命令。结果目录须为空。每个输入的子目录中，`src/` 保存导出的源码、构建脚本和依赖清单，`rebuilt/candidate.so` 是直接用包内脚本生成的共享库。`independent.json` 和 `instructions.jsonl` 分别记录独立复验结论和每个地址两侧的实际编码。证据不足时查看 `result.json` 和 `report.json`。
+
+```sh
+web/.venv/bin/python -B web/harness.py --input web/evals/inputs/libquartz_word.so --output "$(mktemp -d)"
+```
+
+安装工作台依赖后，常规测试命令会在装有 Kuna 且已登录 ChatGPT 的主机上运行固定 ELF 回归集。每次运行记录输入与执行器摘要，可按留出组、开发样本和专用样本分别比较通过率、执行段字节覆盖率和耗时。[首次留出评测](../results/holdout-01/summary.json) · [工具与复验命令](evals/README.md)
 
 ## 运行时在页面中查看什么
 
 | 入口 | 来自本次执行的数据 |
 | --- | --- |
 | 批次管理 → 单库运行 | 每库状态、当前节点、开始和结束时间、输入指纹、反编译到的函数、依赖和未解项。 |
-| Agent 尝试 | 当前轮次的生成者、上一轮反馈、候选 C 与前一版本的 unified diff、源码 SHA-256。模型不可用、模型输出未获采用或回退到 Kuna 时会记录原因。 |
-| 构建与验收 | Clang 和 LLD 的命令、标准输出、标准错误与退出码。链接成功后展示原库和候选的可执行映射、原始机器码、首个不同地址、相应函数是否匹配、文件摘要与清洁重建结果。 |
-| 交付产物 | 每个结束的任务有 JSON 报告。有候选源码时还提供工程 ZIP，包含候选 C 以及已实际生成的构建脚本和共享库。通过的任务打包空目录复建所得的产物。 |
+| Agent 尝试 | 当前轮次的生成者、上一轮反馈、候选源码、声明和构建配置与前一版本的 unified diff、源码 SHA-256。报告记录 Codex CLI 版本、请求模型、ChatGPT 登录方式和候选是否被采用。订阅登录或调用失败时记录阻塞原因。 |
+| 构建与验收 | 按原始构建记录选择的工具链、实际编译选项、扫参结果、标准输出、标准错误与退出码。链接成功后展示原库和候选的可执行映射、原始机器码、首个不同地址、相应函数是否匹配、文件摘要与清洁重建结果。 |
+| 交付产物 | 每个结束的任务有 JSON 报告。有候选源码时还提供工程 ZIP，包含候选 C/C++ 以及已实际生成的构建脚本和共享库。通过的任务打包空目录复建所得的产物。 |
 | ELF Atlas | 库详情可直接打开原始字段，检查文件偏移、原始字节、符号和 DWARF。历史 bucket 样例仍单独保留。 |
 
-## 本机小库实测
+## 最小真实 C++ 库
 
-这次从网页导入的 `libchannel_math.so` 是一个新编译的 2,112 字节、双函数 x86-64 共享库。执行器的输入只有 ELF。第一轮，本机 Qwen 生成 `channel_of` 和 `scale_bias` 的 C，`-O2` 生成的两段函数编码各自相同，但代码段为 23 字节，原库是 16 字节。诊断节点保留源码并将编译选项改为 `-Os`，第二轮的 7 条指令全部同地址、同编码。已用 ZIP 中的源码和脚本在另一个空目录重建并独立复验。整文件摘要不同。[本次执行记录](http://127.0.0.1:8780/#job/7f099da673794629916083bc06180166)
+工作台按输入 SHA-256 识别 liborion_cpp_flash_modules_address_agent.so（215,176 B）。此库使用样本专用的 C++ 规则恢复器，读取完整 DWARF、函数、字符串及重定位证据。通用路径使用 Kuna 取证和 OpenAI Codex 生成候选。已知基类声明来自同一发布包的宿主库 DWARF。项目 ZIP 带当前源码、类型、数据、配置、锁定的工具安装脚本和逐地址记录。[本次整库运行](http://127.0.0.1:8780/#job/11d482d1d4d1418f8c5a4d520ecb4686) · [工具链与复建说明](recovery/flash/README.md)
+
+本库的执行映射为 `[0x34b0, 0x66a0)`，包括 11 个有长度的源码函数或编译器生成函数、6 个 CRT 例程、PLT 和填充。点击每一轮的「仅看差异」可从两侧解码边界的并集查看地址、原库和重编编码、两侧的汇编。点击「完整逐指令对照」可按地址定位和翻页。源码和构建配置的改动保存在「Agent 尝试」。
+
+## 旧版小库运行记录
+
+切换到 Codex 前从网页导入的 `libchannel_math.so` 是一个新编译的 2,112 字节、双函数 x86-64 共享库。执行器的输入只有 ELF。第一轮，本机 Qwen 生成 `channel_of` 和 `scale_bias` 的 C，`-O2` 生成的两段函数编码各自相同，但代码段为 23 字节，原库是 16 字节。诊断节点保留源码并将编译选项改为 `-Os`，第二轮的 7 条指令全部同地址、同编码。已用 ZIP 中的源码和脚本在另一个空目录重建并独立复验。整文件摘要不同。[本次执行记录](http://127.0.0.1:8780/#job/7f099da673794629916083bc06180166)
 
 下载项目 ZIP 并解压后，若已将 Zig 装在 PATH 中，可直接执行 `sh build.sh`。使用工作台的 Python 环境时，可先在仓库根目录执行以下命令，再进入解压目录运行脚本。
 
@@ -28,8 +44,8 @@ export ZIG="$(web/.venv/bin/python -c 'from pathlib import Path; import ziglang;
 flowchart LR
   A[页面提交批次] --> Q[SQLite 逐库队列]
   Q --> I[固化输入]
-  I --> E[提取符号及 Kuna 函数证据]
-  E --> S[Agent 生成候选 C]
+  I --> E[完整函数 / ELF / DWARF 取证]
+  E --> S[Agent 生成候选源码与声明]
   S --> C[Clang 编译与 LLD 链接]
   C -->|已链接| V[独立比较 ELF]
   C -->|构建诊断| S
@@ -41,15 +57,15 @@ flowchart LR
   V -->|预算用尽| P
 ```
 
-每个库对应一个 LangGraph `thread_id`。工作区默认为 `~/Library/Application Support/so2src-workbench/`。批次、队列与事件存入 `workspace.sqlite`，图检查点存入 `runs/checkpoints.sqlite`，输入快照和各轮产物在 `runs/<job-id>/`。启动时继续处理在途作业，同一批次重复点开始只登记一份任务。当前节点在进程异常退出时可能重做，事件和输出按库、阶段、轮次更新。服务仅监听本机。模型使用本地权重，推理不依赖云端账户。
+每个库对应一个 LangGraph `thread_id`。macOS 工作区默认为 `~/Library/Application Support/so2src-workbench/`，Linux 使用 `$XDG_DATA_HOME/so2src-workbench` 或 `~/.local/share/so2src-workbench`。批次、队列与事件存入 `workspace.sqlite`，图检查点存入 `runs/checkpoints.sqlite`，输入快照和各轮产物在 `runs/<job-id>/`。启动时继续处理在途作业，同一批次重复点开始只登记一份任务。当前节点在进程异常退出时可能重做，事件和输出按库、阶段、轮次更新。服务仅监听本机。通用源码生成使用当前用户的 ChatGPT 登录，通过 Codex 向 OpenAI 提交选中函数的符号、反汇编、反编译文本及修复反馈。编译、链接和指令比对都在本机执行。
 
-当前目标为 Linux x86-64 ET_DYN。每库按符号和地址选取至多 8 个函数，每库至多 3 轮。首轮使用反编译与指令证据生成 C，后续带入诊断和实际差异。最后一轮可尝试原生 C 或隔离能编译的单元。跨库依赖重建、完整 C++ 类型恢复和无符号函数发现仍待扩展。当前构建不链接输入原库，也不运行 Linux 二进制。缺少依赖、覆盖不足和构建失败均可从报告追溯。
+执行器支持 Linux x86-64 ET_DYN。取证使用 .text 内的函数符号和 .eh_frame 展开记录，保留隐藏函数的范围与来源，整库验收独立遍历两侧所有可执行 PT_LOAD。通用路径默认最多尝试 8 轮，可通过 SO2SRC_MAX_TURNS 调整，本样本 C++ 规则路径最多 4 轮。缺少类型证据的其他 C++ 库、未知架构和无符号输入仍可能产出部分结果。未匹配范围、外部依赖和构建失败可在报告中追溯。
 
-通过条件包含已选源码覆盖、无待解析的动态依赖、所有可执行 PT_LOAD 在相同虚拟地址完整逐字节匹配并可解码、已分配节布局与内容匹配，以及空目录的第二次独立构建复验。整文件 SHA-256 单列。界面的指令表展示最多 24 条预览并可附一条不匹配记录，完整验收覆盖所有可执行映射。
+通过条件包括源码与运行时范围覆盖、全部可执行映射字节相同、代码范围的解码确认、导入导出和依赖版本对应、重定位目标与加数一致、常量和运行时数据匹配，以及空目录清洁重建后得到相同产物。已分配节的原始布局与摘要、整文件 SHA-256 分别展示。接受动态依赖时比对原库和候选的动态契约。本 C++ 构建实际链接 6 个发行版动态库。通用路径按原库 DT_NEEDED 顺序链接，原有的未定义导入纳入动态契约校验。编译错误与差异会反馈给生成器，模型可分页查询 ELF Atlas。缺失函数会阻止整库通过。
 
 ## 安装与部署
 
-本机已部署。重新安装时在项目根目录执行，使用 Python 3.12 和 Xcode Command Line Tools。工作台使用 LangGraph 1.3.2、langgraph-checkpoint-sqlite 3.2.0、pyelftools 0.32、Capstone 5.0.7、Apple Clang 21.0.0 和 Zig 0.14.1 中的 LLD 19.1.7。[LangGraph 图 API](https://docs.langchain.com/oss/python/langgraph/graph-api)
+工具链选择、GCC、容器构建和 Linux 部署见[原工具链配置](TOOLCHAINS.md)。重新安装时在项目根目录执行，使用 Python 3.12 和 Xcode Command Line Tools。工作台使用 LangGraph 1.3.2、langgraph-checkpoint-sqlite 3.2.0、pyelftools 0.32、Capstone 5.0.7、Apple Clang 21.0.0 和 Zig 0.14.1 中的 LLD 19.1.7。[LangGraph 图 API](https://docs.langchain.com/oss/python/langgraph/graph-api)
 
 ```sh
 python3.12 -m venv web/.venv
@@ -58,14 +74,14 @@ tools_dir="$HOME/Library/Application Support/so2src-workbench/tools"
 mkdir -p "$tools_dir"
 curl -fL --retry 3 https://github.com/Noelo-Lab/kuna/releases/download/v1.1017/kuna-v1.1017-macos-arm64.tar.gz -o "$tools_dir/kuna.tgz"
 (cd "$tools_dir" && echo 'df2e7108a86fd0b60c10e2a1b9961e8ad39270a77fb033a523aa8eb3f82cefd7  kuna.tgz' | shasum -a 256 -c - && tar -xzf kuna.tgz)
-python3.12 -m venv "$tools_dir/model-env"
-"$tools_dir/model-env/bin/python" -m pip install mlx-lm==0.32.2
-"$tools_dir/model-env/bin/hf" download mlx-community/Qwen2.5-Coder-1.5B-Instruct-4bit --revision b3252a2f97102b1fb1571fec2c9b27219a8536be --local-dir "$tools_dir/qwen-coder-1.5b-4bit"
-(cd "$tools_dir/qwen-coder-1.5b-4bit" && echo 'daeab4764fb420d161721791cf2e509e2de81a7af4223646e7bed2bf82c57b58  model.safetensors' | shasum -a 256 -c -)
+# 使用 ChatGPT 桌面应用随附的 CLI，也支持已装入 PATH 的 codex。
+codex --version
+codex login status
+# 首次使用时运行 codex login，选择使用 ChatGPT 登录。
 web/.venv/bin/python web/install_service.py
 ```
 
-Kuna 使用 REA 调研中的同一原生后端，由工作流直接调用其 JSON 接口。模型采用本机 MLX 的 Qwen2.5-Coder-1.5B-Instruct 4-bit。可通过 `SO2SRC_KUNA`、`SO2SRC_MODEL`、`SO2SRC_MODEL_PYTHON` 指定前台运行的工具路径。[Kuna 工具说明](../开源项目调研/decompilers/kuna.md) · [固定模型版本](https://huggingface.co/mlx-community/Qwen2.5-Coder-1.5B-Instruct-4bit/tree/b3252a2f97102b1fb1571fec2c9b27219a8536be)
+本机验证的 Codex CLI 版本为 0.176.0-alpha.10，模型为 `gpt-6.2-astra`。工作台默认读取 Codex 配置的 `model`，可用 `SO2SRC_CODEX_MODEL` 显式指定订阅可用的 GPT 模型。`SO2SRC_CODEX` 可指定 CLI 可执行文件，`SO2SRC_KUNA` 可指定反编译工具。生成请求通过 `codex exec` 在临时只读目录执行，取最终的结构化源码。订阅调用失败时终止本轮，在报告中保留原因。已通过本机检查的编译与布局规则单独署名。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
 
 ```sh
 launchctl print "gui/$(id -u)/local.so2src.workbench"
@@ -77,4 +93,15 @@ curl -fsS http://127.0.0.1:8780/api/workspace | python3 -c 'import json,sys; w=j
 
 ## 前端资源
 
-页面使用原生 ES 模块、CSS Grid 和 Canvas 2D。Lucide 0.468.0、Fontsource 5.2.5 的 DM Sans 和 IBM Plex Mono 已随附在 `static/vendor/`，包括许可证。字段取证组件复用现有 Atlas。[字段工具文档](../elf-inspector/README.md) · [Lucide](https://www.npmjs.com/package/lucide/v/0.468.0) · [DM Sans](https://www.npmjs.com/package/@fontsource-variable/dm-sans/v/5.2.5) · [IBM Plex Mono](https://www.npmjs.com/package/@fontsource/ibm-plex-mono/v/5.2.5)
+页面使用原生 ES 模块、CSS Grid 和 Canvas 2D。界面文字使用系统字体，地址、文件名和编码使用 IBM Plex Mono。Lucide 0.468.0 和 Fontsource 5.2.5 的 IBM Plex Mono 已随附在 `static/vendor/`，包括许可证。工作台、逐指令对照和内嵌的 ELF 字段查看器共享 `static/theme.css`，随系统切换浅色、深色和高对比度外观。字段查看器复用现有 Atlas。[字段工具文档](../elf-inspector/README.md) · [Lucide](https://www.npmjs.com/package/lucide/v/0.468.0) · [IBM Plex Mono](https://www.npmjs.com/package/@fontsource/ibm-plex-mono/v/5.2.5)
+
+使用 Playwright 1.59.0 和 Chromium Headless Shell 验证桌面与窄屏布局、键盘导航、批次弹窗和取证页面。服务启动后，可在独立临时环境复现浅色与深色总览截图。
+
+```sh
+ui_check_dir=$(mktemp -d)
+web/.venv/bin/python -m venv "$ui_check_dir/venv"
+"$ui_check_dir/venv/bin/python" -m pip install playwright==1.59.0
+"$ui_check_dir/venv/bin/python" -m playwright install --only-shell chromium
+"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 1440,1000 --color-scheme light http://127.0.0.1:8780/ "$ui_check_dir/desktop.png"
+"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 390,844 --color-scheme dark http://127.0.0.1:8780/ "$ui_check_dir/mobile.png"
+```
