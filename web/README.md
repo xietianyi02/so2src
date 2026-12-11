@@ -22,6 +22,8 @@ web/.venv/bin/python -B web/harness.py --input web/evals/inputs/libquartz_word.s
 | 交付产物 | 每个结束的任务有 JSON 报告。有候选源码时还提供工程 ZIP，包含候选 C/C++ 以及已实际生成的构建脚本和共享库。通过的任务打包空目录复建所得的产物。 |
 | ELF Atlas | 库详情可直接打开原始字段，检查文件偏移、原始字节、符号和 DWARF。历史 bucket 样例仍单独保留。 |
 
+“构建与验收”按轮展示整库同址同编码指令数，以及可配对、可解码的源码函数内同偏移同编码指令数。展开函数的“指令证据”可以查看两侧的地址、编码、条件跳转和后继指令。通用工作流优先把有内部指令差异的函数交给下一轮修复。只剩地址或 PC 相对位移差异时，报告保留布局证据。[medium-01 函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
+
 ## Flash 专用 C++ 回归
 
 评测清单 `evals/regression.json` 为 liborion_cpp_flash_modules_address_agent.so（215,176 B）显式声明 `recipe: flash`。专用入口校验输入摘要，并读取完整 DWARF、函数、字符串及重定位证据。通用路径使用 Kuna 取证和 OpenAI Codex 生成候选。已知基类声明来自同一发布包的宿主库 DWARF。项目 ZIP 带当前源码、类型、数据、配置、锁定的工具安装脚本和逐地址记录。[本次整库运行](http://127.0.0.1:8780/#job/11d482d1d4d1418f8c5a4d520ecb4686) · [工具链与复建说明](recovery/flash/README.md)

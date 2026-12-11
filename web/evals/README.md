@@ -99,3 +99,32 @@ web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libstream_io.
 x86_64-linux-gnu-objdump -dwz web/evals/inputs/libstream_io.so > "$replay_dir/original.dis"
 x86_64-linux-gnu-objdump -dwz "$replay_dir/clean/candidate.so" > "$replay_dir/rebuilt.dis"
 ```
+
+### 按函数入口复核 medium-01
+
+从上面的第 3 轮源码包重编后，对原库和候选分别确定函数入口，在各自入口的相同字节偏移比较指令边界和完整编码。16 个已定位函数覆盖原库 183 条指令，其中 149 条同偏移同编码。GNU Binutils 2.45 的 readelf、nm 和 objdump 独立核对了这 16 对函数的范围和统计。独立整库复验仍为 189 / 296 条同址同编码。[函数报告](../../results/medium-01/replay/function-diff.json) · [独立整库报告](../../results/medium-01/replay/independent.json)
+
+| 诊断 | 函数数 | 第 3 轮观测 |
+| --- | ---: | --- |
+| 同址同编码 | 9 | 从 `sub_1180` 到 `sub_12a0` 的九个函数逐字节一致。 |
+| 仅起址移动 | 2 | `call_ztell64`（61 字节）与 `fill_zlib_filefunc64_32_def_from_filefunc32`（87 字节）均前移 16 字节，函数体编码完整一致。 |
+| 仅 PC 相对位移变化 | 2 | `fill_fopen_filefunc` 和 `fill_fopen64_filefunc` 均前移 16 字节，各有 7 条 RIP 相对寻址指令的位移改变，解码出的目标虚拟地址逐一相同。 |
+| 函数内部指令差异 | 3 | `sub_12b0`、`call_zopen64`、`call_zseek64`。其中 `call_zopen64` 的起址同时后移 16 字节。 |
+
+`sub_12b0` 的入口均为 `0x12b0`。偏移 `+0xb` 的 `je` 从跳到 `+0x40` 改为跳到 `+0x48`。偏移 `+0x1c` 的原库指令为 `74 16`（`je`），跳转目标以 `xor eax,eax` 开始，顺序路径以跳往 `fopen64@plt` 开始。候选指令为 `75 22`（`jne`），两条后继路径的首条指令互换。工作流将这个函数及两侧的分支证据传入下一轮修复。
+
+诊断使用 pyelftools 0.32 读取函数符号与展开记录，使用 iced-x86 1.21.0 解码指令和 PC 相对字段。函数内引用核对目标相对入口的偏移，函数外引用核对解码出的目标虚拟地址。外部目标虚拟地址也发生变化时，记录为目标待核对。符号重名且无法凭同址相同字节消歧、只有地址推测而缺少配对证据、函数内含 ELF 标注数据或无法完整解码时，均单列并记录可比函数数。每类差异保留第一个指令示例，以及该类在函数内的出现次数。
+
+复用上面命令生成的 `replay_dir`。下列命令会生成与归档相同的函数报告，并用 GNU 工具查看原库展开区间、候选符号和条件跳转的两条路径。Python 依赖可用本节开头的 requirements 安装命令安装，交叉编译器与 Binutils 的安装见[中型盲测](#中型盲测)。
+
+```sh
+web/.venv/bin/python web/elf_verify.py web/evals/inputs/libstream_io.so \
+  "$replay_dir/clean/candidate.so" > "$replay_dir/function-diff.json"
+diff -u results/medium-01/replay/function-diff.json "$replay_dir/function-diff.json"
+x86_64-linux-gnu-readelf --debug-dump=frames web/evals/inputs/libstream_io.so
+x86_64-linux-gnu-nm -S --defined-only "$replay_dir/clean/candidate.so"
+for elf in web/evals/inputs/libstream_io.so "$replay_dir/clean/candidate.so"
+do
+  x86_64-linux-gnu-objdump -dw --start-address=0x12b0 --stop-address=0x1301 "$elf"
+done
+```

@@ -249,6 +249,7 @@ def main():
         "model_agent.py",
         "diagnostics.py",
         "elf_verify.py",
+        "function_diff.py",
         "source_batches.py",
         "recovery/flash/recipe.py",
         "recovery/flash/runner.py",

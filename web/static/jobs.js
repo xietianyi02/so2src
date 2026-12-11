@@ -63,6 +63,37 @@ export function runViews(ui) {
       '&amp;mode=diff">仅看差异</a></div>'
     );
   }
+  const functionClasses = {
+    "same-address": "同址同编码",
+    moved: "仅起址移动",
+    "pc-relative-only": "仅 PC 相对位移变化",
+    "body-difference": "函数内部指令差异",
+    "reference-unresolved": "引用目标待核对",
+    "contains-data": "区间含 ELF 标注数据",
+    undecoded: "指令边界待确认",
+    unpaired: "函数未配对",
+  };
+  function functionRows(units) {
+    return units.map((u) => {
+      const state = functionClasses[u.classification] ||
+        (u.encodingEqual ? "一致" : u.candidateAddress ? "有差异" : "未恢复");
+      const offsets = u.matchedAtOffset === undefined ? "—" :
+        u.matchedAtOffset + " / " + u.originalInstructions;
+      const side = (r) => {
+        if (!r) return "—";
+        const line = r.address + "  " + r.encoding + "  " + r.instruction;
+        if (!r.fallthrough) return line;
+        return line + "\n  跳转 " + (r.target || "—") + "  " + (r.targetInstruction || "") +
+          "\n  顺序 " + r.fallthrough + "  " + (r.fallthroughInstruction || "");
+      };
+      const examples = (u.evidence || []).map((d) =>
+        "+" + d.offset + "\n原库 " + side(d.original) + "\n重编 " + side(d.candidate));
+      const details = examples.length ? "<details><summary>指令证据</summary>" +
+        pre(examples.join("\n\n")) + "</details>" : "";
+      const color = u.classification === "same-address" || (!u.classification && u.encodingEqual) ? "" : "amber";
+      return `<tr><td class="small mono">${esc(u.name)}</td><td class="small mono">${esc(u.address)} → ${esc(u.candidateAddress || "—")}</td><td>${esc(offsets)}</td><td>${badge(state, color)}${details}</td></tr>`;
+    }).join("");
+  }
   function comparison(p, job) {
     if (!p.ranges) return "";
     return (
@@ -125,7 +156,7 @@ export function runViews(ui) {
         ? `<div class="table-scroll"><table><thead><tr><th>地址</th><th>原库编码</th><th>重编编码</th><th>指令</th></tr></thead><tbody>${p.preview.map((i) => `<tr>${[i.address, i.original, i.candidate, i.instruction].map((v) => `<td class="small mono">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
         : "") +
       (p.units?.length
-        ? `<h3 class="minor">按函数对照</h3><div class="table-scroll"><table><thead><tr><th>ELF 符号</th><th>原库 → 重编地址</th><th>函数编码</th></tr></thead><tbody>${p.units.map((u) => `<tr><td class="small mono">${esc(u.name)}</td><td class="small mono">${esc(u.address)} → ${esc(u.candidateAddress || "—")}</td><td>${badge(u.encodingEqual ? "一致" : u.candidateAddress ? "有差异" : "未恢复", u.encodingEqual ? "" : "amber")}</td></tr>`).join("")}</tbody></table></div>`
+        ? `<h3 class="minor">按函数对照</h3><div class="table-scroll"><table><thead><tr><th>ELF 符号</th><th>原库 → 重编地址</th><th>函数内同偏移同编码 / 原库指令</th><th>诊断</th></tr></thead><tbody>${functionRows(p.units)}</tbody></table></div>`
         : "") +
       p.ranges
         .filter((r) => !r.equal)
@@ -281,7 +312,7 @@ export function runViews(ui) {
     const rounds = latest.length
       ? '<section class="panel full-gap">' +
         panelhead("整库指令验收", "binary", badge("全部可执行映射", "gray")) +
-        '<div class="table-scroll"><table><thead><tr><th>轮次</th><th>同址同编码 / 原库指令</th><th>原库待匹配</th><th>逐地址证据</th></tr></thead><tbody>' +
+        '<div class="table-scroll"><table><thead><tr><th>轮次</th><th>同址同编码 / 原库指令</th><th>可比函数内同偏移同编码</th><th>原库待匹配</th><th>逐地址证据</th></tr></thead><tbody>' +
         latest
           .map(
             (e) =>
@@ -291,6 +322,10 @@ export function runViews(ui) {
               e.payload.instructions +
               " / " +
               e.payload.originalInstructions +
+              "</td><td>" +
+              (e.payload.functionSummary ? e.payload.functionSummary.matchedAtOffset + " / " +
+                e.payload.functionSummary.originalInstructions + " 条（" + e.payload.functionSummary.measured +
+                " / " + e.payload.functionSummary.total + " 个函数）" : "—") +
               "</td><td>" +
               e.payload.unmatchedOriginal +
               "</td><td>" +

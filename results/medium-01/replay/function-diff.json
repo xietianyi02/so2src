@@ -1,0 +1,500 @@
+{
+  "originalSha": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+  "candidateSha": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
+  "instructionExact": false,
+  "instructions": 189,
+  "originalInstructions": 297,
+  "candidateInstructions": 293,
+  "functionSummary": {
+    "total": 16,
+    "counts": {
+      "same-address": 9,
+      "body-difference": 3,
+      "moved": 2,
+      "pc-relative-only": 2
+    },
+    "measured": 16,
+    "matchedAtOffset": 149,
+    "originalInstructions": 183
+  },
+  "units": [
+    {
+      "name": "sub_1180",
+      "address": "0x1180",
+      "candidateAddress": "0x1180",
+      "origin": ".eh_frame",
+      "originalBytes": 8,
+      "candidateBytes": 8,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 2,
+      "originalInstructions": 2
+    },
+    {
+      "name": "sub_1190",
+      "address": "0x1190",
+      "candidateAddress": "0x1190",
+      "origin": ".eh_frame",
+      "originalBytes": 8,
+      "candidateBytes": 8,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 2,
+      "originalInstructions": 2
+    },
+    {
+      "name": "sub_11a0",
+      "address": "0x11a0",
+      "candidateAddress": "0x11a0",
+      "origin": ".eh_frame",
+      "originalBytes": 48,
+      "candidateBytes": 48,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 15,
+      "originalInstructions": 15
+    },
+    {
+      "name": "sub_11d0",
+      "address": "0x11d0",
+      "candidateAddress": "0x11d0",
+      "origin": ".eh_frame",
+      "originalBytes": 8,
+      "candidateBytes": 8,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 2,
+      "originalInstructions": 2
+    },
+    {
+      "name": "sub_11e0",
+      "address": "0x11e0",
+      "candidateAddress": "0x11e0",
+      "origin": ".eh_frame",
+      "originalBytes": 19,
+      "candidateBytes": 19,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 5,
+      "originalInstructions": 5
+    },
+    {
+      "name": "sub_1200",
+      "address": "0x1200",
+      "candidateAddress": "0x1200",
+      "origin": ".eh_frame",
+      "originalBytes": 19,
+      "candidateBytes": 19,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 5,
+      "originalInstructions": 5
+    },
+    {
+      "name": "sub_1220",
+      "address": "0x1220",
+      "candidateAddress": "0x1220",
+      "origin": ".eh_frame",
+      "originalBytes": 73,
+      "candidateBytes": 73,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 20,
+      "originalInstructions": 20
+    },
+    {
+      "name": "sub_1270",
+      "address": "0x1270",
+      "candidateAddress": "0x1270",
+      "origin": ".eh_frame",
+      "originalBytes": 48,
+      "candidateBytes": 48,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 15,
+      "originalInstructions": 15
+    },
+    {
+      "name": "sub_12a0",
+      "address": "0x12a0",
+      "candidateAddress": "0x12a0",
+      "origin": ".eh_frame",
+      "originalBytes": 8,
+      "candidateBytes": 8,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 2,
+      "originalInstructions": 2
+    },
+    {
+      "name": "sub_12b0",
+      "address": "0x12b0",
+      "candidateAddress": "0x12b0",
+      "origin": ".eh_frame",
+      "originalBytes": 73,
+      "candidateBytes": 81,
+      "encodingEqual": false,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "body-difference",
+      "matchedAtOffset": 14,
+      "originalInstructions": 20,
+      "differences": {
+        "local-branch-target": 1,
+        "branch-condition": 1,
+        "instruction-encoding": 2,
+        "instruction-boundary": 7
+      },
+      "evidence": [
+        {
+          "kind": "local-branch-target",
+          "offset": "0xb",
+          "original": {
+            "address": "0x12bb",
+            "block": "0x12b0",
+            "encoding": "74 33",
+            "instruction": "je short 00000000000012F0h",
+            "target": "0x12f0",
+            "targetOffset": "0x40",
+            "targetInstruction": "lea rsi,[2000h]",
+            "fallthrough": "0x12bd",
+            "fallthroughInstruction": "test dl,4"
+          },
+          "candidate": {
+            "address": "0x12bb",
+            "block": "0x12b0",
+            "encoding": "74 3b",
+            "instruction": "je short 00000000000012F8h",
+            "target": "0x12f8",
+            "targetOffset": "0x48",
+            "targetInstruction": "lea rsi,[2000h]",
+            "fallthrough": "0x12bd",
+            "fallthroughInstruction": "test dl,4"
+          }
+        },
+        {
+          "kind": "branch-condition",
+          "offset": "0x1c",
+          "original": {
+            "address": "0x12cc",
+            "block": "0x12c9",
+            "encoding": "74 16",
+            "instruction": "je short 00000000000012E4h",
+            "target": "0x12e4",
+            "targetOffset": "0x34",
+            "targetInstruction": "xor eax,eax",
+            "fallthrough": "0x12ce",
+            "fallthroughInstruction": "jmp near ptr 0000000000001080h"
+          },
+          "candidate": {
+            "address": "0x12cc",
+            "block": "0x12c9",
+            "encoding": "75 22",
+            "instruction": "jne short 00000000000012F0h",
+            "target": "0x12f0",
+            "targetOffset": "0x40",
+            "targetInstruction": "jmp near ptr 0000000000001080h",
+            "fallthrough": "0x12ce",
+            "fallthroughInstruction": "xor eax,eax"
+          }
+        },
+        {
+          "kind": "instruction-encoding",
+          "offset": "0x1e",
+          "original": {
+            "address": "0x12ce",
+            "block": "0x12ce",
+            "encoding": "e9 ad fd ff ff",
+            "instruction": "jmp near ptr 0000000000001080h",
+            "target": "0x1080"
+          },
+          "candidate": {
+            "address": "0x12ce",
+            "block": "0x12ce",
+            "encoding": "31 c0",
+            "instruction": "xor eax,eax"
+          }
+        },
+        {
+          "kind": "instruction-boundary",
+          "offset": "0x20",
+          "original": null,
+          "candidate": {
+            "address": "0x12d0",
+            "block": "0x12ce",
+            "encoding": "c3",
+            "instruction": "ret"
+          }
+        }
+      ]
+    },
+    {
+      "name": "call_zopen64",
+      "address": "0x1300",
+      "candidateAddress": "0x1310",
+      "origin": "源码",
+      "originalBytes": 33,
+      "candidateBytes": 21,
+      "encodingEqual": false,
+      "pairing": "name",
+      "addressDelta": 16,
+      "classification": "body-difference",
+      "matchedAtOffset": 3,
+      "originalInstructions": 10,
+      "differences": {
+        "branch-condition": 1,
+        "instruction-encoding": 1,
+        "instruction-boundary": 7
+      },
+      "evidence": [
+        {
+          "kind": "branch-condition",
+          "offset": "0xa",
+          "original": {
+            "address": "0x130a",
+            "block": "0x1300",
+            "encoding": "74 0c",
+            "instruction": "je short 0000000000001318h",
+            "target": "0x1318",
+            "targetOffset": "0x18",
+            "targetInstruction": "mov rax,[rdi+40h]",
+            "fallthrough": "0x130c",
+            "fallthroughInstruction": "mov rdi,rcx"
+          },
+          "candidate": {
+            "address": "0x131a",
+            "block": "0x1310",
+            "encoding": "75 04",
+            "instruction": "jne short 0000000000001320h",
+            "target": "0x1320",
+            "targetOffset": "0x10",
+            "targetInstruction": "mov rdi,rcx",
+            "fallthrough": "0x131c",
+            "fallthroughInstruction": "mov rax,[rdi+40h]"
+          }
+        },
+        {
+          "kind": "instruction-encoding",
+          "offset": "0xc",
+          "original": {
+            "address": "0x130c",
+            "block": "0x130c",
+            "encoding": "48 89 cf",
+            "instruction": "mov rdi,rcx"
+          },
+          "candidate": {
+            "address": "0x131c",
+            "block": "0x131c",
+            "encoding": "48 8b 47 40",
+            "instruction": "mov rax,[rdi+40h]"
+          }
+        },
+        {
+          "kind": "instruction-boundary",
+          "offset": "0xf",
+          "original": {
+            "address": "0x130f",
+            "block": "0x130c",
+            "encoding": "ff e0",
+            "instruction": "jmp rax"
+          },
+          "candidate": null
+        }
+      ]
+    },
+    {
+      "name": "call_zseek64",
+      "address": "0x1330",
+      "candidateAddress": "0x1330",
+      "origin": "源码",
+      "originalBytes": 33,
+      "candidateBytes": 22,
+      "encodingEqual": false,
+      "pairing": "name",
+      "addressDelta": 0,
+      "classification": "body-difference",
+      "matchedAtOffset": 3,
+      "originalInstructions": 10,
+      "differences": {
+        "branch-condition": 1,
+        "instruction-encoding": 1,
+        "instruction-boundary": 7
+      },
+      "evidence": [
+        {
+          "kind": "branch-condition",
+          "offset": "0xb",
+          "original": {
+            "address": "0x133b",
+            "block": "0x1330",
+            "encoding": "74 0b",
+            "instruction": "je short 0000000000001348h",
+            "target": "0x1348",
+            "targetOffset": "0x18",
+            "targetInstruction": "mov rax,[rdi+50h]",
+            "fallthrough": "0x133d",
+            "fallthroughInstruction": "mov rdi,r8"
+          },
+          "candidate": {
+            "address": "0x133b",
+            "block": "0x1330",
+            "encoding": "75 04",
+            "instruction": "jne short 0000000000001341h",
+            "target": "0x1341",
+            "targetOffset": "0x11",
+            "targetInstruction": "mov rdi,r8",
+            "fallthrough": "0x133d",
+            "fallthroughInstruction": "mov rax,[rdi+50h]"
+          }
+        },
+        {
+          "kind": "instruction-encoding",
+          "offset": "0xd",
+          "original": {
+            "address": "0x133d",
+            "block": "0x133d",
+            "encoding": "4c 89 c7",
+            "instruction": "mov rdi,r8"
+          },
+          "candidate": {
+            "address": "0x133d",
+            "block": "0x133d",
+            "encoding": "48 8b 47 50",
+            "instruction": "mov rax,[rdi+50h]"
+          }
+        },
+        {
+          "kind": "instruction-boundary",
+          "offset": "0x10",
+          "original": {
+            "address": "0x1340",
+            "block": "0x133d",
+            "encoding": "ff e0",
+            "instruction": "jmp rax"
+          },
+          "candidate": null
+        }
+      ]
+    },
+    {
+      "name": "call_ztell64",
+      "address": "0x1360",
+      "candidateAddress": "0x1350",
+      "origin": "源码",
+      "originalBytes": 61,
+      "candidateBytes": 61,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": -16,
+      "classification": "moved",
+      "matchedAtOffset": 17,
+      "originalInstructions": 17
+    },
+    {
+      "name": "fill_zlib_filefunc64_32_def_from_filefunc32",
+      "address": "0x13a0",
+      "candidateAddress": "0x1390",
+      "origin": "源码",
+      "originalBytes": 87,
+      "candidateBytes": 87,
+      "encodingEqual": true,
+      "pairing": "name",
+      "addressDelta": -16,
+      "classification": "moved",
+      "matchedAtOffset": 20,
+      "originalInstructions": 20
+    },
+    {
+      "name": "fill_fopen_filefunc",
+      "address": "0x1400",
+      "candidateAddress": "0x13f0",
+      "origin": "源码",
+      "originalBytes": 103,
+      "candidateBytes": 103,
+      "encodingEqual": false,
+      "pairing": "name",
+      "addressDelta": -16,
+      "classification": "pc-relative-only",
+      "matchedAtOffset": 12,
+      "originalInstructions": 19,
+      "differences": {
+        "pc-displacement": 7
+      },
+      "evidence": [
+        {
+          "kind": "pc-displacement",
+          "offset": "0x0",
+          "original": {
+            "address": "0x1400",
+            "block": "0x1400",
+            "encoding": "48 8d 05 f9 fd ff ff",
+            "instruction": "lea rax,[1200h]",
+            "target": "0x1200"
+          },
+          "candidate": {
+            "address": "0x13f0",
+            "block": "0x13f0",
+            "encoding": "48 8d 05 09 fe ff ff",
+            "instruction": "lea rax,[1200h]",
+            "target": "0x1200"
+          }
+        }
+      ]
+    },
+    {
+      "name": "fill_fopen64_filefunc",
+      "address": "0x1470",
+      "candidateAddress": "0x1460",
+      "origin": "源码",
+      "originalBytes": 103,
+      "candidateBytes": 103,
+      "encodingEqual": false,
+      "pairing": "name",
+      "addressDelta": -16,
+      "classification": "pc-relative-only",
+      "matchedAtOffset": 12,
+      "originalInstructions": 19,
+      "differences": {
+        "pc-displacement": 7
+      },
+      "evidence": [
+        {
+          "kind": "pc-displacement",
+          "offset": "0x0",
+          "original": {
+            "address": "0x1470",
+            "block": "0x1470",
+            "encoding": "48 8d 05 89 fd ff ff",
+            "instruction": "lea rax,[1200h]",
+            "target": "0x1200"
+          },
+          "candidate": {
+            "address": "0x1460",
+            "block": "0x1460",
+            "encoding": "48 8d 05 99 fd ff ff",
+            "instruction": "lea rax,[1200h]",
+            "target": "0x1200"
+          }
+        }
+      ]
+    }
+  ]
+}

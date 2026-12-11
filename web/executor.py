@@ -26,7 +26,7 @@ import toolchains
 
 from elf_verify import (
     compare,
-    compare_units,
+    compare_with_functions,
     digest,
     inspect,
     runtime_units,
@@ -1031,13 +1031,9 @@ class Runner:
     def verify(self, s):
         out = self.attempt(s)
         work = self.folder(s)
-        report = compare(
-            work / "original.so", out / "candidate.so", out / "instructions.jsonl"
-        )
         index = read_json(work / "index.json")
-        extra = runtime_units(work / "original.so")
-        report["units"] = compare_units(
-            work / "original.so", out / "candidate.so", index["units"] + extra
+        report = compare_with_functions(
+            work / "original.so", out / "candidate.so", index["units"], out / "instructions.jsonl"
         )
         original_abi = dynamic_contract(work / "original.so")
         candidate_abi = dynamic_contract(out / "candidate.so")
@@ -1079,32 +1075,20 @@ class Runner:
         )
         if not match and self.recipe_name == "generic":
             selected = set(read_json(out / "units.json"))
-            failed = next(
-                (
-                    u
-                    for u in report["units"]
-                    if not u["encodingEqual"] and u["name"] in selected
-                ),
-                None,
-            )
+            source_rows = [u for u in report["units"][:len(index["units"])] if u["name"] in selected]
+            failed = next((u for u in source_rows if u["classification"] == "body-difference"), None)
+            if failed is None:
+                failed = next((u for u in source_rows if u["pairing"] == "missing"), None)
             if failed:
                 plan = dict(
                     action="repair-function",
                     name=failed["name"],
                     address=failed["address"],
+                    difference=failed,
+                    functionSummary=report["functionSummary"],
+                    sameAddressInstructions=report["instructions"],
+                    originalInstructions=report["originalInstructions"],
                 )
-                with (out / "instructions.jsonl").open() as ledger:
-                    start = int(failed["address"], 16)
-                    stop = start + failed["originalBytes"]
-                    plan["difference"] = next(
-                        (
-                            row
-                            for row in map(json.loads, ledger)
-                            if start <= int(row["address"], 16) < stop
-                            and not row["equal"]
-                        ),
-                        {},
-                    )
                 changes.update(
                     diagnosis=plan, feedback=json.dumps(plan, ensure_ascii=False)
                 )
@@ -1115,7 +1099,7 @@ class Runner:
                         "映射字节相同，指令边界待确认"
                         if report["executableMappingsEqual"]
                         and not report["boundariesConfirmed"]
-                        else "剩余差异见 ABI、缺失声明及布局记录"
+                        else "剩余差异见函数配对、引用目标、链接布局及 ABI 记录"
                     ),
                 )
         if better:

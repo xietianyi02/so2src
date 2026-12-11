@@ -12,7 +12,7 @@ from unittest.mock import patch
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 from executor import Runner, ZIG, safe_source
-from elf_verify import compare, inspect
+from elf_verify import compare, compare_units, inspect
 import independent_verify
 import toolchains
 from workbench import Workspace
@@ -56,8 +56,8 @@ class ToolchainRegression(unittest.TestCase):
     def test_code_and_explicit_data_share_executable_mapping(self):
         source = self.root / "mixed.s"
         source.write_text(
-            ".text\n.globl entry\n.type entry,@function\nentry: ret\n.size entry,.-entry\n"
-            ".type datum,@object\ndatum: .byte 0x0f\n.size datum,.-datum\n"
+            ".text\n.globl entry\n.type entry,@function\nentry: ret\n"
+            ".type datum,@object\ndatum: .byte 0x0f\n.size datum,.-datum\n.size entry,.-entry\n"
         )
         obj, elf = self.root / "mixed.o", self.root / "mixed.so"
         subprocess.run(
@@ -84,6 +84,10 @@ class ToolchainRegression(unittest.TestCase):
             [json.loads(line)["kind"] for line in ledger.read_text().splitlines()],
             ["instruction", "data"],
         )
+        entry, = compare_units(elf, elf, inspect(elf)["units"])
+        self.assertTrue(entry["encodingEqual"])
+        self.assertEqual(entry["classification"], "contains-data")
+        self.assertNotIn("matchedAtOffset", entry)
 
     def test_source_supports_standard_headers_intrinsics_and_abi_attributes(self):
         source = """#include <string.h>

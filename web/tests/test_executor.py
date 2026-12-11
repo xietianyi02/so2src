@@ -10,7 +10,7 @@ from elftools.elf.elffile import ELFFile
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 from executor import safe_source
-from elf_verify import compare, inspect, load_data_checks
+from elf_verify import compare, compare_units, inspect, load_data_checks
 from instruction_view import render as ledger_view
 import json
 from workbench import Workspace
@@ -47,6 +47,20 @@ class ExecutorRegression(unittest.TestCase):
         self.assertFalse(report["exact"])
         self.assertFalse(report["instructionExact"])
         self.assertEqual(report["ranges"][0]["firstDifference"], address)
+
+    def test_unwind_address_alone_does_not_pair_a_changed_anonymous_body(self):
+        original = WEB / "evals/inputs/libsealed_leaf.so"
+        shutil.copyfile(original, self.copy)
+        units = inspect(original)["units"]
+        same, = compare_units(original, self.copy, units)
+        self.assertEqual(same["pairing"], "unwind-address-and-bytes")
+        with self.copy.open("rb") as f:
+            text = ELFFile(f).get_section_by_name(".text")
+            offset = units[0]["address"] - text["sh_addr"]
+        self.flip(".text", offset)
+        changed, = compare_units(original, self.copy, units)
+        self.assertEqual(changed["classification"], "unpaired")
+        self.assertEqual(changed["pairing"], "unconfirmed-unwind")
 
     def test_mismatch_does_not_hide_later_instruction_rows(self):
         self.flip(".text", 4)

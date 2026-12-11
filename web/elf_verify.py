@@ -1,11 +1,14 @@
 """Static evidence and independent comparison of final Linux shared objects."""
 
+from bisect import bisect_right
+from collections import Counter, defaultdict
 from hashlib import sha256, file_digest
 from pathlib import Path
 import json
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 from elftools.elf.elffile import ELFFile
+from function_diff import diagnose
 
 
 def digest(path):
@@ -253,8 +256,6 @@ def compare(original, candidate, detail=None):
     x, y = next(l, None), next(r, None)
     matches = old_count = new_count = total = unknown = matched_bytes = 0
     preview = []
-    from bisect import bisect_right
-
     bases = sorted(left)
     spans_by_base = {int(v["address"], 16): v for v in spans}
     writer = detail.open("w") if detail else None
@@ -331,46 +332,83 @@ def compare(original, candidate, detail=None):
 
 
 def compare_units(original, candidate, units):
-    names = {unit["name"] for unit in units}
+    def data_overlap(path):
+        bounds = []
+        for start, stop in data_ranges(path):
+            if bounds and start <= bounds[-1]:
+                bounds[-1] = max(bounds[-1], stop)
+            else:
+                bounds.extend((start, stop))
+
+        def overlaps(addr, size):
+            i = bisect_right(bounds, addr)
+            return i % 2 == 1 or (i < len(bounds) and bounds[i] < addr + size)
+
+        return overlaps
+
+    original_data, candidate_data = data_overlap(original), data_overlap(candidate)
+    entries = defaultdict(set)
+    for unit in units:
+        entries[unit["name"]].add(unit["address"])
     with original.open("rb") as left_file, candidate.open("rb") as right_file:
         left, right = ELFFile(left_file), ELFFile(right_file)
-        targets = {}
+        targets = defaultdict(set)
         for name in (".dynsym", ".symtab"):
             table = right.get_section_by_name(name)
             if table is not None:
                 for sym in table.iter_symbols():
                     if (
-                        sym.name in names
+                        sym.name in entries
                         and sym["st_info"]["type"] == "STT_FUNC"
+                        and isinstance(sym["st_shndx"], int)
                         and sym["st_size"]
                     ):
-                        targets[sym.name] = (sym["st_value"], sym["st_size"])
+                        targets[sym.name].add((sym["st_value"], sym["st_size"]))
 
         for unit in runtime_units(candidate):
-            targets[unit["name"]] = (unit["address"], unit["size"])
+            targets[unit["name"]].add((unit["address"], unit["size"]))
 
+        unwind = {}
         if any(
             u.get("origin") == ".eh_frame" and u["name"] not in targets for u in units
         ):
             for candidate_unit in inspect(candidate)["units"]:
-                targets.setdefault(
-                    candidate_unit["name"],
-                    (candidate_unit["address"], candidate_unit["size"]),
-                )
+                if candidate_unit.get("origin") == ".eh_frame":
+                    unwind[candidate_unit["address"]] = candidate_unit
 
         def region(elf, stream, addr, size):
             off = next(elf.address_offsets(addr, size), None)
             if off is None:
                 return None
             stream.seek(off)
-            return stream.read(size)
+            raw = stream.read(size)
+            return raw if len(raw) == size else None
 
         rows = []
         for u in units:
             addr, size = u["address"], u["size"]
-            target = targets.get(u["name"])
             old = region(left, left_file, addr, size)
+            options = targets.get(u["name"], set())
+            target = None
+            pairing = "missing"
+            if len(options) > 1 or len(entries[u["name"]]) > 1:
+                pairing = "ambiguous-name"
+                if (addr, size) in options and old is not None and old == region(right, right_file, addr, size):
+                    target, pairing = (addr, size), "name-address-and-bytes"
+            elif options:
+                target = next(iter(options))
+                pairing = "name"
+            elif addr in unwind and unwind[addr]["name"] == u["name"]:
+                # An address-derived name alone cannot identify a changed stripped function.
+                pairing = "unconfirmed-unwind"
+                span = (addr, unwind[addr]["size"])
+                if old is not None and old == region(right, right_file, *span):
+                    target, pairing = span, "unwind-address-and-bytes"
             new = region(right, right_file, *target) if target else None
+            if old is not None and new is not None and (original_data(addr, size) or candidate_data(*target)):
+                diagnosis = dict(classification="contains-data", addressDelta=target[0] - addr)
+            else:
+                diagnosis = diagnose(old, addr, new, target[0] if target else None)
             rows.append(
                 dict(
                     name=u["name"],
@@ -380,9 +418,24 @@ def compare_units(original, candidate, units):
                     originalBytes=size,
                     candidateBytes=len(new) if new is not None else 0,
                     encodingEqual=old is not None and old == new,
+                    pairing=pairing,
+                    **diagnosis,
                 )
             )
         return rows
+
+
+def compare_with_functions(original, candidate, source_units, ledger=None):
+    report = compare(original, candidate, ledger)
+    rows = compare_units(original, candidate, source_units + runtime_units(original))
+    source = rows[:len(source_units)]
+    measured = [u for u in source if "matchedAtOffset" in u]
+    report.update(units=rows, functionSummary=dict(
+        total=len(source), counts=dict(Counter(u["classification"] for u in source)),
+        measured=len(measured), matchedAtOffset=sum(u["matchedAtOffset"] for u in measured),
+        originalInstructions=sum(u["originalInstructions"] for u in measured),
+    ))
+    return report
 
 
 def runtime_units(path):
@@ -529,3 +582,16 @@ def load_data_checks(original, candidate):
         candidateRelocations=len(rb),
         compatible=all(fields.values()) and ra == rb,
     )
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="按函数入口和整库虚拟地址比较两个已链接 ELF")
+    parser.add_argument("original", type=Path)
+    parser.add_argument("candidate", type=Path)
+    args = parser.parse_args()
+    report = compare_with_functions(args.original, args.candidate, inspect(args.original)["units"])
+    keys = ("originalSha", "candidateSha", "instructionExact", "instructions",
+            "originalInstructions", "candidateInstructions", "functionSummary", "units")
+    print(json.dumps({k: report[k] for k in keys}, ensure_ascii=False, indent=2))
