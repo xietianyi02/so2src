@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "groups": {
+    "holdout": {
+      "libraries": 3,
+      "passed": 3,
+      "passRate": 1.0,
+      "matchedBytes": 94,
+      "originalBytes": 94,
+      "byteCoverage": 1.0,
+      "seconds": 35.23
+    }
+  },
+  "tags": {
+    "holdout": {
+      "C": {
+        "libraries": 2,
+        "passed": 2,
+        "passRate": 1.0,
+        "matchedBytes": 46,
+        "originalBytes": 46,
+        "byteCoverage": 1.0,
+        "seconds": 22.838
+      },
+      "C++": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 48,
+        "originalBytes": 48,
+        "byteCoverage": 1.0,
+        "seconds": 12.392
+      },
+      "DT_NEEDED": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 48,
+        "originalBytes": 48,
+        "byteCoverage": 1.0,
+        "seconds": 12.392
+      },
+      "stripped": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 7,
+        "originalBytes": 7,
+        "byteCoverage": 1.0,
+        "seconds": 10.534
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "libquartz_word.so",
+      "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+      "group": "holdout",
+      "recipe": "generic",
+      "tags": [
+        "C"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 39,
+      "originalBytes": 39,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 2,
+        "verifiedDependencies": 301,
+        "sha256": "ef8bab96e61f6e2df88d1207a03f65840a35a1007b9f22113f3298e289e400d0"
+      },
+      "independentExact": true,
+      "seconds": 12.304,
+      "directory": "libquartz_word.so-c8da05759689"
+    },
+    {
+      "name": "libsealed_leaf.so",
+      "inputSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+      "group": "holdout",
+      "recipe": "generic",
+      "tags": [
+        "C",
+        "stripped"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 7,
+      "originalBytes": 7,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 2,
+        "verifiedDependencies": 301,
+        "sha256": "a527cd3baf8aa90fb6b7b91e8e022316460bbb96f763bc5a8d455757f6294f9c"
+      },
+      "independentExact": true,
+      "seconds": 10.534,
+      "directory": "libsealed_leaf.so-10d39d4c3209"
+    },
+    {
+      "name": "libmeter_client.so",
+      "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+      "group": "holdout",
+      "recipe": "generic",
+      "tags": [
+        "C++",
+        "DT_NEEDED"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 48,
+      "originalBytes": 48,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 2,
+        "verifiedDependencies": 302,
+        "sha256": "373ea742733a1891c75abebc2104e8941c9ca213a6fccdc95302b0f4403ddbca"
+      },
+      "independentExact": true,
+      "seconds": 12.392,
+      "directory": "libmeter_client.so-bb57439a590c"
+    }
+  ],
+  "regressions": []
+}

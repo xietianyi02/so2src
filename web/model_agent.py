@@ -11,7 +11,8 @@ import tomllib
 BUNDLED = Path(
     "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 )
-INSTRUCTIONS = """Recover the supplied functions for Linux x86-64 as one compilable C translation unit.
+INSTRUCTIONS = """Recover the supplied functions for Linux x86-64 as one compilable translation unit in the supplied toolchain language.
+In C++ preserve ABI linkage for both plain C imports and Itanium C++ symbols.
 Preserve each supplied ELF symbol name, function order, instruction widths and behavior.
 Use the assembly, ELF imports, and mangled ABI evidence to correct the pseudocode.
 In C use the supplied linker name as the identifier, including mangled names. Recover

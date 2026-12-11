@@ -39,7 +39,7 @@ class ExecutorRegression(unittest.TestCase):
         valid = "#include <stdint.h>\nuint32_t f(uint32_t x) {return x;}\n"
         self.assertEqual(safe_source(valid), valid)
         with self.assertRaises(ValueError):
-            safe_source(valid.replace("stdint.h", "custom.h"))
+            safe_source(valid.replace("<stdint.h>", '"custom.h"'))
 
     def test_one_immediate_byte_is_a_failure(self):
         address = self.flip(".text", 4)

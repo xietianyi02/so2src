@@ -27,7 +27,10 @@ class ToolchainRegression(unittest.TestCase):
     def test_explicit_build_record_requires_matching_compiler(self):
         info = inspect(WEB / "evals/inputs/libquartz_word.so")
         # A known record pins both tools, even when tracing a newer compiler is convenient.
-        with patch.object(
+        catalog = self.root / "build-record.json"
+        catalog.write_text(json.dumps({"inputs": {info["sha256"]: {
+            "profile": "host-clang-lld", "compiler": "original compiler", "linker": "original linker"}}}))
+        with patch.dict(os.environ, SO2SRC_TOOLCHAINS=str(catalog)), patch.object(
             toolchains,
             "host_versions",
             return_value={"compiler": "other", "linker": "other"},

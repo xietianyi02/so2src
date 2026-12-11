@@ -1,0 +1,1036 @@
+[
+  {
+    "turn": 1,
+    "trials": [
+      {
+        "flags": [
+          "-O2"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0418,
+        "linkSeconds": 0.0451,
+        "linkScore": [
+          1,
+          20,
+          9,
+          39
+        ],
+        "matchedBytes": 39
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0436
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0434
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0617
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0612
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0622
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0453
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -15
+        ],
+        "objectSeconds": 0.0452
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -12
+        ],
+        "objectSeconds": 0.0442,
+        "linkSeconds": 0.0448,
+        "linkScore": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "matchedBytes": 0
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0413
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0412,
+        "linkSeconds": 0.0448,
+        "linkScore": [
+          0,
+          20,
+          9,
+          0
+        ],
+        "matchedBytes": 0
+      },
+      {
+        "flags": [
+          "-Os"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0424
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0424
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0442
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0435
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0433
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0421
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -15
+        ],
+        "objectSeconds": 0.0433
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -12
+        ],
+        "objectSeconds": 0.0428
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0421
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0427
+      },
+      {
+        "flags": [
+          "-O1"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0435
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0423
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0434
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0441
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0425
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.043
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -15
+        ],
+        "objectSeconds": 0.0429
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -12
+        ],
+        "objectSeconds": 0.0421
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0433
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0462
+      },
+      {
+        "flags": [
+          "-O3"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0438
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.045
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0439
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0422
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0436
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.043
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -15
+        ],
+        "objectSeconds": 0.0443
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -12
+        ],
+        "objectSeconds": 0.0435
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          20,
+          9,
+          0
+        ],
+        "objectSeconds": 0.0442
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -28
+        ],
+        "objectSeconds": 0.0428
+      },
+      {
+        "flags": [
+          "-O0"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -35
+        ],
+        "objectSeconds": 0.0418
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -28
+        ],
+        "objectSeconds": 0.0409
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -28
+        ],
+        "objectSeconds": 0.0403
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -35
+        ],
+        "objectSeconds": 0.0417
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -35
+        ],
+        "objectSeconds": 0.0407
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -28
+        ],
+        "objectSeconds": 0.0412
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -35
+        ],
+        "objectSeconds": 0.0411
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -40
+        ],
+        "objectSeconds": 0.0409
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "quartz_fold",
+          "quartz_slot",
+          "quartz_advance"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -28
+        ],
+        "objectSeconds": 0.0402
+      }
+    ]
+  }
+]

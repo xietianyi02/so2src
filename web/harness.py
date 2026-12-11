@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from zipfile import ZipFile
 
+from elf_verify import dynamic_contract
 from executor import Runner, ZIG, write_json
 from independent_verify import mappings, sha256
 from workbench import Workspace
@@ -35,12 +36,9 @@ def cases_for(args):
     seen = set()
     cases = []
     known_inputs = {}
-    if suite.get("blind"):
-        catalogs = [Path(__file__).parent / "evals/toolchains.json"]
-        if os.environ.get("SO2SRC_TOOLCHAINS"):
-            catalogs.append(Path(os.environ["SO2SRC_TOOLCHAINS"]))
-        for catalog in catalogs:
-            known_inputs.update(json.loads(catalog.read_text()).get("inputs", {}))
+    catalog = os.environ.get("SO2SRC_TOOLCHAINS")
+    if catalog and (suite.get("blind") or any(c["group"] == "holdout" for c in suite["cases"])):
+        known_inputs = json.loads(Path(catalog).read_text()).get("inputs", {})
     for entry in suite["cases"]:
         path = (args.suite.parent / entry["path"]).resolve()
         fingerprint = sha256(path)
@@ -51,7 +49,7 @@ def cases_for(args):
             recipe != "flash" or entry["group"] != "specialized" or fingerprint != flash.FINGERPRINT
         ):
             raise ValueError("专用配方只接受显式登记的专用回归输入")
-        if suite.get("blind") and (entry["group"] != "holdout" or fingerprint in known_inputs):
+        if (suite.get("blind") and entry["group"] != "holdout") or (entry["group"] == "holdout" and fingerprint in known_inputs):
             raise ValueError("盲测只接受无预置构建记录的留出样本")
         if entry["group"] == "holdout" and fingerprint == flash.FINGERPRINT:
             raise ValueError("已知专用规则输入不能进入留出组")
@@ -76,6 +74,13 @@ def run_case(case, output, workspace, runner):
         originalBytes=0,
     )
     try:
+        if case["group"] == "single":
+            for name in dynamic_contract(path)["needed"]:
+                if Path(name).name == name:
+                    sibling = (path.parent / name).resolve()
+                    if sibling.parent == path.parent and sibling.is_file() and sibling != path:
+                        with sibling.open("rb") as lib:
+                            workspace.import_file(name, lib, sibling.stat().st_size)
         result["originalBytes"] = sum(len(v[2]) for v in mappings(path).values())
         with path.open("rb") as stream:
             item = workspace.import_file(path.name, stream, path.stat().st_size)
@@ -250,7 +255,8 @@ def main():
     modules = [
         "executor.py",
         "toolchains.py",
-        "evals/toolchains.json",
+        "source_safety.py",
+        "leaf_probe.py",
         "model_agent.py",
         "diagnostics.py",
         "elf_verify.py",

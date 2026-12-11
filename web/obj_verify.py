@@ -178,7 +178,7 @@ class Image:
         )
 
 
-def compare_body(original, obj, unit, span):
+def compare_body(original, obj, unit, span, *, assembly=True):
     sec, start, size = span
     base = unit["address"]
     text, off = original.locate(base)
@@ -246,7 +246,7 @@ def compare_body(original, obj, unit, span):
     result["object_exact"] = len(old) == size == result[
         "matchedBytes"
     ] and consumed == set(offsets)
-    if not result["object_exact"]:
+    if assembly and not result["object_exact"]:
         result["assembly"] = [
             dict(
                 offset=hex(offset),
@@ -322,15 +322,26 @@ def linked_symbols(obj, linked_elf, linked_units):
     return result
 
 
+def object_reports(left, obj, units, selected=None):
+    reports = {}
+    names = Counter(u["name"] for u in units)
+    for u in units:
+        name = u["name"]
+        if selected is not None and name not in selected:
+            continue
+        spans = obj.functions[name]
+        if len(spans) == 1 and names[name] == 1:
+            reports[name] = compare_body(left, obj, u, spans[0], assembly=selected is None)
+    return reports
+
+
+def probe(original, object_path, units, selected):
+    """Score just the named functions, retaining the full ELF target-identity map."""
+    with original.open("rb") as a, object_path.open("rb") as b:
+        return object_reports(Image(ELFFile(a), units), Image(ELFFile(b)), units, selected)
+
+
 def verify(original, object_path, units, candidate, linked_units):
-    with original.open("rb") as a, object_path.open("rb") as b, candidate.open(
-        "rb"
-    ) as c:
+    with original.open("rb") as a, object_path.open("rb") as b, candidate.open("rb") as c:
         left, obj = Image(ELFFile(a), units), Image(ELFFile(b))
-        reports = {}
-        names = Counter(u["name"] for u in units)
-        for u in units:
-            spans = obj.functions[u["name"]]
-            if len(spans) == 1 and names[u["name"]] == 1:
-                reports[u["name"]] = compare_body(left, obj, u, spans[0])
-        return reports, linked_symbols(obj, ELFFile(c), linked_units)
+        return object_reports(left, obj, units), linked_symbols(obj, ELFFile(c), linked_units)

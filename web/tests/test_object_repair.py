@@ -203,6 +203,7 @@ class ObjectRepairRegression(unittest.TestCase):
             self.assertIn("return x+8;", (second / "candidate.c").read_text())
             (failed,) = state["rejectedAttempts"]["b"]
             self.assertEqual(failed["hypothesis"], "constant 9")
+            self.assertEqual(failed["resulting_diff_summary"]["stage"], "object")
             self.assertEqual(len(failed["code_sha256"]), 64)
             self.assertTrue(requests["a"]["comparison"]["assembly"])
             logs, _ = runner.compile_attempt(state, second, info, "-O2", [])

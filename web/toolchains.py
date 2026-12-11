@@ -90,10 +90,6 @@ def select(info):
     catalog = json.loads(Path(config).read_text()) if config else {}
     profiles = catalog.get("profiles", {})
     record = catalog.get("inputs", {}).get(info["sha256"], {})
-    if not record:
-        reference = Path(__file__).with_name("evals") / "toolchains.json"
-        bundled = json.loads(reference.read_text())
-        record = bundled["inputs"].get(info["sha256"], {})
     evidence = info["producers"] + info["comments"]
     if record:
         key = record["profile"]
@@ -134,7 +130,15 @@ def select(info):
                     + " / ".join(known + linker_ids)
                 )
             route = "elf-fingerprint" if known else "host-candidate"
+    language = record.get("language", profile.get("language", info.get("language", "c")))
+    if language not in ("c", "c++"):
+        raise ValueError("工具链语言必须为 c 或 c++")
     profile = dict(profile, route=route)
+    if language == "c++" and profile["kind"] in ("native", "oci"):
+        cc = profile.get("cc", "gcc")
+        driver = profile.get("cxx") or re.sub(r"gcc(?=(-[0-9.]+)?$)", "g++", cc)
+        if profile["kind"] == "oci" or shutil.which(driver):
+            profile["cc"] = driver
     if profile["kind"] == "oci":
         # Resolve mutable tags once. The package and every subsequent attempt use the image ID.
         image = profile["image"]
@@ -195,7 +199,8 @@ def select(info):
         raise ValueError("工具链参数须为字符串数组")
     return dict(
         profile,
-        language=record.get("language", profile.get("language", "c")),
+        language=language,
+        compilerHints=info.get("compilerHints", {}),
         cflags=flags,
         ldflags=link,
         flagsKnown="cflags" in record,
@@ -207,12 +212,36 @@ def variants(profile):
     if profile.get("flagsKnown"):
         return
     base = profile.get("cflags", [])
-    for opt, frame, cf in itertools.product(
-        ("-O2", "-Os", "-O1", "-O3", "-O0"),
-        ("", "-fno-omit-frame-pointer", "-fomit-frame-pointer"),
-        ("", "-fcf-protection=full", "-fcf-protection=none"),
-    ):
-        yield [*base, opt, *filter(None, (frame, cf))]
+    hints = profile.get("compilerHints", {})
+    # Probe the observed combination at every optimization level. Also retain
+    # compiler defaults and alternatives for evidence that source shape can mimic.
+    frame = "-fno-omit-frame-pointer" if hints.get("framePointers") else "-fomit-frame-pointer"
+    cf = "-fcf-protection=full" if hints.get("endbrEntries") else "-fcf-protection=none"
+    stack = "-fstack-protector-strong" if hints.get("stackCanaries") else "-fno-stack-protector"
+    observed = [frame, cf, stack]
+    if hints.get("gotCalls"):
+        observed.append("-fno-plt")
+    if hints.get("v3Functions"):
+        observed.append("-march=x86-64-v3")
+    modes = [observed, [], [frame, cf], [frame], [cf], [stack],
+             [*observed, "-fno-semantic-interposition"]]
+    if hints:
+        opposites = ["-fomit-frame-pointer" if hints.get("framePointers") else "-fno-omit-frame-pointer",
+                     "-fcf-protection=none" if hints.get("endbrEntries") else "-fcf-protection=full",
+                     "-fno-stack-protector" if hints.get("stackCanaries") else "-fstack-protector-strong"]
+        for i, option in enumerate(opposites):
+            modes.append([*observed[:i], option, *observed[i+1:]])
+    else:
+        modes = [list(filter(None, pair)) for pair in itertools.product(
+            ("", "-fno-omit-frame-pointer", "-fomit-frame-pointer"),
+            ("", "-fcf-protection=full", "-fcf-protection=none"))]
+    seen = set()
+    for opt in ("-O2", "-Os", "-O1", "-O3", "-O0"):
+        for extra in modes:
+            flags = [*base, opt, *extra]
+            if tuple(flags) not in seen:
+                seen.add(tuple(flags))
+                yield flags
 
 
 def default_data():

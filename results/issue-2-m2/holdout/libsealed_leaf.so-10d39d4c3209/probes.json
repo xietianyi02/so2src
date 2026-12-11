@@ -1,0 +1,936 @@
+[
+  {
+    "turn": 1,
+    "trials": [
+      {
+        "flags": [
+          "-O2"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0463,
+        "linkSeconds": 0.058,
+        "linkScore": [
+          1,
+          7,
+          3,
+          7
+        ],
+        "matchedBytes": 7
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0553
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0525
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0547
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0508
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.059
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0522
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -5
+        ],
+        "objectSeconds": 0.0523
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0504
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0488
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0562,
+        "linkSeconds": 0.0562,
+        "linkScore": [
+          0,
+          7,
+          3,
+          0
+        ],
+        "matchedBytes": 0
+      },
+      {
+        "flags": [
+          "-Os"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0494
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0491
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0476
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.059
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0505
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0577
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -5
+        ],
+        "objectSeconds": 0.0539
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0498
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0486
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0554
+      },
+      {
+        "flags": [
+          "-O1"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0523
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0487
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0556
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0502
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0595
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0516
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -5
+        ],
+        "objectSeconds": 0.0442
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0512
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0533
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0516
+      },
+      {
+        "flags": [
+          "-O3"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0528
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0547
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.056
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0646
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0466
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.055
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -5
+        ],
+        "objectSeconds": 0.0619
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0507
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          7,
+          3,
+          0
+        ],
+        "objectSeconds": 0.0599
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0504,
+        "linkSeconds": 0.0585,
+        "linkScore": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "matchedBytes": 0
+      },
+      {
+        "flags": [
+          "-O0"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -6
+        ],
+        "objectSeconds": 0.0528
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0555
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0694
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -6
+        ],
+        "objectSeconds": 0.0665
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -6
+        ],
+        "objectSeconds": 0.0553
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0666
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -6
+        ],
+        "objectSeconds": 0.0523
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -7
+        ],
+        "objectSeconds": 0.0605
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "sub_1260"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0527
+      }
+    ]
+  }
+]

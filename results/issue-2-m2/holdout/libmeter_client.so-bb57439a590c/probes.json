@@ -1,0 +1,936 @@
+[
+  {
+    "turn": 1,
+    "trials": [
+      {
+        "flags": [
+          "-O2"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0564,
+        "linkSeconds": 0.0491,
+        "linkScore": [
+          1,
+          10,
+          5,
+          48
+        ],
+        "matchedBytes": 48
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0538
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0563
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0485
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0565
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.063
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0491
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0484,
+        "linkSeconds": 0.0486,
+        "linkScore": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "matchedBytes": 0
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0538
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0464
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0535,
+        "linkSeconds": 0.049,
+        "linkScore": [
+          0,
+          10,
+          4,
+          32
+        ],
+        "matchedBytes": 32
+      },
+      {
+        "flags": [
+          "-Os"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0502
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0529
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0486
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0494
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0523
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0512
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0517
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0609
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0511
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0621
+      },
+      {
+        "flags": [
+          "-O1"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0585
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0561
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0497
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0573
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0537
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0511
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0614
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0488
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0442
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0441
+      },
+      {
+        "flags": [
+          "-O3"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0399
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.043
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0433
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0439
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0444
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0427
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -3
+        ],
+        "objectSeconds": 0.0474
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -4
+        ],
+        "objectSeconds": 0.0403
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          10,
+          5,
+          0
+        ],
+        "objectSeconds": 0.0423
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -25
+        ],
+        "objectSeconds": 0.0422
+      },
+      {
+        "flags": [
+          "-O0"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -26
+        ],
+        "objectSeconds": 0.0423
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -25
+        ],
+        "objectSeconds": 0.041
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -25
+        ],
+        "objectSeconds": 0.0411
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -26
+        ],
+        "objectSeconds": 0.042
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -26
+        ],
+        "objectSeconds": 0.0424
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -25
+        ],
+        "objectSeconds": 0.0424
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -26
+        ],
+        "objectSeconds": 0.042
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -29
+        ],
+        "objectSeconds": 0.0397
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": false,
+        "functions": [
+          "_ZN5Meter7measureEj"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -25
+        ],
+        "objectSeconds": 0.0384
+      }
+    ]
+  }
+]

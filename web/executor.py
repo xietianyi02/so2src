@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from tempfile import TemporaryDirectory
+from time import monotonic
 import difflib
 import fcntl
 from functools import lru_cache, partial
@@ -33,7 +34,10 @@ from elf_verify import (
     dynamic_contract,
     load_data_checks,
 )
+import leaf_probe
+import obj_verify
 import source_batches
+from source_safety import check_expanded, safe_source
 import diagnostics
 import model_agent
 import rebuild as package
@@ -137,45 +141,6 @@ def tool_versions():
             output["stdout"] or output["stderr"] or "无版本输出"
         ).splitlines()[0]
     return versions
-
-
-def safe_source(text, *, declarations=False):
-    text = text.strip()
-    if text.startswith("```"):
-        block = re.fullmatch(r"```(?:c|cpp)?\s*\n(.*?)\n```", text, re.S | re.I)
-        text = block[1] if block else ""
-    if not text or (not declarations and "{" not in text):
-        raise ValueError("没有取得完整的 C 函数定义")
-    # Clang supplies these standard headers from its own resource directory.
-    # Check other directives against the remaining text, then compile the original proposal.
-    body = re.sub(
-        r"^[ \t]*#[ \t]*include[ \t]*<(?:stdint|stdbool|stddef|limits|string|stdlib|stdio|math|pthread|unistd|time|errno|wchar|float|inttypes|stdatomic|stdarg|sys/types)\.h>[ \t]*$",
-        "",
-        text,
-        flags=re.M,
-    )
-
-    # Permit common source-level ABI attributes and arithmetic/compiler intrinsics.
-    body = re.sub(
-        r'__attribute__\s*\(\(\s*(?:visibility\("(?:default|hidden|protected)"\)|packed|noinline|used|aligned\(\d+\))\s*\)\)',
-        "",
-        body,
-    )
-    body = re.sub(
-        r"\b__builtin_(?:bswap(?:16|32|64)|(?:clz|ctz|popcount)(?:l|ll)?|expect|memcpy|memset|offsetof)\b",
-        "intrinsic",
-        body,
-    )
-    if chr(92) + "\n" in body or "??" in body:
-        raise ValueError("候选包含不受支持的预处理续行")
-    body = re.sub(r'"(?:[^"\\\n]|\\.)*"', '""', body)
-    if re.search(
-        r"[#\\]|%:|\?\?|\b(?:asm|__asm(?:__)?|__attribute(?:__)?|_Pragma|__pragma|__builtin_\w*)\b",
-        body,
-        re.I,
-    ):
-        raise ValueError("候选包含不受支持的编译指令、汇编或外部输入")
-    return text.strip() + "\n"
 
 
 class Runner:
@@ -382,7 +347,7 @@ class Runner:
                         name=u["name"],
                         address=hex(u["address"]),
                         asm=u["asm"],
-                        code=safe_source(fn["code"]),
+                        code=safe_source(fn["code"], language=profile["language"]),
                         hidden=u.get("hidden", False),
                     )
                 )
@@ -404,7 +369,7 @@ class Runner:
             toolchain=profile,
             compilerEvidence={
                 k: info[k]
-                for k in ("commandLines", "versionRequirements", "endbrFunctions")
+                for k in ("commandLines", "versionRequirements", "endbrFunctions", "compilerHints", "cxxEvidence")
             },
             producers=info["producers"],
             comments=info["comments"],
@@ -538,7 +503,7 @@ class Runner:
         if len(groups) > 1:
             return source_batches.assemble(groups, context, lookup, model_agent.generate, safe_source)
         proposal, call = model_agent.generate(dict(context, functions=groups[0]), lookup)
-        return safe_source(proposal), dict(call, batches=1)
+        return safe_source(proposal, language=profile.get("language", "c")), dict(call, batches=1)
 
     def source(self, s):
         if s.get("diagnosis", {}).get("action") in ("repair-functions", "repair-layout"):
@@ -633,7 +598,7 @@ class Runner:
                     reason=str(exc),
                 ), dict(agent="OpenAI Codex", error=str(exc))
             try:
-                proposal = safe_source(generated)
+                proposal = safe_source(generated, language=language)
                 if span and interface is not None:
                     shared = source_batches.shared_declarations(interface, language, ())
                     proposal = source_batches.definition(proposal, plan["name"], language, shared)
@@ -664,7 +629,7 @@ class Runner:
         if previous and (span or plan.get("action") == "resolve-imports"):
             names = read_json(self.attempt(s) / "units.json")
         if span and not source_map and previous == baseline and requested[0]["code"]:
-            native = safe_source(requested[0]["code"])
+            native = safe_source(requested[0]["code"], language=language)
             raw = previous.encode()
             baseline = (raw[: span[0]] + native.encode() + raw[span[1] :]).decode()
             agent = "函数诊断 · 比较反编译定义"
@@ -679,7 +644,7 @@ class Runner:
                 plan,
             )
         write_json(out / "units.json", names)
-        source = safe_source(baseline)
+        source = safe_source(baseline, language=language)
         write(out / "candidate.c", source)
         if source_map and (not span or model_call and model_call.get("accepted")):
             if span:
@@ -745,23 +710,18 @@ class Runner:
                 raise ValueError("无效的动态库名称")
             # OCI and native compilers own their default sysroot. Only use an external
             # library from the workspace or a directory explicitly selected for this run.
-            use_host_dir = s.get("profile", toolchains.HOST)[
-                "kind"
-            ] == "host" or os.environ.get("SO2SRC_LIBDIR")
-            path = self.library_dir() / name if use_host_dir else None
-            if path is None or not path.is_file():
+            path = self.library_dir() / name
+            if not (os.environ.get("SO2SRC_LIBDIR") and path.is_file()):
                 matches = {
-                    p
-                    for key, p in paths.items()
+                    p for key, p in paths.items()
                     if key != s["lib"] and Path(entries.get(key, "")).name == name
                 }
                 if len(matches) > 1:
-                    raise ValueError(
-                        "工作区同名依赖不唯一，请用 SO2SRC_LIBDIR 指定 " + name
-                    )
-                if not matches:
+                    raise ValueError("工作区同名依赖不唯一，请用 SO2SRC_LIBDIR 指定 " + name)
+                if matches:
+                    path = matches.pop()
+                elif s.get("profile", toolchains.HOST)["kind"] != "host" or not path.is_file():
                     continue
-                path = matches.pop()
             folder.mkdir(exist_ok=True)
             if not (folder / name).exists():
                 tmp = folder / (name + ".new")
@@ -782,6 +742,7 @@ class Runner:
         flags=None,
         libraries=None,
         needed=None,
+        *, stage="full",
     ):
         profile = profile or toolchains.HOST
         oci = profile["kind"] == "oci"
@@ -840,27 +801,42 @@ class Runner:
             )
             for n in deps
         ]
-        script = (
-            '#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
-            + compiler
-            + " "
-            + shlex.join(ccflags)
-            + "\n"
-            + linker
-            + " "
-            + " ".join([shlex.join(ld), *args, "-o candidate.so"])
-            + "\n"
-        )
-        write(directory / "build.sh", script)
+        preamble = ('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+                    'unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH\n')
+        compile_line = compiler + " " + shlex.join(ccflags) + "\n"
+        link_line = linker + " " + " ".join([shlex.join(ld), *args, "-o candidate.so"]) + "\n"
+        write(directory / "build.sh", preamble + compile_line + link_line)
+        script = "build.sh"
+        if stage in ("object", "link"):
+            script = "probe.sh"
         write_json(directory / "linked.json", list(linked))
         write_json(directory / "toolchain.json", dict(profile, selectedFlags=flags))
-        if oci:
-            return [package.container_build(profile, directory, libraries, linked)]
         env = dict(ZIG=str(ZIG), SO2SRC_LIBDIR=str(libraries))
         if profile["kind"] == "host":
             env["CLANG"] = toolchains.host_clang()
-        log = execute(["/bin/sh", "-x", "build.sh"], directory, env=env)
-        if profile["kind"] == "native" and not log["code"]:
+
+        def run_script(name, phase):
+            if oci:
+                return package.container_build(profile, directory, libraries, linked, stage=phase)
+            return execute(["/bin/sh", "-x", name], directory, env=env)
+
+        if stage != "link":
+            try:
+                source = safe_source((directory / "candidate.c").read_text(), language=language)
+                if "#" in source:
+                    # Use the same target, flags and include search as the actual compile.
+                    pp = [*ccflags[:ccflags.index("-c")], "-E", "candidate.c", "-o", "candidate.i"]
+                    write(directory / "probe.sh", preamble + compiler + " " + shlex.join(pp) + "\n")
+                    log = run_script("probe.sh", "preprocess")
+                    if log["code"]:
+                        return [log]
+                    check_expanded(directory / "candidate.i", language)
+            except ValueError as exc:
+                return [dict(command="source_safety", code=1, stdout="", stderr=str(exc))]
+        if stage in ("object", "link"):
+            write(directory / script, preamble + (compile_line if stage == "object" else link_line))
+        log = run_script(script, stage)
+        if stage != "object" and profile["kind"] == "native" and not log["code"]:
             files = package.native_inputs(
                 directory, profile, log["stdout"], language, libraries, linked
             )
@@ -870,59 +846,78 @@ class Runner:
             )
         return [log]
 
-    def sweep_flags(self, out, profile, flags, logs, build, units):
+    def sweep_flags(self, out, profile, flags, build, units):
         from function_repair import rank as snapshot_rank
         original = out.parent / "original.so"
-
-        def score(candidate):
-            comparison = compare_with_functions(
-                original, candidate, units, object_path=candidate.with_suffix(".o")
-            )
-            return snapshot_rank(comparison, comparison["executableMappingsEqual"])
-
-        best = score(out / "candidate.so")
+        leaves = leaf_probe.representatives(units)
+        selected = {u["name"] for u in leaves}
+        full_source = (out / "candidate.c").read_bytes()
+        micro_source = leaf_probe.translation_unit(full_source, selected, profile.get("language", "c"))
+        candidates = list(toolchains.variants(profile))
+        # If a strong signal is only visible in a caller outside the leaf set,
+        # the observed option remains first among otherwise equal leaf scores.
+        if any(profile.get("compilerHints", {}).values()):
+            candidates = [*candidates[:1], flags, *candidates[1:]]
+        else:
+            candidates.insert(0, flags)
+        variants = list(dict.fromkeys(tuple(v) for v in candidates))
         trials = []
-        if best[0]:
-            return logs, trials
-        variants = [v for v in toolchains.variants(profile) if v != flags]
         with TemporaryDirectory(dir=out) as temp:
-
-            def trial(item):
+            def probe(item):
                 number, options = item
                 folder = Path(temp) / str(number)
                 folder.mkdir()
-                shutil.copyfile(out / "candidate.c", folder / "candidate.c")
-                log = build(folder, options)
-                rank = (
-                    score(folder / "candidate.so")
-                    if log[-1]["code"] == 0
-                    else [0, 0, 0, -1]
-                )
-                return folder, options, rank, log
+                start = monotonic()
+                source_path = folder / "candidate.c"
+                source_path.write_bytes(micro_source)
+                logs = build(folder, list(options), stage="object")
+                narrowed = micro_source != full_source
+                if narrowed and logs[-1]["code"]:
+                    # An omitted body can be required by a compiler attribute or macro.
+                    source_path.write_bytes(full_source)
+                    logs = build(folder, list(options), stage="object")
+                    narrowed = False
+                record = dict(flags=list(options), stage="object", reducedSource=narrowed,
+                              functions=[u["name"] for u in leaves])
+                if logs[-1]["code"]:
+                    record["error"] = logs[-1]["stderr"][-1500:]
+                else:
+                    bodies = obj_verify.probe(original, folder / "candidate.o", units, selected)
+                    record["objectScore"] = leaf_probe.score(bodies, leaves)
+                record["objectSeconds"] = round(monotonic() - start, 4)
+                return folder, record, logs
 
             with ThreadPoolExecutor(max_workers=3) as pool:
-                for i in range(0, len(variants), 3):
-                    for folder, options, rank, log in pool.map(
-                        trial, enumerate(variants[i : i + 3], i)
-                    ):
-                        trials.append(
-                            dict(
-                                flags=options,
-                                matchedBytes=rank[3], exactFunctionBytes=rank[1],
-                                matchedAtOffset=rank[2], mappingsEqual=bool(rank[0]),
-                            )
-                        )
-                        if rank > best:
-                            best, logs = rank, log
-                            for n in (
-                                "build.sh",
-                                "candidate.o",
-                                "candidate.so",
-                                "toolchain.json",
-                            ):
-                                shutil.copyfile(folder / n, out / n)
-                    if best[0]:
-                        break
+                measured = list(pool.map(probe, enumerate(variants)))
+            trials.extend(record for _, record, _ in measured)
+            best = None
+            failure = measured[0]
+            for folder, record in leaf_probe.finalists(measured):
+                record["stage"] = "link"
+                start = monotonic()
+                if record["reducedSource"]:
+                    (folder / "candidate.c").write_bytes(full_source)
+                    logs = build(folder, record["flags"], stage="full")
+                else:
+                    logs = build(folder, record["flags"], stage="link")
+                record["linkSeconds"] = round(monotonic() - start, 4)
+                if logs[-1]["code"]:
+                    record["error"] = logs[-1]["stderr"][-1500:]
+                    failure = folder, record, logs
+                else:
+                    comparison = compare_with_functions(original, folder / "candidate.so", units,
+                                                        object_path=folder / "candidate.o")
+                    score = snapshot_rank(comparison, comparison["exact"])
+                    record.update(linkScore=score, matchedBytes=comparison["matchedBytes"])
+                    if best is None or score > best[0]:
+                        best = score, folder, logs
+            if best:
+                _, folder, logs = best
+            else:
+                folder, _, logs = failure
+            for name in ("build.sh", "linked.json", "toolchain.json", "candidate.o", "candidate.so", "headers.d"):
+                if (folder / name).is_file():
+                    shutil.copyfile(folder / name, out / name)
         return logs, trials
 
     def compile_attempt(self, s, out, index, opt, linked):
@@ -930,7 +925,7 @@ class Runner:
         trials = []
         libraries = self.library_dir(out)
 
-        def build(folder, flags):
+        def build(folder, flags, *, stage="full"):
             return self.build_files(
                 folder,
                 index["soname"],
@@ -942,6 +937,7 @@ class Runner:
                 flags,
                 libraries,
                 index["dependencies"],
+                stage=stage,
             )
 
         flags = list(profile.get("cflags", []))
@@ -954,10 +950,10 @@ class Runner:
             configuration = read_json(pinned)
             profile = dict(profile, ldflags=configuration["ldflags"])
             flags = configuration["flags"]
-        logs = build(out, flags)
-        if logs[-1]["code"] == 0 and not profile.get("flagsKnown") and not pinned.exists():
-            logs, trials = self.sweep_flags(out, profile, flags, logs, build, index["units"])
-        return logs, trials
+        if not profile.get("flagsKnown") and not pinned.exists():
+            return self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),
+                                    flags, build, index["units"])
+        return build(out, flags), trials
 
     def compile(self, s):
         out = self.attempt(s)

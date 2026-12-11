@@ -10,6 +10,7 @@ import os
 
 from elftools.elf.elffile import ELFFile
 
+import obj_verify
 import model_agent
 import source_batches
 from elf_verify import compare_with_functions, digest
@@ -192,11 +193,11 @@ def repair_round(runner, state):
     selected = state["diagnosis"].get("names", [])
     shared = raw[: mapping["sharedBytes"]].decode()
 
-    def measure(source, options):
+    def measure(source, options, target=None):
         with TemporaryDirectory(dir=out) as temporary:
             folder = Path(temporary)
-            write(folder / "candidate.c", source.decode())
-            logs = runner.build_files(
+            write(folder / "candidate.c", safe_source(source.decode(), language=language))
+            args = (
                 folder,
                 info["soname"],
                 state.get("opt", "-O2"),
@@ -208,6 +209,21 @@ def repair_round(runner, state):
                 libraries,
                 info["dependencies"],
             )
+            if target is not None:
+                logs = runner.build_files(*args, stage="object")
+                if logs[-1]["code"]:
+                    return None, logs[-1]["stderr"][-1800:]
+                objects = obj_verify.probe(original, folder / "candidate.o", units, frozen | {target})
+                broken = sorted(n for n in frozen if not objects.get(n, {}).get("object_exact"))
+                if broken:
+                    return None, dict(stage="object", brokenFrozen=broken)
+                body = objects.get(target)
+                if body:
+                    trial_quality = quality(dict(rows[target], object=body, object_exact=body["object_exact"]))
+                    if not improves(quality(rows[target]), trial_quality):
+                        return None, dict(trial_quality, stage="object")
+                # An unpaired target may still have measurable linked instructions.
+            logs = runner.build_files(*args, stage="link" if target is not None else "full")
             if logs[-1]["code"]:
                 return None, logs[-1]["stderr"][-1800:]
             report = compare_with_functions(
@@ -271,7 +287,7 @@ def repair_round(runner, state):
             summary = None
             try:
                 fragment = source_batches.definition(
-                    safe_source(fragment), name, language, set()
+                    safe_source(fragment, language=language), name, language, set()
                 ).encode()
                 fingerprint = sha256(fragment).hexdigest()
                 if fingerprint in known:
@@ -281,7 +297,7 @@ def repair_round(runner, state):
                     summary = dict(before, reason="定义未改变")
                 else:
                     source, _ = splice(raw, mapping, {name: fragment})
-                    report, error = measure(source, config)
+                    report, error = measure(source, config, target=name)
                     if report:
                         row = next(u for u in report["units"] if u["name"] == name)
                         summary = quality(row)
@@ -293,7 +309,7 @@ def repair_round(runner, state):
                                 break
                             continue
                     else:
-                        summary = dict(buildError=error)
+                        summary = error if isinstance(error, dict) else dict(buildError=error)
             except ValueError as exc:
                 summary = dict(error=str(exc))
             failures.append(

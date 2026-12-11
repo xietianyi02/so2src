@@ -1,0 +1,24 @@
+{
+  "name": "libmeter_client.so",
+  "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+  "group": "holdout",
+  "recipe": "generic",
+  "tags": [
+    "C++",
+    "DT_NEEDED"
+  ],
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 48,
+  "originalBytes": 48,
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 2,
+    "verifiedDependencies": 302,
+    "sha256": "373ea742733a1891c75abebc2104e8941c9ca213a6fccdc95302b0f4403ddbca"
+  },
+  "independentExact": true,
+  "seconds": 12.392
+}

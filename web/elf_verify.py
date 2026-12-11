@@ -9,7 +9,48 @@ import json
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 from capstone.x86_const import X86_INS_NOP
 from elftools.elf.elffile import ELFFile
+from iced_x86 import CpuidFeature, Decoder, FlowControl, Mnemonic, Register
 from function_diff import diagnose
+
+
+def compiler_features(raw, unit, got_imports, hints):
+    """Count evidence in function code, excluding PLT stubs and padding."""
+    start = unit["address"]
+    end = start + len(raw)
+    instructions = Decoder(64, raw, ip=start)
+    prefix = []
+    external = 0
+    has_canary = has_v3 = False
+    for ins in instructions:
+        if len(prefix) < 2 and ins.mnemonic != Mnemonic.ENDBR64:
+            prefix.append(ins)
+        if ins.ip == start and ins.mnemonic == Mnemonic.ENDBR64:
+            hints["endbrEntries"] += 1
+        if ins.flow_control in (FlowControl.INDIRECT_CALL, FlowControl.INDIRECT_BRANCH):
+            external += 1
+            if ins.is_ip_rel_memory_operand and ins.ip_rel_memory_address in got_imports:
+                hints["gotCalls"] += 1
+        elif ins.flow_control in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH):
+            external += not start <= ins.near_branch_target < end
+        tls_guard = (ins.memory_segment == Register.FS and ins.memory_base == Register.NONE
+                     and ins.memory_index == Register.NONE and ins.memory_displacement == 0x28)
+        if tls_guard or (ins.is_ip_rel_memory_operand and got_imports.get(ins.ip_rel_memory_address) == "__stack_chk_guard"):
+            has_canary = True
+        if not has_v3:
+            has_v3 = any(f in V3_FEATURES for f in ins.cpuid_features())
+    if len(prefix) == 2:
+        push, mov = prefix
+        if (push.mnemonic == Mnemonic.PUSH and push.op0_register == Register.RBP
+                and mov.mnemonic == Mnemonic.MOV and mov.op0_register == Register.RBP
+                and mov.op1_register == Register.RSP):
+            hints["framePointers"] += 1
+    hints["stackCanaries"] += has_canary
+    hints["v3Functions"] += has_v3
+    unit["outgoingCalls"] = external
+
+
+V3_FEATURES = {CpuidFeature.AVX, CpuidFeature.AVX2, CpuidFeature.BMI1, CpuidFeature.BMI2,
+               CpuidFeature.FMA, CpuidFeature.F16C, CpuidFeature.LZCNT, CpuidFeature.MOVBE}
 
 
 def digest(path):
@@ -38,6 +79,9 @@ def inspect(path):
         text = elf.get_section_by_name(".text")
         if text is None:
             raise ValueError("缺少可定位的 .text 节，无法建立源码任务")
+        cxx = set()
+        if any(n.startswith(("libstdc++.so", "libc++.so")) for n in deps):
+            cxx.add("DT_NEEDED")
         functions = {}
         unsized = {}
         # Prefer exported names over internal aliases at the same address.
@@ -48,6 +92,8 @@ def inspect(path):
             if section is None:
                 continue
             for sym in section.iter_symbols():
+                if sym.name.startswith("_Z") or sym.name == "__gxx_personality_v0":
+                    cxx.add(section.name)
                 addr, size = sym["st_value"], sym["st_size"]
                 if (
                     not size
@@ -69,7 +115,12 @@ def inspect(path):
         producers = set()
         if dwarf:
             for cu in dwarf.iter_CUs():
-                attr = cu.get_top_DIE().attributes.get("DW_AT_producer")
+                attributes = cu.get_top_DIE().attributes
+                lang = attributes.get("DW_AT_language")
+                # DW_LANG_C_plus_plus and its 03, 11, 14, 17 and 20 revisions.
+                if lang and lang.value in (0x04, 0x11, 0x19, 0x1a, 0x21, 0x2a, 0x2b):
+                    cxx.add("DW_AT_language")
+                attr = attributes.get("DW_AT_producer")
                 if attr and isinstance(attr.value, bytes):
                     producers.add(attr.value.decode(errors="replace"))
         if dwarf and dwarf.has_EH_CFI():
@@ -103,9 +154,18 @@ def inspect(path):
             for dep, entries in versions.iter_versions():
                 version_requirements[dep.name] = [entry.name for entry in entries]
         units = sorted(functions.values(), key=lambda u: u["address"])
+        got_imports = {}
+        dynamic_relocs = elf.get_section_by_name(".rela.dyn")
+        if dynamic_relocs:
+            symbols = elf.get_section(dynamic_relocs["sh_link"])
+            for rel in dynamic_relocs.iter_relocations():
+                if rel["r_info_type"] == 6 and symbols.get_symbol(rel["r_info_sym"])["st_shndx"] == "SHN_UNDEF":
+                    got_imports[rel["r_offset"]] = symbols.get_symbol(rel["r_info_sym"]).name
+        hints = dict(endbrEntries=0, gotCalls=0, framePointers=0, stackCanaries=0, v3Functions=0)
         for unit in units:
             stream.seek(text["sh_offset"] + unit["address"] - text["sh_addr"])
             raw = stream.read(unit["size"])
+            compiler_features(raw, unit, got_imports, hints)
             unit["asm"] = "\n".join(
                 f"{i.address:#x}  {i.mnemonic} {i.op_str}"
                 for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(raw, unit["address"])
@@ -124,7 +184,10 @@ def inspect(path):
                 else []
             ),
             versionRequirements=version_requirements,
-            endbrFunctions=sum("endbr64" in u["asm"].split("\n", 1)[0] for u in units),
+            endbrFunctions=hints["endbrEntries"],
+            compilerHints=hints,
+            language="c++" if cxx else "c",
+            cxxEvidence=sorted(cxx),
             comments=(
                 [s.decode(errors="replace") for s in comments.data().split(b"\0") if s]
                 if comments

@@ -51,6 +51,27 @@ SO2SRC_TEST_OCI_IMAGE=so2src-gcc12 web/.venv/bin/python -B -m unittest discover 
 ```
 
 
+## M2 无预设回归
+
+两组固定评测均使用 `generic` 工作流，从 ELF 识别语言和工具链。harness 预先导入同套件的 ELF，单库运行时仅导入输入目录中由该 ELF 的 `DT_NEEDED` 点名的同级依赖。清洁重建逐项核对所用依赖的摘要。M1 的原始账本保存在原目录，本轮的运行协议、摘要和独立校验另行归档。[M2 验证记录](../../results/issue-2-m2/verification.json) · [工具链与探针评分](../TOOLCHAINS.md)
+
+| 套件 | 通过 | 独立同址匹配字节 | 通过率 / 字节覆盖率 |
+| --- | ---: | ---: | ---: |
+| [holdout](../../results/issue-2-m2/holdout/summary.json) | 3 / 3 | 94 / 94 | 1.0 / 1.0 |
+| [medium](../../results/issue-2-m2/medium/summary.json) | 1 / 1 | 1,249 / 1,249 | 1.0 / 1.0 |
+
+medium 的初次编译用 5 个函数探测 50 组参数，3 组进入完整链接，编译阶段共 2.138 秒，锁定 `-O2`。第 2 轮源码通过终审。另一次单库运行从输入目录解析 `libquartz_word.so`，C++ 样本独立匹配 48 / 48 字节。四个样本各自从归档的纯源码 ZIP 在新目录无网复建，全部独立终审退出码为 0。[medium 探针分数及链接记录](../../results/issue-2-m2/medium/libstream_io.so-89da985bc26c/probes.json)
+
+```sh
+eval_dir=$(mktemp -d)
+env -u SO2SRC_TOOLCHAINS web/.venv/bin/python -B web/harness.py \
+  --suite web/evals/holdout.json --output "$eval_dir/holdout"
+env -u SO2SRC_TOOLCHAINS web/.venv/bin/python -B web/harness.py \
+  --suite web/evals/medium.json --output "$eval_dir/medium"
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_source_safety.py -v
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_leaf_probe.py -v
+```
+
 ## 中型盲测
 
 `medium.json` 记录了封存时间和输入摘要。样本使用 zlib 1.3.1 中 MiniZip 的文件 I/O 实现，覆盖共享回调结构体、条件分支、只读字符串和外部 libc 调用。剥离符号后的 ELF 有 16 个可定位函数，可执行映射共 1,249 字节。评测器只向工作流导入 ELF，校验输入摘要，拒绝专用配方和为该指纹预设的工具链记录。源码包导出后，评测器在新目录重编，并用 iced-x86 1.21.0 逐地址比较两边的完整编码。部分匹配也保留逐指令账本。该输入首次揭晓后用于回归，后续盲测需要另行封存输入。[输入清单](medium.json) · [MiniZip 许可](inputs/MiniZip-LICENSE.txt)

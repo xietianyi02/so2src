@@ -1,0 +1,1136 @@
+[
+  {
+    "turn": 1,
+    "trials": [
+      {
+        "flags": [
+          "-O2"
+        ],
+        "stage": "link",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1376,
+        "linkSeconds": 0.1438,
+        "linkScore": [
+          0,
+          520,
+          129,
+          678
+        ],
+        "matchedBytes": 678
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1323,
+        "linkSeconds": 0.1445,
+        "linkScore": [
+          0,
+          520,
+          129,
+          678
+        ],
+        "matchedBytes": 678
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1348
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1078
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1026
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1077
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0972
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.1055
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -20
+        ],
+        "objectSeconds": 0.105
+      },
+      {
+        "flags": [
+          "-O2",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0913
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0946
+      },
+      {
+        "flags": [
+          "-Os"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.097
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0892
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0904
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0913
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0896
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0918
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0926
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          2,
+          -44
+        ],
+        "objectSeconds": 0.0888
+      },
+      {
+        "flags": [
+          "-Os",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          16,
+          8,
+          -48
+        ],
+        "objectSeconds": 0.0923
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0913
+      },
+      {
+        "flags": [
+          "-O1"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0865
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0899
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0906
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.086
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0914
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0967
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -48
+        ],
+        "objectSeconds": 0.0862
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          1,
+          -58
+        ],
+        "objectSeconds": 0.0956
+      },
+      {
+        "flags": [
+          "-O1",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          14,
+          -54
+        ],
+        "objectSeconds": 0.0905
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "link",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0936,
+        "linkSeconds": 0.1439,
+        "linkScore": [
+          0,
+          520,
+          129,
+          678
+        ],
+        "matchedBytes": 678
+      },
+      {
+        "flags": [
+          "-O3"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0927
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0974
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0922
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0945
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0946
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0945
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0935
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -20
+        ],
+        "objectSeconds": 0.0935
+      },
+      {
+        "flags": [
+          "-O3",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          309,
+          62,
+          0
+        ],
+        "objectSeconds": 0.0933
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -206
+        ],
+        "objectSeconds": 0.0783
+      },
+      {
+        "flags": [
+          "-O0"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -182
+        ],
+        "objectSeconds": 0.0833
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -206
+        ],
+        "objectSeconds": 0.0812
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -206
+        ],
+        "objectSeconds": 0.0784
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fcf-protection=none"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -182
+        ],
+        "objectSeconds": 0.0794
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -182
+        ],
+        "objectSeconds": 0.0796
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-semantic-interposition"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -206
+        ],
+        "objectSeconds": 0.0784
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -182
+        ],
+        "objectSeconds": 0.0792
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=full",
+          "-fno-stack-protector"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -226
+        ],
+        "objectSeconds": 0.0751
+      },
+      {
+        "flags": [
+          "-O0",
+          "-fomit-frame-pointer",
+          "-fcf-protection=none",
+          "-fstack-protector-strong"
+        ],
+        "stage": "object",
+        "reducedSource": true,
+        "functions": [
+          "fill_zlib_filefunc64_32_def_from_filefunc32",
+          "fill_fopen_filefunc",
+          "fill_fopen64_filefunc",
+          "sub_1180",
+          "sub_1190"
+        ],
+        "objectScore": [
+          0,
+          0,
+          -206
+        ],
+        "objectSeconds": 0.0742
+      }
+    ]
+  }
+]

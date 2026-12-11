@@ -13,7 +13,16 @@ MAX_CHARACTERS = 48_000
 def parse(source, language):
     root = Parser(LANGUAGES[language]).parse(source.encode()).root_node
     if root.has_error:
-        raise ValueError("候选包含无法解析的 " + language + " 语法")
+        node = root
+        while not (node.is_missing or node.is_error):
+            child = next((c for c in node.children if c.has_error or c.is_missing), None)
+            if child is None:
+                break
+            node = child
+        line, column = node.start_point
+        lines = source.splitlines()
+        near = lines[line].strip()[:200] if line < len(lines) else "<EOF>"
+        raise ValueError(f"Tree-sitter {language} 第 {line+1} 行第 {column+1} 列 {node.type} · {near}")
     return root
 
 
@@ -108,7 +117,7 @@ def assemble(groups, context, lookup, generate, check_source):
                 request = dict(request, validationError=str(exc))
 
     def accept_header(answer):
-        header = check_source(answer, declarations=True)
+        header = check_source(answer, declarations=True, language=language)
         return header, shared_declarations(header, language, symbols)
 
     header, shared = ask(dict(context, phase="interface", functions=catalog), accept_header)
@@ -124,7 +133,7 @@ def assemble(groups, context, lookup, generate, check_source):
                 name = row["symbol"]
                 if name not in names or name in batch:
                     raise ValueError("未知或重复的批次符号：" + name)
-                batch[name] = definition(check_source(row["source"]), name, language, shared)
+                batch[name] = definition(check_source(row["source"], language=language), name, language, shared)
             if batch.keys() != names:
                 raise ValueError("本批缺少函数：" + ", ".join(sorted(names - batch.keys())))
             return batch

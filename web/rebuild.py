@@ -160,7 +160,7 @@ def lock_inputs(kind, paths, linked=(), profile=None):
     }
 
 
-def container_build(profile, directory, libraries, linked):
+def container_build(profile, directory, libraries, linked, *, stage="full"):
     """Stream only declared inputs. Works with a remote daemon or a Linux VM."""
     image = profile["imageId"]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
@@ -188,16 +188,20 @@ def container_build(profile, directory, libraries, linked):
     ]
     if profile.get("platform"):
         command.extend(["--platform", profile["platform"]])
+    script = "build.sh" if stage == "full" else "probe.sh"
+    inputs = ["candidate.o" if stage == "link" else "candidate.c", script]
+    outputs = {"preprocess": ("candidate.i",), "object": ("candidate.o",),
+               "link": ("candidate.o", "candidate.so"), "full": ("candidate.o", "candidate.so")}[stage]
     command += [
         "--entrypoint",
         "/bin/sh",
         image,
         "-ec",
-        "tar -xf - && sh -x build.sh >&2 && tar -cf - candidate.o candidate.so",
+        f"tar -xf - && sh -x {script} >&2 && tar -cf - {' '.join(outputs)}",
     ]
     with TemporaryFile() as sources, TemporaryFile() as products, TemporaryFile() as errors:
         with tarfile.open(fileobj=sources, mode="w", dereference=True) as archive:
-            for name in ("candidate.c", "build.sh"):
+            for name in inputs:
                 archive.add(directory / name, name)
             for name in linked:
                 if not re.fullmatch(r"[\w.+-]+", name) or name in (".", ".."):
@@ -212,7 +216,7 @@ def container_build(profile, directory, libraries, linked):
         if not result.returncode:
             products.seek(0)
             with tarfile.open(fileobj=products) as archive:
-                for name in ("candidate.o", "candidate.so"):
+                for name in outputs:
                     entry = archive.getmember(name)
                     if not entry.isfile():
                         raise ValueError("无效的容器产物 " + name)

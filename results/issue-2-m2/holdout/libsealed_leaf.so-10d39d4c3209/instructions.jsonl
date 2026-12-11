@@ -1,0 +1,3 @@
+{"address": "0x1260", "original": "8d04bf", "rebuilt": "8d04bf", "instruction": "lea eax,[rdi+rdi*4]", "rebuiltInstruction": "lea eax,[rdi+rdi*4]", "equal": true, "kind": "instruction"}
+{"address": "0x1263", "original": "8d0447", "rebuilt": "8d0447", "instruction": "lea eax,[rdi+rax*2]", "rebuiltInstruction": "lea eax,[rdi+rax*2]", "equal": true, "kind": "instruction"}
+{"address": "0x1266", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}

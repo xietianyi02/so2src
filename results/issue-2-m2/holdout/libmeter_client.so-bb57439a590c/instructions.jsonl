@@ -1,0 +1,12 @@
+{"address": "0x1320", "original": "50", "rebuilt": "50", "instruction": "push rax", "rebuiltInstruction": "push rax", "equal": true, "kind": "instruction"}
+{"address": "0x1321", "original": "e81a000000", "rebuilt": "e81a000000", "instruction": "call 0000000000001340h", "rebuiltInstruction": "call 0000000000001340h", "equal": true, "kind": "instruction"}
+{"address": "0x1326", "original": "ffc0", "rebuilt": "ffc0", "instruction": "inc eax", "rebuiltInstruction": "inc eax", "equal": true, "kind": "instruction"}
+{"address": "0x1328", "original": "59", "rebuilt": "59", "instruction": "pop rcx", "rebuiltInstruction": "pop rcx", "equal": true, "kind": "instruction"}
+{"address": "0x1329", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x132a", "original": "000000000000", "rebuilt": "000000000000", "instruction": "ELF padding", "rebuiltInstruction": "ELF padding", "equal": true, "kind": "padding"}
+{"address": "0x1330", "original": "ff35f2200000", "rebuilt": "ff35f2200000", "instruction": "push qword ptr [3428h]", "rebuiltInstruction": "push qword ptr [3428h]", "equal": true, "kind": "instruction"}
+{"address": "0x1336", "original": "ff25f4200000", "rebuilt": "ff25f4200000", "instruction": "jmp qword ptr [3430h]", "rebuiltInstruction": "jmp qword ptr [3430h]", "equal": true, "kind": "instruction"}
+{"address": "0x133c", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1340", "original": "ff25f2200000", "rebuilt": "ff25f2200000", "instruction": "jmp qword ptr [3438h]", "rebuiltInstruction": "jmp qword ptr [3438h]", "equal": true, "kind": "instruction"}
+{"address": "0x1346", "original": "6800000000", "rebuilt": "6800000000", "instruction": "push 0", "rebuiltInstruction": "push 0", "equal": true, "kind": "instruction"}
+{"address": "0x134b", "original": "e9e0ffffff", "rebuilt": "e9e0ffffff", "instruction": "jmp near ptr 0000000000001330h", "rebuiltInstruction": "jmp near ptr 0000000000001330h", "equal": true, "kind": "instruction"}
