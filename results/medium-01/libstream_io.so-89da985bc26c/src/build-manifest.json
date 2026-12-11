@@ -40,6 +40,7 @@
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/cc1",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/collect2",
+      "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/liblto_plugin.so",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/lto-wrapper",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/bin/as",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/bin/ld",
@@ -105,7 +106,7 @@
     "rebuilt"
   ],
   "inputs": {
-    "candidate.c": "7e44ba057b7008710e52d3a3267e2adfe7d245cc2dc446ad87e62365f8dc2a2c",
+    "candidate.c": "a6c590e4740514b6d92a33fa7bef48f50d6ea20e24d153dadf37ef35537f36ca",
     "build.sh": "042cd18e6a4bbd50b1505b78d7742ad5427bb679f822ba0033760c85bf3b01c3"
   },
   "linked": [],
@@ -120,6 +121,7 @@
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a": "289d632f7b2496fc7a814e303be512b2deae1c53659f8a706a8954bf61383bc4",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/cc1": "0bba855bb379cb02a92d2e31ab9ef53647d583df31ec63812b6ee24730289228",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/collect2": "ee7acfb180f21b737661e4a9b2041dabb5105e54a4e69f3771eff8fa614246c4",
+      "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/liblto_plugin.so": "a2ca1856a2576ee50690f7a0d56b0de838a259c4bfb20e8f46180a14fe4a4421",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/lto-wrapper": "a56bff99e3fce264770b5e313dc7f323b238e8e6292da1b4a242c1cc0ed80d2e",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/bin/as": "0b7f0c5cb1421f318a0b867d8edbff792446410edc3edd4c652eafa513ab75c7",
       "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/bin/ld": "b29e5ea2aaa2679826165dafc0cc5ff99528379b805d7fe59f52dc5afd0b334d",

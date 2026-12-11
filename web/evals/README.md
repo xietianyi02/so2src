@@ -19,7 +19,7 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -v
 
 ## 独立重编和解码
 
-通用构建使用 macOS、对应版本的 Xcode Command Line Tools、Apple Clang 21.0.0 和 Zig 0.14.1。工作台用 pyelftools 0.32 和 Capstone 5.0.7 做第一遍 ELF 验收。独立验证器直接从 ELF64 程序头读取每个可执行 PT_LOAD，用 iced-x86 1.21.0 从两侧分别解码，逐地址对照长度和完整编码。两个验证器分别解析 ELF 标明的数据范围，同址的数据也逐字节验证。未知编码会保留“映射字节相同、指令边界待确认”的结果。旧报告使用 diStorm3 3.5.2。特殊 C++ 构建还需要锁定的 Linux 工具链和发行包 sysroot，包括编译器运行时用到的 libz.so.1。[Flash 工具安装](../recovery/flash/README.md)
+通用构建使用 macOS、对应版本的 Xcode Command Line Tools、Apple Clang 21.0.0 和 Zig 0.14.1。工作台用 pyelftools 0.32 和 Capstone 5.0.7 做第一遍 ELF 验收。独立验证器用 Python 的 struct 解析 ELF64 程序头、节头和符号。它在每个可执行 PT_LOAD 中按可执行节分别运行 iced-x86 1.21.0，逐地址对照指令长度及完整编码。两个验证器各自解析节间填充和 ELF 标明的数据范围，并逐字节核对。未知编码会保留“映射字节相同、指令边界待确认”的结果。旧报告使用 diStorm3 3.5.2。特殊 C++ 构建还需要锁定的 Linux 工具链和发行包 sysroot，包括编译器运行时用到的 libz.so.1。[Flash 工具安装](../recovery/flash/README.md)
 
 复验需要 Python 3.12、源码包、匹配的系统工具链和目标原库。ARM64 上 PyPI 为 iced-x86 1.21.0 提供源码发行包，首次安装需要 Rust 和 Cargo，可用 rustup 的 minimal 配置安装。x86-64 Linux 可使用预编译 wheel。macOS 的 sandbox-exec 使用 Seatbelt 在构建子进程中关闭网络，限制文件读取并将写入限制在新目录。重建前检查源码、构建脚本和工具依赖的 SHA-256。通过验证后才从外部将重建 ELF 与原库交给解码器。Python 环境可重新创建，编译器仍使用同一版本的系统 CLT。
 
@@ -77,18 +77,19 @@ x86_64-linux-gnu-strip --strip-unneeded libstream_io.so
 shasum -a 256 libstream_io.so
 ```
 
-### 首次中型盲测结果
+### M1 封板结果
 
-默认工作流从 ELF 推断 GCC 版本，将 16 个函数分成两批生成。第 3 轮是 8 轮中的最佳候选。首次导出的清单漏记了原生 GCC 链接时加载的插件，首次执行的 `summary.json` 因而没有独立匹配计数。修复依赖收集后，使用相同的 `candidate.c` 和 `build.sh` 重打源码包，在 macOS Seatbelt 无网环境重新构建。结果 SHA-256 与首次生成的最佳候选一致。[首次协议](../../results/medium-01/protocol.json) · [交付包复验记录](../../results/medium-01/replay/receipt.json) · [源码包](../../results/medium-01/replay/source.zip)
+固定套件从原始 ELF 走 `generic` 路径推断工具链、生成源码并导出工程。留出组通过 1 / 1，`passRate` 和 `byteCoverage` 均为 1.0。源码包在空目录经 macOS Seatbelt 禁网重建，独立终审返回 0，`exact: true`，未解码数为 0。[评测协议](../../results/medium-01/protocol.json) · [套件结果](../../results/medium-01/summary.json) · [重建回执](../../results/medium-01/replay/receipt.json) · [源码包](../../results/medium-01/replay/source.zip)
 
-| 比较范围 | 原库 | 重建库 | 同址同编码 |
-| --- | ---: | ---: | ---: |
-| GNU objdump 2.45，五个可执行节 | 287 条 | 283 条 | 180 条 |
-| iced-x86 1.21.0，完整可执行映射 | 296 条有效解码 | 292 条有效解码 | 189 条 |
+| 范围 | 同址同编码指令 | 匹配字节 |
+| --- | ---: | ---: |
+| 五个可执行节 | 287 / 287 | 1,231 / 1,231 |
+| 三段节间填充 | — | 18 / 18 |
+| 完整可执行映射 | 287 / 287 | 1,249 / 1,249 |
 
-五个可执行节共 1,231 字节，其中 746 字节属于同址同编码的指令。整个可执行映射另有 18 字节节间间隙。逐段线性解码会将这些字节也作为指令输入，并跨过节边界。iced-x86 在两侧各有一处无效解码。两种方法都定位到同一处首差，`0x12bb` 的 `je` 从 `74 33` 变为 `74 3b`。逐节复核使用 GNU Binutils 2.45 的 `objdump -dwz`，逐条核对地址和编码，并核实解码覆盖每个可执行节的原始字节。[逐节统计](../../results/medium-01/replay/sections.json) · [逐节账本](../../results/medium-01/replay/sections.jsonl) · [映射账本](../../results/medium-01/replay/instructions.jsonl)
+Capstone 5.0.7 和 iced-x86 1.21.0 分别从每个可执行节的入口开始解码。`0x14d7` 的一个零字节单列为填充，`.fini` 从 `0x14d8` 的 `48 83 ec 08` 开始。GNU Binutils 2.45 的 objdump 对五个可执行节独立解码，287 条指令的地址和编码与独立账本一致。[逐节统计](../../results/medium-01/replay/sections.json) · [逐节账本](../../results/medium-01/replay/sections.jsonl) · [完整映射账本](../../results/medium-01/replay/instructions.jsonl)
 
-在具有相同宿主和锁定工具链的机器上，从仓库根目录重放最佳候选。当前源码包的独立验证器返回 1，表示重编完成且指令存在差异。
+使用上文的 Homebrew 工具链和 Python 依赖，从仓库根目录重放。下面两个 Python 命令均应返回 0。
 
 ```sh
 replay_dir=$(mktemp -d)
@@ -102,32 +103,7 @@ x86_64-linux-gnu-objdump -dwz "$replay_dir/clean/candidate.so" > "$replay_dir/re
 
 ### 按函数入口复核 medium-01
 
-从上面的第 3 轮源码包重编后，对原库和候选分别确定函数入口，在各自入口的相同字节偏移比较指令边界和完整编码。16 个已定位函数覆盖原库 183 条指令，其中 149 条同偏移同编码。GNU Binutils 2.45 的 readelf、nm 和 objdump 独立核对了这 16 对函数的范围和统计。独立整库复验仍为 189 / 296 条同址同编码。[函数报告](../../results/medium-01/replay/function-diff.json) · [独立整库报告](../../results/medium-01/replay/independent.json)
-
-| 诊断 | 函数数 | 第 3 轮观测 |
-| --- | ---: | --- |
-| 同址同编码 | 9 | 从 `sub_1180` 到 `sub_12a0` 的九个函数逐字节一致。 |
-| 仅起址移动 | 2 | `call_ztell64`（61 字节）与 `fill_zlib_filefunc64_32_def_from_filefunc32`（87 字节）均前移 16 字节，函数体编码完整一致。 |
-| 仅 PC 相对位移变化 | 2 | `fill_fopen_filefunc` 和 `fill_fopen64_filefunc` 均前移 16 字节，各有 7 条 RIP 相对寻址指令的位移改变，解码出的目标虚拟地址逐一相同。 |
-| 函数内部指令差异 | 3 | `sub_12b0`、`call_zopen64`、`call_zseek64`。其中 `call_zopen64` 的起址同时后移 16 字节。 |
-
-`sub_12b0` 的入口均为 `0x12b0`。偏移 `+0xb` 的 `je` 从跳到 `+0x40` 改为跳到 `+0x48`。偏移 `+0x1c` 的原库指令为 `74 16`（`je`），跳转目标以 `xor eax,eax` 开始，顺序路径以跳往 `fopen64@plt` 开始。候选指令为 `75 22`（`jne`），两条后继路径的首条指令互换。工作流将这个函数及两侧的分支证据传入下一轮修复。
-
-诊断使用 pyelftools 0.32 读取函数符号与展开记录，使用 iced-x86 1.21.0 解码指令和 PC 相对字段。函数内引用核对目标相对入口的偏移，函数外引用核对解码出的目标虚拟地址。外部目标虚拟地址也发生变化时，记录为目标待核对。符号重名且无法凭同址相同字节消歧、只有地址推测而缺少配对证据、函数内含 ELF 标注数据或无法完整解码时，均单列并记录可比函数数。此处链接的历史报告为每类差异保存了首例。现行工作流另外记录完整双栏指令，并随编译产出的目标文件验证重定位。
-
-复用上面命令生成的 `replay_dir`。下列命令会生成与归档相同的函数报告，并用 GNU 工具查看原库展开区间、候选符号和条件跳转的两条路径。Python 依赖可用本节开头的 requirements 安装命令安装，交叉编译器与 Binutils 的安装见[中型盲测](#中型盲测)。
-
-```sh
-web/.venv/bin/python web/elf_verify.py web/evals/inputs/libstream_io.so \
-  "$replay_dir/clean/candidate.so" > "$replay_dir/function-diff.json"
-diff -u results/medium-01/replay/function-diff.json "$replay_dir/function-diff.json"
-x86_64-linux-gnu-readelf --debug-dump=frames web/evals/inputs/libstream_io.so
-x86_64-linux-gnu-nm -S --defined-only "$replay_dir/clean/candidate.so"
-for elf in web/evals/inputs/libstream_io.so "$replay_dir/clean/candidate.so"
-do
-  x86_64-linux-gnu-objdump -dw --start-address=0x12b0 --stop-address=0x1301 "$elf"
-done
-```
+从本次导出的源码重编后，16 个源码函数全部达到 `object_exact`。在两个已链接 ELF 中，这些函数的 183 条指令全部同偏移同编码。早期候选在条件跳转、函数起址和 PC 相对位移上的差异仍由固定的历史指令样本覆盖。[函数与重定位报告](../../results/medium-01/replay/function-diff.json) · [独立整库报告](../../results/medium-01/replay/independent.json) · [历史差异回归](../tests/test_function_diff.py)
 
 ### M1 对象层诊断与局部试编
 
@@ -139,7 +115,8 @@ done
 
 ```sh
 web/.venv/bin/python -B web/elf_verify.py web/evals/inputs/libstream_io.so \
-  "$replay_dir/clean/candidate.so" --object "$replay_dir/clean/candidate.o" > "$replay_dir/object-report.json"
+  "$replay_dir/clean/candidate.so" --object "$replay_dir/clean/candidate.o" > "$replay_dir/function-diff.json"
+diff -u results/medium-01/replay/function-diff.json "$replay_dir/function-diff.json"
 x86_64-linux-gnu-readelf --syms --relocs --wide "$replay_dir/clean/candidate.o"
 x86_64-linux-gnu-objdump -drw "$replay_dir/clean/candidate.o"
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_object_repair.py -v
@@ -147,13 +124,15 @@ eval_dir=$(mktemp -d)
 web/.venv/bin/python -B web/harness.py --suite web/evals/medium.json --output "$eval_dir"
 ```
 
-在本次 M1 实跑中，16 个函数均通过对象层比对，干净重编库的可执行 PT_LOAD 共 1,249 字节，与原库逐字节相同。GNU objdump 2.45 逐节复核得到 287 条同址同编码指令，覆盖 1,231 字节，其余 18 字节位于节间间隙。
+### 节边界与填充的验收规则
 
-独立验证器将整个可执行映射连续送入 iced-x86。在该固定输入上，原库对自身的 296 条有效解码全部匹配，`0x14de` 的 `c4 08 c3` 被解码为 `(bad)`。两侧各记一次无效解码，正式计数为 1,246 / 1,249 字节，退出码为 1。按本次验收约束，固定套件状态为 `partial`。下面的对照只需原始输入。
+两个验证器分别检查可执行映射内已分配节的虚拟范围、文件偏移和重叠情况，在各可执行节内独立解码。可执行节中的 `STT_OBJECT` 和映射中的非执行数据节按 `data` 对照。两个已分配节之间的间隙按完整区间记为 `padding`。两侧起止地址和全部字节相同，且填充为全零、全 `0xcc` 或完整的纯 NOP 指令序列时，才计入匹配字节。含有非法填充的区间计入未解码，即使原库与自身比较也会失败。即使指令全部相同，移动两侧相邻可执行节的分界仍会导致终审失败。
+
+缺少节头表或某个可执行映射内没有对应的可执行节时，验证器回退到整段解码，继续尊重显式数据区间。有节信息时，段首和段尾位于所有已分配节之外的字节也按指令解码。以下命令覆盖固定样本自检、填充篡改和回退路径。
 
 ```sh
 self_dir=$(mktemp -d)
 web/.venv/bin/python -B web/independent_verify.py web/evals/inputs/libstream_io.so \
   web/evals/inputs/libstream_io.so --ledger "$self_dir/self.jsonl"
-x86_64-linux-gnu-objdump -dw -j .fini web/evals/inputs/libstream_io.so
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_section_verification.py -v
 ```

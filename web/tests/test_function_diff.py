@@ -10,14 +10,11 @@ from function_diff import diagnose
 
 class FunctionDiffRegression(unittest.TestCase):
     def test_medium_branches_and_moved_bodies_from_objdump(self):
-        ledger = WEB.parent / "results/medium-01/replay/sections.jsonl"
-        rows = [json.loads(line) for line in ledger.read_text().splitlines()]
+        fixture = Path(__file__).with_name("fixtures") / "medium-01-partial-functions.json"
+        encodings = json.loads(fixture.read_text())
 
         def body(side, start, size):
-            data = b"".join(
-                bytes.fromhex(row[side]["encoding"]) for row in rows
-                if row[side] and start <= int(row["address"], 16) < start + size
-            )
+            data = bytes.fromhex(encodings[side][hex(start)])
             self.assertEqual(len(data), size)
             return data
 

@@ -87,6 +87,7 @@ def native_inputs(folder, profile, trace, language, libraries, linked):
         "ld",
         "collect2",
         "lto-wrapper",
+        "liblto_plugin.so",
     ):
         path = subprocess.check_output(
             [cc, "-print-prog-name=" + name], text=True

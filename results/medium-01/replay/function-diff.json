@@ -1,20 +1,17 @@
 {
   "originalSha": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
-  "candidateSha": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
-  "instructionExact": false,
-  "instructions": 189,
-  "originalInstructions": 297,
-  "candidateInstructions": 293,
+  "candidateSha": "46cf5e57c3c2884939aaf5ecb4a30d2bd9be715d596a039324a2df407792042b",
+  "instructionExact": true,
+  "instructions": 287,
+  "originalInstructions": 287,
+  "candidateInstructions": 287,
   "functionSummary": {
     "total": 16,
     "counts": {
-      "same-address": 9,
-      "body-difference": 3,
-      "moved": 2,
-      "pc-relative-only": 2
+      "same-address": 16
     },
     "measured": 16,
-    "matchedAtOffset": 149,
+    "matchedAtOffset": 183,
     "originalInstructions": 183
   },
   "units": [
@@ -30,7 +27,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 2,
-      "originalInstructions": 2
+      "originalInstructions": 2,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 8,
+        "objectBytes": 8,
+        "byteLengthDelta": 0,
+        "matchedBytes": 8,
+        "matchedInstructions": 2,
+        "relocations": [
+          {
+            "offset": "0x4",
+            "type": 4,
+            "symbol": "ferror",
+            "addend": -4,
+            "original": [
+              "plt",
+              "ferror",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "ferror",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_1190",
@@ -44,7 +69,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 2,
-      "originalInstructions": 2
+      "originalInstructions": 2,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 8,
+        "objectBytes": 8,
+        "byteLengthDelta": 0,
+        "matchedBytes": 8,
+        "matchedInstructions": 2,
+        "relocations": [
+          {
+            "offset": "0x4",
+            "type": 4,
+            "symbol": "fclose",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fclose",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fclose",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_11a0",
@@ -58,7 +111,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 15,
-      "originalInstructions": 15
+      "originalInstructions": 15,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 48,
+        "objectBytes": 48,
+        "byteLengthDelta": 0,
+        "matchedBytes": 48,
+        "matchedInstructions": 15,
+        "relocations": [
+          {
+            "offset": "0x15",
+            "type": 4,
+            "symbol": "fseek",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fseek",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fseek",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_11d0",
@@ -72,7 +153,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 2,
-      "originalInstructions": 2
+      "originalInstructions": 2,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 8,
+        "objectBytes": 8,
+        "byteLengthDelta": 0,
+        "matchedBytes": 8,
+        "matchedInstructions": 2,
+        "relocations": [
+          {
+            "offset": "0x4",
+            "type": 4,
+            "symbol": "ftell",
+            "addend": -4,
+            "original": [
+              "plt",
+              "ftell",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "ftell",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_11e0",
@@ -86,7 +195,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 5,
-      "originalInstructions": 5
+      "originalInstructions": 5,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 19,
+        "objectBytes": 19,
+        "byteLengthDelta": 0,
+        "matchedBytes": 19,
+        "matchedInstructions": 5,
+        "relocations": [
+          {
+            "offset": "0xf",
+            "type": 4,
+            "symbol": "fwrite",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fwrite",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fwrite",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_1200",
@@ -100,7 +237,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 5,
-      "originalInstructions": 5
+      "originalInstructions": 5,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 19,
+        "objectBytes": 19,
+        "byteLengthDelta": 0,
+        "matchedBytes": 19,
+        "matchedInstructions": 5,
+        "relocations": [
+          {
+            "offset": "0xf",
+            "type": 4,
+            "symbol": "fread",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fread",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fread",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_1220",
@@ -114,7 +279,80 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 20,
-      "originalInstructions": 20
+      "originalInstructions": 20,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 73,
+        "objectBytes": 73,
+        "byteLengthDelta": 0,
+        "matchedBytes": 73,
+        "matchedInstructions": 20,
+        "relocations": [
+          {
+            "offset": "0x15",
+            "type": 2,
+            "symbol": ".LC1",
+            "addend": -4,
+            "original": [
+              "string",
+              "722b6200"
+            ],
+            "candidate": [
+              "string",
+              "722b6200"
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x1f",
+            "type": 4,
+            "symbol": "fopen",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fopen",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fopen",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x2e",
+            "type": 2,
+            "symbol": ".LC2",
+            "addend": -4,
+            "original": [
+              "string",
+              "776200"
+            ],
+            "candidate": [
+              "string",
+              "776200"
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x43",
+            "type": 2,
+            "symbol": ".LC0",
+            "addend": -4,
+            "original": [
+              "string",
+              "726200"
+            ],
+            "candidate": [
+              "string",
+              "726200"
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_1270",
@@ -128,7 +366,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 15,
-      "originalInstructions": 15
+      "originalInstructions": 15,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 48,
+        "objectBytes": 48,
+        "byteLengthDelta": 0,
+        "matchedBytes": 48,
+        "matchedInstructions": 15,
+        "relocations": [
+          {
+            "offset": "0x15",
+            "type": 4,
+            "symbol": "fseeko64",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fseeko64",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fseeko64",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_12a0",
@@ -142,7 +408,35 @@
       "addressDelta": 0,
       "classification": "same-address",
       "matchedAtOffset": 2,
-      "originalInstructions": 2
+      "originalInstructions": 2,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 8,
+        "objectBytes": 8,
+        "byteLengthDelta": 0,
+        "matchedBytes": 8,
+        "matchedInstructions": 2,
+        "relocations": [
+          {
+            "offset": "0x4",
+            "type": 4,
+            "symbol": "ftello64",
+            "addend": -4,
+            "original": [
+              "plt",
+              "ftello64",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "ftello64",
+              0
+            ],
+            "equal": true
+          }
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "sub_12b0",
@@ -150,175 +444,110 @@
       "candidateAddress": "0x12b0",
       "origin": ".eh_frame",
       "originalBytes": 73,
-      "candidateBytes": 81,
-      "encodingEqual": false,
+      "candidateBytes": 73,
+      "encodingEqual": true,
       "pairing": "name",
       "addressDelta": 0,
-      "classification": "body-difference",
-      "matchedAtOffset": 14,
+      "classification": "same-address",
+      "matchedAtOffset": 20,
       "originalInstructions": 20,
-      "differences": {
-        "local-branch-target": 1,
-        "branch-condition": 1,
-        "instruction-encoding": 2,
-        "instruction-boundary": 7
+      "object": {
+        "object_exact": true,
+        "originalBytes": 73,
+        "objectBytes": 73,
+        "byteLengthDelta": 0,
+        "matchedBytes": 73,
+        "matchedInstructions": 20,
+        "relocations": [
+          {
+            "offset": "0x15",
+            "type": 2,
+            "symbol": ".LC1",
+            "addend": -4,
+            "original": [
+              "string",
+              "722b6200"
+            ],
+            "candidate": [
+              "string",
+              "722b6200"
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x1f",
+            "type": 4,
+            "symbol": "fopen64",
+            "addend": -4,
+            "original": [
+              "plt",
+              "fopen64",
+              0
+            ],
+            "candidate": [
+              "plt",
+              "fopen64",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x2e",
+            "type": 2,
+            "symbol": ".LC2",
+            "addend": -4,
+            "original": [
+              "string",
+              "776200"
+            ],
+            "candidate": [
+              "string",
+              "776200"
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x43",
+            "type": 2,
+            "symbol": ".LC0",
+            "addend": -4,
+            "original": [
+              "string",
+              "726200"
+            ],
+            "candidate": [
+              "string",
+              "726200"
+            ],
+            "equal": true
+          }
+        ]
       },
-      "evidence": [
-        {
-          "kind": "local-branch-target",
-          "offset": "0xb",
-          "original": {
-            "address": "0x12bb",
-            "block": "0x12b0",
-            "encoding": "74 33",
-            "instruction": "je short 00000000000012F0h",
-            "target": "0x12f0",
-            "targetOffset": "0x40",
-            "targetInstruction": "lea rsi,[2000h]",
-            "fallthrough": "0x12bd",
-            "fallthroughInstruction": "test dl,4"
-          },
-          "candidate": {
-            "address": "0x12bb",
-            "block": "0x12b0",
-            "encoding": "74 3b",
-            "instruction": "je short 00000000000012F8h",
-            "target": "0x12f8",
-            "targetOffset": "0x48",
-            "targetInstruction": "lea rsi,[2000h]",
-            "fallthrough": "0x12bd",
-            "fallthroughInstruction": "test dl,4"
-          }
-        },
-        {
-          "kind": "branch-condition",
-          "offset": "0x1c",
-          "original": {
-            "address": "0x12cc",
-            "block": "0x12c9",
-            "encoding": "74 16",
-            "instruction": "je short 00000000000012E4h",
-            "target": "0x12e4",
-            "targetOffset": "0x34",
-            "targetInstruction": "xor eax,eax",
-            "fallthrough": "0x12ce",
-            "fallthroughInstruction": "jmp near ptr 0000000000001080h"
-          },
-          "candidate": {
-            "address": "0x12cc",
-            "block": "0x12c9",
-            "encoding": "75 22",
-            "instruction": "jne short 00000000000012F0h",
-            "target": "0x12f0",
-            "targetOffset": "0x40",
-            "targetInstruction": "jmp near ptr 0000000000001080h",
-            "fallthrough": "0x12ce",
-            "fallthroughInstruction": "xor eax,eax"
-          }
-        },
-        {
-          "kind": "instruction-encoding",
-          "offset": "0x1e",
-          "original": {
-            "address": "0x12ce",
-            "block": "0x12ce",
-            "encoding": "e9 ad fd ff ff",
-            "instruction": "jmp near ptr 0000000000001080h",
-            "target": "0x1080"
-          },
-          "candidate": {
-            "address": "0x12ce",
-            "block": "0x12ce",
-            "encoding": "31 c0",
-            "instruction": "xor eax,eax"
-          }
-        },
-        {
-          "kind": "instruction-boundary",
-          "offset": "0x20",
-          "original": null,
-          "candidate": {
-            "address": "0x12d0",
-            "block": "0x12ce",
-            "encoding": "c3",
-            "instruction": "ret"
-          }
-        }
-      ]
+      "object_exact": true
     },
     {
       "name": "call_zopen64",
       "address": "0x1300",
-      "candidateAddress": "0x1310",
+      "candidateAddress": "0x1300",
       "origin": "源码",
       "originalBytes": 33,
-      "candidateBytes": 21,
-      "encodingEqual": false,
+      "candidateBytes": 33,
+      "encodingEqual": true,
       "pairing": "name",
-      "addressDelta": 16,
-      "classification": "body-difference",
-      "matchedAtOffset": 3,
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 10,
       "originalInstructions": 10,
-      "differences": {
-        "branch-condition": 1,
-        "instruction-encoding": 1,
-        "instruction-boundary": 7
+      "object": {
+        "object_exact": true,
+        "originalBytes": 33,
+        "objectBytes": 33,
+        "byteLengthDelta": 0,
+        "matchedBytes": 33,
+        "matchedInstructions": 10,
+        "relocations": []
       },
-      "evidence": [
-        {
-          "kind": "branch-condition",
-          "offset": "0xa",
-          "original": {
-            "address": "0x130a",
-            "block": "0x1300",
-            "encoding": "74 0c",
-            "instruction": "je short 0000000000001318h",
-            "target": "0x1318",
-            "targetOffset": "0x18",
-            "targetInstruction": "mov rax,[rdi+40h]",
-            "fallthrough": "0x130c",
-            "fallthroughInstruction": "mov rdi,rcx"
-          },
-          "candidate": {
-            "address": "0x131a",
-            "block": "0x1310",
-            "encoding": "75 04",
-            "instruction": "jne short 0000000000001320h",
-            "target": "0x1320",
-            "targetOffset": "0x10",
-            "targetInstruction": "mov rdi,rcx",
-            "fallthrough": "0x131c",
-            "fallthroughInstruction": "mov rax,[rdi+40h]"
-          }
-        },
-        {
-          "kind": "instruction-encoding",
-          "offset": "0xc",
-          "original": {
-            "address": "0x130c",
-            "block": "0x130c",
-            "encoding": "48 89 cf",
-            "instruction": "mov rdi,rcx"
-          },
-          "candidate": {
-            "address": "0x131c",
-            "block": "0x131c",
-            "encoding": "48 8b 47 40",
-            "instruction": "mov rax,[rdi+40h]"
-          }
-        },
-        {
-          "kind": "instruction-boundary",
-          "offset": "0xf",
-          "original": {
-            "address": "0x130f",
-            "block": "0x130c",
-            "encoding": "ff e0",
-            "instruction": "jmp rax"
-          },
-          "candidate": null
-        }
-      ]
+      "object_exact": true
     },
     {
       "name": "call_zseek64",
@@ -326,175 +555,395 @@
       "candidateAddress": "0x1330",
       "origin": "源码",
       "originalBytes": 33,
-      "candidateBytes": 22,
-      "encodingEqual": false,
+      "candidateBytes": 33,
+      "encodingEqual": true,
       "pairing": "name",
       "addressDelta": 0,
-      "classification": "body-difference",
-      "matchedAtOffset": 3,
+      "classification": "same-address",
+      "matchedAtOffset": 10,
       "originalInstructions": 10,
-      "differences": {
-        "branch-condition": 1,
-        "instruction-encoding": 1,
-        "instruction-boundary": 7
+      "object": {
+        "object_exact": true,
+        "originalBytes": 33,
+        "objectBytes": 33,
+        "byteLengthDelta": 0,
+        "matchedBytes": 33,
+        "matchedInstructions": 10,
+        "relocations": []
       },
-      "evidence": [
-        {
-          "kind": "branch-condition",
-          "offset": "0xb",
-          "original": {
-            "address": "0x133b",
-            "block": "0x1330",
-            "encoding": "74 0b",
-            "instruction": "je short 0000000000001348h",
-            "target": "0x1348",
-            "targetOffset": "0x18",
-            "targetInstruction": "mov rax,[rdi+50h]",
-            "fallthrough": "0x133d",
-            "fallthroughInstruction": "mov rdi,r8"
-          },
-          "candidate": {
-            "address": "0x133b",
-            "block": "0x1330",
-            "encoding": "75 04",
-            "instruction": "jne short 0000000000001341h",
-            "target": "0x1341",
-            "targetOffset": "0x11",
-            "targetInstruction": "mov rdi,r8",
-            "fallthrough": "0x133d",
-            "fallthroughInstruction": "mov rax,[rdi+50h]"
-          }
-        },
-        {
-          "kind": "instruction-encoding",
-          "offset": "0xd",
-          "original": {
-            "address": "0x133d",
-            "block": "0x133d",
-            "encoding": "4c 89 c7",
-            "instruction": "mov rdi,r8"
-          },
-          "candidate": {
-            "address": "0x133d",
-            "block": "0x133d",
-            "encoding": "48 8b 47 50",
-            "instruction": "mov rax,[rdi+50h]"
-          }
-        },
-        {
-          "kind": "instruction-boundary",
-          "offset": "0x10",
-          "original": {
-            "address": "0x1340",
-            "block": "0x133d",
-            "encoding": "ff e0",
-            "instruction": "jmp rax"
-          },
-          "candidate": null
-        }
-      ]
+      "object_exact": true
     },
     {
       "name": "call_ztell64",
       "address": "0x1360",
-      "candidateAddress": "0x1350",
+      "candidateAddress": "0x1360",
       "origin": "源码",
       "originalBytes": 61,
       "candidateBytes": 61,
       "encodingEqual": true,
       "pairing": "name",
-      "addressDelta": -16,
-      "classification": "moved",
+      "addressDelta": 0,
+      "classification": "same-address",
       "matchedAtOffset": 17,
-      "originalInstructions": 17
+      "originalInstructions": 17,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 61,
+        "objectBytes": 61,
+        "byteLengthDelta": 0,
+        "matchedBytes": 61,
+        "matchedInstructions": 17,
+        "relocations": []
+      },
+      "object_exact": true
     },
     {
       "name": "fill_zlib_filefunc64_32_def_from_filefunc32",
       "address": "0x13a0",
-      "candidateAddress": "0x1390",
+      "candidateAddress": "0x13a0",
       "origin": "源码",
       "originalBytes": 87,
       "candidateBytes": 87,
       "encodingEqual": true,
       "pairing": "name",
-      "addressDelta": -16,
-      "classification": "moved",
+      "addressDelta": 0,
+      "classification": "same-address",
       "matchedAtOffset": 20,
-      "originalInstructions": 20
+      "originalInstructions": 20,
+      "object": {
+        "object_exact": true,
+        "originalBytes": 87,
+        "objectBytes": 87,
+        "byteLengthDelta": 0,
+        "matchedBytes": 87,
+        "matchedInstructions": 20,
+        "relocations": []
+      },
+      "object_exact": true
     },
     {
       "name": "fill_fopen_filefunc",
       "address": "0x1400",
-      "candidateAddress": "0x13f0",
+      "candidateAddress": "0x1400",
       "origin": "源码",
       "originalBytes": 103,
       "candidateBytes": 103,
-      "encodingEqual": false,
+      "encodingEqual": true,
       "pairing": "name",
-      "addressDelta": -16,
-      "classification": "pc-relative-only",
-      "matchedAtOffset": 12,
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 19,
       "originalInstructions": 19,
-      "differences": {
-        "pc-displacement": 7
-      },
-      "evidence": [
-        {
-          "kind": "pc-displacement",
-          "offset": "0x0",
-          "original": {
-            "address": "0x1400",
-            "block": "0x1400",
-            "encoding": "48 8d 05 f9 fd ff ff",
-            "instruction": "lea rax,[1200h]",
-            "target": "0x1200"
+      "object": {
+        "object_exact": true,
+        "originalBytes": 103,
+        "objectBytes": 103,
+        "byteLengthDelta": 0,
+        "matchedBytes": 103,
+        "matchedInstructions": 19,
+        "relocations": [
+          {
+            "offset": "0x3",
+            "type": 2,
+            "symbol": "sub_1200",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1200",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1200",
+              0
+            ],
+            "equal": true
           },
-          "candidate": {
-            "address": "0x13f0",
-            "block": "0x13f0",
-            "encoding": "48 8d 05 09 fe ff ff",
-            "instruction": "lea rax,[1200h]",
-            "target": "0x1200"
+          {
+            "offset": "0x13",
+            "type": 2,
+            "symbol": "",
+            "addend": -4,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_1220",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_1220",
+                0
+              ]
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x1f",
+            "type": 2,
+            "symbol": "sub_11d0",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_11d0",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_11d0",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x2f",
+            "type": 2,
+            "symbol": "sub_1190",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1190",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1190",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x3e",
+            "type": 2,
+            "symbol": "sub_1180",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1180",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1180",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x46",
+            "type": 2,
+            "symbol": "",
+            "addend": 4,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_11e0",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_11e0",
+                0
+              ]
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x5a",
+            "type": 2,
+            "symbol": "",
+            "addend": 12,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_11a0",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_11a0",
+                0
+              ]
+            ],
+            "equal": true
           }
-        }
-      ]
+        ]
+      },
+      "object_exact": true
     },
     {
       "name": "fill_fopen64_filefunc",
       "address": "0x1470",
-      "candidateAddress": "0x1460",
+      "candidateAddress": "0x1470",
       "origin": "源码",
       "originalBytes": 103,
       "candidateBytes": 103,
-      "encodingEqual": false,
+      "encodingEqual": true,
       "pairing": "name",
-      "addressDelta": -16,
-      "classification": "pc-relative-only",
-      "matchedAtOffset": 12,
+      "addressDelta": 0,
+      "classification": "same-address",
+      "matchedAtOffset": 19,
       "originalInstructions": 19,
-      "differences": {
-        "pc-displacement": 7
-      },
-      "evidence": [
-        {
-          "kind": "pc-displacement",
-          "offset": "0x0",
-          "original": {
-            "address": "0x1470",
-            "block": "0x1470",
-            "encoding": "48 8d 05 89 fd ff ff",
-            "instruction": "lea rax,[1200h]",
-            "target": "0x1200"
+      "object": {
+        "object_exact": true,
+        "originalBytes": 103,
+        "objectBytes": 103,
+        "byteLengthDelta": 0,
+        "matchedBytes": 103,
+        "matchedInstructions": 19,
+        "relocations": [
+          {
+            "offset": "0x3",
+            "type": 2,
+            "symbol": "sub_1200",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1200",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1200",
+              0
+            ],
+            "equal": true
           },
-          "candidate": {
-            "address": "0x1460",
-            "block": "0x1460",
-            "encoding": "48 8d 05 99 fd ff ff",
-            "instruction": "lea rax,[1200h]",
-            "target": "0x1200"
+          {
+            "offset": "0x13",
+            "type": 2,
+            "symbol": "",
+            "addend": 20,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_12b0",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_12b0",
+                0
+              ]
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x1f",
+            "type": 2,
+            "symbol": "sub_12a0",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_12a0",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_12a0",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x2f",
+            "type": 2,
+            "symbol": "sub_1190",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1190",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1190",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x3e",
+            "type": 2,
+            "symbol": "sub_1180",
+            "addend": -4,
+            "original": [
+              "function",
+              "sub_1180",
+              0
+            ],
+            "candidate": [
+              "function",
+              "sub_1180",
+              0
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x46",
+            "type": 2,
+            "symbol": "",
+            "addend": 4,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_11e0",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_11e0",
+                0
+              ]
+            ],
+            "equal": true
+          },
+          {
+            "offset": "0x5a",
+            "type": 2,
+            "symbol": "",
+            "addend": 28,
+            "original": [
+              "pointer",
+              [
+                "function",
+                "sub_1270",
+                0
+              ]
+            ],
+            "candidate": [
+              "pointer",
+              [
+                "function",
+                "sub_1270",
+                0
+              ]
+            ],
+            "equal": true
           }
-        }
-      ]
+        ]
+      },
+      "object_exact": true
     }
   ]
 }

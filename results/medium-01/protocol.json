@@ -1,23 +1,26 @@
 {
-  "started": "2026-12-11T15:25:11.895253+00:00",
+  "started": "2026-12-11T16:54:11.048166+00:00",
   "suiteSha256": "5076c2d02648ae64cd9c9e9a7f33448b53a0c8b5ac7b79a77cbdcc09f77763cd",
   "catalogSha256": null,
   "inputs": [
     "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8"
   ],
   "modules": {
-    "executor.py": "430118891f0ddc251ddf8e19dfd6ac58235db5bc50de4d8395dafbff6cc2ec1b",
+    "executor.py": "2e4033890a753a44303c5572c00a504aadcdfd9a920b86c48c4607b79fa49b99",
     "toolchains.py": "9090a1d11fb5ec31723d573923987b08e292354e1838fcc61f6954340a2cdb26",
     "evals/toolchains.json": "aa44beeb2c9872429a7d3883accc736a5a2f59558e4a7a4d835a9c417359fb31",
-    "model_agent.py": "2ead10467ad4529fabe4022345bee8c1126e47f620b3a1be24b854a0caaf628f",
+    "model_agent.py": "42282b612b478c168d98fc4a1c6789dc1836cd1398a160652099c6ef8f087bc0",
     "diagnostics.py": "1fc1fd8047878c76cbb28d29a4e75b2107e0cd57752fd50c19058a44878f0719",
-    "elf_verify.py": "b0a98d1c89f504dd090f89854d85f8dc223c268c2d9dd96e9bd82a2f42d6dc0b",
+    "elf_verify.py": "f75f962cb3865358d19738bf90ee118eb5d879c47d191e4cbe6a83da5576f941",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "obj_verify.py": "0dae61458bd19f99f6ff16170068932999084dfd1a86318dbb27d16fc20d0dc9",
+    "function_repair.py": "3c9eeecce35b4fea570319d56ec5c4176363fe9b148214909f513a53d2c8505f",
     "source_batches.py": "09eb94f627ea8c0dfc8532be8bf262b2460a500dc4bae40471bd9b3118b6881d",
     "recovery/flash/recipe.py": "df78ca56a43f005fe6b1e9e1b4a36850e1aea293ee325498bff68d7abc285a98",
     "recovery/flash/runner.py": "b063937aad12856ba8d8dacb98fa871c406302bd6734e6d80015ed9379fd0ab3",
-    "rebuild.py": "6704697c41ccdccd5a5fe72336bfb08cf053cfca483b687d10efafbd3bbec138",
-    "independent_verify.py": "75f9e13d5de126bf018e5fb9ebff342ff50e6c679d1ee85cdb89b3a11ca5a6fc",
-    "harness.py": "901f82820eb56940d405d5cb16174dd61aa6275df39d0a336eb4cdbf76b204b4",
+    "rebuild.py": "34d2e7441f9b363ca7a4cb1d04422edc266d71def75af79f4102f8e20d8c1b17",
+    "independent_verify.py": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "harness.py": "829999cd9d099c521cc95e3ea7f63a5ce49e99096a39eaf01f995e806c4476de",
     "requirements.txt": "7f0a233734eb7e425b3d4fe1475ed65e951d87bf7a79dc3c382e2093c92eb0aa"
   }
 }

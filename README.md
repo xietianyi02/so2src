@@ -4,7 +4,7 @@ so2src 从 Linux x86-64 ELF 共享库生成可重新编译的 C/C++ 源码。工
 
 - [还原工作台与安装步骤](web/README.md)
 - [原工具链选择、原生 GCC、OCI 镜像及构建记录](web/TOOLCHAINS.md)
-- [固定评测样本与独立复验命令](web/evals/README.md) · [中型盲测结果及逐指令账本](web/evals/README.md#首次中型盲测结果)
+- [固定评测样本与独立复验命令](web/evals/README.md) · [中型盲测结果及逐指令账本](web/evals/README.md#m1-封板结果)
 - [ELF Atlas 字段查看器](elf-inspector/README.md)
 
 ## 许可范围

@@ -5,12 +5,8 @@
 {"address": "0x1010", "original": "ffd0", "rebuilt": "ffd0", "instruction": "call rax", "rebuiltInstruction": "call rax", "equal": true, "kind": "instruction"}
 {"address": "0x1012", "original": "4883c408", "rebuilt": "4883c408", "instruction": "add rsp,8", "rebuiltInstruction": "add rsp,8", "equal": true, "kind": "instruction"}
 {"address": "0x1016", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
-{"address": "0x1017", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x1019", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x101b", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x101d", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x101f", "original": "00ff", "rebuilt": "00ff", "instruction": "add bh,bh", "rebuiltInstruction": "add bh,bh", "equal": true, "kind": "instruction"}
-{"address": "0x1021", "original": "35ca2f0000", "rebuilt": "35ca2f0000", "instruction": "xor eax,2FCAh", "rebuiltInstruction": "xor eax,2FCAh", "equal": true, "kind": "instruction"}
+{"address": "0x1017", "original": "000000000000000000", "rebuilt": "000000000000000000", "instruction": "ELF padding", "rebuiltInstruction": "ELF padding", "equal": true, "kind": "padding"}
+{"address": "0x1020", "original": "ff35ca2f0000", "rebuilt": "ff35ca2f0000", "instruction": "push qword ptr [3FF0h]", "rebuiltInstruction": "push qword ptr [3FF0h]", "equal": true, "kind": "instruction"}
 {"address": "0x1026", "original": "ff25cc2f0000", "rebuilt": "ff25cc2f0000", "instruction": "jmp qword ptr [3FF8h]", "rebuiltInstruction": "jmp qword ptr [3FF8h]", "equal": true, "kind": "instruction"}
 {"address": "0x102c", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
 {"address": "0x1030", "original": "ff25ca2f0000", "rebuilt": "ff25ca2f0000", "instruction": "jmp qword ptr [4000h]", "rebuiltInstruction": "jmp qword ptr [4000h]", "equal": true, "kind": "instruction"}
@@ -45,10 +41,7 @@
 {"address": "0x10cb", "original": "e950ffffff", "rebuilt": "e950ffffff", "instruction": "jmp near ptr 0000000000001020h", "rebuiltInstruction": "jmp near ptr 0000000000001020h", "equal": true, "kind": "instruction"}
 {"address": "0x10d0", "original": "ff250a2f0000", "rebuilt": "ff250a2f0000", "instruction": "jmp qword ptr [3FE0h]", "rebuiltInstruction": "jmp qword ptr [3FE0h]", "equal": true, "kind": "instruction"}
 {"address": "0x10d6", "original": "6690", "rebuilt": "6690", "instruction": "xchg ax,ax", "rebuiltInstruction": "xchg ax,ax", "equal": true, "kind": "instruction"}
-{"address": "0x10d8", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x10da", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x10dc", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
-{"address": "0x10de", "original": "0000", "rebuilt": "0000", "instruction": "add [rax],al", "rebuiltInstruction": "add [rax],al", "equal": true, "kind": "instruction"}
+{"address": "0x10d8", "original": "0000000000000000", "rebuilt": "0000000000000000", "instruction": "ELF padding", "rebuiltInstruction": "ELF padding", "equal": true, "kind": "padding"}
 {"address": "0x10e0", "original": "488d3d712f0000", "rebuilt": "488d3d712f0000", "instruction": "lea rdi,[4058h]", "rebuiltInstruction": "lea rdi,[4058h]", "equal": true, "kind": "instruction"}
 {"address": "0x10e7", "original": "488d056a2f0000", "rebuilt": "488d056a2f0000", "instruction": "lea rax,[4058h]", "rebuiltInstruction": "lea rax,[4058h]", "equal": true, "kind": "instruction"}
 {"address": "0x10ee", "original": "4839f8", "rebuilt": "4839f8", "instruction": "cmp rax,rdi", "rebuiltInstruction": "cmp rax,rdi", "equal": true, "kind": "instruction"}
@@ -172,187 +165,126 @@
 {"address": "0x12b2", "original": "4889f7", "rebuilt": "4889f7", "instruction": "mov rdi,rsi", "rebuiltInstruction": "mov rdi,rsi", "equal": true, "kind": "instruction"}
 {"address": "0x12b5", "original": "83e003", "rebuilt": "83e003", "instruction": "and eax,3", "rebuiltInstruction": "and eax,3", "equal": true, "kind": "instruction"}
 {"address": "0x12b8", "original": "83f801", "rebuilt": "83f801", "instruction": "cmp eax,1", "rebuiltInstruction": "cmp eax,1", "equal": true, "kind": "instruction"}
-{"address": "0x12bb", "original": "7433", "rebuilt": "743b", "instruction": "je short 00000000000012F0h", "rebuiltInstruction": "je short 00000000000012F8h", "equal": false, "kind": "instruction"}
+{"address": "0x12bb", "original": "7433", "rebuilt": "7433", "instruction": "je short 00000000000012F0h", "rebuiltInstruction": "je short 00000000000012F0h", "equal": true, "kind": "instruction"}
 {"address": "0x12bd", "original": "f6c204", "rebuilt": "f6c204", "instruction": "test dl,4", "rebuiltInstruction": "test dl,4", "equal": true, "kind": "instruction"}
 {"address": "0x12c0", "original": "7416", "rebuilt": "7416", "instruction": "je short 00000000000012D8h", "rebuiltInstruction": "je short 00000000000012D8h", "equal": true, "kind": "instruction"}
 {"address": "0x12c2", "original": "488d353a0d0000", "rebuilt": "488d353a0d0000", "instruction": "lea rsi,[2003h]", "rebuiltInstruction": "lea rsi,[2003h]", "equal": true, "kind": "instruction"}
 {"address": "0x12c9", "original": "4885ff", "rebuilt": "4885ff", "instruction": "test rdi,rdi", "rebuiltInstruction": "test rdi,rdi", "equal": true, "kind": "instruction"}
-{"address": "0x12cc", "original": "7416", "rebuilt": "7522", "instruction": "je short 00000000000012E4h", "rebuiltInstruction": "jne short 00000000000012F0h", "equal": false, "kind": "instruction"}
-{"address": "0x12ce", "original": "e9adfdffff", "rebuilt": "31c0", "instruction": "jmp near ptr 0000000000001080h", "rebuiltInstruction": "xor eax,eax", "equal": false, "kind": "instruction"}
-{"address": "0x12d0", "original": null, "rebuilt": "c3", "instruction": null, "rebuiltInstruction": "ret", "equal": false, "kind": "instruction"}
-{"address": "0x12d1", "original": null, "rebuilt": "0f1f8000000000", "instruction": null, "rebuiltInstruction": "nop dword ptr [rax]", "equal": false, "kind": "instruction"}
-{"address": "0x12d3", "original": "0f1f440000", "rebuilt": null, "instruction": "nop dword ptr [rax+rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
+{"address": "0x12cc", "original": "7416", "rebuilt": "7416", "instruction": "je short 00000000000012E4h", "rebuiltInstruction": "je short 00000000000012E4h", "equal": true, "kind": "instruction"}
+{"address": "0x12ce", "original": "e9adfdffff", "rebuilt": "e9adfdffff", "instruction": "jmp near ptr 0000000000001080h", "rebuiltInstruction": "jmp near ptr 0000000000001080h", "equal": true, "kind": "instruction"}
+{"address": "0x12d3", "original": "0f1f440000", "rebuilt": "0f1f440000", "instruction": "nop dword ptr [rax+rax]", "rebuiltInstruction": "nop dword ptr [rax+rax]", "equal": true, "kind": "instruction"}
 {"address": "0x12d8", "original": "83e208", "rebuilt": "83e208", "instruction": "and edx,8", "rebuiltInstruction": "and edx,8", "equal": true, "kind": "instruction"}
 {"address": "0x12db", "original": "488d35250d0000", "rebuilt": "488d35250d0000", "instruction": "lea rsi,[2007h]", "rebuiltInstruction": "lea rsi,[2007h]", "equal": true, "kind": "instruction"}
 {"address": "0x12e2", "original": "75e5", "rebuilt": "75e5", "instruction": "jne short 00000000000012C9h", "rebuiltInstruction": "jne short 00000000000012C9h", "equal": true, "kind": "instruction"}
 {"address": "0x12e4", "original": "31c0", "rebuilt": "31c0", "instruction": "xor eax,eax", "rebuiltInstruction": "xor eax,eax", "equal": true, "kind": "instruction"}
 {"address": "0x12e6", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
 {"address": "0x12e7", "original": "660f1f840000000000", "rebuilt": "660f1f840000000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
-{"address": "0x12f0", "original": "488d35090d0000", "rebuilt": "e98bfdffff", "instruction": "lea rsi,[2000h]", "rebuiltInstruction": "jmp near ptr 0000000000001080h", "equal": false, "kind": "instruction"}
-{"address": "0x12f5", "original": null, "rebuilt": "0f1f00", "instruction": null, "rebuiltInstruction": "nop dword ptr [rax]", "equal": false, "kind": "instruction"}
-{"address": "0x12f7", "original": "ebd0", "rebuilt": null, "instruction": "jmp short 00000000000012C9h", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x12f8", "original": null, "rebuilt": "488d35010d0000", "instruction": null, "rebuiltInstruction": "lea rsi,[2000h]", "equal": false, "kind": "instruction"}
-{"address": "0x12f9", "original": "0f1f8000000000", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x12ff", "original": null, "rebuilt": "ebc8", "instruction": null, "rebuiltInstruction": "jmp short 00000000000012C9h", "equal": false, "kind": "instruction"}
-{"address": "0x1300", "original": "488b07", "rebuilt": null, "instruction": "mov rax,[rdi]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1301", "original": null, "rebuilt": "0f1f4000", "instruction": null, "rebuiltInstruction": "nop dword ptr [rax]", "equal": false, "kind": "instruction"}
-{"address": "0x1303", "original": "488b4f38", "rebuilt": null, "instruction": "mov rcx,[rdi+38h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1305", "original": null, "rebuilt": "66662e0f1f840000000000", "instruction": null, "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": false, "kind": "instruction"}
-{"address": "0x1307", "original": "4885c0", "rebuilt": null, "instruction": "test rax,rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x130a", "original": "740c", "rebuilt": null, "instruction": "je short 0000000000001318h", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x130c", "original": "4889cf", "rebuilt": null, "instruction": "mov rdi,rcx", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x130f", "original": "ffe0", "rebuilt": null, "instruction": "jmp rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1310", "original": null, "rebuilt": "488b07", "instruction": null, "rebuiltInstruction": "mov rax,[rdi]", "equal": false, "kind": "instruction"}
-{"address": "0x1311", "original": "0f1f8000000000", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1313", "original": null, "rebuilt": "488b4f38", "instruction": null, "rebuiltInstruction": "mov rcx,[rdi+38h]", "equal": false, "kind": "instruction"}
-{"address": "0x1317", "original": null, "rebuilt": "4885c0", "instruction": null, "rebuiltInstruction": "test rax,rax", "equal": false, "kind": "instruction"}
-{"address": "0x1318", "original": "488b4740", "rebuilt": null, "instruction": "mov rax,[rdi+40h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x131a", "original": null, "rebuilt": "7504", "instruction": null, "rebuiltInstruction": "jne short 0000000000001320h", "equal": false, "kind": "instruction"}
-{"address": "0x131c", "original": "4889cf", "rebuilt": "488b4740", "instruction": "mov rdi,rcx", "rebuiltInstruction": "mov rax,[rdi+40h]", "equal": false, "kind": "instruction"}
-{"address": "0x131f", "original": "ffe0", "rebuilt": null, "instruction": "jmp rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1320", "original": null, "rebuilt": "4889cf", "instruction": null, "rebuiltInstruction": "mov rdi,rcx", "equal": false, "kind": "instruction"}
-{"address": "0x1321", "original": "0f1f4000", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1323", "original": null, "rebuilt": "ffe0", "instruction": null, "rebuiltInstruction": "jmp rax", "equal": false, "kind": "instruction"}
+{"address": "0x12f0", "original": "488d35090d0000", "rebuilt": "488d35090d0000", "instruction": "lea rsi,[2000h]", "rebuiltInstruction": "lea rsi,[2000h]", "equal": true, "kind": "instruction"}
+{"address": "0x12f7", "original": "ebd0", "rebuilt": "ebd0", "instruction": "jmp short 00000000000012C9h", "rebuiltInstruction": "jmp short 00000000000012C9h", "equal": true, "kind": "instruction"}
+{"address": "0x12f9", "original": "0f1f8000000000", "rebuilt": "0f1f8000000000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1300", "original": "488b07", "rebuilt": "488b07", "instruction": "mov rax,[rdi]", "rebuiltInstruction": "mov rax,[rdi]", "equal": true, "kind": "instruction"}
+{"address": "0x1303", "original": "488b4f38", "rebuilt": "488b4f38", "instruction": "mov rcx,[rdi+38h]", "rebuiltInstruction": "mov rcx,[rdi+38h]", "equal": true, "kind": "instruction"}
+{"address": "0x1307", "original": "4885c0", "rebuilt": "4885c0", "instruction": "test rax,rax", "rebuiltInstruction": "test rax,rax", "equal": true, "kind": "instruction"}
+{"address": "0x130a", "original": "740c", "rebuilt": "740c", "instruction": "je short 0000000000001318h", "rebuiltInstruction": "je short 0000000000001318h", "equal": true, "kind": "instruction"}
+{"address": "0x130c", "original": "4889cf", "rebuilt": "4889cf", "instruction": "mov rdi,rcx", "rebuiltInstruction": "mov rdi,rcx", "equal": true, "kind": "instruction"}
+{"address": "0x130f", "original": "ffe0", "rebuilt": "ffe0", "instruction": "jmp rax", "rebuiltInstruction": "jmp rax", "equal": true, "kind": "instruction"}
+{"address": "0x1311", "original": "0f1f8000000000", "rebuilt": "0f1f8000000000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1318", "original": "488b4740", "rebuilt": "488b4740", "instruction": "mov rax,[rdi+40h]", "rebuiltInstruction": "mov rax,[rdi+40h]", "equal": true, "kind": "instruction"}
+{"address": "0x131c", "original": "4889cf", "rebuilt": "4889cf", "instruction": "mov rdi,rcx", "rebuiltInstruction": "mov rdi,rcx", "equal": true, "kind": "instruction"}
+{"address": "0x131f", "original": "ffe0", "rebuilt": "ffe0", "instruction": "jmp rax", "rebuiltInstruction": "jmp rax", "equal": true, "kind": "instruction"}
+{"address": "0x1321", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
 {"address": "0x1325", "original": "66662e0f1f840000000000", "rebuilt": "66662e0f1f840000000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
 {"address": "0x1330", "original": "488b4720", "rebuilt": "488b4720", "instruction": "mov rax,[rdi+20h]", "rebuiltInstruction": "mov rax,[rdi+20h]", "equal": true, "kind": "instruction"}
 {"address": "0x1334", "original": "4c8b4738", "rebuilt": "4c8b4738", "instruction": "mov r8,[rdi+38h]", "rebuiltInstruction": "mov r8,[rdi+38h]", "equal": true, "kind": "instruction"}
 {"address": "0x1338", "original": "4885c0", "rebuilt": "4885c0", "instruction": "test rax,rax", "rebuiltInstruction": "test rax,rax", "equal": true, "kind": "instruction"}
-{"address": "0x133b", "original": "740b", "rebuilt": "7504", "instruction": "je short 0000000000001348h", "rebuiltInstruction": "jne short 0000000000001341h", "equal": false, "kind": "instruction"}
-{"address": "0x133d", "original": "4c89c7", "rebuilt": "488b4750", "instruction": "mov rdi,r8", "rebuiltInstruction": "mov rax,[rdi+50h]", "equal": false, "kind": "instruction"}
-{"address": "0x1340", "original": "ffe0", "rebuilt": null, "instruction": "jmp rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1341", "original": null, "rebuilt": "4c89c7", "instruction": null, "rebuiltInstruction": "mov rdi,r8", "equal": false, "kind": "instruction"}
-{"address": "0x1342", "original": "660f1f440000", "rebuilt": null, "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1344", "original": null, "rebuilt": "ffe0", "instruction": null, "rebuiltInstruction": "jmp rax", "equal": false, "kind": "instruction"}
-{"address": "0x1346", "original": null, "rebuilt": "662e0f1f840000000000", "instruction": null, "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": false, "kind": "instruction"}
-{"address": "0x1348", "original": "488b4750", "rebuilt": null, "instruction": "mov rax,[rdi+50h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x134c", "original": "4c89c7", "rebuilt": null, "instruction": "mov rdi,r8", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x134f", "original": "ffe0", "rebuilt": null, "instruction": "jmp rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1350", "original": null, "rebuilt": "488b5738", "instruction": null, "rebuiltInstruction": "mov rdx,[rdi+38h]", "equal": false, "kind": "instruction"}
-{"address": "0x1351", "original": "0f1f4000", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1354", "original": null, "rebuilt": "48837f2000", "instruction": null, "rebuiltInstruction": "cmp qword ptr [rdi+20h],0", "equal": false, "kind": "instruction"}
-{"address": "0x1355", "original": "66662e0f1f840000000000", "rebuilt": null, "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1359", "original": null, "rebuilt": "740d", "instruction": null, "rebuiltInstruction": "je short 0000000000001368h", "equal": false, "kind": "instruction"}
-{"address": "0x135b", "original": null, "rebuilt": "488b4718", "instruction": null, "rebuiltInstruction": "mov rax,[rdi+18h]", "equal": false, "kind": "instruction"}
-{"address": "0x135f", "original": null, "rebuilt": "4889d7", "instruction": null, "rebuiltInstruction": "mov rdi,rdx", "equal": false, "kind": "instruction"}
-{"address": "0x1360", "original": "488b5738", "rebuilt": null, "instruction": "mov rdx,[rdi+38h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1362", "original": null, "rebuilt": "ffe0", "instruction": null, "rebuiltInstruction": "jmp rax", "equal": false, "kind": "instruction"}
-{"address": "0x1364", "original": "48837f2000", "rebuilt": "0f1f4000", "instruction": "cmp qword ptr [rdi+20h],0", "rebuiltInstruction": "nop dword ptr [rax]", "equal": false, "kind": "instruction"}
-{"address": "0x1368", "original": null, "rebuilt": "4889f8", "instruction": null, "rebuiltInstruction": "mov rax,rdi", "equal": false, "kind": "instruction"}
-{"address": "0x1369", "original": "740d", "rebuilt": null, "instruction": "je short 0000000000001378h", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x136b", "original": "488b4718", "rebuilt": "4883ec08", "instruction": "mov rax,[rdi+18h]", "rebuiltInstruction": "sub rsp,8", "equal": false, "kind": "instruction"}
+{"address": "0x133b", "original": "740b", "rebuilt": "740b", "instruction": "je short 0000000000001348h", "rebuiltInstruction": "je short 0000000000001348h", "equal": true, "kind": "instruction"}
+{"address": "0x133d", "original": "4c89c7", "rebuilt": "4c89c7", "instruction": "mov rdi,r8", "rebuiltInstruction": "mov rdi,r8", "equal": true, "kind": "instruction"}
+{"address": "0x1340", "original": "ffe0", "rebuilt": "ffe0", "instruction": "jmp rax", "rebuiltInstruction": "jmp rax", "equal": true, "kind": "instruction"}
+{"address": "0x1342", "original": "660f1f440000", "rebuilt": "660f1f440000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1348", "original": "488b4750", "rebuilt": "488b4750", "instruction": "mov rax,[rdi+50h]", "rebuiltInstruction": "mov rax,[rdi+50h]", "equal": true, "kind": "instruction"}
+{"address": "0x134c", "original": "4c89c7", "rebuilt": "4c89c7", "instruction": "mov rdi,r8", "rebuiltInstruction": "mov rdi,r8", "equal": true, "kind": "instruction"}
+{"address": "0x134f", "original": "ffe0", "rebuilt": "ffe0", "instruction": "jmp rax", "rebuiltInstruction": "jmp rax", "equal": true, "kind": "instruction"}
+{"address": "0x1351", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1355", "original": "66662e0f1f840000000000", "rebuilt": "66662e0f1f840000000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1360", "original": "488b5738", "rebuilt": "488b5738", "instruction": "mov rdx,[rdi+38h]", "rebuiltInstruction": "mov rdx,[rdi+38h]", "equal": true, "kind": "instruction"}
+{"address": "0x1364", "original": "48837f2000", "rebuilt": "48837f2000", "instruction": "cmp qword ptr [rdi+20h],0", "rebuiltInstruction": "cmp qword ptr [rdi+20h],0", "equal": true, "kind": "instruction"}
+{"address": "0x1369", "original": "740d", "rebuilt": "740d", "instruction": "je short 0000000000001378h", "rebuiltInstruction": "je short 0000000000001378h", "equal": true, "kind": "instruction"}
+{"address": "0x136b", "original": "488b4718", "rebuilt": "488b4718", "instruction": "mov rax,[rdi+18h]", "rebuiltInstruction": "mov rax,[rdi+18h]", "equal": true, "kind": "instruction"}
 {"address": "0x136f", "original": "4889d7", "rebuilt": "4889d7", "instruction": "mov rdi,rdx", "rebuiltInstruction": "mov rdi,rdx", "equal": true, "kind": "instruction"}
-{"address": "0x1372", "original": "ffe0", "rebuilt": "ff5048", "instruction": "jmp rax", "rebuiltInstruction": "call qword ptr [rax+48h]", "equal": false, "kind": "instruction"}
-{"address": "0x1374", "original": "0f1f4000", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1375", "original": null, "rebuilt": "baffffffff", "instruction": null, "rebuiltInstruction": "mov edx,0FFFFFFFFh", "equal": false, "kind": "instruction"}
-{"address": "0x1378", "original": "4889f8", "rebuilt": null, "instruction": "mov rax,rdi", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x137a", "original": null, "rebuilt": "4839d0", "instruction": null, "rebuiltInstruction": "cmp rax,rdx", "equal": false, "kind": "instruction"}
-{"address": "0x137b", "original": "4883ec08", "rebuilt": null, "instruction": "sub rsp,8", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x137d", "original": null, "rebuilt": "48c7c2ffffffff", "instruction": null, "rebuiltInstruction": "mov rdx,0FFFFFFFFFFFFFFFFh", "equal": false, "kind": "instruction"}
-{"address": "0x137f", "original": "4889d7", "rebuilt": null, "instruction": "mov rdi,rdx", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1382", "original": "ff5048", "rebuilt": null, "instruction": "call qword ptr [rax+48h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1384", "original": null, "rebuilt": "480f44c2", "instruction": null, "rebuiltInstruction": "cmove rax,rdx", "equal": false, "kind": "instruction"}
-{"address": "0x1385", "original": "baffffffff", "rebuilt": null, "instruction": "mov edx,0FFFFFFFFh", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1388", "original": null, "rebuilt": "4883c408", "instruction": null, "rebuiltInstruction": "add rsp,8", "equal": false, "kind": "instruction"}
-{"address": "0x138a", "original": "4839d0", "rebuilt": null, "instruction": "cmp rax,rdx", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x138c", "original": null, "rebuilt": "c3", "instruction": null, "rebuiltInstruction": "ret", "equal": false, "kind": "instruction"}
-{"address": "0x138d", "original": "48c7c2ffffffff", "rebuilt": "0f1f00", "instruction": "mov rdx,0FFFFFFFFFFFFFFFFh", "rebuiltInstruction": "nop dword ptr [rax]", "equal": false, "kind": "instruction"}
-{"address": "0x1390", "original": null, "rebuilt": "488b06", "instruction": null, "rebuiltInstruction": "mov rax,[rsi]", "equal": false, "kind": "instruction"}
-{"address": "0x1393", "original": null, "rebuilt": "48c70700000000", "instruction": null, "rebuiltInstruction": "mov qword ptr [rdi],0", "equal": false, "kind": "instruction"}
-{"address": "0x1394", "original": "480f44c2", "rebuilt": null, "instruction": "cmove rax,rdx", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1398", "original": "4883c408", "rebuilt": null, "instruction": "add rsp,8", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x139a", "original": null, "rebuilt": "48894740", "instruction": null, "rebuiltInstruction": "mov [rdi+40h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x139c", "original": "c3", "rebuilt": null, "instruction": "ret", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x139d", "original": "0f1f00", "rebuilt": null, "instruction": "nop dword ptr [rax]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x139e", "original": null, "rebuilt": "488b4608", "instruction": null, "rebuiltInstruction": "mov rax,[rsi+8]", "equal": false, "kind": "instruction"}
-{"address": "0x13a0", "original": "488b06", "rebuilt": null, "instruction": "mov rax,[rsi]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13a2", "original": null, "rebuilt": "48894708", "instruction": null, "rebuiltInstruction": "mov [rdi+8],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13a3", "original": "48c70700000000", "rebuilt": null, "instruction": "mov qword ptr [rdi],0", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13a6", "original": null, "rebuilt": "488b4610", "instruction": null, "rebuiltInstruction": "mov rax,[rsi+10h]", "equal": false, "kind": "instruction"}
-{"address": "0x13aa", "original": "48894740", "rebuilt": "48c7471800000000", "instruction": "mov [rdi+40h],rax", "rebuiltInstruction": "mov qword ptr [rdi+18h],0", "equal": false, "kind": "instruction"}
-{"address": "0x13ae", "original": "488b4608", "rebuilt": null, "instruction": "mov rax,[rsi+8]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13b2", "original": "48894708", "rebuilt": "48894710", "instruction": "mov [rdi+8],rax", "rebuiltInstruction": "mov [rdi+10h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13b6", "original": "488b4610", "rebuilt": "488b4628", "instruction": "mov rax,[rsi+10h]", "rebuiltInstruction": "mov rax,[rsi+28h]", "equal": false, "kind": "instruction"}
-{"address": "0x13ba", "original": "48c7471800000000", "rebuilt": "48c7472000000000", "instruction": "mov qword ptr [rdi+18h],0", "rebuiltInstruction": "mov qword ptr [rdi+20h],0", "equal": false, "kind": "instruction"}
-{"address": "0x13c2", "original": "48894710", "rebuilt": "48894728", "instruction": "mov [rdi+10h],rax", "rebuiltInstruction": "mov [rdi+28h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13c6", "original": "488b4628", "rebuilt": "488b4630", "instruction": "mov rax,[rsi+28h]", "rebuiltInstruction": "mov rax,[rsi+30h]", "equal": false, "kind": "instruction"}
-{"address": "0x13ca", "original": "48c7472000000000", "rebuilt": "48894730", "instruction": "mov qword ptr [rdi+20h],0", "rebuiltInstruction": "mov [rdi+30h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13ce", "original": null, "rebuilt": "488b4638", "instruction": null, "rebuiltInstruction": "mov rax,[rsi+38h]", "equal": false, "kind": "instruction"}
-{"address": "0x13d2", "original": "48894728", "rebuilt": "48894738", "instruction": "mov [rdi+28h],rax", "rebuiltInstruction": "mov [rdi+38h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13d6", "original": "488b4630", "rebuilt": "488b4620", "instruction": "mov rax,[rsi+30h]", "rebuiltInstruction": "mov rax,[rsi+20h]", "equal": false, "kind": "instruction"}
-{"address": "0x13da", "original": "48894730", "rebuilt": "48894750", "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": "mov [rdi+50h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13de", "original": "488b4638", "rebuilt": "488b4618", "instruction": "mov rax,[rsi+38h]", "rebuiltInstruction": "mov rax,[rsi+18h]", "equal": false, "kind": "instruction"}
-{"address": "0x13e2", "original": "48894738", "rebuilt": "48894748", "instruction": "mov [rdi+38h],rax", "rebuiltInstruction": "mov [rdi+48h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x13e6", "original": "488b4620", "rebuilt": "c3", "instruction": "mov rax,[rsi+20h]", "rebuiltInstruction": "ret", "equal": false, "kind": "instruction"}
-{"address": "0x13e7", "original": null, "rebuilt": "660f1f840000000000", "instruction": null, "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": false, "kind": "instruction"}
-{"address": "0x13ea", "original": "48894750", "rebuilt": null, "instruction": "mov [rdi+50h],rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13ee", "original": "488b4618", "rebuilt": null, "instruction": "mov rax,[rsi+18h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13f0", "original": null, "rebuilt": "488d0509feffff", "instruction": null, "rebuiltInstruction": "lea rax,[1200h]", "equal": false, "kind": "instruction"}
-{"address": "0x13f2", "original": "48894748", "rebuilt": null, "instruction": "mov [rdi+48h],rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13f6", "original": "c3", "rebuilt": null, "instruction": "ret", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x13f7", "original": "660f1f840000000000", "rebuilt": "48c7473800000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "mov qword ptr [rdi+38h],0", "equal": false, "kind": "instruction"}
-{"address": "0x13ff", "original": null, "rebuilt": "f30f7e05b9290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DC0h]", "equal": false, "kind": "instruction"}
-{"address": "0x1400", "original": "488d05f9fdffff", "rebuilt": null, "instruction": "lea rax,[1200h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1407", "original": "48c7473800000000", "rebuilt": "66480f6ec8", "instruction": "mov qword ptr [rdi+38h],0", "rebuiltInstruction": "movq xmm1,rax", "equal": false, "kind": "instruction"}
-{"address": "0x140c", "original": null, "rebuilt": "488d05bdfdffff", "instruction": null, "rebuiltInstruction": "lea rax,[11D0h]", "equal": false, "kind": "instruction"}
-{"address": "0x140f", "original": "f30f7e05a9290000", "rebuilt": null, "instruction": "movq xmm0,qword ptr [3DC0h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1413", "original": null, "rebuilt": "660f6cc1", "instruction": null, "rebuiltInstruction": "punpcklqdq xmm0,xmm1", "equal": false, "kind": "instruction"}
-{"address": "0x1417", "original": "66480f6ec8", "rebuilt": "66480f6ed0", "instruction": "movq xmm1,rax", "rebuiltInstruction": "movq xmm2,rax", "equal": false, "kind": "instruction"}
-{"address": "0x141c", "original": "488d05adfdffff", "rebuilt": "488d056dfdffff", "instruction": "lea rax,[11D0h]", "rebuiltInstruction": "lea rax,[1190h]", "equal": false, "kind": "instruction"}
-{"address": "0x1423", "original": "660f6cc1", "rebuilt": "0f1107", "instruction": "punpcklqdq xmm0,xmm1", "rebuiltInstruction": "movups [rdi],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x1426", "original": null, "rebuilt": "66480f6ed8", "instruction": null, "rebuiltInstruction": "movq xmm3,rax", "equal": false, "kind": "instruction"}
-{"address": "0x1427", "original": "66480f6ed0", "rebuilt": null, "instruction": "movq xmm2,rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x142b", "original": null, "rebuilt": "488d054efdffff", "instruction": null, "rebuiltInstruction": "lea rax,[1180h]", "equal": false, "kind": "instruction"}
-{"address": "0x142c", "original": "488d055dfdffff", "rebuilt": null, "instruction": "lea rax,[1190h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1432", "original": null, "rebuilt": "f30f7e058e290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DC8h]", "equal": false, "kind": "instruction"}
-{"address": "0x1433", "original": "0f1107", "rebuilt": null, "instruction": "movups [rdi],xmm0", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1436", "original": "66480f6ed8", "rebuilt": null, "instruction": "movq xmm3,rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x143a", "original": null, "rebuilt": "48894730", "instruction": null, "rebuiltInstruction": "mov [rdi+30h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x143b", "original": "488d053efdffff", "rebuilt": null, "instruction": "lea rax,[1180h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x143e", "original": null, "rebuilt": "660f6cc2", "instruction": null, "rebuiltInstruction": "punpcklqdq xmm0,xmm2", "equal": false, "kind": "instruction"}
-{"address": "0x1442", "original": "f30f7e057e290000", "rebuilt": "0f114710", "instruction": "movq xmm0,qword ptr [3DC8h]", "rebuiltInstruction": "movups [rdi+10h],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x1446", "original": null, "rebuilt": "f30f7e0582290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DD0h]", "equal": false, "kind": "instruction"}
-{"address": "0x144a", "original": "48894730", "rebuilt": null, "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x144e", "original": "660f6cc2", "rebuilt": "660f6cc3", "instruction": "punpcklqdq xmm0,xmm2", "rebuiltInstruction": "punpcklqdq xmm0,xmm3", "equal": false, "kind": "instruction"}
-{"address": "0x1452", "original": "0f114710", "rebuilt": "0f114720", "instruction": "movups [rdi+10h],xmm0", "rebuiltInstruction": "movups [rdi+20h],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x1456", "original": "f30f7e0572290000", "rebuilt": "c3", "instruction": "movq xmm0,qword ptr [3DD0h]", "rebuiltInstruction": "ret", "equal": false, "kind": "instruction"}
-{"address": "0x1457", "original": null, "rebuilt": "660f1f840000000000", "instruction": null, "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": false, "kind": "instruction"}
-{"address": "0x145e", "original": "660f6cc3", "rebuilt": null, "instruction": "punpcklqdq xmm0,xmm3", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1460", "original": null, "rebuilt": "488d0599fdffff", "instruction": null, "rebuiltInstruction": "lea rax,[1200h]", "equal": false, "kind": "instruction"}
-{"address": "0x1462", "original": "0f114720", "rebuilt": null, "instruction": "movups [rdi+20h],xmm0", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1466", "original": "c3", "rebuilt": null, "instruction": "ret", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1467", "original": "660f1f840000000000", "rebuilt": "48c7473800000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "mov qword ptr [rdi+38h],0", "equal": false, "kind": "instruction"}
-{"address": "0x146f", "original": null, "rebuilt": "f30f7e0561290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DD8h]", "equal": false, "kind": "instruction"}
-{"address": "0x1470", "original": "488d0589fdffff", "rebuilt": null, "instruction": "lea rax,[1200h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1477", "original": "48c7473800000000", "rebuilt": "66480f6ec8", "instruction": "mov qword ptr [rdi+38h],0", "rebuiltInstruction": "movq xmm1,rax", "equal": false, "kind": "instruction"}
-{"address": "0x147c", "original": null, "rebuilt": "488d051dfeffff", "instruction": null, "rebuiltInstruction": "lea rax,[12A0h]", "equal": false, "kind": "instruction"}
-{"address": "0x147f", "original": "f30f7e0551290000", "rebuilt": null, "instruction": "movq xmm0,qword ptr [3DD8h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x1483", "original": null, "rebuilt": "660f6cc1", "instruction": null, "rebuiltInstruction": "punpcklqdq xmm0,xmm1", "equal": false, "kind": "instruction"}
-{"address": "0x1487", "original": "66480f6ec8", "rebuilt": "66480f6ed0", "instruction": "movq xmm1,rax", "rebuiltInstruction": "movq xmm2,rax", "equal": false, "kind": "instruction"}
-{"address": "0x148c", "original": "488d050dfeffff", "rebuilt": "488d05fdfcffff", "instruction": "lea rax,[12A0h]", "rebuiltInstruction": "lea rax,[1190h]", "equal": false, "kind": "instruction"}
-{"address": "0x1493", "original": "660f6cc1", "rebuilt": "0f1107", "instruction": "punpcklqdq xmm0,xmm1", "rebuiltInstruction": "movups [rdi],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x1496", "original": null, "rebuilt": "66480f6ed8", "instruction": null, "rebuiltInstruction": "movq xmm3,rax", "equal": false, "kind": "instruction"}
-{"address": "0x1497", "original": "66480f6ed0", "rebuilt": null, "instruction": "movq xmm2,rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x149b", "original": null, "rebuilt": "488d05defcffff", "instruction": null, "rebuiltInstruction": "lea rax,[1180h]", "equal": false, "kind": "instruction"}
-{"address": "0x149c", "original": "488d05edfcffff", "rebuilt": null, "instruction": "lea rax,[1190h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14a2", "original": null, "rebuilt": "f30f7e051e290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DC8h]", "equal": false, "kind": "instruction"}
-{"address": "0x14a3", "original": "0f1107", "rebuilt": null, "instruction": "movups [rdi],xmm0", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14a6", "original": "66480f6ed8", "rebuilt": null, "instruction": "movq xmm3,rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14aa", "original": null, "rebuilt": "48894730", "instruction": null, "rebuiltInstruction": "mov [rdi+30h],rax", "equal": false, "kind": "instruction"}
-{"address": "0x14ab", "original": "488d05cefcffff", "rebuilt": null, "instruction": "lea rax,[1180h]", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14ae", "original": null, "rebuilt": "660f6cc2", "instruction": null, "rebuiltInstruction": "punpcklqdq xmm0,xmm2", "equal": false, "kind": "instruction"}
-{"address": "0x14b2", "original": "f30f7e050e290000", "rebuilt": "0f114710", "instruction": "movq xmm0,qword ptr [3DC8h]", "rebuiltInstruction": "movups [rdi+10h],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x14b6", "original": null, "rebuilt": "f30f7e0522290000", "instruction": null, "rebuiltInstruction": "movq xmm0,qword ptr [3DE0h]", "equal": false, "kind": "instruction"}
-{"address": "0x14ba", "original": "48894730", "rebuilt": null, "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14be", "original": "660f6cc2", "rebuilt": "660f6cc3", "instruction": "punpcklqdq xmm0,xmm2", "rebuiltInstruction": "punpcklqdq xmm0,xmm3", "equal": false, "kind": "instruction"}
-{"address": "0x14c2", "original": "0f114710", "rebuilt": "0f114720", "instruction": "movups [rdi+10h],xmm0", "rebuiltInstruction": "movups [rdi+20h],xmm0", "equal": false, "kind": "instruction"}
-{"address": "0x14c6", "original": "f30f7e0512290000", "rebuilt": "c3", "instruction": "movq xmm0,qword ptr [3DE0h]", "rebuiltInstruction": "ret", "equal": false, "kind": "instruction"}
-{"address": "0x14c7", "original": null, "rebuilt": "004883", "instruction": null, "rebuiltInstruction": "add [rax-7Dh],cl", "equal": false, "kind": "instruction"}
-{"address": "0x14ca", "original": null, "rebuilt": "ec", "instruction": null, "rebuiltInstruction": "in al,dx", "equal": false, "kind": "instruction"}
-{"address": "0x14cb", "original": null, "rebuilt": "084883", "instruction": null, "rebuiltInstruction": "or [rax-7Dh],cl", "equal": false, "kind": "instruction"}
-{"address": "0x14ce", "original": "660f6cc3", "rebuilt": "c408c3", "instruction": "punpcklqdq xmm0,xmm3", "rebuiltInstruction": "(bad)", "equal": false, "kind": "instruction"}
-{"address": "0x14d2", "original": "0f114720", "rebuilt": null, "instruction": "movups [rdi+20h],xmm0", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14d6", "original": "c3", "rebuilt": null, "instruction": "ret", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14d7", "original": "004883", "rebuilt": null, "instruction": "add [rax-7Dh],cl", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14da", "original": "ec", "rebuilt": null, "instruction": "in al,dx", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14db", "original": "084883", "rebuilt": null, "instruction": "or [rax-7Dh],cl", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
-{"address": "0x14de", "original": "c408c3", "rebuilt": null, "instruction": "(bad)", "rebuiltInstruction": null, "equal": false, "kind": "instruction"}
+{"address": "0x1372", "original": "ffe0", "rebuilt": "ffe0", "instruction": "jmp rax", "rebuiltInstruction": "jmp rax", "equal": true, "kind": "instruction"}
+{"address": "0x1374", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1378", "original": "4889f8", "rebuilt": "4889f8", "instruction": "mov rax,rdi", "rebuiltInstruction": "mov rax,rdi", "equal": true, "kind": "instruction"}
+{"address": "0x137b", "original": "4883ec08", "rebuilt": "4883ec08", "instruction": "sub rsp,8", "rebuiltInstruction": "sub rsp,8", "equal": true, "kind": "instruction"}
+{"address": "0x137f", "original": "4889d7", "rebuilt": "4889d7", "instruction": "mov rdi,rdx", "rebuiltInstruction": "mov rdi,rdx", "equal": true, "kind": "instruction"}
+{"address": "0x1382", "original": "ff5048", "rebuilt": "ff5048", "instruction": "call qword ptr [rax+48h]", "rebuiltInstruction": "call qword ptr [rax+48h]", "equal": true, "kind": "instruction"}
+{"address": "0x1385", "original": "baffffffff", "rebuilt": "baffffffff", "instruction": "mov edx,0FFFFFFFFh", "rebuiltInstruction": "mov edx,0FFFFFFFFh", "equal": true, "kind": "instruction"}
+{"address": "0x138a", "original": "4839d0", "rebuilt": "4839d0", "instruction": "cmp rax,rdx", "rebuiltInstruction": "cmp rax,rdx", "equal": true, "kind": "instruction"}
+{"address": "0x138d", "original": "48c7c2ffffffff", "rebuilt": "48c7c2ffffffff", "instruction": "mov rdx,0FFFFFFFFFFFFFFFFh", "rebuiltInstruction": "mov rdx,0FFFFFFFFFFFFFFFFh", "equal": true, "kind": "instruction"}
+{"address": "0x1394", "original": "480f44c2", "rebuilt": "480f44c2", "instruction": "cmove rax,rdx", "rebuiltInstruction": "cmove rax,rdx", "equal": true, "kind": "instruction"}
+{"address": "0x1398", "original": "4883c408", "rebuilt": "4883c408", "instruction": "add rsp,8", "rebuiltInstruction": "add rsp,8", "equal": true, "kind": "instruction"}
+{"address": "0x139c", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x139d", "original": "0f1f00", "rebuilt": "0f1f00", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x13a0", "original": "488b06", "rebuilt": "488b06", "instruction": "mov rax,[rsi]", "rebuiltInstruction": "mov rax,[rsi]", "equal": true, "kind": "instruction"}
+{"address": "0x13a3", "original": "48c70700000000", "rebuilt": "48c70700000000", "instruction": "mov qword ptr [rdi],0", "rebuiltInstruction": "mov qword ptr [rdi],0", "equal": true, "kind": "instruction"}
+{"address": "0x13aa", "original": "48894740", "rebuilt": "48894740", "instruction": "mov [rdi+40h],rax", "rebuiltInstruction": "mov [rdi+40h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13ae", "original": "488b4608", "rebuilt": "488b4608", "instruction": "mov rax,[rsi+8]", "rebuiltInstruction": "mov rax,[rsi+8]", "equal": true, "kind": "instruction"}
+{"address": "0x13b2", "original": "48894708", "rebuilt": "48894708", "instruction": "mov [rdi+8],rax", "rebuiltInstruction": "mov [rdi+8],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13b6", "original": "488b4610", "rebuilt": "488b4610", "instruction": "mov rax,[rsi+10h]", "rebuiltInstruction": "mov rax,[rsi+10h]", "equal": true, "kind": "instruction"}
+{"address": "0x13ba", "original": "48c7471800000000", "rebuilt": "48c7471800000000", "instruction": "mov qword ptr [rdi+18h],0", "rebuiltInstruction": "mov qword ptr [rdi+18h],0", "equal": true, "kind": "instruction"}
+{"address": "0x13c2", "original": "48894710", "rebuilt": "48894710", "instruction": "mov [rdi+10h],rax", "rebuiltInstruction": "mov [rdi+10h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13c6", "original": "488b4628", "rebuilt": "488b4628", "instruction": "mov rax,[rsi+28h]", "rebuiltInstruction": "mov rax,[rsi+28h]", "equal": true, "kind": "instruction"}
+{"address": "0x13ca", "original": "48c7472000000000", "rebuilt": "48c7472000000000", "instruction": "mov qword ptr [rdi+20h],0", "rebuiltInstruction": "mov qword ptr [rdi+20h],0", "equal": true, "kind": "instruction"}
+{"address": "0x13d2", "original": "48894728", "rebuilt": "48894728", "instruction": "mov [rdi+28h],rax", "rebuiltInstruction": "mov [rdi+28h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13d6", "original": "488b4630", "rebuilt": "488b4630", "instruction": "mov rax,[rsi+30h]", "rebuiltInstruction": "mov rax,[rsi+30h]", "equal": true, "kind": "instruction"}
+{"address": "0x13da", "original": "48894730", "rebuilt": "48894730", "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": "mov [rdi+30h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13de", "original": "488b4638", "rebuilt": "488b4638", "instruction": "mov rax,[rsi+38h]", "rebuiltInstruction": "mov rax,[rsi+38h]", "equal": true, "kind": "instruction"}
+{"address": "0x13e2", "original": "48894738", "rebuilt": "48894738", "instruction": "mov [rdi+38h],rax", "rebuiltInstruction": "mov [rdi+38h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13e6", "original": "488b4620", "rebuilt": "488b4620", "instruction": "mov rax,[rsi+20h]", "rebuiltInstruction": "mov rax,[rsi+20h]", "equal": true, "kind": "instruction"}
+{"address": "0x13ea", "original": "48894750", "rebuilt": "48894750", "instruction": "mov [rdi+50h],rax", "rebuiltInstruction": "mov [rdi+50h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13ee", "original": "488b4618", "rebuilt": "488b4618", "instruction": "mov rax,[rsi+18h]", "rebuiltInstruction": "mov rax,[rsi+18h]", "equal": true, "kind": "instruction"}
+{"address": "0x13f2", "original": "48894748", "rebuilt": "48894748", "instruction": "mov [rdi+48h],rax", "rebuiltInstruction": "mov [rdi+48h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x13f6", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x13f7", "original": "660f1f840000000000", "rebuilt": "660f1f840000000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1400", "original": "488d05f9fdffff", "rebuilt": "488d05f9fdffff", "instruction": "lea rax,[1200h]", "rebuiltInstruction": "lea rax,[1200h]", "equal": true, "kind": "instruction"}
+{"address": "0x1407", "original": "48c7473800000000", "rebuilt": "48c7473800000000", "instruction": "mov qword ptr [rdi+38h],0", "rebuiltInstruction": "mov qword ptr [rdi+38h],0", "equal": true, "kind": "instruction"}
+{"address": "0x140f", "original": "f30f7e05a9290000", "rebuilt": "f30f7e05a9290000", "instruction": "movq xmm0,qword ptr [3DC0h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DC0h]", "equal": true, "kind": "instruction"}
+{"address": "0x1417", "original": "66480f6ec8", "rebuilt": "66480f6ec8", "instruction": "movq xmm1,rax", "rebuiltInstruction": "movq xmm1,rax", "equal": true, "kind": "instruction"}
+{"address": "0x141c", "original": "488d05adfdffff", "rebuilt": "488d05adfdffff", "instruction": "lea rax,[11D0h]", "rebuiltInstruction": "lea rax,[11D0h]", "equal": true, "kind": "instruction"}
+{"address": "0x1423", "original": "660f6cc1", "rebuilt": "660f6cc1", "instruction": "punpcklqdq xmm0,xmm1", "rebuiltInstruction": "punpcklqdq xmm0,xmm1", "equal": true, "kind": "instruction"}
+{"address": "0x1427", "original": "66480f6ed0", "rebuilt": "66480f6ed0", "instruction": "movq xmm2,rax", "rebuiltInstruction": "movq xmm2,rax", "equal": true, "kind": "instruction"}
+{"address": "0x142c", "original": "488d055dfdffff", "rebuilt": "488d055dfdffff", "instruction": "lea rax,[1190h]", "rebuiltInstruction": "lea rax,[1190h]", "equal": true, "kind": "instruction"}
+{"address": "0x1433", "original": "0f1107", "rebuilt": "0f1107", "instruction": "movups [rdi],xmm0", "rebuiltInstruction": "movups [rdi],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x1436", "original": "66480f6ed8", "rebuilt": "66480f6ed8", "instruction": "movq xmm3,rax", "rebuiltInstruction": "movq xmm3,rax", "equal": true, "kind": "instruction"}
+{"address": "0x143b", "original": "488d053efdffff", "rebuilt": "488d053efdffff", "instruction": "lea rax,[1180h]", "rebuiltInstruction": "lea rax,[1180h]", "equal": true, "kind": "instruction"}
+{"address": "0x1442", "original": "f30f7e057e290000", "rebuilt": "f30f7e057e290000", "instruction": "movq xmm0,qword ptr [3DC8h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DC8h]", "equal": true, "kind": "instruction"}
+{"address": "0x144a", "original": "48894730", "rebuilt": "48894730", "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": "mov [rdi+30h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x144e", "original": "660f6cc2", "rebuilt": "660f6cc2", "instruction": "punpcklqdq xmm0,xmm2", "rebuiltInstruction": "punpcklqdq xmm0,xmm2", "equal": true, "kind": "instruction"}
+{"address": "0x1452", "original": "0f114710", "rebuilt": "0f114710", "instruction": "movups [rdi+10h],xmm0", "rebuiltInstruction": "movups [rdi+10h],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x1456", "original": "f30f7e0572290000", "rebuilt": "f30f7e0572290000", "instruction": "movq xmm0,qword ptr [3DD0h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DD0h]", "equal": true, "kind": "instruction"}
+{"address": "0x145e", "original": "660f6cc3", "rebuilt": "660f6cc3", "instruction": "punpcklqdq xmm0,xmm3", "rebuiltInstruction": "punpcklqdq xmm0,xmm3", "equal": true, "kind": "instruction"}
+{"address": "0x1462", "original": "0f114720", "rebuilt": "0f114720", "instruction": "movups [rdi+20h],xmm0", "rebuiltInstruction": "movups [rdi+20h],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x1466", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x1467", "original": "660f1f840000000000", "rebuilt": "660f1f840000000000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1470", "original": "488d0589fdffff", "rebuilt": "488d0589fdffff", "instruction": "lea rax,[1200h]", "rebuiltInstruction": "lea rax,[1200h]", "equal": true, "kind": "instruction"}
+{"address": "0x1477", "original": "48c7473800000000", "rebuilt": "48c7473800000000", "instruction": "mov qword ptr [rdi+38h],0", "rebuiltInstruction": "mov qword ptr [rdi+38h],0", "equal": true, "kind": "instruction"}
+{"address": "0x147f", "original": "f30f7e0551290000", "rebuilt": "f30f7e0551290000", "instruction": "movq xmm0,qword ptr [3DD8h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DD8h]", "equal": true, "kind": "instruction"}
+{"address": "0x1487", "original": "66480f6ec8", "rebuilt": "66480f6ec8", "instruction": "movq xmm1,rax", "rebuiltInstruction": "movq xmm1,rax", "equal": true, "kind": "instruction"}
+{"address": "0x148c", "original": "488d050dfeffff", "rebuilt": "488d050dfeffff", "instruction": "lea rax,[12A0h]", "rebuiltInstruction": "lea rax,[12A0h]", "equal": true, "kind": "instruction"}
+{"address": "0x1493", "original": "660f6cc1", "rebuilt": "660f6cc1", "instruction": "punpcklqdq xmm0,xmm1", "rebuiltInstruction": "punpcklqdq xmm0,xmm1", "equal": true, "kind": "instruction"}
+{"address": "0x1497", "original": "66480f6ed0", "rebuilt": "66480f6ed0", "instruction": "movq xmm2,rax", "rebuiltInstruction": "movq xmm2,rax", "equal": true, "kind": "instruction"}
+{"address": "0x149c", "original": "488d05edfcffff", "rebuilt": "488d05edfcffff", "instruction": "lea rax,[1190h]", "rebuiltInstruction": "lea rax,[1190h]", "equal": true, "kind": "instruction"}
+{"address": "0x14a3", "original": "0f1107", "rebuilt": "0f1107", "instruction": "movups [rdi],xmm0", "rebuiltInstruction": "movups [rdi],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x14a6", "original": "66480f6ed8", "rebuilt": "66480f6ed8", "instruction": "movq xmm3,rax", "rebuiltInstruction": "movq xmm3,rax", "equal": true, "kind": "instruction"}
+{"address": "0x14ab", "original": "488d05cefcffff", "rebuilt": "488d05cefcffff", "instruction": "lea rax,[1180h]", "rebuiltInstruction": "lea rax,[1180h]", "equal": true, "kind": "instruction"}
+{"address": "0x14b2", "original": "f30f7e050e290000", "rebuilt": "f30f7e050e290000", "instruction": "movq xmm0,qword ptr [3DC8h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DC8h]", "equal": true, "kind": "instruction"}
+{"address": "0x14ba", "original": "48894730", "rebuilt": "48894730", "instruction": "mov [rdi+30h],rax", "rebuiltInstruction": "mov [rdi+30h],rax", "equal": true, "kind": "instruction"}
+{"address": "0x14be", "original": "660f6cc2", "rebuilt": "660f6cc2", "instruction": "punpcklqdq xmm0,xmm2", "rebuiltInstruction": "punpcklqdq xmm0,xmm2", "equal": true, "kind": "instruction"}
+{"address": "0x14c2", "original": "0f114710", "rebuilt": "0f114710", "instruction": "movups [rdi+10h],xmm0", "rebuiltInstruction": "movups [rdi+10h],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x14c6", "original": "f30f7e0512290000", "rebuilt": "f30f7e0512290000", "instruction": "movq xmm0,qword ptr [3DE0h]", "rebuiltInstruction": "movq xmm0,qword ptr [3DE0h]", "equal": true, "kind": "instruction"}
+{"address": "0x14ce", "original": "660f6cc3", "rebuilt": "660f6cc3", "instruction": "punpcklqdq xmm0,xmm3", "rebuiltInstruction": "punpcklqdq xmm0,xmm3", "equal": true, "kind": "instruction"}
+{"address": "0x14d2", "original": "0f114720", "rebuilt": "0f114720", "instruction": "movups [rdi+20h],xmm0", "rebuiltInstruction": "movups [rdi+20h],xmm0", "equal": true, "kind": "instruction"}
+{"address": "0x14d6", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x14d7", "original": "00", "rebuilt": "00", "instruction": "ELF padding", "rebuiltInstruction": "ELF padding", "equal": true, "kind": "padding"}
+{"address": "0x14d8", "original": "4883ec08", "rebuilt": "4883ec08", "instruction": "sub rsp,8", "rebuiltInstruction": "sub rsp,8", "equal": true, "kind": "instruction"}
+{"address": "0x14dc", "original": "4883c408", "rebuilt": "4883c408", "instruction": "add rsp,8", "rebuiltInstruction": "add rsp,8", "equal": true, "kind": "instruction"}
+{"address": "0x14e0", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}

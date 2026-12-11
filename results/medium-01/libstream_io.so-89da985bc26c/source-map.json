@@ -1,0 +1,88 @@
+{
+  "sharedBytes": 3147,
+  "functions": {
+    "sub_1180": [
+      3149,
+      3220
+    ],
+    "sub_1190": [
+      3222,
+      3293
+    ],
+    "sub_11a0": [
+      3295,
+      3487
+    ],
+    "sub_11d0": [
+      3489,
+      3560
+    ],
+    "sub_11e0": [
+      3562,
+      3694
+    ],
+    "sub_1200": [
+      3696,
+      3821
+    ],
+    "sub_1220": [
+      3823,
+      4209
+    ],
+    "sub_1270": [
+      4211,
+      4402
+    ],
+    "sub_12a0": [
+      4404,
+      4492
+    ],
+    "sub_12b0": [
+      4494,
+      4914
+    ],
+    "call_zopen64": [
+      4916,
+      5303
+    ],
+    "call_zseek64": [
+      5305,
+      5711
+    ],
+    "call_ztell64": [
+      5713,
+      6074
+    ],
+    "fill_zlib_filefunc64_32_def_from_filefunc32": [
+      6076,
+      6815
+    ],
+    "fill_fopen_filefunc": [
+      6817,
+      7138
+    ],
+    "fill_fopen64_filefunc": [
+      7140,
+      7471
+    ]
+  },
+  "sha256": "a6c590e4740514b6d92a33fa7bef48f50d6ea20e24d153dadf37ef35537f36ca",
+  "frozen": [
+    "sub_1180",
+    "sub_1190",
+    "sub_11a0",
+    "sub_11d0",
+    "sub_11e0",
+    "sub_1200",
+    "sub_1220",
+    "sub_1270",
+    "sub_12a0",
+    "sub_12b0",
+    "call_zopen64",
+    "call_zseek64",
+    "call_ztell64",
+    "fill_zlib_filefunc64_32_def_from_filefunc32",
+    "fill_fopen_filefunc",
+    "fill_fopen64_filefunc"
+  ]
+}

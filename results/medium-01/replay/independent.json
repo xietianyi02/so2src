@@ -1,14 +1,15 @@
 {
-  "exact": false,
+  "exact": true,
   "decoder": "iced-x86 1.21.0",
   "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
-  "rebuiltSha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
-  "originalInstructions": 296,
-  "rebuiltInstructions": 292,
-  "matchedInstructions": 189,
+  "rebuiltSha256": "46cf5e57c3c2884939aaf5ecb4a30d2bd9be715d596a039324a2df407792042b",
+  "originalInstructions": 287,
+  "rebuiltInstructions": 287,
+  "matchedInstructions": 287,
   "originalBytes": 1249,
-  "matchedBytes": 763,
-  "undecoded": 2,
-  "executableMappingsEqual": false,
-  "boundariesConfirmed": false
+  "matchedBytes": 1249,
+  "undecoded": 0,
+  "executableMappingsEqual": true,
+  "sectionBoundariesEqual": true,
+  "boundariesConfirmed": true
 }

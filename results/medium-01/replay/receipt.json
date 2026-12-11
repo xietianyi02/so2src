@@ -1,39 +1,30 @@
 {
-  "originalPackageSha256": "74aacb1f6c003a121d7644b8078139defa28aa9c5226c7058efe2c7bf1526617",
-  "originalManifestSha256": "defeccc2562bde5479999af4d481ba84df640136352f9aa35a4a7a7d70a02936",
-  "sourcePackageSha256": "75f797226dabd3fe01bbc3abb17e583e8f51ec4bffd4e92063b307a9b89752b7",
+  "recipe": "generic",
+  "sourceStage": 3,
+  "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+  "publishedPackageSha256": "21e700e1abecb5151775f3160b11f7d0f456bd7fd79123cbe4da3832dd62f81c",
+  "sourcePackageSha256": "f62348ec6a2dc99d27146f1e80498372c8f7457a6954ca36cce5d8f910cb8e8a",
+  "manifestSha256": "e9076adc2f7a203e3a26d8ccc88dbc465b10e39ce7350b89c2b3c4c04fa2d795",
   "inputs": {
-    "candidate.c": "7e44ba057b7008710e52d3a3267e2adfe7d245cc2dc446ad87e62365f8dc2a2c",
+    "candidate.c": "a6c590e4740514b6d92a33fa7bef48f50d6ea20e24d153dadf37ef35537f36ca",
     "build.sh": "042cd18e6a4bbd50b1505b78d7742ad5427bb679f822ba0033760c85bf3b01c3"
   },
-  "addedNativeInputs": [
-    "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/liblto_plugin.so"
-  ],
-  "sourceStage": 3,
-  "originalCandidateSha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
-  "compilerRoute": "gcc-version-candidate",
-  "selectedFlags": [
-    "-O2"
-  ],
+  "rebuildExitCode": 0,
+  "independentExitCode": 0,
   "replay": {
     "sandbox": "macOS Seatbelt",
     "network": false,
     "verifiedInputs": 2,
     "verifiedDependencies": 63,
-    "sha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8"
+    "sha256": "46cf5e57c3c2884939aaf5ecb4a30d2bd9be715d596a039324a2df407792042b"
   },
-  "firstDifference": {
-    "address": "0x12bb",
-    "original": "7433",
-    "rebuilt": "743b",
-    "instruction": "je short 00000000000012F0h",
-    "rebuiltInstruction": "je short 00000000000012F8h",
-    "equal": false,
-    "kind": "instruction"
-  },
-  "modules": {
-    "executor.py": "430118891f0ddc251ddf8e19dfd6ac58235db5bc50de4d8395dafbff6cc2ec1b",
-    "rebuild.py": "34d2e7441f9b363ca7a4cb1d04422edc266d71def75af79f4102f8e20d8c1b17",
-    "independent_verify.py": "75f9e13d5de126bf018e5fb9ebff342ff50e6c679d1ee85cdb89b3a11ca5a6fc"
-  }
+  "decoder": "iced-x86 1.21.0",
+  "originalBytes": 1249,
+  "matchedBytes": 1249,
+  "matchedInstructions": 287,
+  "codeSectionBytes": 1231,
+  "paddingBytes": 18,
+  "paddingRanges": 3,
+  "undecoded": 0,
+  "objectExactFunctions": 16
 }

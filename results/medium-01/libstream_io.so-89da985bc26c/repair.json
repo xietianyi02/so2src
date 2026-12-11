@@ -1,0 +1,68 @@
+{
+  "calls": {
+    "call_zopen64": {
+      "provider": "OpenAI Codex",
+      "model": "gpt-6.2-astra",
+      "auth": "ChatGPT",
+      "cli": "codex-cli 0.176.0-alpha.10",
+      "evidenceQueries": [],
+      "hypothesis": "Marking only the primary call as a required tail call may keep the two exits distinct. The branch hint favors the observed nonnull fallthrough.",
+      "batches": 1
+    },
+    "call_zseek64": {
+      "provider": "OpenAI Codex",
+      "model": "gpt-6.2-astra",
+      "auth": "ChatGPT",
+      "cli": "codex-cli 0.176.0-alpha.10",
+      "evidenceQueries": [],
+      "hypothesis": "Marking only the primary call as a required tail call may keep GCC from merging the two call sites. Both paths forward the full 64-bit offset on Linux x86-64.",
+      "batches": 1
+    }
+  },
+  "acceptedHypotheses": {
+    "call_zopen64": "Marking only the primary call as a required tail call may keep the two exits distinct. The branch hint favors the observed nonnull fallthrough.",
+    "call_zseek64": "Marking the fallback tail call and predicting a nonnull primary callback may place the primary jump on the fallthrough path and the fallback load at the branch target."
+  },
+  "rejectedAttempts": {
+    "sub_1220": [],
+    "sub_12b0": [],
+    "call_zopen64": [
+      {
+        "attempt": 2,
+        "hypothesis": "生成或源码检查失败",
+        "code_sha256": null,
+        "resulting_diff_summary": {
+          "error": "候选包含不受支持的编译指令、汇编或外部输入"
+        }
+      }
+    ],
+    "call_zseek64": [
+      {
+        "attempt": 2,
+        "hypothesis": "生成或源码检查失败",
+        "code_sha256": null,
+        "resulting_diff_summary": {
+          "error": "候选包含不受支持的编译指令、汇编或外部输入"
+        }
+      },
+      {
+        "attempt": 3,
+        "hypothesis": "Marking only the primary call as a required tail call may keep GCC from merging the two call sites. Both paths forward the full 64-bit offset on Linux x86-64.",
+        "code_sha256": "1b412559e64800503b565903c3d2adafb7cefa00c750b75a768370645777f0a3",
+        "resulting_diff_summary": {
+          "exact": false,
+          "sizeGap": 11,
+          "matched": 3,
+          "unmatchedBytes": 22
+        }
+      }
+    ]
+  },
+  "functionRounds": {
+    "sub_1220": 1,
+    "sub_12b0": 1,
+    "call_zopen64": 2,
+    "call_zseek64": 2
+  },
+  "layoutTrials": []
+}

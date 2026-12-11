@@ -11,10 +11,18 @@
     "shared-struct",
     "control-flow"
   ],
-  "workerStatus": "partial",
-  "status": "partial",
-  "matchedBytes": 0,
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 1249,
   "originalBytes": 1249,
-  "reason": "最佳第 3 轮 · 189 / 297 条同址同编码，108 条待匹配",
-  "seconds": 210.63
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 2,
+    "verifiedDependencies": 63,
+    "sha256": "46cf5e57c3c2884939aaf5ecb4a30d2bd9be715d596a039324a2df407792042b"
+  },
+  "independentExact": true,
+  "seconds": 158.721
 }

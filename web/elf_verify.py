@@ -7,6 +7,7 @@ from pathlib import Path
 import json
 
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
+from capstone.x86_const import X86_INS_NOP
 from elftools.elf.elffile import ELFFile
 from function_diff import diagnose
 
@@ -137,10 +138,44 @@ def inspect(path):
         )
 
 
-def layout(path):
+def execution_regions(segment, sections):
+    base = segment["p_vaddr"]
+    end = base + segment["p_filesz"]
+    covered = []
+    for sec in sections:
+        start = sec["sh_addr"]
+        stop = start + sec["sh_size"]
+        if not sec["sh_flags"] & 2 or start == stop or stop <= base or start >= end:
+            continue
+        if (
+            not segment.section_in_segment(sec) or sec["sh_type"] == "SHT_NOBITS"
+            or not base <= start < stop <= end
+            or sec["sh_offset"] - segment["p_offset"] != start - base
+        ):
+            return None
+        covered.append((start, stop, "instruction" if sec["sh_flags"] & 4 else "data"))
+    covered.sort()
+    regions = []
+    cursor = base
+    for start, stop, kind in covered:
+        if cursor > start:
+            return None
+        if cursor < start:
+            regions.append((cursor, start, "padding" if cursor > base else "unsectioned"))
+        regions.append((start, stop, kind))
+        cursor = stop
+    if not any(kind == "instruction" for _, _, kind in covered):
+        return []
+    if cursor < end:
+        regions.append((cursor, end, "unsectioned"))
+    return regions
+
+
+def _read_layout(path):
     with path.open("rb") as stream:
         elf = ELFFile(stream)
-        rx = {}
+        sections = list(elf.iter_sections()) if elf["e_shoff"] else []
+        rx, regions = {}, {}
         for seg in elf.iter_segments():
             if seg["p_type"] == "PT_LOAD" and seg["p_flags"] & 1:
                 start = seg["p_vaddr"]
@@ -150,8 +185,9 @@ def layout(path):
                 if len(raw) != seg["p_filesz"]:
                     raise ValueError("可执行映射被截断")
                 rx[start] = (raw, seg["p_memsz"], seg["p_flags"])
+                regions[start] = execution_regions(seg, sections)
         allocated = []
-        for sec in elf.iter_sections():
+        for sec in sections:
             if sec["sh_flags"] & 2:
                 content = (
                     None
@@ -168,7 +204,12 @@ def layout(path):
                         content,
                     )
                 )
-        return rx, sorted(allocated)
+        return rx, sorted(allocated), regions
+
+
+def layout(path):
+    rx, allocated, _ = _read_layout(path)
+    return rx, allocated
 
 
 def data_ranges(path):
@@ -177,7 +218,7 @@ def data_ranges(path):
 
     with path.open("rb") as f:
         elf = ELFFile(f)
-        sections = list(elf.iter_sections())
+        sections = list(elf.iter_sections()) if elf["e_shoff"] else []
         data = [
             (s["sh_addr"], s["sh_addr"] + s["sh_size"])
             for s in sections
@@ -193,40 +234,64 @@ def data_ranges(path):
                     lo, hi = sym["st_value"], sym["st_value"] + sym["st_size"]
                     if (
                         sym["st_info"]["type"] == "STT_OBJECT"
-                        and sec["sh_flags"] & 4
+                        and sec["sh_flags"] & 6 == 6
                         and sec["sh_addr"] <= lo < hi <= sec["sh_addr"] + sec["sh_size"]
                     ):
                         data.append((lo, hi))
         return sorted(set(data))
 
 
-def decoded_rows(rx, ranges=()):
+def decoded_rows(data, address, ranges):
     decoder = Cs(CS_ARCH_X86, CS_MODE_64)
     decoder.skipdata = True
-    for address, (data, _, _) in sorted(rx.items()):
-        end = address + len(data)
-        pos = address
-        for lo, hi in [*ranges, (end, end)]:
-            if hi <= pos or lo > end:
-                continue
-            stop = min(lo, end)
-            if pos < stop:
-                for pc, size, op, args in decoder.disasm_lite(
-                    data[pos - address : stop - address], pos
-                ):
-                    yield pc, data[
-                        pc - address : pc - address + size
-                    ], f"{op} {args}".strip(), op != ".byte"
-            pos = max(pos, stop)
-            while pos < min(hi, end):
-                size = min(32, hi - pos, end - pos)
-                yield pos, data[pos - address : pos - address + size], "ELF data", None
-                pos += size
+    end = address + len(data)
+    pos = address
+    for lo, hi in [*ranges, (end, end)]:
+        if hi <= pos or lo > end:
+            continue
+        stop = min(lo, end)
+        if pos < stop:
+            for pc, size, op, args in decoder.disasm_lite(
+                data[pos - address : stop - address], pos
+            ):
+                yield pc, data[
+                    pc - address : pc - address + size
+                ], f"{op} {args}".strip(), op != ".byte"
+        pos = max(pos, stop)
+        while pos < min(hi, end):
+            size = min(32, hi - pos, end - pos)
+            yield pos, data[pos - address : pos - address + size], "ELF data", None
+            pos += size
+
+
+def mapped_rows(rx, ranges, plans):
+    decoder = Cs(CS_ARCH_X86, CS_MODE_64)
+    for base, (data, _, _) in sorted(rx.items()):
+        regions = plans[base]
+        if regions is None:
+            yield base, data, "invalid allocated section range", False, "invalid"
+            continue
+        for start, stop, kind in regions or [(base, base + len(data), "instruction")]:
+            raw = data[start - base : stop - base]
+            if kind == "padding":
+                valid = raw.count(0) == len(raw) or raw.count(0xcc) == len(raw)
+                if not valid:
+                    consumed = 0
+                    for ins in decoder.disasm(raw, start):
+                        if ins.id != X86_INS_NOP:
+                            break
+                        consumed += ins.size
+                    valid = consumed == len(raw)
+                yield start, raw, "ELF padding", valid, kind
+            else:
+                for pc, enc, op, valid in decoded_rows(raw, start, ranges):
+                    yield pc, enc, op, valid, "data" if valid is None else "instruction"
 
 
 def compare(original, candidate, detail=None):
-    left, ls = layout(original)
-    right, rs = layout(candidate)
+    left, ls, lplans = _read_layout(original)
+    right, rs, rplans = _read_layout(candidate)
+    geometry_equal = lplans == rplans and all(plan is not None for plan in lplans.values())
     # Range geometry, actual bytes, and independent decoder boundaries are three separate checks.
     spans = []
     for base in sorted(left.keys() | right.keys()):
@@ -250,9 +315,8 @@ def compare(original, candidate, detail=None):
                 candidate=b[pos : pos + 16].hex(" "),
             )
         )
-    l, r = iter(decoded_rows(left, data_ranges(original))), iter(
-        decoded_rows(right, data_ranges(candidate))
-    )
+    l = iter(mapped_rows(left, data_ranges(original), lplans))
+    r = iter(mapped_rows(right, data_ranges(candidate), rplans))
     x, y = next(l, None), next(r, None)
     matches = old_count = new_count = total = unknown = matched_bytes = 0
     preview = []
@@ -264,21 +328,17 @@ def compare(original, candidate, detail=None):
             pc = min(row[0] for row in (x, y) if row is not None)
             old = x if x and x[0] == pc else None
             new = y if y and y[0] == pc else None
-            same = bool(old and new and old[3] and new[3] and old[1] == new[1])
-            same_data = bool(
-                old and new and old[3] is None and new[3] is None and old[1] == new[1]
-            )
-            old_count += bool(old and old[3])
-            new_count += bool(new and new[3])
+            kind = (old or new)[4]
+            same = bool(old and new and old[4] == new[4] and old[3] is not False
+                        and new[3] is not False and old[1] == new[1])
+            old_count += bool(old and old[4] == "instruction" and old[3])
+            new_count += bool(new and new[4] == "instruction" and new[3])
             unknown += bool(old and old[3] is False) + bool(new and new[3] is False)
-            matches += same
-            if same_data:
-                matched_bytes += len(old[1])
             if same:
                 matched_bytes += len(old[1])
-                spans_by_base[bases[bisect_right(bases, pc) - 1]]["decoded"] += len(
-                    old[1]
-                )
+                if kind == "instruction":
+                    matches += 1
+                    spans_by_base[bases[bisect_right(bases, pc) - 1]]["decoded"] += len(old[1])
             total += 1
             row = dict(
                 address=hex(pc),
@@ -286,8 +346,8 @@ def compare(original, candidate, detail=None):
                 candidate=new[1].hex(" ") if new else "",
                 instruction=old[2] if old else "",
                 candidateInstruction=new[2] if new else "",
-                equal=same or same_data,
-                kind="data" if old and old[3] is None else "instruction",
+                equal=same,
+                kind=kind,
             )
             if len(preview) < 16:
                 preview.append(row)
@@ -302,7 +362,7 @@ def compare(original, candidate, detail=None):
             writer.close()
     original_bytes = sum(len(v[0]) for v in left.values())
     exact = (
-        bool(old_count)
+        bool(old_count) and geometry_equal
         and all(s["equal"] for s in spans)
         and not unknown
         and matched_bytes == original_bytes
@@ -310,9 +370,8 @@ def compare(original, candidate, detail=None):
     return dict(
         instructionExact=exact,
         executableMappingsEqual=bool(original_bytes) and all(s["equal"] for s in spans),
-        boundariesConfirmed=bool(old_count)
-        and not unknown
-        and matched_bytes == original_bytes,
+        sectionBoundariesEqual=geometry_equal,
+        boundariesConfirmed=exact,
         allocatedSectionsEqual=ls == rs,
         exact=exact,
         ranges=spans,
