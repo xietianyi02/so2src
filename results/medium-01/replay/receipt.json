@@ -1,0 +1,39 @@
+{
+  "originalPackageSha256": "74aacb1f6c003a121d7644b8078139defa28aa9c5226c7058efe2c7bf1526617",
+  "originalManifestSha256": "defeccc2562bde5479999af4d481ba84df640136352f9aa35a4a7a7d70a02936",
+  "sourcePackageSha256": "75f797226dabd3fe01bbc3abb17e583e8f51ec4bffd4e92063b307a9b89752b7",
+  "inputs": {
+    "candidate.c": "7e44ba057b7008710e52d3a3267e2adfe7d245cc2dc446ad87e62365f8dc2a2c",
+    "build.sh": "042cd18e6a4bbd50b1505b78d7742ad5427bb679f822ba0033760c85bf3b01c3"
+  },
+  "addedNativeInputs": [
+    "opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/libexec/gcc/x86_64-unknown-linux-gnu/15.2.0/liblto_plugin.so"
+  ],
+  "sourceStage": 3,
+  "originalCandidateSha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
+  "compilerRoute": "gcc-version-candidate",
+  "selectedFlags": [
+    "-O2"
+  ],
+  "replay": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 2,
+    "verifiedDependencies": 63,
+    "sha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8"
+  },
+  "firstDifference": {
+    "address": "0x12bb",
+    "original": "7433",
+    "rebuilt": "743b",
+    "instruction": "je short 00000000000012F0h",
+    "rebuiltInstruction": "je short 00000000000012F8h",
+    "equal": false,
+    "kind": "instruction"
+  },
+  "modules": {
+    "executor.py": "430118891f0ddc251ddf8e19dfd6ac58235db5bc50de4d8395dafbff6cc2ec1b",
+    "rebuild.py": "34d2e7441f9b363ca7a4cb1d04422edc266d71def75af79f4102f8e20d8c1b17",
+    "independent_verify.py": "75f9e13d5de126bf018e5fb9ebff342ff50e6c679d1ee85cdb89b3a11ca5a6fc"
+  }
+}

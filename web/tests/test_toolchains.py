@@ -114,6 +114,24 @@ __attribute__((visibility("hidden"))) unsigned flip(unsigned x) { return __built
         self.assertIn(ws.store.next_job()["id"], {job["id"] for job in claims})
 
     @unittest.skipUnless(shutil.which("x86_64-linux-gnu-gcc"), "需要 x86-64 Linux GCC")
+    def test_native_driver_replays_libc_link_in_empty_directory(self):
+        import rebuild
+        if sys.platform == "linux" and not shutil.which("bwrap"):
+            self.skipTest("本机复建需要 bubblewrap")
+        cc = shutil.which("x86_64-linux-gnu-gcc")
+        profile = dict(kind="native", cc=cc, ld=cc, compiler=toolchains.version([cc, "--version"]),
+                       linkDriver=True, allowUndefined=True)
+        src = self.root / "src"
+        src.mkdir()
+        (src / "candidate.c").write_text("#include <string.h>\nunsigned length(const char *p){return strlen(p);}")
+        runner = Runner.__new__(Runner)
+        logs = runner.build_files(src, "libtest.so", "-O2", profile=profile, needed=["libc.so.6"])
+        self.assertEqual(logs[-1]["code"], 0, logs)
+        env = runner.package_inputs({}, src)
+        replay = rebuild.rebuild(src, self.root / "clean", env)
+        self.assertEqual(replay["sha256"], independent_verify.sha256(src / "candidate.so"))
+
+    @unittest.skipUnless(shutil.which("x86_64-linux-gnu-gcc"), "需要 x86-64 Linux GCC")
     def test_gcc_elf_routed_built_and_replayed_from_source(self):
         from executor import KUNA
 

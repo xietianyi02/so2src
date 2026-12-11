@@ -17,7 +17,8 @@
       "tags": [
         "C++",
         "DT_NEEDED"
-      ]
+      ],
+      "recipe": "flash"
     },
     {
       "path": "../static/sample/original.so",

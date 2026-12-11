@@ -1,6 +1,6 @@
 # ELF 留出评测与源码包复建
 
-`holdout.json` 固定了本轮开发前生成的三个 Linux x86-64 ELF、输入指纹和主样本。主样本是新编译的三函数整数 C 库，另外两项覆盖隐藏全部函数符号及 C++ 动态调用。该组输入使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 提供的 LLD 19.1.7 生成。工作流只导入 ELF。在开发和调试本轮规则时使用 `regression.json`，其中的 Flash 样本按指纹命中专用模板，单独统计。首次运行采用当时的 Qwen 后端。现行工作台用 ChatGPT 登录的 Codex 重跑同一 ELF，并在 source 事件的 modelCall 字段中记录模型与采用结果。首次运行的源码包、输入与执行器摘要和逐地址账本保存在仓库的 results/holdout-01。以后使用这三个样本进行回归，新一轮盲测需要预先指定新输入。[首轮协议](../../results/holdout-01/protocol.json) · [首轮结果](../../results/holdout-01/summary.json)
+`holdout.json` 固定了本轮开发前生成的三个 Linux x86-64 ELF、输入指纹和主样本。主样本是新编译的三函数整数 C 库，另外两项覆盖隐藏全部函数符号及 C++ 动态调用。该组输入使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 提供的 LLD 19.1.7 生成。工作流只导入 ELF。在开发和调试本轮规则时使用 `regression.json`，其中的 Flash 专用回归在清单中显式选择配方，单独统计。首次运行采用当时的 Qwen 后端。现行工作台用 ChatGPT 登录的 Codex 重跑同一 ELF，并在 source 事件的 modelCall 字段中记录模型与采用结果。首次运行的源码包、输入与执行器摘要和逐地址账本保存在仓库的 results/holdout-01。以后使用这三个样本进行回归，新一轮盲测需要预先指定新输入。[首轮协议](../../results/holdout-01/protocol.json) · [首轮结果](../../results/holdout-01/summary.json)
 
 ## 执行固定评测
 
@@ -48,4 +48,54 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu libc6-dev-amd64-cross
 DOCKERFILE
 SO2SRC_TEST_OCI_IMAGE=so2src-gcc12 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_toolchains.py -v
+```
+
+
+## 中型盲测
+
+`medium.json` 记录了封存时间和输入摘要。样本使用 zlib 1.3.1 中 MiniZip 的文件 I/O 实现，覆盖共享回调结构体、条件分支、只读字符串和外部 libc 调用。剥离符号后的 ELF 有 16 个可定位函数，可执行映射共 1,249 字节。评测器只向工作流导入 ELF，校验输入摘要，拒绝专用配方和为该指纹预设的工具链记录。源码包导出后，评测器在新目录重编，并用 iced-x86 1.21.0 逐地址比较两边的完整编码。部分匹配也保留逐指令账本。该输入首次揭晓后用于回归，后续盲测需要另行封存输入。[输入清单](medium.json) · [MiniZip 许可](inputs/MiniZip-LICENSE.txt)
+
+从仓库根目录运行下列命令。开发样本 `development/counters.c` 有一个跨批前向调用和一个共享结构体。测试用固定模型响应验证批次组合，经宿主 Clang 编译、Zig LLD 链接后独立比对。解析使用 Tree-sitter 0.25.2、tree-sitter-c 0.24.2 和 tree-sitter-cpp 0.23.4。
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_source_batches.py -v
+eval_dir=$(mktemp -d)
+web/.venv/bin/python -B web/harness.py --suite web/evals/medium.json --output "$eval_dir"
+```
+
+生成端使用 Homebrew 的 x86-64 Linux GCC 15.2.0 和同一工具链的 strip。下列命令仅用于复现原始评测输入，工作流不读取上游源文件或这些构建参数。
+
+```sh
+brew install x86_64-unknown-linux-gnu
+curl -fsSLO https://zlib.net/fossils/zlib-1.3.1.tar.gz
+echo '9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23  zlib-1.3.1.tar.gz' | shasum -a 256 -c -
+tar -xzf zlib-1.3.1.tar.gz
+cd zlib-1.3.1
+x86_64-linux-gnu-gcc -O2 -fPIC -shared -Wl,-soname,libstream_io.so -I . contrib/minizip/ioapi.c -o libstream_io.so
+x86_64-linux-gnu-strip --strip-unneeded libstream_io.so
+shasum -a 256 libstream_io.so
+```
+
+### 首次中型盲测结果
+
+默认工作流从 ELF 推断 GCC 版本，将 16 个函数分成两批生成。第 3 轮是 8 轮中的最佳候选。首次导出的清单漏记了原生 GCC 链接时加载的插件，首次执行的 `summary.json` 因而没有独立匹配计数。修复依赖收集后，使用相同的 `candidate.c` 和 `build.sh` 重打源码包，在 macOS Seatbelt 无网环境重新构建。结果 SHA-256 与首次生成的最佳候选一致。[首次协议](../../results/medium-01/protocol.json) · [交付包复验记录](../../results/medium-01/replay/receipt.json) · [源码包](../../results/medium-01/replay/source.zip)
+
+| 比较范围 | 原库 | 重建库 | 同址同编码 |
+| --- | ---: | ---: | ---: |
+| GNU objdump 2.45，五个可执行节 | 287 条 | 283 条 | 180 条 |
+| iced-x86 1.21.0，完整可执行映射 | 296 条有效解码 | 292 条有效解码 | 189 条 |
+
+五个可执行节共 1,231 字节，其中 746 字节属于同址同编码的指令。整个可执行映射另有 18 字节节间间隙。逐段线性解码会将这些字节也作为指令输入，并跨过节边界。iced-x86 在两侧各有一处无效解码。两种方法都定位到同一处首差，`0x12bb` 的 `je` 从 `74 33` 变为 `74 3b`。逐节复核使用 GNU Binutils 2.45 的 `objdump -dwz`，逐条核对地址和编码，并核实解码覆盖每个可执行节的原始字节。[逐节统计](../../results/medium-01/replay/sections.json) · [逐节账本](../../results/medium-01/replay/sections.jsonl) · [映射账本](../../results/medium-01/replay/instructions.jsonl)
+
+在具有相同宿主和锁定工具链的机器上，从仓库根目录重放最佳候选。当前源码包的独立验证器返回 1，表示重编完成且指令存在差异。
+
+```sh
+replay_dir=$(mktemp -d)
+unzip -q results/medium-01/replay/source.zip -d "$replay_dir/src"
+web/.venv/bin/python -I "$replay_dir/src/rebuild.py" --out "$replay_dir/clean"
+web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libstream_io.so \
+  "$replay_dir/clean/candidate.so" --ledger "$replay_dir/instructions.jsonl"
+x86_64-linux-gnu-objdump -dwz web/evals/inputs/libstream_io.so > "$replay_dir/original.dis"
+x86_64-linux-gnu-objdump -dwz "$replay_dir/clean/candidate.so" > "$replay_dir/rebuilt.dis"
 ```

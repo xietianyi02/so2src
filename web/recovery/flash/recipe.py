@@ -10,7 +10,7 @@ from capstone.x86 import X86_REG_RIP, X86_OP_IMM, X86_OP_MEM
 from elftools.elf.elffile import ELFFile
 
 FINGERPRINT = "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f"
-TEMPLATE = Path(__file__).parent / "recovery/flash"
+TEMPLATE = Path(__file__).resolve().parent
 FILES = (
     "types.hpp",
     "flash_modules_address_agent.cpp",

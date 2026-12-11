@@ -1,0 +1,17 @@
+{
+  "recipe": "flash",
+  "status": "passed",
+  "sandbox": "macOS Seatbelt",
+  "exact": true,
+  "decoder": "iced-x86 1.21.0",
+  "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+  "rebuiltSha256": "15996f8f52c10d23c55b428553e20096b21379a1bffac5b00addb3f0edc8569c",
+  "originalInstructions": 2803,
+  "rebuiltInstructions": 2803,
+  "matchedInstructions": 2803,
+  "originalBytes": 12784,
+  "matchedBytes": 12784,
+  "undecoded": 0,
+  "executableMappingsEqual": true,
+  "boundariesConfirmed": true
+}

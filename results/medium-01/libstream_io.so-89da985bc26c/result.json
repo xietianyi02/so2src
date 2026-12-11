@@ -1,0 +1,20 @@
+{
+  "name": "libstream_io.so",
+  "inputSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+  "group": "holdout",
+  "recipe": "generic",
+  "tags": [
+    "C",
+    "multi-function",
+    "stripped",
+    "libc",
+    "shared-struct",
+    "control-flow"
+  ],
+  "workerStatus": "partial",
+  "status": "partial",
+  "matchedBytes": 0,
+  "originalBytes": 1249,
+  "reason": "最佳第 3 轮 · 189 / 297 条同址同编码，108 条待匹配",
+  "seconds": 210.63
+}

@@ -33,13 +33,15 @@ from elf_verify import (
     dynamic_contract,
     load_data_checks,
 )
-import flash_recovery as flash
+import source_batches
 import diagnostics
 import model_agent
 import rebuild as package
 from independent_verify import mappings, verify as independent_verify
 
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent / "elf-inspector"))
+from native_fields import inspect_file
 TOOLS = toolchains.default_data() / "tools"
 KUNA = Path(
     os.environ.get(
@@ -134,12 +136,12 @@ def tool_versions():
     return versions
 
 
-def safe_source(text):
+def safe_source(text, *, declarations=False):
     text = text.strip()
     if text.startswith("```"):
         block = re.fullmatch(r"```(?:c|cpp)?\s*\n(.*?)\n```", text, re.S | re.I)
         text = block[1] if block else ""
-    if not text or "{" not in text:
+    if not text or (not declarations and "{" not in text):
         raise ValueError("没有取得完整的 C 函数定义")
     # Clang supplies these standard headers from its own resource directory.
     # Check other directives against the remaining text, then compile the original proposal.
@@ -174,6 +176,12 @@ def safe_source(text):
 
 
 class Runner:
+    recipe_name = "generic"
+    limit = LIMIT
+    source_files = ("candidate.c", "build.sh")
+    package_extras = ()
+    recipe_versions = {}
+
     def __init__(self, workspace):
         self.ws = workspace
         self.store = workspace.store
@@ -240,7 +248,7 @@ class Runner:
                 return "verify"
             return (
                 "source"
-                if s["turn"] < (flash.LIMIT if s.get("recipe") else LIMIT)
+                if s["turn"] < self.limit
                 else "publish"
             )
 
@@ -251,7 +259,7 @@ class Runner:
                 return "clean"
             return (
                 "source"
-                if s["turn"] < (flash.LIMIT if s.get("recipe") else LIMIT)
+                if s["turn"] < self.limit
                 else "publish"
             )
 
@@ -282,7 +290,7 @@ class Runner:
                 try:
                     config = {
                         "configurable": {"thread_id": key},
-                        "recursion_limit": 8 + 4 * max(flash.LIMIT, LIMIT),
+                        "recursion_limit": 8 + 4 * self.limit,
                     }
                     snap = graph.get_state(config)
                     if not snap.values:
@@ -290,6 +298,7 @@ class Runner:
                             dict(
                                 job=key,
                                 lib=job["lib"],
+                                recipe=self.recipe_name,
                                 turn=0,
                                 status="running",
                                 best=0,
@@ -297,6 +306,8 @@ class Runner:
                             ),
                             config,
                         )
+                    elif snap.next and snap.values.get("recipe", "generic") != self.recipe_name:
+                        raise ValueError("检查点属于其他还原配方，请从对应回归入口继续")
                     elif snap.next:
                         result = graph.invoke(None, config)
                     else:
@@ -326,27 +337,6 @@ class Runner:
         original = work / "original.so"
         info = inspect(original)
         write_json(work / "index.json", info)
-        if info["sha256"] == flash.FINGERPRINT:
-            extra = runtime_units(original)
-            facts = (
-                flash.dwarf_layouts(original)
-                + read_json(flash.TEMPLATE / "host-dwarf.json")["types"]
-            )
-            write_json(work / "types.json", facts)
-            return dict(recipe="flash"), dict(
-                provider="pyelftools DWARF · Capstone x86-64 · C++ 恢复规则",
-                inputSha=info["sha256"],
-                functions=info["eligible"],
-                selected=len(info["units"]),
-                recovered=len(info["units"]),
-                dependencies=info["dependencies"],
-                notes=[f"{len(extra)} 个 CRT / PLT 区间另由链接器、运行库提供"],
-                types=facts,
-                units=[
-                    dict(name=u["name"], address=hex(u["address"]), size=u["size"])
-                    for u in info["units"] + extra
-                ],
-            )
         profile = toolchains.select(info)
         profile["allowUndefined"] = bool(dynamic_contract(original)["imports"])
         recovered = []
@@ -464,8 +454,7 @@ class Runner:
                 )
         return kept, omitted, frame_pointer
 
-    def generate_source(self, work, units, previous, feedback, profile):
-        from native_fields import inspect_file
+    def generate_source(self, work, units, previous, feedback, profile, interface=None):
 
         elf = work / "original.so"
         tables = inspect_file(elf)["tables"]
@@ -521,6 +510,8 @@ class Runner:
             previous=previous,
             feedback=feedback,
         )
+        if interface is not None:
+            context.update(interface=interface, phase="repair")
         groups = []
         group = []
         size = 0
@@ -532,30 +523,20 @@ class Runner:
                     unit[field] = excerpts[key][:8000]
                     unit[field + "Table"] = key
             cost = len(unit["asm"]) + len(unit["code"])
-            if group and size + cost > 48000:
+            if group and (size + cost > source_batches.MAX_CHARACTERS or len(group) >= source_batches.MAX_FUNCTIONS):
                 groups.append(group)
                 group, size = [], 0
             group.append(unit)
             size += cost
         if group:
             groups.append(group)
-        parts, calls = [], []
-        for group in groups:
-            proposal, call = model_agent.generate(
-                dict(context, functions=group), lookup
-            )
-            parts.append(safe_source(proposal))
-            calls.append(call)
-        return "\n".join(parts), dict(
-            calls[0],
-            batches=len(calls),
-            evidenceQueries=[q for c in calls for q in c.get("evidenceQueries", [])],
-        )
+        if len(groups) > 1:
+            return source_batches.assemble(groups, context, lookup, model_agent.generate, safe_source)
+        proposal, call = model_agent.generate(dict(context, functions=groups[0]), lookup)
+        return safe_source(proposal), dict(call, batches=1)
 
     def source(self, s):
         work = self.folder(s)
-        if s.get("recipe"):
-            return self.cpp_source(s)
         units = read_json(work / "evidence.json")
         turn = s.get("turn", 0) + 1
         out = self.attempt(s, turn)
@@ -583,11 +564,22 @@ class Runner:
             write_json(out / "unresolved.json", unresolved)
         requested = units
         span = None
+        source_map = None
+        interface = None
         if plan.get("action") == "check-cxx-declarations":
             language = "c++"
         if plan.get("action") == "repair-function":
             prior = self.attempt(s) / "candidate.c"
-            span = diagnostics.function_span(execute, prior, language, plan["name"])
+            map_path = prior.with_name("source-map.json")
+            if map_path.is_file():
+                saved = read_json(map_path)
+                if saved["sha256"] == digest(prior):
+                    source_map = saved
+                    span = saved["functions"].get(plan["name"])
+                    interface = previous.encode()[:saved["sharedBytes"]].decode()
+            if not span:
+                span = diagnostics.function_span(execute, prior, language, plan["name"],
+                                                 s.get("profile"))
             requested = [u for u in units if u["name"] == plan["name"]]
             if not span or not requested:
                 # The diagnostic AST may be unavailable with a target-specific sysroot.
@@ -623,7 +615,8 @@ class Runner:
                     requested,
                     previous.encode()[slice(*span)].decode() if span else previous,
                     s.get("feedback", ""),
-                    s.get("profile", {}),
+                    dict(s.get("profile", {}), language=language),
+                    interface,
                 )
             except model_agent.CodexUnavailable as exc:
                 return dict(
@@ -633,6 +626,11 @@ class Runner:
                 ), dict(agent="OpenAI Codex", error=str(exc))
             try:
                 proposal = safe_source(generated)
+                if span and interface is not None:
+                    shared = source_batches.shared_declarations(interface, language, ())
+                    proposal = source_batches.definition(proposal, plan["name"], language, shared)
+                elif not span:
+                    source_map = model_call.pop("sourceMap", None)
                 if language == "c" and any(
                     not re.search(r"\b" + re.escape(u["name"]) + r"\s*\(", proposal)
                     for u in requested
@@ -657,7 +655,7 @@ class Runner:
         names = [u["name"] for u in units]
         if previous and (span or plan.get("action") == "resolve-imports"):
             names = read_json(self.attempt(s) / "units.json")
-        if span and previous == baseline and requested[0]["code"]:
+        if span and not source_map and previous == baseline and requested[0]["code"]:
             native = safe_source(requested[0]["code"])
             raw = previous.encode()
             baseline = (raw[: span[0]] + native.encode() + raw[span[1] :]).decode()
@@ -675,6 +673,16 @@ class Runner:
         write_json(out / "units.json", names)
         source = safe_source(baseline)
         write(out / "candidate.c", source)
+        if source_map and (not span or model_call and model_call.get("accepted")):
+            if span:
+                delta = len(source.encode()) - len(previous.encode())
+                for bounds in source_map["functions"].values():
+                    if bounds[0] >= span[1]:
+                        bounds[0] += delta
+                        bounds[1] += delta
+                source_map["functions"][plan["name"]][1] = span[1] + delta
+            source_map["sha256"] = digest(out / "candidate.c")
+            write_json(out / "source-map.json", source_map)
         diff = "".join(
             difflib.unified_diff(
                 previous.splitlines(True),
@@ -707,61 +715,6 @@ class Runner:
             sha256=digest(out / "candidate.c"),
             functions=[u["name"] for u in units],
         )
-
-    def cpp_source(self, s):
-        work = self.folder(s)
-        turn = s.get("turn", 0) + 1
-        out = self.attempt(s, turn)
-        out.mkdir(exist_ok=True)
-        prior = self.attempt(s) if turn > 1 else None
-        stats = flash.recover(work / "original.so", out)
-        note = flash.configure(out, work / "original.so", prior)
-        index = read_json(work / "index.json")
-        names = [u["name"] for u in index["units"]]
-        write_json(out / "units.json", names)
-        chunks = []
-        for filename in flash.FILES:
-            prev = (
-                (prior / filename).read_text()
-                if prior and (prior / filename).exists()
-                else ""
-            )
-            cur = (out / filename).read_text() if (out / filename).exists() else ""
-            chunks.extend(
-                difflib.unified_diff(
-                    prev.splitlines(True),
-                    cur.splitlines(True),
-                    fromfile=f"r{turn-1}/{filename}",
-                    tofile=f"r{turn}/{filename}",
-                )
-            )
-        opt = (out / "profile.sh").read_text().strip()
-        return dict(
-            turn=turn, opt=opt, status="running", reason="C++ 整库候选已生成"
-        ), dict(
-            agent="本机 C++ 规则 Agent · FlashModulesAddressAgent",
-            profile=opt,
-            oldProfile=s.get("opt"),
-            note=note,
-            feedback=s.get("feedback", "DWARF 字段布局、构造调用、重定位和 ELF 符号"),
-            diff="".join(chunks),
-            functions=names,
-            sha256=digest(out / "flash_modules_address_agent.cpp"),
-            initializers=stats,
-        )
-
-    def build_cpp(self, out):
-        sysroot = os.environ.get(
-            "SO2SRC_SYSROOT", str(ROOT.parent / "935553.probe.files")
-        )
-        return [
-            execute(
-                ["/bin/sh", "build.sh"],
-                out,
-                timeout=180,
-                env={"SO2SRC_SYSROOT": sysroot},
-            )
-        ]
 
     def library_dir(self, out=None):
         if out is not None and (out.parent / "dependencies").is_dir():
@@ -972,52 +925,54 @@ class Runner:
                         break
         return logs, trials
 
+    def compile_attempt(self, s, out, index, opt, linked):
+        profile = s.get("profile", toolchains.HOST)
+        trials = []
+        libraries = self.library_dir(out)
+
+        def build(folder, flags):
+            return self.build_files(
+                folder,
+                index["soname"],
+                opt,
+                s.get("language", "c"),
+                s.get("framePointer", False),
+                linked,
+                profile,
+                flags,
+                libraries,
+                index["dependencies"],
+            )
+
+        flags = list(profile.get("cflags", []))
+        if not profile.get("flagsKnown") and not any(
+            f.startswith("-O") for f in flags
+        ):
+            flags.append(opt)
+        logs = build(out, flags)
+        if logs[-1]["code"] == 0 and not profile.get("flagsKnown"):
+            logs, trials = self.sweep_flags(out, profile, flags, logs, build)
+        return logs, trials
+
     def compile(self, s):
         out = self.attempt(s)
         opt = s.get("opt", "-O2")
         profile = s.get("profile", toolchains.HOST)
         index = read_json(self.folder(s) / "index.json")
-        trials = []
-        if s.get("recipe"):
-            logs = self.build_cpp(out)
-        else:
-            linked = self.dependencies(s, index["dependencies"])
-            missing = [n for n in index["dependencies"] if n not in linked]
-            if profile["kind"] == "host" and missing:
-                message = "缺少目标动态依赖 · " + ", ".join(missing)
-                return dict(
-                    built=False, status="partial", halt=True, reason=message
-                ), dict(ok=False, missingLibraries=missing)
-            libraries = self.library_dir(out)
-
-            def build(folder, flags):
-                return self.build_files(
-                    folder,
-                    index["soname"],
-                    opt,
-                    s.get("language", "c"),
-                    s.get("framePointer", False),
-                    linked,
-                    profile,
-                    flags,
-                    libraries,
-                    index["dependencies"],
-                )
-
-            flags = list(profile.get("cflags", []))
-            if not profile.get("flagsKnown") and not any(
-                f.startswith("-O") for f in flags
-            ):
-                flags.append(opt)
-            logs = build(out, flags)
-            if logs[-1]["code"] == 0 and not profile.get("flagsKnown"):
-                logs, trials = self.sweep_flags(out, profile, flags, logs, build)
+        linked = self.dependencies(s, index["dependencies"]) if self.recipe_name == "generic" else []
+        missing = [n for n in index["dependencies"] if n not in linked]
+        if self.recipe_name == "generic" and profile["kind"] == "host" and missing:
+            message = "缺少目标动态依赖 · " + ", ".join(missing)
+            return dict(
+                built=False, status="partial", halt=True, reason=message
+            ), dict(ok=False, missingLibraries=missing)
+        logs, trials = self.compile_attempt(s, out, index, opt, linked)
         ok = logs[-1]["code"] == 0
         reason = "编译与链接成功" if ok else "构建失败"
         changes = dict(
             built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason
         )
-        if not ok and not s.get("recipe"):
+        if not ok and self.recipe_name == "generic":
             index = read_json(self.folder(s) / "index.json")
             diagnosis = diagnostics.build_failure(
                 logs,
@@ -1057,11 +1012,11 @@ class Runner:
             optimization=opt,
             trials=trials,
             toolchain=(
-                read_json(out / "toolchain.json") if not s.get("recipe") else None
+                read_json(out / "toolchain.json") if self.recipe_name == "generic" else None
             ),
             tools=(
-                dict(Clang="Clang 10.0.0 · conda-forge Linux x86-64", LLD="LLD 10.0.0")
-                if s.get("recipe")
+                self.recipe_versions
+                if self.recipe_name != "generic"
                 else (
                     {
                         "compiler": profile.get("compiler", profile.get("cc", "gcc")),
@@ -1122,7 +1077,7 @@ class Runner:
         changes = dict(
             status="matched" if match else "partial", reason=reason, feedback=feedback
         )
-        if not match and not s.get("recipe"):
+        if not match and self.recipe_name == "generic":
             selected = set(read_json(out / "units.json"))
             failed = next(
                 (
@@ -1168,19 +1123,15 @@ class Runner:
         return changes, report
 
     def package_inputs(self, s, out):
-        kind = "flash" if s.get("recipe") else "generic"
+        kind = self.recipe_name
         names = [
             n
-            for n in (flash.FILES if kind == "flash" else ("candidate.c", "build.sh"))
+            for n in self.source_files
             if (out / n).is_file()
         ]
         env = dict(os.environ, ZIG=str(ZIG))
         env.setdefault("SO2SRC_SYSROOT", str(ROOT.parent / "935553.probe.files"))
-        versions = (
-            dict(Clang="10.0.0", LLD="10.0.0", Blink="3747a3a")
-            if kind == "flash"
-            else {}
-        )
+        versions = self.recipe_versions
         linked = (
             read_json(out / "linked.json") if (out / "linked.json").exists() else []
         )
@@ -1276,7 +1227,7 @@ class Runner:
         files = ["report.json"]
         if turn and any(
             (self.attempt(s, turn) / name).exists()
-            for name in ("candidate.c", "flash_modules_address_agent.cpp")
+            for name in self.source_files if name.endswith((".c", ".cpp"))
         ):
             path = self.attempt(s, turn)
             manifest_error = None
@@ -1289,11 +1240,7 @@ class Runner:
                     write_json(work / "report.json", report)
             tmp = work / "project.zip.new"
             with ZipFile(tmp, "w", ZIP_DEFLATED) as z:
-                for name in (
-                    (*flash.FILES, "candidate.so")
-                    if s.get("recipe")
-                    else ("candidate.c", "build.sh", "candidate.so")
-                ):
+                for name in (*self.source_files, "candidate.so"):
                     base = (
                         work / "clean"
                         if state == "passed" and name == "candidate.so"
@@ -1307,13 +1254,8 @@ class Runner:
                 if not manifest_error:
                     z.write(path / "build-manifest.json", "build-manifest.json")
                     z.write(ROOT / "rebuild.py", "rebuild.py")
-                if s.get("recipe"):
-                    for name in (
-                        "README.md",
-                        "install_toolchain.sh",
-                        "host-dwarf.json",
-                    ):
-                        z.write(flash.TEMPLATE / name, name)
+                for extra in self.package_extras:
+                    z.write(extra, extra.name)
                 for filename, base in (
                     ("types.json", work),
                     ("instructions.jsonl", self.attempt(s, turn)),

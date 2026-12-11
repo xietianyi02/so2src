@@ -4,6 +4,7 @@ import json
 import re
 
 from toolchains import host_clang
+import source_batches
 
 
 def build_failure(logs, source, language, dependencies):
@@ -39,7 +40,21 @@ def namespace_declaration(code):
     return decl + "\n" + code
 
 
-def function_span(run, path, language, name):
+def function_span(run, path, language, name, profile=None):
+    # C identifiers are already linker names. Byte offsets do not require a
+    # host preprocessor and the chosen compiler checks the replacement on build.
+    if language == "c":
+        try:
+            tree = source_batches.parse(path.read_text(), language)
+        except ValueError:
+            return None
+        matches = [node for node in source_batches.descendants(tree, "function_definition")
+                   if source_batches.declarator_name(node) == name]
+        return (matches[0].start_byte, matches[0].end_byte) if len(matches) == 1 else None
+    if profile and profile.get("kind") in ("native", "oci"):
+        # Multi-batch C++ uses its saved ELF-symbol source map. A single-batch
+        # target-specific C++ unit without one is repaired as a whole.
+        return None
     result = run(
         [
             host_clang(),

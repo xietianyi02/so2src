@@ -1,0 +1,47 @@
+{
+  "tool": "GNU objdump (GNU Binutils) 2.45",
+  "command": "x86_64-linux-gnu-objdump -dwz",
+  "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+  "rebuiltSha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8",
+  "originalInstructions": 287,
+  "rebuiltInstructions": 283,
+  "matchedInstructions": 180,
+  "originalCodeSectionBytes": 1231,
+  "matchedCodeSectionBytes": 746,
+  "sections": {
+    ".fini": {
+      "original": 3,
+      "matched": 0
+    },
+    ".init": {
+      "original": 7,
+      "matched": 7
+    },
+    ".plt": {
+      "original": 33,
+      "matched": 33
+    },
+    ".plt.got": {
+      "original": 2,
+      "matched": 2
+    },
+    ".text": {
+      "original": 242,
+      "matched": 138
+    }
+  },
+  "firstDifference": {
+    "address": "0x12bb",
+    "original": {
+      "section": ".text",
+      "encoding": "7433",
+      "instruction": "je     12f0 <__cxa_finalize@plt+0x220>"
+    },
+    "rebuilt": {
+      "section": ".text",
+      "encoding": "743b",
+      "instruction": "je     12f8 <sub_12b0+0x48>"
+    },
+    "equal": false
+  }
+}

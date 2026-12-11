@@ -15,7 +15,8 @@ from zipfile import ZipFile
 from executor import Runner, ZIG, write_json
 from independent_verify import mappings, sha256
 from workbench import Workspace
-import flash_recovery
+from recovery.flash import recipe as flash
+from recovery.flash.runner import FlashRunner
 
 
 def cases_for(args):
@@ -33,12 +34,26 @@ def cases_for(args):
         raise ValueError("无效的评测清单")
     seen = set()
     cases = []
+    known_inputs = {}
+    if suite.get("blind"):
+        catalogs = [Path(__file__).parent / "evals/toolchains.json"]
+        if os.environ.get("SO2SRC_TOOLCHAINS"):
+            catalogs.append(Path(os.environ["SO2SRC_TOOLCHAINS"]))
+        for catalog in catalogs:
+            known_inputs.update(json.loads(catalog.read_text()).get("inputs", {}))
     for entry in suite["cases"]:
         path = (args.suite.parent / entry["path"]).resolve()
         fingerprint = sha256(path)
         if fingerprint != entry["sha256"] or fingerprint in seen:
             raise ValueError("输入指纹不符或重复 " + str(path))
-        if entry["group"] == "holdout" and fingerprint == flash_recovery.FINGERPRINT:
+        recipe = entry.get("recipe")
+        if recipe is not None and (
+            recipe != "flash" or entry["group"] != "specialized" or fingerprint != flash.FINGERPRINT
+        ):
+            raise ValueError("专用配方只接受显式登记的专用回归输入")
+        if suite.get("blind") and (entry["group"] != "holdout" or fingerprint in known_inputs):
+            raise ValueError("盲测只接受无预置构建记录的留出样本")
+        if entry["group"] == "holdout" and fingerprint == flash.FINGERPRINT:
             raise ValueError("已知专用规则输入不能进入留出组")
         seen.add(fingerprint)
         cases.append(dict(entry, path=path))
@@ -53,6 +68,7 @@ def run_case(case, output, workspace, runner):
         name=path.name,
         inputSha256=case["sha256"],
         group=case["group"],
+        recipe=runner.recipe_name,
         tags=case["tags"],
         workerStatus="failed",
         status="failed",
@@ -233,7 +249,9 @@ def main():
         "model_agent.py",
         "diagnostics.py",
         "elf_verify.py",
-        "flash_recovery.py",
+        "source_batches.py",
+        "recovery/flash/recipe.py",
+        "recovery/flash/runner.py",
         "rebuild.py",
         "independent_verify.py",
         "harness.py",
@@ -264,16 +282,17 @@ def main():
                 workspace.import_file(
                     case["path"].name, stream, case["path"].stat().st_size
                 )
-        runner = Runner(workspace)
-        try:
-            for case in cases:
+        for case in cases:
+            runner_class = FlashRunner if case.get("recipe") == "flash" else Runner
+            runner = runner_class(workspace)
+            try:
                 directory = case["path"].name + "-" + case["sha256"][:12]
                 print("运行", case["path"].name, flush=True)
                 row = run_case(case, dest / directory, workspace, runner)
                 rows.append(dict(row, directory=directory))
                 print(row["status"], row.get("reason", ""), flush=True)
-        finally:
-            runner.lock.close()
+            finally:
+                runner.lock.close()
     groups = {
         g: aggregate([r for r in rows if r["group"] == g])
         for g in sorted({r["group"] for r in rows})

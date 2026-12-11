@@ -1,0 +1,19 @@
+{"sandbox": "macOS Seatbelt", "network": false, "verifiedInputs": 2, "verifiedDependencies": 63, "sha256": "f78bc0d847a958efa3be21da90ea8eec9a9e7f4f9e23f91997909d8c0bc6e3b8"}
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crti.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtbeginS.o
+candidate.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib/../lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/libc.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib64/libc_nonshared.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtendS.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crtn.o
