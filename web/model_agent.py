@@ -31,7 +31,14 @@ When phase is definitions, return a definitions array, one {symbol, source} per 
 function. Each source is one full function using the supplied immutable interface; put no
 new shared declarations in the fragments. Use evidence to distinguish calls to imports and
 function pointers. A validationError asks you to correct the previous response.
-During local repair, use the supplied interface and return only the requested definition."""
+During local repair, return one full definition and a short hypothesis explaining the change.
+Follow the original assembly's branch successors, fallthrough, tail jumps, sign/zero extensions
+and stack slots. Infer argument types and widths from their uses. Check every exit against the
+original. Preserve observed evaluations that can call through a pointer or modify memory.
+The repair context includes rejectedAttempts and the full two-column instruction comparison.
+When multiple source forms might yield the observed assembly, return up to three alternative
+definitions with distinct hypotheses for the compiler to measure. Each must implement the
+observed behavior, with the same function signature. Do not repeat a rejected edit."""
 
 
 class CodexUnavailable(RuntimeError):
@@ -125,6 +132,15 @@ def generate(request, lookup=None):
                 )
             )
             definitions = request.get("phase") == "definitions"
+            repair = request.get("phase") == "repair"
+            if repair:
+                spec = json.loads(schema.read_text())
+                spec["required"] += ["hypothesis", "alternatives"]
+                spec["properties"]["hypothesis"] = dict(type="string")
+                spec["properties"]["alternatives"] = dict(type="array", items=dict(
+                    type="object", additionalProperties=False, required=["source", "hypothesis"],
+                    properties={k: dict(type="string") for k in ("source", "hypothesis")}))
+                schema.write_text(json.dumps(spec))
             if definitions:
                 spec = json.loads(schema.read_text())
                 spec["required"] = ["definitions", "queries"]
@@ -216,13 +232,18 @@ def generate(request, lookup=None):
             data = json.loads(answer.read_text())
             if not isinstance(data, dict) or not isinstance(data.get(field), list if definitions else str):
                 raise ValueError("Codex 输出缺少所请求的源码字段")
-            return data[field], dict(
+            metadata = dict(
                 provider="OpenAI Codex",
                 model=model,
                 auth="ChatGPT",
                 cli=version,
                 evidenceQueries=[h["query"] for h in history],
             )
+            if repair:
+                if not data["hypothesis"].strip():
+                    raise ValueError("函数修复缺少 hypothesis")
+                metadata.update(hypothesis=data["hypothesis"], alternatives=data["alternatives"][:3])
+            return data[field], metadata
     except (OSError, subprocess.SubprocessError) as exc:
         raise CodexUnavailable(
             f"Codex {model} 无法完成调用 · {type(exc).__name__}: {str(exc)[:160]}"

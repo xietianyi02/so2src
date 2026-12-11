@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from iced_x86 import Decoder, FlowControl, Instruction, OpKind
+from iced_x86 import Decoder, FlowControl, Instruction, Mnemonic, OpKind, Register
 
 
 NEAR_BRANCH = (OpKind.NEAR_BRANCH16, OpKind.NEAR_BRANCH32, OpKind.NEAR_BRANCH64)
@@ -60,7 +60,25 @@ def describe(row, base, size, rows):
     info = dict(
         address=hex(row.insn.ip), block=hex(row.block),
         encoding=row.raw.hex(" "), instruction=str(row.insn),
+        blockOffset=hex(row.block-base), blockStart=row.block == row.insn.ip,
     )
+    if row.insn.stack_pointer_increment:
+        info["stackDelta"] = row.insn.stack_pointer_increment
+    ins = row.insn
+    if ins.op0_kind == OpKind.REGISTER and ins.op0_register == Register.RSP:
+        if ins.mnemonic in (Mnemonic.SUB, Mnemonic.ADD) and ins.op1_kind in (
+            OpKind.IMMEDIATE8TO64, OpKind.IMMEDIATE32TO64
+        ):
+            value = int(ins.immediate(1))
+            if value >= 1 << 63:
+                value -= 1 << 64
+            info["stackDelta"] = -value if ins.mnemonic == Mnemonic.SUB else value
+        elif ins.mnemonic in (Mnemonic.MOV, Mnemonic.LEA, Mnemonic.AND):
+            info["stackAssignment"] = str(ins)
+    if row.insn.flow_control in (FlowControl.INDIRECT_BRANCH, FlowControl.UNCONDITIONAL_BRANCH):
+        if row.target is None or not base <= row.target < base + size:
+            info["exit"] = "outgoing-jump"
+            info["tailCallCandidate"] = True
     if row.target is not None:
         info["target"] = hex(row.target)
         if base <= row.target < base + size:
@@ -120,20 +138,20 @@ def diagnose(old, old_base, new, new_base):
 
     counts = {}
     evidence = []
+    assembly = []
     matched = 0
     for offset in sorted(left.keys() | right.keys()):
         a, b = left.get(offset), right.get(offset)
         if a and b and a.raw == b.raw:
             matched += 1
         kind = difference(a, b, old_base, new_base, len(old), len(new))
+        line = dict(kind=kind or "same", offset=hex(offset),
+                    original=describe(a, old_base, len(old), left),
+                    candidate=describe(b, new_base, len(new), right))
+        assembly.append(line)
         if kind is None:
             continue
-        if kind not in counts:
-            evidence.append(dict(
-                kind=kind, offset=hex(offset),
-                original=describe(a, old_base, len(old), left),
-                candidate=describe(b, new_base, len(new), right),
-            ))
+        evidence.append(line)
         counts[kind] = counts.get(kind, 0) + 1
     if not counts:
         status = "moved"
@@ -143,5 +161,6 @@ def diagnose(old, old_base, new, new_base):
         status = "body-difference"
     result.update(classification=status, matchedAtOffset=matched, originalInstructions=len(left))
     if counts:
-        result.update(differences=counts, evidence=evidence)
+        result.update(differences=counts, evidence=evidence, assembly=assembly,
+                      byteLengthDelta=len(new)-len(old))
     return result

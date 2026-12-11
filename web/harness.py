@@ -92,6 +92,11 @@ def run_case(case, output, workspace, runner):
         run = runner.root / job["id"]
         if (run / "report.json").exists():
             shutil.copyfile(run / "report.json", output / "report.json")
+            turn = json.loads((run / "report.json").read_text()).get("selectedAttempt")
+            for name in ("source-map.json", "repair.json"):
+                diagnostic = run / f"attempt-{turn}" / name
+                if diagnostic.is_file():
+                    shutil.copyfile(diagnostic, output / name)
         if (run / "project.zip").is_file():
             shutil.copyfile(run / "project.zip", output / "project.zip")
             src = output / "src"
@@ -250,6 +255,8 @@ def main():
         "diagnostics.py",
         "elf_verify.py",
         "function_diff.py",
+        "obj_verify.py",
+        "function_repair.py",
         "source_batches.py",
         "recovery/flash/recipe.py",
         "recovery/flash/runner.py",

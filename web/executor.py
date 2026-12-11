@@ -37,7 +37,7 @@ import source_batches
 import diagnostics
 import model_agent
 import rebuild as package
-from independent_verify import mappings, verify as independent_verify
+from independent_verify import verify as independent_verify
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "elf-inspector"))
@@ -61,7 +61,10 @@ class State(TypedDict, total=False):
     reason: str
     feedback: str
     best: int
-    score: int
+    score: list
+    rejectedAttempts: dict
+    functionRounds: dict
+    layoutTrials: list
     built: bool
     opt: str
     recipe: str
@@ -257,6 +260,8 @@ class Runner:
                 return "publish"
             if s["status"] == "matched":
                 return "clean"
+            if s.get("diagnosis", {}).get("action") in ("repair-functions", "repair-layout"):
+                return "source"
             return (
                 "source"
                 if s["turn"] < self.limit
@@ -290,7 +295,7 @@ class Runner:
                 try:
                     config = {
                         "configurable": {"thread_id": key},
-                        "recursion_limit": 8 + 4 * self.limit,
+                        "recursion_limit": 16 + 4 * (self.limit + max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8))) + 8),
                     }
                     snap = graph.get_state(config)
                     if not snap.values:
@@ -302,7 +307,7 @@ class Runner:
                                 turn=0,
                                 status="running",
                                 best=0,
-                                score=-1,
+                                score=[],
                             ),
                             config,
                         )
@@ -536,6 +541,9 @@ class Runner:
         return safe_source(proposal), dict(call, batches=1)
 
     def source(self, s):
+        if s.get("diagnosis", {}).get("action") in ("repair-functions", "repair-layout"):
+            from function_repair import repair_round
+            return repair_round(self, s)
         work = self.folder(s)
         units = read_json(work / "evidence.json")
         turn = s.get("turn", 0) + 1
@@ -862,23 +870,15 @@ class Runner:
             )
         return [log]
 
-    def sweep_flags(self, out, profile, flags, logs, build):
-        original = mappings(out.parent / "original.so")
+    def sweep_flags(self, out, profile, flags, logs, build, units):
+        from function_repair import rank as snapshot_rank
+        original = out.parent / "original.so"
 
         def score(candidate):
-            mapping = mappings(candidate)
-            if mapping == original:
-                return True, sum(len(region[2]) for region in original.values())
-            count = 0
-            for address in original.keys() & mapping.keys():
-                left = original[address][2]
-                right = mapping[address][2]
-                count += (
-                    len(left)
-                    if left == right
-                    else sum(x == y for x, y in zip(left, right))
-                )
-            return False, count
+            comparison = compare_with_functions(
+                original, candidate, units, object_path=candidate.with_suffix(".o")
+            )
+            return snapshot_rank(comparison, comparison["executableMappingsEqual"])
 
         best = score(out / "candidate.so")
         trials = []
@@ -896,7 +896,7 @@ class Runner:
                 rank = (
                     score(folder / "candidate.so")
                     if log[-1]["code"] == 0
-                    else (False, -1)
+                    else [0, 0, 0, -1]
                 )
                 return folder, options, rank, log
 
@@ -908,8 +908,8 @@ class Runner:
                         trials.append(
                             dict(
                                 flags=options,
-                                matchedBytes=rank[1],
-                                mappingsEqual=rank[0],
+                                matchedBytes=rank[3], exactFunctionBytes=rank[1],
+                                matchedAtOffset=rank[2], mappingsEqual=bool(rank[0]),
                             )
                         )
                         if rank > best:
@@ -949,9 +949,14 @@ class Runner:
             f.startswith("-O") for f in flags
         ):
             flags.append(opt)
+        pinned = out / "repair-build.json"
+        if pinned.exists():
+            configuration = read_json(pinned)
+            profile = dict(profile, ldflags=configuration["ldflags"])
+            flags = configuration["flags"]
         logs = build(out, flags)
-        if logs[-1]["code"] == 0 and not profile.get("flagsKnown"):
-            logs, trials = self.sweep_flags(out, profile, flags, logs, build)
+        if logs[-1]["code"] == 0 and not profile.get("flagsKnown") and not pinned.exists():
+            logs, trials = self.sweep_flags(out, profile, flags, logs, build, index["units"])
         return logs, trials
 
     def compile(self, s):
@@ -973,6 +978,11 @@ class Runner:
             built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason
         )
         if not ok and self.recipe_name == "generic":
+            if (out / "repair-build.json").is_file():
+                # Trials used this exact source and configuration. A failed
+                # rebuild must not trigger a whole-TU rewrite of frozen bodies.
+                changes.update(status="partial", halt=True, reason="已试编的修复快照复编失败")
+                return changes, dict(ok=False, commands=logs, trials=trials)
             index = read_json(self.folder(s) / "index.json")
             diagnosis = diagnostics.build_failure(
                 logs,
@@ -1033,7 +1043,8 @@ class Runner:
         work = self.folder(s)
         index = read_json(work / "index.json")
         report = compare_with_functions(
-            work / "original.so", out / "candidate.so", index["units"], out / "instructions.jsonl"
+            work / "original.so", out / "candidate.so", index["units"], out / "instructions.jsonl",
+            out / "candidate.o" if self.recipe_name == "generic" else None,
         )
         original_abi = dynamic_contract(work / "original.so")
         candidate_abi = dynamic_contract(out / "candidate.so")
@@ -1057,13 +1068,27 @@ class Runner:
             and report["sourceUnitsComplete"]
             and report["dataChecks"]["compatible"]
         )
+        from function_repair import FUNCTION_ROUNDS, rank, store_verdict
+        if self.recipe_name == "generic":
+            store_verdict(out, index["units"], s.get("language", "c"), report)
+        if report["executableMappingsEqual"] and not report["boundariesConfirmed"]:
+            report["boundaryAudit"] = independent_verify(
+                work / "original.so", out / "candidate.so", out / "independent-instructions.jsonl"
+            )
+        score = rank(report, match)
+        report["score"] = score
         write_json(out / "verify.json", report)
-        score = (
-            (1000000 if match else 0)
-            + report["matchedBytes"]
-            + sum(u["originalBytes"] for u in report["units"] if u["encodingEqual"])
-        )
-        better = match or score > s.get("score", -1)
+        previous_score = s.get("score", [])
+        if not isinstance(previous_score, list):
+            previous_score = []
+            if s.get("best"):
+                best_path = self.attempt(s, s["best"]) / "verify.json"
+                if best_path.is_file():
+                    historical = read_json(best_path)
+                    if "functionSummary" in historical:
+                        previous_score = rank(historical, historical["exact"] and historical["sourceUnitsComplete"]
+                                              and historical["dataChecks"]["compatible"])
+        better = score > previous_score or (score == previous_score and report["executableMappingsEqual"])
         reason = (
             "整库指令地址与编码一致"
             if match
@@ -1076,32 +1101,22 @@ class Runner:
         if not match and self.recipe_name == "generic":
             selected = set(read_json(out / "units.json"))
             source_rows = [u for u in report["units"][:len(index["units"])] if u["name"] in selected]
-            failed = next((u for u in source_rows if u["classification"] == "body-difference"), None)
-            if failed is None:
-                failed = next((u for u in source_rows if u["pairing"] == "missing"), None)
-            if failed:
-                plan = dict(
-                    action="repair-function",
-                    name=failed["name"],
-                    address=failed["address"],
-                    difference=failed,
-                    functionSummary=report["functionSummary"],
-                    sameAddressInstructions=report["instructions"],
-                    originalInstructions=report["originalInstructions"],
-                )
-                changes.update(
-                    diagnosis=plan, feedback=json.dumps(plan, ensure_ascii=False)
-                )
+            active = [u for u in source_rows if not u.get("object_exact")
+                      and ("object" in u or u["classification"] in
+                           ("body-difference", "reference-unresolved", "unpaired"))]
+            names = [u["name"] for u in active if s.get("functionRounds", {}).get(u["name"], 0) < FUNCTION_ROUNDS]
+            if "boundaryAudit" in report and not report["boundaryAudit"]["exact"]:
+                audit = report["boundaryAudit"]
+                changes.update(halt=True, reason=(
+                    f"映射字节相同，独立验证器的指令边界待确认 · "
+                    f"{audit['matchedBytes']} / {audit['originalBytes']} 字节"
+                ))
+            elif names:
+                changes.update(diagnosis=dict(action="repair-functions", names=names))
+            elif not active:
+                changes.update(diagnosis=dict(action="repair-layout"))
             else:
-                changes.update(
-                    halt=True,
-                    reason=(
-                        "映射字节相同，指令边界待确认"
-                        if report["executableMappingsEqual"]
-                        and not report["boundariesConfirmed"]
-                        else "剩余差异见函数配对、引用目标、链接布局及 ABI 记录"
-                    ),
-                )
+                changes.update(halt=True, reason="待修函数已用尽其局部预算")
         if better:
             changes.update(best=s["turn"], score=score)
         return changes, report

@@ -113,7 +113,7 @@ x86_64-linux-gnu-objdump -dwz "$replay_dir/clean/candidate.so" > "$replay_dir/re
 
 `sub_12b0` 的入口均为 `0x12b0`。偏移 `+0xb` 的 `je` 从跳到 `+0x40` 改为跳到 `+0x48`。偏移 `+0x1c` 的原库指令为 `74 16`（`je`），跳转目标以 `xor eax,eax` 开始，顺序路径以跳往 `fopen64@plt` 开始。候选指令为 `75 22`（`jne`），两条后继路径的首条指令互换。工作流将这个函数及两侧的分支证据传入下一轮修复。
 
-诊断使用 pyelftools 0.32 读取函数符号与展开记录，使用 iced-x86 1.21.0 解码指令和 PC 相对字段。函数内引用核对目标相对入口的偏移，函数外引用核对解码出的目标虚拟地址。外部目标虚拟地址也发生变化时，记录为目标待核对。符号重名且无法凭同址相同字节消歧、只有地址推测而缺少配对证据、函数内含 ELF 标注数据或无法完整解码时，均单列并记录可比函数数。每类差异保留第一个指令示例，以及该类在函数内的出现次数。
+诊断使用 pyelftools 0.32 读取函数符号与展开记录，使用 iced-x86 1.21.0 解码指令和 PC 相对字段。函数内引用核对目标相对入口的偏移，函数外引用核对解码出的目标虚拟地址。外部目标虚拟地址也发生变化时，记录为目标待核对。符号重名且无法凭同址相同字节消歧、只有地址推测而缺少配对证据、函数内含 ELF 标注数据或无法完整解码时，均单列并记录可比函数数。此处链接的历史报告为每类差异保存了首例。现行工作流另外记录完整双栏指令，并随编译产出的目标文件验证重定位。
 
 复用上面命令生成的 `replay_dir`。下列命令会生成与归档相同的函数报告，并用 GNU 工具查看原库展开区间、候选符号和条件跳转的两条路径。Python 依赖可用本节开头的 requirements 安装命令安装，交叉编译器与 Binutils 的安装见[中型盲测](#中型盲测)。
 
@@ -127,4 +127,33 @@ for elf in web/evals/inputs/libstream_io.so "$replay_dir/clean/candidate.so"
 do
   x86_64-linux-gnu-objdump -dw --start-address=0x12b0 --stop-address=0x1301 "$elf"
 done
+```
+
+### M1 对象层诊断与局部试编
+
+构建保留编译器实际生成的 `candidate.o`。pyelftools 0.32 读取 ET_REL 符号表和重定位，iced-x86 1.21.0 给出位移字段的精确范围与指令边界。每条被掩码的指令都要通过目标身份核对。PLT 导入由原库跳板实际访问的 GOT 槽及其动态重定位识别。库内目标按函数和函数内偏移识别，字符串保留终止符，定长常量按操作数宽度取值，只读指针槽比较其重定位指向的函数。未能证明的引用、无法解码的范围和未知重定位类型会保留差异。只有函数长度、全部指令编码及所有掩码目标都满足条件时才记录 `object_exact`。
+
+两栏对照按函数内指令起始偏移排列，保留基本块起点、条件跳转的后继、栈指针变化和出函数跳转。工作流对本轮待修函数分别请求带假设的 C/C++ 定义，固定已选编译参数分别试编。单个定义通过局部进展与冻结检查后才参与合并。合并产生新的干扰时，工作流重新逐项验证组合。被拒绝的假设、源码摘要和差异计数写入检查点及 `repair.json`。最佳快照按整库通过、精确函数总字节数、函数内同偏移同编码指令数、整库同址匹配字节数依次排序。
+
+可在上节的干净重编目录直接复查对象层结果。Python 依赖和 GNU Binutils 安装命令见本页“中型盲测”。运行固定套件时使用新的空输出目录，回放和代际回归各自保留原始记录。
+
+```sh
+web/.venv/bin/python -B web/elf_verify.py web/evals/inputs/libstream_io.so \
+  "$replay_dir/clean/candidate.so" --object "$replay_dir/clean/candidate.o" > "$replay_dir/object-report.json"
+x86_64-linux-gnu-readelf --syms --relocs --wide "$replay_dir/clean/candidate.o"
+x86_64-linux-gnu-objdump -drw "$replay_dir/clean/candidate.o"
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_object_repair.py -v
+eval_dir=$(mktemp -d)
+web/.venv/bin/python -B web/harness.py --suite web/evals/medium.json --output "$eval_dir"
+```
+
+在本次 M1 实跑中，16 个函数均通过对象层比对，干净重编库的可执行 PT_LOAD 共 1,249 字节，与原库逐字节相同。GNU objdump 2.45 逐节复核得到 287 条同址同编码指令，覆盖 1,231 字节，其余 18 字节位于节间间隙。
+
+独立验证器将整个可执行映射连续送入 iced-x86。在该固定输入上，原库对自身的 296 条有效解码全部匹配，`0x14de` 的 `c4 08 c3` 被解码为 `(bad)`。两侧各记一次无效解码，正式计数为 1,246 / 1,249 字节，退出码为 1。按本次验收约束，固定套件状态为 `partial`。下面的对照只需原始输入。
+
+```sh
+self_dir=$(mktemp -d)
+web/.venv/bin/python -B web/independent_verify.py web/evals/inputs/libstream_io.so \
+  web/evals/inputs/libstream_io.so --ledger "$self_dir/self.jsonl"
+x86_64-linux-gnu-objdump -dw -j .fini web/evals/inputs/libstream_io.so
 ```

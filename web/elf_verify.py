@@ -331,7 +331,7 @@ def compare(original, candidate, detail=None):
     )
 
 
-def compare_units(original, candidate, units):
+def compare_units(original, candidate, units, object_symbols=None):
     def data_overlap(path):
         bounds = []
         for start, stop in data_ranges(path):
@@ -398,6 +398,8 @@ def compare_units(original, candidate, units):
             elif options:
                 target = next(iter(options))
                 pairing = "name"
+            elif object_symbols and u["name"] in object_symbols:
+                target, pairing = object_symbols[u["name"]], "object-section-and-unwind"
             elif addr in unwind and unwind[addr]["name"] == u["name"]:
                 # An address-derived name alone cannot identify a changed stripped function.
                 pairing = "unconfirmed-unwind"
@@ -425,10 +427,18 @@ def compare_units(original, candidate, units):
         return rows
 
 
-def compare_with_functions(original, candidate, source_units, ledger=None):
+def compare_with_functions(original, candidate, source_units, ledger=None, object_path=None):
     report = compare(original, candidate, ledger)
-    rows = compare_units(original, candidate, source_units + runtime_units(original))
+    objects, symbols = {}, {}
+    if object_path and object_path.is_file():
+        import obj_verify
+        objects, symbols = obj_verify.verify(original, object_path, source_units, candidate, inspect(candidate)["units"])
+    rows = compare_units(original, candidate, source_units + runtime_units(original), symbols)
     source = rows[:len(source_units)]
+    for u in source:
+        if u["name"] in objects and u["classification"] != "contains-data":
+            u["object"] = objects[u["name"]]
+            u["object_exact"] = u["object"]["object_exact"]
     measured = [u for u in source if "matchedAtOffset" in u]
     report.update(units=rows, functionSummary=dict(
         total=len(source), counts=dict(Counter(u["classification"] for u in source)),
@@ -590,8 +600,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="按函数入口和整库虚拟地址比较两个已链接 ELF")
     parser.add_argument("original", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--object", type=Path, help="生成候选共享库的 ET_REL 文件")
     args = parser.parse_args()
-    report = compare_with_functions(args.original, args.candidate, inspect(args.original)["units"])
+    if args.object and not args.object.is_file():
+        parser.error("指定的目标文件不存在")
+    report = compare_with_functions(args.original, args.candidate, inspect(args.original)["units"],
+                                    object_path=args.object)
     keys = ("originalSha", "candidateSha", "instructionExact", "instructions",
             "originalInstructions", "candidateInstructions", "functionSummary", "units")
     print(json.dumps({k: report[k] for k in keys}, ensure_ascii=False, indent=2))
