@@ -1,0 +1,26 @@
+{"address": "0x1320", "original": "8b4704", "rebuilt": "8b4704", "instruction": "mov eax,[rdi+4]", "rebuiltInstruction": "mov eax,[rdi+4]", "equal": true, "kind": "instruction"}
+{"address": "0x1323", "original": "0307", "rebuilt": "0307", "instruction": "add eax,[rdi]", "rebuiltInstruction": "add eax,[rdi]", "equal": true, "kind": "instruction"}
+{"address": "0x1325", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x1326", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1327", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1328", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1329", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132a", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132b", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132c", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132d", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132e", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x132f", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1330", "original": "53", "rebuilt": "53", "instruction": "push rbx", "rebuiltInstruction": "push rbx", "equal": true, "kind": "instruction"}
+{"address": "0x1331", "original": "89f3", "rebuilt": "89f3", "instruction": "mov ebx,esi", "rebuiltInstruction": "mov ebx,esi", "equal": true, "kind": "instruction"}
+{"address": "0x1333", "original": "e818000000", "rebuilt": "e818000000", "instruction": "call 0000000000001350h", "rebuiltInstruction": "call 0000000000001350h", "equal": true, "kind": "instruction"}
+{"address": "0x1338", "original": "01d8", "rebuilt": "01d8", "instruction": "add eax,ebx", "rebuiltInstruction": "add eax,ebx", "equal": true, "kind": "instruction"}
+{"address": "0x133a", "original": "5b", "rebuilt": "5b", "instruction": "pop rbx", "rebuiltInstruction": "pop rbx", "equal": true, "kind": "instruction"}
+{"address": "0x133b", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x133c", "original": "00000000", "rebuilt": "00000000", "instruction": "ELF padding", "rebuiltInstruction": "ELF padding", "equal": true, "kind": "padding"}
+{"address": "0x1340", "original": "ff35e2200000", "rebuilt": "ff35e2200000", "instruction": "push qword ptr [3428h]", "rebuiltInstruction": "push qword ptr [3428h]", "equal": true, "kind": "instruction"}
+{"address": "0x1346", "original": "ff25e4200000", "rebuilt": "ff25e4200000", "instruction": "jmp qword ptr [3430h]", "rebuiltInstruction": "jmp qword ptr [3430h]", "equal": true, "kind": "instruction"}
+{"address": "0x134c", "original": "0f1f4000", "rebuilt": "0f1f4000", "instruction": "nop dword ptr [rax]", "rebuiltInstruction": "nop dword ptr [rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1350", "original": "ff25e2200000", "rebuilt": "ff25e2200000", "instruction": "jmp qword ptr [3438h]", "rebuiltInstruction": "jmp qword ptr [3438h]", "equal": true, "kind": "instruction"}
+{"address": "0x1356", "original": "6800000000", "rebuilt": "6800000000", "instruction": "push 0", "rebuiltInstruction": "push 0", "equal": true, "kind": "instruction"}
+{"address": "0x135b", "original": "e9e0ffffff", "rebuilt": "e9e0ffffff", "instruction": "jmp near ptr 0000000000001340h", "rebuiltInstruction": "jmp near ptr 0000000000001340h", "equal": true, "kind": "instruction"}

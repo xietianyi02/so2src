@@ -98,7 +98,7 @@ def definition(fragment, symbol, language, shared):
 def assemble(groups, context, lookup, generate, check_source):
     language = context["toolchain"].get("language", "c")
     catalog = [
-        dict(name=u["name"], address=u["address"], hidden=u.get("hidden", False),
+        dict(name=u["name"], address=u["address"], hidden=u.get("hidden", False), local=u.get("local", False),
              signature=u["code"].partition("{")[0][:500], entry=u["asm"].splitlines()[:6])
         for group in groups for u in group
     ]

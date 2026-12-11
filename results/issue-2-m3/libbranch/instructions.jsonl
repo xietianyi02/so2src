@@ -1,0 +1,21 @@
+{"address": "0x1270", "original": "50", "rebuilt": "50", "instruction": "push rax", "rebuiltInstruction": "push rax", "equal": true, "kind": "instruction"}
+{"address": "0x1271", "original": "e80a000000", "rebuilt": "e80a000000", "instruction": "call 0000000000001280h", "rebuiltInstruction": "call 0000000000001280h", "equal": true, "kind": "instruction"}
+{"address": "0x1276", "original": "ffc0", "rebuilt": "ffc0", "instruction": "inc eax", "rebuiltInstruction": "inc eax", "equal": true, "kind": "instruction"}
+{"address": "0x1278", "original": "59", "rebuilt": "59", "instruction": "pop rcx", "rebuiltInstruction": "pop rcx", "equal": true, "kind": "instruction"}
+{"address": "0x1279", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x127a", "original": "660f1f440000", "rebuilt": "660f1f440000", "instruction": "nop word ptr [rax+rax]", "rebuiltInstruction": "nop word ptr [rax+rax]", "equal": true, "kind": "instruction"}
+{"address": "0x1280", "original": "8d047f", "rebuilt": "8d047f", "instruction": "lea eax,[rdi+rdi*2]", "rebuiltInstruction": "lea eax,[rdi+rdi*2]", "equal": true, "kind": "instruction"}
+{"address": "0x1283", "original": "83c004", "rebuilt": "83c004", "instruction": "add eax,4", "rebuiltInstruction": "add eax,4", "equal": true, "kind": "instruction"}
+{"address": "0x1286", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}
+{"address": "0x1287", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1288", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1289", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128a", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128b", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128c", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128d", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128e", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x128f", "original": "cc", "rebuilt": "cc", "instruction": "int 3", "rebuiltInstruction": "int 3", "equal": true, "kind": "instruction"}
+{"address": "0x1290", "original": "89f8", "rebuilt": "89f8", "instruction": "mov eax,edi", "rebuiltInstruction": "mov eax,edi", "equal": true, "kind": "instruction"}
+{"address": "0x1292", "original": "83f004", "rebuilt": "83f004", "instruction": "xor eax,4", "rebuiltInstruction": "xor eax,4", "equal": true, "kind": "instruction"}
+{"address": "0x1295", "original": "c3", "rebuilt": "c3", "instruction": "ret", "rebuiltInstruction": "ret", "equal": true, "kind": "instruction"}

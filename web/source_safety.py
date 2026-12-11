@@ -181,7 +181,7 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
     return text.strip() + "\n"
 
 
-def check_expanded(path, language):
+def check_expanded(path, language, sources=("candidate.c",)):
     """Inspect tokens attributed to the candidate by its actual target preprocessor."""
     text = path.read_text(encoding="utf-8")
     owned = seen = False
@@ -193,7 +193,7 @@ def check_expanded(path, language):
             continue
         if owned:
             parts.append(text[start:match.start()])
-        owned = location in ("candidate.c", "./candidate.c")
+        owned = location.removeprefix("./") in sources
         seen |= owned
         start = match.end()
     if not seen:

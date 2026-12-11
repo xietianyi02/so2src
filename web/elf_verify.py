@@ -11,6 +11,8 @@ from capstone.x86_const import X86_INS_NOP
 from elftools.elf.elffile import ELFFile
 from iced_x86 import CpuidFeature, Decoder, FlowControl, Mnemonic, Register
 from function_diff import diagnose
+from function_discovery import discover
+import project_layout
 
 
 def compiler_features(raw, unit, got_imports, hints):
@@ -20,6 +22,7 @@ def compiler_features(raw, unit, got_imports, hints):
     instructions = Decoder(64, raw, ip=start)
     prefix = []
     external = 0
+    direct = set()
     has_canary = has_v3 = False
     for ins in instructions:
         if len(prefix) < 2 and ins.mnemonic != Mnemonic.ENDBR64:
@@ -31,7 +34,9 @@ def compiler_features(raw, unit, got_imports, hints):
             if ins.is_ip_rel_memory_operand and ins.ip_rel_memory_address in got_imports:
                 hints["gotCalls"] += 1
         elif ins.flow_control in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH):
-            external += not start <= ins.near_branch_target < end
+            if not start <= ins.near_branch_target < end:
+                external += 1
+                direct.add(ins.near_branch_target)
         tls_guard = (ins.memory_segment == Register.FS and ins.memory_base == Register.NONE
                      and ins.memory_index == Register.NONE and ins.memory_displacement == 0x28)
         if tls_guard or (ins.is_ip_rel_memory_operand and got_imports.get(ins.ip_rel_memory_address) == "__stack_chk_guard"):
@@ -47,6 +52,7 @@ def compiler_features(raw, unit, got_imports, hints):
     hints["stackCanaries"] += has_canary
     hints["v3Functions"] += has_v3
     unit["outgoingCalls"] = external
+    unit["directTargets"] = sorted(direct)
 
 
 V3_FEATURES = {CpuidFeature.AVX, CpuidFeature.AVX2, CpuidFeature.BMI1, CpuidFeature.BMI2,
@@ -110,8 +116,10 @@ def inspect(path):
                 ):
                     continue
                 if addr not in functions and sym.name:
-                    functions[addr] = dict(name=sym.name, address=addr, size=size)
-        dwarf = elf.get_dwarf_info() if elf.has_dwarf_info() else None
+                    functions[addr] = dict(name=sym.name, address=addr, size=size,
+                                           local=sym["st_info"]["bind"] == "STB_LOCAL",
+                                           hidden=(sym["st_other"]["visibility"] in ("STV_HIDDEN", "STV_INTERNAL")))
+        dwarf = elf.get_dwarf_info(follow_links=False) if elf.has_dwarf_info() else None
         producers = set()
         if dwarf:
             for cu in dwarf.iter_CUs():
@@ -123,6 +131,16 @@ def inspect(path):
                 attr = attributes.get("DW_AT_producer")
                 if attr and isinstance(attr.value, bytes):
                     producers.add(attr.value.decode(errors="replace"))
+                for die in cu.iter_DIEs():
+                    if die.tag != "DW_TAG_subprogram":
+                        continue
+                    spans = list(project_layout.ranges(die, dwarf))
+                    if len(spans) == 1:
+                        addr, stop = spans[0]
+                        symbol = die.attributes.get("DW_AT_linkage_name") or die.attributes.get("DW_AT_name")
+                        if symbol and isinstance(symbol.value, bytes) and text["sh_addr"] <= addr < stop <= text["sh_addr"] + text["sh_size"]:
+                            functions.setdefault(addr, dict(name=symbol.value.decode(errors="replace"), address=addr,
+                                                            size=stop-addr, origin="DWARF", hidden=addr not in unsized))
         if dwarf and dwarf.has_EH_CFI():
             for entry in dwarf.EH_CFI_entries():
                 header = getattr(entry, "header", {})
@@ -146,6 +164,11 @@ def inspect(path):
                             hidden=hidden,
                         ),
                     )
+                    functions[addr]["cie"] = entry.cie.offset
+        # Trace sized roots for calls to hidden functions. Zero-sized CRT helpers
+        # are already produced by the toolchain and indexed by runtime_units().
+        cfg_roots = {a: v for a, v in unsized.items() if not elf.get_section_by_name(".init") or not v[1]}
+        discover(elf, text, functions, cfg_roots)
         comments = elf.get_section_by_name(".comment")
         switches = elf.get_section_by_name(".GCC.command.line")
         versions = elf.get_section_by_name(".gnu.version_r")
@@ -154,6 +177,10 @@ def inspect(path):
             for dep, entries in versions.iter_versions():
                 version_requirements[dep.name] = [entry.name for entry in entries]
         units = sorted(functions.values(), key=lambda u: u["address"])
+        counts = Counter(u["name"] for u in units)
+        for u in units:
+            if counts[u["name"]] > 1:
+                u["key"] = f'{u["name"]}@{u["address"]:x}'
         got_imports = {}
         dynamic_relocs = elf.get_section_by_name(".rela.dyn")
         if dynamic_relocs:
@@ -171,8 +198,10 @@ def inspect(path):
                 for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(raw, unit["address"])
             )
         return dict(
+            translationUnits=project_layout.infer(elf, dwarf, units, "c++" if cxx else "c"),
             soname=name,
             usesCRT=elf.get_section_by_name(".init") is not None,
+            hasUnwindSection=elf.get_section_by_name(".eh_frame") is not None,
             producers=sorted(producers),
             commandLines=(
                 [
@@ -513,7 +542,9 @@ def compare_units(original, candidate, units, object_symbols=None):
             options = targets.get(u["name"], set())
             target = None
             pairing = "missing"
-            if len(options) > 1 or len(entries[u["name"]]) > 1:
+            if object_symbols and "key" in u and u["key"] in object_symbols:
+                target, pairing = object_symbols[u["key"]], "translation-unit-object"
+            elif len(options) > 1 or len(entries[u["name"]]) > 1:
                 pairing = "ambiguous-name"
                 if (addr, size) in options and old is not None and old == region(right, right_file, addr, size):
                     target, pairing = (addr, size), "name-address-and-bytes"
@@ -537,6 +568,7 @@ def compare_units(original, candidate, units, object_symbols=None):
                 dict(
                     name=u["name"],
                     address=hex(addr),
+                    key=u.get("key", u["name"]),
                     candidateAddress=hex(target[0]) if target else None,
                     origin=u.get("origin", "源码"),
                     originalBytes=size,
@@ -552,14 +584,15 @@ def compare_units(original, candidate, units, object_symbols=None):
 def compare_with_functions(original, candidate, source_units, ledger=None, object_path=None):
     report = compare(original, candidate, ledger)
     objects, symbols = {}, {}
-    if object_path and object_path.is_file():
+    if object_path and (object_path.is_file() or (object_path.name == "candidate.o" and (object_path.parent / "project.json").exists())):
         import obj_verify
         objects, symbols = obj_verify.verify(original, object_path, source_units, candidate, inspect(candidate)["units"])
     rows = compare_units(original, candidate, source_units + runtime_units(original), symbols)
     source = rows[:len(source_units)]
     for u in source:
-        if u["name"] in objects and u["classification"] != "contains-data":
-            u["object"] = objects[u["name"]]
+        key = u["key"]
+        if key in objects and u["classification"] != "contains-data":
+            u["object"] = objects[key]
             u["object_exact"] = u["object"]["object_exact"]
     measured = [u for u in source if "matchedAtOffset" in u]
     report.update(units=rows, functionSummary=dict(

@@ -85,6 +85,13 @@ def native_gcc(evidence, info):
     return fallback
 
 
+def recorded_flags(line):
+    allowed = re.compile(
+        r"-O(?:[0-3sgz]|fast)|-f(?:no-)?(?:PIC|pic|omit-frame-pointer|stack-protector(?:-strong|-all)?|plt)|-fcf-protection=(?:full|branch|return|none)"
+    )
+    return [word for word in line.split() if allowed.fullmatch(word)]
+
+
 def select(info):
     config = os.environ.get("SO2SRC_TOOLCHAINS")
     catalog = json.loads(Path(config).read_text()) if config else {}
@@ -178,11 +185,8 @@ def select(info):
         raise ValueError("未知工具链类型")
     # ELF content is untrusted. Never turn producer strings into arbitrary driver switches.
     recorded = []
-    allowed = re.compile(
-        r"-O(?:[0-3sgz]|fast)|-f(?:no-)?(?:PIC|pic|omit-frame-pointer|stack-protector(?:-strong|-all)?|plt)|-fcf-protection=(?:full|branch|return|none)"
-    )
     for line in info.get("commandLines", []) + info["producers"]:
-        options = [word for word in line.split() if allowed.fullmatch(word)]
+        options = recorded_flags(line)
         if options:
             recorded.append(options)
     common = (
@@ -190,6 +194,8 @@ def select(info):
         if recorded
         else []
     )
+    if info.get("hasUnwindSection") is False and any(u.get("origin") == "control-flow" for u in info.get("units", ())):
+        common.extend(["-fno-asynchronous-unwind-tables", "-fno-unwind-tables"])
     flags = record.get("cflags", profile.get("cflags", common))
     link = record.get("ldflags", profile.get("ldflags", []))
     if not all(

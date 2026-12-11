@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "path": "inputs/libpair.so",
+      "sha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "group": "development",
+      "tags": [
+        "C",
+        "C++",
+        "cross-TU call",
+        "DWARF"
+      ]
+    },
+    {
+      "path": "inputs/libbranch.so",
+      "sha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+      "group": "development",
+      "tags": [
+        "C",
+        "stripped",
+        "no unwind",
+        "recursive function discovery",
+        "inferred translation units"
+      ]
+    }
+  ]
+}

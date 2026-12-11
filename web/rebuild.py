@@ -78,11 +78,28 @@ def roots(kind, env, linked=()):
     return result
 
 
+def project_units(directory):
+    path = directory / "project.json"
+    if path.is_file():
+        return json.loads(path.read_text())["units"]
+    return []
+
+
+def valid_input(name):
+    path = Path(name)
+    if not name or path.as_posix() != name or path.is_absolute() or ".." in path.parts or name.endswith((".so", ".o")):
+        return False
+    return (len(path.parts) == 1 and name != ".") or (
+        path.parts[0] in ("src", "include") and path.suffix in (".c", ".cpp", ".h", ".hpp")
+    )
+
+
 def native_inputs(folder, profile, trace, language, libraries, linked):
     cc = profile["cc"]
     files = {Path(cc).resolve(), Path(profile["ld"]).resolve()}
+    languages = {u["language"] for u in project_units(folder)} or {language}
     for name in (
-        "cc1plus" if language == "c++" else "cc1",
+        *("cc1plus" if lang == "c++" else "cc1" for lang in sorted(languages)),
         "as",
         "ld",
         "collect2",
@@ -95,8 +112,12 @@ def native_inputs(folder, profile, trace, language, libraries, linked):
         binary = Path(shutil.which(path) or path)
         if binary.is_file():
             files.add(binary.resolve())
-    deps = (folder / "headers.d").read_text().replace(chr(92) + "\n", " ")
-    for arg in shlex.split(deps.split(":", 1)[1]) + trace.splitlines():
+    dependencies = []
+    for unit in project_units(folder) or [{"object": "headers.o"}]:
+        depfile = folder / Path(unit["object"]).with_suffix(".d")
+        deps = depfile.read_text().replace(chr(92) + "\n", " ")
+        dependencies.extend(shlex.split(deps.split(":", 1)[1]))
+    for arg in dependencies + trace.splitlines():
         path = Path(arg.strip())
         if (
             path.is_absolute()
@@ -189,9 +210,14 @@ def container_build(profile, directory, libraries, linked, *, stage="full"):
     if profile.get("platform"):
         command.extend(["--platform", profile["platform"]])
     script = "build.sh" if stage == "full" else "probe.sh"
-    inputs = ["candidate.o" if stage == "link" else "candidate.c", script]
-    outputs = {"preprocess": ("candidate.i",), "object": ("candidate.o",),
-               "link": ("candidate.o", "candidate.so"), "full": ("candidate.o", "candidate.so")}[stage]
+    units = project_units(directory)
+    objects = [u["object"] for u in units] or ["candidate.o"]
+    sources = [path for u in units for path in (u["header"], u["source"], *u.get("extraHeaders", ()))] or ["candidate.c"]
+    if not all(valid_input(name) for name in sources) or not all(re.fullmatch(r"(?:candidate|unit_[0-9]+)\.o", n) for n in objects):
+        raise ValueError("无效的工程路径")
+    inputs = [*(objects if stage == "link" else sources), script]
+    outputs = {"preprocess": [str(Path(n).with_suffix(".i")) for n in objects],
+               "object": objects, "link": [*objects, "candidate.so"], "full": [*objects, "candidate.so"]}[stage]
     command += [
         "--entrypoint",
         "/bin/sh",
@@ -332,15 +358,12 @@ def rebuild(source, output, env):
         for name in entries:
             read_files.add((paths[key] / name).resolve())
     for name, expected in spec["inputs"].items():
-        if (
-            Path(name).name != name
-            or name in (".", "..")
-            or name.endswith((".so", ".o"))
-        ):
+        if not valid_input(name):
             raise ValueError("无效的源码输入 " + name)
         src = source / name
-        if src.is_symlink() or digest(src) != expected:
+        if src.resolve() != source.resolve() / name or digest(src) != expected:
             raise ValueError("源码摘要不匹配 " + name)
+        (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, output / name)
     sandbox = output.resolve()
     tmp = sandbox / ".tmp"

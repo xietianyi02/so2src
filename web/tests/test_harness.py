@@ -104,7 +104,9 @@ class HarnessRegression(unittest.TestCase):
         )
         self.assertEqual(generated["modelCall"]["auth"], "ChatGPT")
         self.assertTrue(generated["modelCall"]["accepted"])
-        self.assertTrue((output / primary["directory"] / "src/candidate.c").is_file())
+        project = output / primary["directory"] / "src"
+        units = json.loads((project / "project.json").read_text())["units"]
+        self.assertTrue(all((project / u["source"]).is_file() for u in units))
 
     def test_codex_rejects_api_key_login_before_inference(self):
         login = subprocess.CompletedProcess([], 0, "Logged in using an API key", "")

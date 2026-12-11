@@ -157,3 +157,42 @@ web/.venv/bin/python -B web/independent_verify.py web/evals/inputs/libstream_io.
   web/evals/inputs/libstream_io.so --ledger "$self_dir/self.jsonl"
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_section_verification.py -v
 ```
+
+## M3 多文件源码工程
+
+通用工作流按编译单元生成 `src/*.c` 或 `src/*.cpp`、`include/`、`project.json`、`build.sh` 和 `CMakeLists.txt`。清单中每项记录源文件、语言、编译单元选项、对应的原函数地址、划分依据和目标文件。构建脚本按清单顺序链接各个目标文件。CMake 使用同一套编译命令，支持并行编译和按源文件增量重建。逐函数修复和参数探针读取各单元自己的 ET_REL，两个文件中的同名局部符号通过所属单元和原地址区分。
+
+有 DWARF 时，pyelftools 0.32 读取编译单元、子程序地址范围及 producer 中可识别的编译选项。生成头文件覆盖定长标量、指针、数组、嵌套记录、联合体和位置确定的位域，并用编译期断言检查记录大小及可取地址成员的偏移。已解析直接依赖的 DWARF 类型使用单独的头文件。缺少常量布局或含基类继承的记录会在清单的 `unsupportedTypes` 中列出 DIE 偏移。
+
+缺少 DWARF 时，工作流结合 `STT_FILE` 所属局部函数、直接调用、地址顺序、构造函数符号和展开信息推断文件边界。缺少符号大小及展开表的隐藏函数，由 iced-x86 1.21.0 从已知入口跟踪可达的直接调用及控制流。推断出的 `tu_00.c` 等文件名表示可复建的划分。间接跳转目标或缺乏入口证据的代码仍可能无法识别。
+
+### 复验
+
+评测使用 Python 3.12、Apple Clang 21.0.0、Zig 0.14.1（LLD 19.1.7）、Capstone 5.0.7、iced-x86 1.21.0 和 Tree-sitter 0.25.2。GCC 和 strip 回归使用 GNU GCC 15.2.0 和 Binutils 2.45。CMake 入口用 3.31.10 验证。工作台安装及 Codex、Kuna 配置见模块说明。[工作台安装](../README.md)
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+web/.venv/bin/python -m pip install cmake==3.31.10
+brew install x86_64-unknown-linux-gnu
+run=$(mktemp -d)
+env -u SO2SRC_TOOLCHAINS web/.venv/bin/python -B web/harness.py \
+  --suite web/evals/multi-tu.json --output "$run/multi"
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_project_layout.py -v
+```
+
+`libpair.so` 包含带 DWARF 的 C 和 C++ 编译单元、一个跨文件调用及共享结构体。`libbranch.so` 包含两个 C 编译单元，已剥离符号表并关闭展开表，其中一个调用指向没有符号名的局部函数。它们是固定开发回归样本。harness 只导入 ELF，从导出的纯源码在新目录禁网重编，再用独立解码器按虚拟地址、长度及实际编码复验。[验证回执](../../results/issue-2-m3/verification.json)
+
+下面的命令直接使用归档的双语言源码包。CMake 的构建目录可以为空，包内包含编译所需的源文件和头文件。独立复验时才传入原库。
+
+```sh
+run=$(mktemp -d)
+unzip -q results/issue-2-m3/libpair/source.zip -d "$run/source"
+web/.venv/bin/python -I "$run/source/rebuild.py" --out "$run/clean"
+web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libpair.so \
+  "$run/clean/candidate.so" --ledger "$run/clean.jsonl"
+web/.venv/bin/cmake -S "$run/source" -B "$run/cmake"
+ZIG=$(web/.venv/bin/python -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).with_name("zig"))') \
+  web/.venv/bin/cmake --build "$run/cmake" --parallel
+web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libpair.so \
+  "$run/cmake/candidate.so" --ledger "$run/cmake.jsonl"
+```

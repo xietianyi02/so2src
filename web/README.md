@@ -10,6 +10,8 @@
 web/.venv/bin/python -B web/harness.py --input web/evals/inputs/libquartz_word.so --output "$(mktemp -d)"
 ```
 
+通用工程中的 `project.json` 记录编译单元、函数地址和链接顺序。每个 `src/` 源文件有独立目标文件，导出的工程可用 `build.sh` 或 CMake 构建。[多文件工程与复验命令](evals/README.md#m3-多文件源码工程)
+
 安装工作台依赖后，常规测试命令会在装有 Kuna 且已登录 ChatGPT 的主机上运行固定 ELF 回归集。每次运行记录输入与执行器摘要，可按留出组、开发样本和专用样本分别比较通过率、执行段字节覆盖率和耗时。[首次留出评测](../results/holdout-01/summary.json) · [工具与复验命令](evals/README.md)
 
 ## 运行时在页面中查看什么

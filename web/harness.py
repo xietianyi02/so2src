@@ -11,6 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 from time import monotonic
 from zipfile import ZipFile
+from rebuild import valid_input
 
 from elf_verify import dynamic_contract
 from executor import Runner, ZIG, write_json
@@ -115,8 +116,9 @@ def run_case(case, output, workspace, runner):
                         "independent-instructions.jsonl",
                     ):
                         continue
-                    if Path(name).name != name:
+                    if not valid_input(name):
                         raise ValueError("无效的源码包条目")
+                    (src / name).parent.mkdir(parents=True, exist_ok=True)
                     (src / name).write_bytes(archive.read(name))
             if (src / "build-manifest.json").is_file():
                 env = dict(
@@ -264,6 +266,9 @@ def main():
         "obj_verify.py",
         "function_repair.py",
         "source_batches.py",
+        "project_layout.py",
+        "function_discovery.py",
+        "dwarf_header_gen.py",
         "recovery/flash/recipe.py",
         "recovery/flash/runner.py",
         "rebuild.py",

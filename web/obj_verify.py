@@ -10,6 +10,7 @@ from elftools.elf.relocation import RelocationSection
 from iced_x86 import Decoder, FlowControl, MemorySizeExt, Mnemonic
 
 from function_diff import decode, describe
+from rebuild import project_units
 
 PC32, PLT32, GOTPCREL, GOTPCRELX, REX_GOTPCRELX = 2, 4, 9, 41, 42
 GOT = {GOTPCREL, GOTPCRELX, REX_GOTPCRELX}
@@ -337,11 +338,37 @@ def object_reports(left, obj, units, selected=None):
 
 def probe(original, object_path, units, selected):
     """Score just the named functions, retaining the full ELF target-identity map."""
-    with original.open("rb") as a, object_path.open("rb") as b:
-        return object_reports(Image(ELFFile(a), units), Image(ELFFile(b)), units, selected)
+    rows, _ = inspect_objects(original, object_path, units, selected=selected)
+    return rows
+
+
+def inspect_objects(original, object_path, units, *, selected=None, linked=None, linked_units=()):
+    plan = project_units(object_path.parent) if object_path.name == "candidate.o" else []
+    objects = [(object_path.parent / u["object"], set(u["addresses"])) for u in plan] or [(object_path, None)]
+    rows, symbols = {}, {}
+    counts = Counter(u["name"] for u in units)
+    with original.open("rb") as a:
+        left = Image(ELFFile(a), units)
+        for path, addresses in objects:
+            group = [u for u in units if addresses is None or u["address"] in addresses]
+            with path.open("rb") as b:
+                obj = Image(ELFFile(b))
+                selected_names = None if selected is None else {
+                    u["name"] for u in group if u.get("key", u["name"]) in selected}
+                reports = object_reports(left, obj, group, selected_names)
+                pairs = linked_symbols(obj, linked, linked_units) if linked else {}
+                for u in group:
+                    name = u["name"]
+                    key = u.get("key", name)
+                    if counts[name] > 1 and key == name:
+                        continue
+                    if name in reports:
+                        rows[key] = reports[name]
+                    if name in pairs:
+                        symbols[key] = pairs[name]
+    return rows, symbols
 
 
 def verify(original, object_path, units, candidate, linked_units):
-    with original.open("rb") as a, object_path.open("rb") as b, candidate.open("rb") as c:
-        left, obj = Image(ELFFile(a), units), Image(ELFFile(b))
-        return object_reports(left, obj, units), linked_symbols(obj, ELFFile(c), linked_units)
+    with candidate.open("rb") as c:
+        return inspect_objects(original, object_path, units, linked=ELFFile(c), linked_units=linked_units)

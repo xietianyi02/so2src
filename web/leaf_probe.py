@@ -44,13 +44,14 @@ def translation_unit(source, selected, language):
 def score(bodies, leaves):
     exact_bytes = sum(b["originalBytes"] for b in bodies.values() if b["object_exact"])
     instructions = sum(b["matchedInstructions"] for b in bodies.values())
-    length_error = sum(abs(u["size"] - bodies.get(u["name"], {}).get("objectBytes", 0)) for u in leaves)
+    length_error = sum(abs(u["size"] - bodies.get(u.get("key", u["name"]), {}).get("objectBytes", 0)) for u in leaves)
     return [exact_bytes, instructions, -length_error]
 
 
 def finalists(measured):
     """Rank object evidence first, then diversify tied optimization levels."""
     from elf_verify import digest
+    from rebuild import project_units
     tiers = {}
     candidates = []
     for folder, record, _ in measured:
@@ -65,7 +66,8 @@ def finalists(measured):
     seen = set()
     for _, folder, record in sorted(candidates, key=lambda item: item[0], reverse=True):
         # Only an identical *complete* ET_REL proves equivalent inputs to the linker.
-        key = tuple(record["flags"]) if record["reducedSource"] else digest(folder / "candidate.o")
+        objects = [u["object"] for u in project_units(folder)] or ["candidate.o"]
+        key = tuple(record["flags"]) if record["reducedSource"] else tuple(digest(folder / n) for n in objects)
         if key not in seen:
             seen.add(key)
             yield folder, record

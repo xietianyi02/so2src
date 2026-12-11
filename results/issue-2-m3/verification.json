@@ -1,0 +1,276 @@
+{
+  "unitTests": {
+    "command": "DOCKER_CONTEXT=colima-so2src-check SO2SRC_TEST_OCI_IMAGE=so2src-issue1-gcc12:latest web/.venv/bin/python -B -m unittest discover -s web/tests -v",
+    "passed": 73,
+    "skipped": 0,
+    "seconds": 48.171
+  },
+  "modules": {
+    "executor.py": "7500ceddb889904673f113b0601fafcd68af3142fa4e83f5858df1a2dcbf19a4",
+    "toolchains.py": "5678d4f23bb5c484a0c377578e9baf90e4fd0566ff2694283999609b71ed068e",
+    "source_safety.py": "74a18fa05a695518a78da9ca5a58ea0adecec25a7fb9e58060675958bd578509",
+    "leaf_probe.py": "8bb966e76a3f9033ee2473b1871c76546989a15e5b6a82f6110be7c5334455d0",
+    "model_agent.py": "5945a1e514d621742e65a55154573a0a03fd47bd2b46a1a7aa908b5c4c7844f0",
+    "diagnostics.py": "1fc1fd8047878c76cbb28d29a4e75b2107e0cd57752fd50c19058a44878f0719",
+    "elf_verify.py": "bc2ae3c52595386e18c7f31846f7323200d40d5a2cb979361b9f881afc63baff",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "obj_verify.py": "ca73b1462a6c31abc9137cc891b64729fe88068abb302df42050be4d20d26bb6",
+    "function_repair.py": "f1dbf1af32ec1ae31c2499d160ff0880a5df85ce330ed8cb37a3de8407284c7f",
+    "source_batches.py": "f3446f26ed976856b82b05a888392f3c5136caa4ccc0773760b0ea16d22c7f48",
+    "project_layout.py": "658598ec215aacd6e8a7768928f4d315dd017d2605ecaf995a36ac1b96cf1f36",
+    "function_discovery.py": "588ab8c513d6bc832ae8f718691f445713fdb3bdcc3b3a66793aae2a9ca5822e",
+    "dwarf_header_gen.py": "b04754460137438be22f8d84625dc7f74b1b01f22618240ec632b7d36c9b6d33",
+    "recovery/flash/recipe.py": "df78ca56a43f005fe6b1e9e1b4a36850e1aea293ee325498bff68d7abc285a98",
+    "recovery/flash/runner.py": "b063937aad12856ba8d8dacb98fa871c406302bd6734e6d80015ed9379fd0ab3",
+    "rebuild.py": "bae7ae2788eccffd73c0979580d9424bea54d0c92540a5c3d9555c32cee6cf39",
+    "independent_verify.py": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "harness.py": "cd0d275c0981744d00529df589eabeae849f3d4e2569f7c013288dac8701d3ac",
+    "requirements.txt": "cb320e1ffa491138765935f1fd2e0618182d55c811b948b86f04a1be467c006c"
+  },
+  "suites": {
+    "multi-tu": {
+      "suiteSha256": "91ee08a2dfb0e4407076a6bd510df3dcaf9de48cac6fb2e8e2eb238a995c6647",
+      "toolchainCatalog": null,
+      "results": [
+        {
+          "library": "libpair.so",
+          "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+          "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+          "translationUnits": [
+            {
+              "source": "src/web/evals/development/multi-tu/sum.c",
+              "language": "c",
+              "evidence": "DWARF"
+            },
+            {
+              "source": "src/web/evals/development/multi-tu/shift.cpp",
+              "language": "c++",
+              "evidence": "DWARF"
+            }
+          ],
+          "selectedAttempt": 2,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 7,
+            "verifiedDependencies": 301,
+            "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+          },
+          "exact": true,
+          "instructions": [
+            25,
+            25
+          ],
+          "executableBytes": [
+            64,
+            64
+          ],
+          "undecoded": 0,
+          "sourcePackage": "libpair/source.zip",
+          "sourcePackageSha256": "eb0987a3534c3fa775aaba187cbaea6eafa81ac23e34e4f88af60040c270aa86",
+          "zipReplay": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 7,
+            "verifiedDependencies": 301,
+            "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+          },
+          "cmake": {
+            "version": "3.31.10",
+            "exact": true,
+            "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+          },
+          "objectExact": 2,
+          "sourceFunctions": 2,
+          "ledger": "libpair/instructions.jsonl",
+          "ledgerSha256": "65d85b1a8a799a247ae9fff0d65c41a290e6d4c7aa6d5f786d8533805d41c383"
+        },
+        {
+          "library": "libbranch.so",
+          "inputSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+          "rebuiltSha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c",
+          "translationUnits": [
+            {
+              "source": "src/tu_00.c",
+              "language": "c",
+              "evidence": "references"
+            },
+            {
+              "source": "src/tu_01.c",
+              "language": "c",
+              "evidence": "references"
+            }
+          ],
+          "selectedAttempt": 1,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 7,
+            "verifiedDependencies": 301,
+            "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+          },
+          "exact": true,
+          "instructions": [
+            21,
+            21
+          ],
+          "executableBytes": [
+            38,
+            38
+          ],
+          "undecoded": 0,
+          "sourcePackage": "libbranch/source.zip",
+          "sourcePackageSha256": "335e80a541032e22255461fec4bf192541f4fae6a982e646c86ee928146fbfc0",
+          "zipReplay": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 7,
+            "verifiedDependencies": 301,
+            "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+          },
+          "cmake": {
+            "version": "3.31.10",
+            "exact": true,
+            "rebuiltSha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+          },
+          "objectExact": 3,
+          "sourceFunctions": 3,
+          "ledger": "libbranch/instructions.jsonl",
+          "ledgerSha256": "50a698114156df0e7138e0cceb7c0b60e20409e7489a30b110838ce932510a09"
+        }
+      ]
+    },
+    "holdout": {
+      "suiteSha256": "c3ae1c6576c24f6cb98aa285f879d92112edbbb78a4f9fa01a69725484b02e31",
+      "toolchainCatalog": null,
+      "results": [
+        {
+          "library": "libquartz_word.so",
+          "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+          "rebuiltSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+          "translationUnits": [
+            {
+              "source": "src/tu_00.c",
+              "language": "c",
+              "evidence": "inferred"
+            }
+          ],
+          "selectedAttempt": 1,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 5,
+            "verifiedDependencies": 301,
+            "sha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4"
+          },
+          "exact": true,
+          "instructions": [
+            11,
+            11
+          ],
+          "executableBytes": [
+            39,
+            39
+          ],
+          "undecoded": 0
+        },
+        {
+          "library": "libsealed_leaf.so",
+          "inputSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+          "rebuiltSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+          "translationUnits": [
+            {
+              "source": "src/tu_00.c",
+              "language": "c",
+              "evidence": "inferred"
+            }
+          ],
+          "selectedAttempt": 1,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 5,
+            "verifiedDependencies": 301,
+            "sha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212"
+          },
+          "exact": true,
+          "instructions": [
+            3,
+            3
+          ],
+          "executableBytes": [
+            7,
+            7
+          ],
+          "undecoded": 0
+        },
+        {
+          "library": "libmeter_client.so",
+          "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+          "rebuiltSha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323",
+          "translationUnits": [
+            {
+              "source": "src/tu_00.cpp",
+              "language": "c++",
+              "evidence": "inferred"
+            }
+          ],
+          "selectedAttempt": 1,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 5,
+            "verifiedDependencies": 302,
+            "sha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323"
+          },
+          "exact": true,
+          "instructions": [
+            11,
+            11
+          ],
+          "executableBytes": [
+            48,
+            48
+          ],
+          "undecoded": 0
+        }
+      ]
+    },
+    "medium": {
+      "suiteSha256": "5076c2d02648ae64cd9c9e9a7f33448b53a0c8b5ac7b79a77cbdcc09f77763cd",
+      "toolchainCatalog": null,
+      "results": [
+        {
+          "library": "libstream_io.so",
+          "inputSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+          "rebuiltSha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda",
+          "translationUnits": [
+            {
+              "source": "src/tu_00.c",
+              "language": "c",
+              "evidence": "inferred"
+            }
+          ],
+          "selectedAttempt": 2,
+          "cleanRebuild": {
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 5,
+            "verifiedDependencies": 63,
+            "sha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda"
+          },
+          "exact": true,
+          "instructions": [
+            287,
+            287
+          ],
+          "executableBytes": [
+            1249,
+            1249
+          ],
+          "undecoded": 0
+        }
+      ]
+    }
+  }
+}

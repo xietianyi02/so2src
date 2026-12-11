@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 import difflib
 import fcntl
+from hashlib import sha256
 from functools import lru_cache, partial
 import json
 import os
@@ -37,6 +38,7 @@ from elf_verify import (
 import leaf_probe
 import obj_verify
 import source_batches
+import project_layout
 from source_safety import check_expanded, safe_source
 import diagnostics
 import model_agent
@@ -306,14 +308,19 @@ class Runner:
         work = self.folder(s)
         original = work / "original.so"
         info = inspect(original)
-        write_json(work / "index.json", info)
         profile = toolchains.select(info)
+        if info["dependencies"]:
+            linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
+            project_layout.dependency_types(info["translationUnits"], [work / "dependencies" / n for n in linked])
+        write_json(work / "index.json", info)
         profile["allowUndefined"] = bool(dynamic_contract(original)["imports"])
+        by_address = {a: tu for tu in info["translationUnits"] for a in tu["addresses"]}
         recovered = []
         notes = []
         kuna = KUNA.is_file()
 
         for u in info["units"]:
+            owner = by_address[u["address"]]
             log = (
                 execute(
                     [
@@ -344,11 +351,11 @@ class Runner:
                     raise ValueError("反编译结果缺失或地址不符")
                 recovered.append(
                     dict(
-                        name=u["name"],
+                        name=u["name"], key=u.get("key", u["name"]),
                         address=hex(u["address"]),
                         asm=u["asm"],
-                        code=safe_source(fn["code"], language=profile["language"]),
-                        hidden=u.get("hidden", False),
+                        code=safe_source(fn["code"], language=owner["language"]),
+                        hidden=u.get("hidden", False), local=u.get("local", False),
                     )
                 )
             except (KeyError, IndexError, TypeError, ValueError) as exc:
@@ -356,11 +363,11 @@ class Runner:
                 if u["asm"]:
                     recovered.append(
                         dict(
-                            name=u["name"],
+                            name=u["name"], key=u.get("key", u["name"]),
                             address=hex(u["address"]),
                             asm=u["asm"],
                             code="",
-                            hidden=u.get("hidden", False),
+                            hidden=u.get("hidden", False), local=u.get("local", False),
                         )
                     )
         write_json(work / "evidence.json", recovered)
@@ -480,6 +487,8 @@ class Runner:
             previous=previous,
             feedback=feedback,
         )
+        if "translationUnit" in profile:
+            context["translationUnit"] = profile["translationUnit"]
         if interface is not None:
             context.update(interface=interface, phase="repair")
         groups = []
@@ -500,10 +509,32 @@ class Runner:
             size += cost
         if group:
             groups.append(group)
-        if len(groups) > 1:
+        needs_symbol_map = profile.get("translationUnit") and any(u["name"].startswith("_Z") for u in units)
+        if len(groups) > 1 or (needs_symbol_map and interface is None):
             return source_batches.assemble(groups, context, lookup, model_agent.generate, safe_source)
         proposal, call = model_agent.generate(dict(context, functions=groups[0]), lookup)
         return safe_source(proposal, language=profile.get("language", "c")), dict(call, batches=1)
+
+    def generate_project(self, work, units, previous, feedback, profile, plan):
+        parts = project_layout.parts(previous, plan) if previous else [""] * len(plan)
+        dependencies = "".join(text for tu in plan for text in tu.get("extraHeaders", {}).values())
+        drafts, calls = [], []
+        index = {int(u["address"], 16): u for u in units}
+        for tu, prior in zip(plan, parts, strict=True):
+            own = [index[a] for a in tu["addresses"] if a in index]
+            context = dict(file=tu["source"], typeDeclarations=tu["headerText"] + dependencies,
+                           otherFunctions=[dict(name=u["name"], signature=u["code"].partition("{")[0][:300])
+                                           for u in units if int(u["address"], 16) not in tu["addresses"]])
+            body, call = self.generate_source(work, own, prior, feedback,
+                                              dict(profile, language=tu["language"], translationUnit=context))
+            if project_layout.SEPARATOR in body:
+                raise ValueError("候选含有保留的单元分隔符")
+            if tu["language"] == "c" and any(not re.search(r"\b"+re.escape(u["name"])+r"\s*\(", body) for u in own):
+                raise ValueError("候选缺少编译单元中的函数 " + tu["source"])
+            drafts.append(body.strip() + "\n")
+            calls.append(dict(call, file=tu["source"]))
+        return project_layout.SEPARATOR.join(drafts), dict(calls[0], translationUnits=calls,
+                                                            batches=sum(c["batches"] for c in calls))
 
     def source(self, s):
         if s.get("diagnosis", {}).get("action") in ("repair-functions", "repair-layout"):
@@ -515,9 +546,23 @@ class Runner:
         out = self.attempt(s, turn)
         out.mkdir(exist_ok=True)
         previous = (
-            (self.attempt(s) / "candidate.c").read_text() if s.get("turn") else ""
+            project_layout.draft(self.attempt(s)).decode() if s.get("turn") else ""
         )
-        baseline = "\n".join(u["code"] for u in units)
+        layout = read_json(work / "index.json").get("translationUnits", [])
+        def validate(text):
+            if len(layout) <= 1:
+                return safe_source(text, language=language)
+            return project_layout.SEPARATOR.join(
+                safe_source(part, language=tu["language"]) for part, tu in
+                zip(project_layout.parts(text, layout), layout, strict=True))
+        by_address = {int(u["address"], 16): u for u in units}
+        groups = [[by_address[a] for a in tu["addresses"] if a in by_address] for tu in layout] or [units]
+        def evidence_draft(visibility):
+            return project_layout.SEPARATOR.join("\n".join(
+                ("static " if visibility and u.get("local") and not u["code"].lstrip().startswith("static ") else
+                 '__attribute__((visibility("hidden"))) ' if visibility and u.get("hidden") else "") + u["code"]
+                for u in group) for group in groups)
+        baseline = evidence_draft(False)
         agent = "Kuna 原生 C"
         note = ""
         model_call = None
@@ -546,11 +591,11 @@ class Runner:
             map_path = prior.with_name("source-map.json")
             if map_path.is_file():
                 saved = read_json(map_path)
-                if saved["sha256"] == digest(prior):
+                if saved["sha256"] == sha256(previous.encode()).hexdigest():
                     source_map = saved
                     span = saved["functions"].get(plan["name"])
                     interface = previous.encode()[:saved["sharedBytes"]].decode()
-            if not span:
+            if not span and prior.is_file():
                 span = diagnostics.function_span(execute, prior, language, plan["name"],
                                                  s.get("profile"))
             requested = [u for u in units if u["name"] == plan["name"]]
@@ -576,21 +621,16 @@ class Runner:
                     dict(status="partial", halt=True, reason="已用尽离线源码证据"),
                     plan,
                 )
-            baseline = "\n".join(
-                ('__attribute__((visibility("hidden"))) ' if u.get("hidden") else "")
-                + u["code"]
-                for u in requested
-            )
+            baseline = evidence_draft(True)
         else:
             try:
-                generated, model_call = self.generate_source(
-                    work,
-                    requested,
-                    previous.encode()[slice(*span)].decode() if span else previous,
-                    s.get("feedback", ""),
-                    dict(s.get("profile", {}), language=language),
-                    interface,
-                )
+                if layout and not span and (len(layout) > 1 or layout[0]["headerText"] != "#pragma once\n"):
+                    generated, model_call = self.generate_project(work, requested, previous, s.get("feedback", ""),
+                                                                  s.get("profile", {}), layout)
+                else:
+                    generated, model_call = self.generate_source(
+                        work, requested, previous.encode()[slice(*span)].decode() if span else previous,
+                        s.get("feedback", ""), dict(s.get("profile", {}), language=language), interface)
             except model_agent.CodexUnavailable as exc:
                 return dict(
                     status="partial" if s.get("best") else "blocked",
@@ -598,12 +638,12 @@ class Runner:
                     reason=str(exc),
                 ), dict(agent="OpenAI Codex", error=str(exc))
             try:
-                proposal = safe_source(generated, language=language)
+                proposal = safe_source(generated, language=language) if span else validate(generated)
                 if span and interface is not None:
                     shared = source_batches.shared_declarations(interface, language, ())
                     proposal = source_batches.definition(proposal, plan["name"], language, shared)
                 elif not span:
-                    source_map = model_call.pop("sourceMap", None)
+                    source_map = model_call.pop("sourceMap", None) if len(layout) <= 1 else None
                 if language == "c" and any(
                     not re.search(r"\b" + re.escape(u["name"]) + r"\s*\(", proposal)
                     for u in requested
@@ -625,7 +665,7 @@ class Runner:
                     return dict(status="partial", halt=True, reason=note), dict(
                         modelCall=model_call
                     )
-        names = [u["name"] for u in units]
+        names = [u.get("key", u["name"]) for u in units]
         if previous and (span or plan.get("action") == "resolve-imports"):
             names = read_json(self.attempt(s) / "units.json")
         if span and not source_map and previous == baseline and requested[0]["code"]:
@@ -644,8 +684,24 @@ class Runner:
                 plan,
             )
         write_json(out / "units.json", names)
-        source = safe_source(baseline, language=language)
-        write(out / "candidate.c", source)
+        source = validate(baseline)
+        project_layout.materialize(out, source, layout)
+        if len(layout) > 1 and model_call and model_call.get("accepted") and not span:
+            from function_repair import source_map as index_definitions
+            source_map = index_definitions(out, read_json(work / "index.json")["units"], language)
+            offset = 0
+            parts = project_layout.parts(source, layout)
+            for tu, call, part in zip(layout, model_call["translationUnits"], parts, strict=True):
+                local = call.get("sourceMap", {})
+                for addr in tu["addresses"]:
+                    u = by_address[addr]
+                    key = u.get("key", u["name"])
+                    if u["name"] in local.get("functions", {}):
+                        lo, hi = local["functions"][u["name"]]
+                        source_map["functions"][key] = [offset+lo, offset+hi]
+                        source_map["interfaces"][key] = [offset, offset+local["sharedBytes"]]
+                offset += len(part.encode()) + len(project_layout.SEPARATOR.encode())
+        fingerprint = sha256(source.encode()).hexdigest()
         if source_map and (not span or model_call and model_call.get("accepted")):
             if span:
                 delta = len(source.encode()) - len(previous.encode())
@@ -654,16 +710,16 @@ class Runner:
                         bounds[0] += delta
                         bounds[1] += delta
                 source_map["functions"][plan["name"]][1] = span[1] + delta
-            source_map["sha256"] = digest(out / "candidate.c")
+            source_map["sha256"] = fingerprint
             write_json(out / "source-map.json", source_map)
-        diff = "".join(
-            difflib.unified_diff(
-                previous.splitlines(True),
-                source.splitlines(True),
-                fromfile=f"r{turn-1}/candidate.c",
-                tofile=f"r{turn}/candidate.c",
-            )
-        )
+        if layout:
+            before = project_layout.parts(previous, layout) if previous else [""] * len(layout)
+            after = project_layout.parts(source, layout)
+            changesets = zip((u["source"] for u in layout), before, after, strict=True)
+        else:
+            changesets = [("candidate.c", previous, source)]
+        diff = "".join(line for name, old, new in changesets for line in difflib.unified_diff(
+            old.splitlines(True), new.splitlines(True), fromfile=f"r{turn-1}/{name}", tofile=f"r{turn}/{name}"))
         changes = dict(
             turn=turn,
             opt=opt,
@@ -685,7 +741,7 @@ class Runner:
             unresolved=unresolved,
             language=language,
             omitted=[],
-            sha256=digest(out / "candidate.c"),
+            sha256=fingerprint,
             functions=[u["name"] for u in units],
         )
 
@@ -742,7 +798,7 @@ class Runner:
         flags=None,
         libraries=None,
         needed=None,
-        *, stage="full",
+        *, stage="full", project=(),
     ):
         profile = profile or toolchains.HOST
         oci = profile["kind"] == "oci"
@@ -768,15 +824,22 @@ class Runner:
             ),
             *flags,
             *(["-fno-omit-frame-pointer"] if frame_pointer else []),
-            "-x",
-            language,
-            "-c",
-            "candidate.c",
-            "-o",
-            "candidate.o",
         ]
-        if profile["kind"] == "native":
-            ccflags += ["-MD", "-MF", "headers.d"]
+        units = project or [dict(source="candidate.c", object="candidate.o", language=language, flags=[])]
+        if project:
+            if not (directory / "project.json").exists():
+                project_layout.materialize(directory, project_layout.draft(directory).decode(), project)
+            write(directory / "CMakeLists.txt", project_layout.cmake(project))
+        compile_lines, preprocess_lines = [], []
+        for tu in units:
+            obj, src = tu["object"], tu["source"]
+            local_flags = tu["flags"] if not profile.get("flagsKnown") else []
+            args = [*ccflags, *local_flags, *(["-Iinclude"] if project else []), "-x", tu["language"]]
+            command = [*args, "-c", src, "-o", obj]
+            if profile["kind"] == "native":
+                command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
+            compile_lines.append(compiler + " " + shlex.join(command))
+            preprocess_lines.append(compiler + " " + shlex.join([*args, "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
         ld = ["-shared"]
         if not profile.get("allowUndefined"):
             ld.append("-Wl,--no-undefined" if driver else "--no-undefined")
@@ -789,7 +852,7 @@ class Runner:
                 if driver
                 else ["-soname", soname]
             )
-        ld += ["candidate.o"]
+        ld.extend(tu["object"] for tu in units)
         deps = list(needed if system and needed is not None else linked)
         if deps:
             ld += ["-Wl,--no-as-needed" if driver else "--no-as-needed"]
@@ -803,9 +866,14 @@ class Runner:
         ]
         preamble = ('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
                     'unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH\n')
-        compile_line = compiler + " " + shlex.join(ccflags) + "\n"
+        compile_line = "\n".join(compile_lines) + "\n"
         link_line = linker + " " + " ".join([shlex.join(ld), *args, "-o candidate.so"]) + "\n"
-        write(directory / "build.sh", preamble + compile_line + link_line)
+        script_body = compile_line + link_line
+        if project:
+            actions = [f'  {tu["object"]}) {line} ;;' for tu, line in zip(units, compile_lines, strict=True)]
+            script_body = "\n".join(['case "${1:-all}" in', *actions, '  link) ' + link_line.rstrip() + ' ;;',
+                                     '  all)', compile_line + link_line + '    ;;', '  *) exit 2 ;;', 'esac', ''])
+        write(directory / "build.sh", preamble + script_body)
         script = "build.sh"
         if stage in ("object", "link"):
             script = "probe.sh"
@@ -822,15 +890,23 @@ class Runner:
 
         if stage != "link":
             try:
-                source = safe_source((directory / "candidate.c").read_text(), language=language)
-                if "#" in source:
-                    # Use the same target, flags and include search as the actual compile.
-                    pp = [*ccflags[:ccflags.index("-c")], "-E", "candidate.c", "-o", "candidate.i"]
-                    write(directory / "probe.sh", preamble + compiler + " " + shlex.join(pp) + "\n")
+                preprocess = False
+                for tu in units:
+                    headers = [Path(tu["header"]).name] if project else []
+                    source = safe_source((directory / tu["source"]).read_text(), language=tu["language"],
+                                         controlled_headers=headers)
+                    preprocess |= "#" in source
+                if preprocess:
+                    write(directory / "probe.sh", preamble + "\n".join(preprocess_lines) + "\n")
                     log = run_script("probe.sh", "preprocess")
                     if log["code"]:
                         return [log]
-                    check_expanded(directory / "candidate.i", language)
+                    for tu in units:
+                        owned = {tu["source"]}
+                        if project:
+                            owned.add(tu["header"])
+                            owned.update(name for group in project for name in group.get("extraHeaders", ()))
+                        check_expanded(directory / Path(tu["object"]).with_suffix(".i"), tu["language"], owned)
             except ValueError as exc:
                 return [dict(command="source_safety", code=1, stdout="", stderr=str(exc))]
         if stage in ("object", "link"):
@@ -846,13 +922,16 @@ class Runner:
             )
         return [log]
 
-    def sweep_flags(self, out, profile, flags, build, units):
+    def sweep_flags(self, out, profile, flags, build, units, project=()):
         from function_repair import rank as snapshot_rank
         original = out.parent / "original.so"
         leaves = leaf_probe.representatives(units)
-        selected = {u["name"] for u in leaves}
-        full_source = (out / "candidate.c").read_bytes()
-        micro_source = leaf_probe.translation_unit(full_source, selected, profile.get("language", "c"))
+        selected = {u.get("key", u["name"]) for u in leaves}
+        full_source = project_layout.draft(out)
+        if len(project) > 1:
+            micro_source = full_source
+        else:
+            micro_source = leaf_probe.translation_unit(full_source, selected, profile.get("language", "c"))
         candidates = list(toolchains.variants(profile))
         # If a strong signal is only visible in a caller outside the leaf set,
         # the observed option remains first among otherwise equal leaf scores.
@@ -868,13 +947,12 @@ class Runner:
                 folder = Path(temp) / str(number)
                 folder.mkdir()
                 start = monotonic()
-                source_path = folder / "candidate.c"
-                source_path.write_bytes(micro_source)
+                project_layout.materialize(folder, micro_source.decode(), project)
                 logs = build(folder, list(options), stage="object")
                 narrowed = micro_source != full_source
                 if narrowed and logs[-1]["code"]:
                     # An omitted body can be required by a compiler attribute or macro.
-                    source_path.write_bytes(full_source)
+                    project_layout.materialize(folder, full_source.decode(), project)
                     logs = build(folder, list(options), stage="object")
                     narrowed = False
                 record = dict(flags=list(options), stage="object", reducedSource=narrowed,
@@ -896,7 +974,7 @@ class Runner:
                 record["stage"] = "link"
                 start = monotonic()
                 if record["reducedSource"]:
-                    (folder / "candidate.c").write_bytes(full_source)
+                    project_layout.materialize(folder, full_source.decode(), project)
                     logs = build(folder, record["flags"], stage="full")
                 else:
                     logs = build(folder, record["flags"], stage="link")
@@ -915,8 +993,14 @@ class Runner:
                 _, folder, logs = best
             else:
                 folder, _, logs = failure
-            for name in ("build.sh", "linked.json", "toolchain.json", "candidate.o", "candidate.so", "headers.d"):
+            generated = ["build.sh", "linked.json", "toolchain.json", "candidate.o", "candidate.so", "headers.d"]
+            if project:
+                generated.extend(["project.json", "CMakeLists.txt"])
+                project_layout.materialize(out, full_source.decode(), project)
+                generated.extend(tu["object"] for tu in project)
+            for name in generated:
                 if (folder / name).is_file():
+                    (out / name).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(folder / name, out / name)
         return logs, trials
 
@@ -937,7 +1021,7 @@ class Runner:
                 flags,
                 libraries,
                 index["dependencies"],
-                stage=stage,
+                stage=stage, project=index.get("translationUnits", []),
             )
 
         flags = list(profile.get("cflags", []))
@@ -952,7 +1036,7 @@ class Runner:
             flags = configuration["flags"]
         if not profile.get("flagsKnown") and not pinned.exists():
             return self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),
-                                    flags, build, index["units"])
+                                    flags, build, index["units"], index.get("translationUnits", []))
         return build(out, flags), trials
 
     def compile(self, s):
@@ -982,7 +1066,7 @@ class Runner:
             index = read_json(self.folder(s) / "index.json")
             diagnosis = diagnostics.build_failure(
                 logs,
-                (out / "candidate.c").read_text(),
+                project_layout.draft(out).decode(),
                 s.get("language", "c"),
                 index["dependencies"],
             )
@@ -1051,7 +1135,7 @@ class Runner:
             if original_abi[k] != candidate_abi[k]
         }
         report["sourceUnitsComplete"] = (
-            set(read_json(out / "units.json")) == {u["name"] for u in index["units"]}
+            set(read_json(out / "units.json")) == {u.get("key", u["name"]) for u in index["units"]}
             and report["abiEqual"]
             and all(u["encodingEqual"] for u in report["units"])
         )
@@ -1096,11 +1180,11 @@ class Runner:
         )
         if not match and self.recipe_name == "generic":
             selected = set(read_json(out / "units.json"))
-            source_rows = [u for u in report["units"][:len(index["units"])] if u["name"] in selected]
+            source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
             active = [u for u in source_rows if not u.get("object_exact")
                       and ("object" in u or u["classification"] in
                            ("body-difference", "reference-unresolved", "unpaired"))]
-            names = [u["name"] for u in active if s.get("functionRounds", {}).get(u["name"], 0) < FUNCTION_ROUNDS]
+            names = [u["key"] for u in active if s.get("functionRounds", {}).get(u["key"], 0) < FUNCTION_ROUNDS]
             if "boundaryAudit" in report and not report["boundaryAudit"]["exact"]:
                 audit = report["boundaryAudit"]
                 changes.update(halt=True, reason=(
@@ -1117,11 +1201,17 @@ class Runner:
             changes.update(best=s["turn"], score=score)
         return changes, report
 
+    def export_files(self, out):
+        plan = package.project_units(out) if self.recipe_name == "generic" else []
+        if plan:
+            return ["build.sh", "CMakeLists.txt", "project.json", *project_layout.inputs(plan)]
+        return self.source_files
+
     def package_inputs(self, s, out):
         kind = self.recipe_name
         names = [
             n
-            for n in self.source_files
+            for n in self.export_files(out)
             if (out / n).is_file()
         ]
         env = dict(os.environ, ZIG=str(ZIG))
@@ -1222,7 +1312,7 @@ class Runner:
         files = ["report.json"]
         if turn and any(
             (self.attempt(s, turn) / name).exists()
-            for name in self.source_files if name.endswith((".c", ".cpp"))
+            for name in self.export_files(self.attempt(s, turn)) if name.endswith((".c", ".cpp"))
         ):
             path = self.attempt(s, turn)
             manifest_error = None
@@ -1235,7 +1325,7 @@ class Runner:
                     write_json(work / "report.json", report)
             tmp = work / "project.zip.new"
             with ZipFile(tmp, "w", ZIP_DEFLATED) as z:
-                for name in (*self.source_files, "candidate.so"):
+                for name in (*self.export_files(path), "candidate.so"):
                     base = (
                         work / "clean"
                         if state == "passed" and name == "candidate.so"

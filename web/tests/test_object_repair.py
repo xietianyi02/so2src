@@ -13,6 +13,7 @@ from executor import Runner, write_json
 import toolchains
 from elf_verify import inspect, compare_with_functions
 from function_diff import diagnose
+from project_layout import draft
 from function_repair import improves, rank, source_map, splice
 
 
@@ -200,7 +201,7 @@ class ObjectRepairRegression(unittest.TestCase):
             changes, _ = runner.source(state)
             state.update(changes)
             second = runner.attempt(state)
-            self.assertIn("return x+8;", (second / "candidate.c").read_text())
+            self.assertIn("return x+8;", draft(second).decode())
             (failed,) = state["rejectedAttempts"]["b"]
             self.assertEqual(failed["hypothesis"], "constant 9")
             self.assertEqual(failed["resulting_diff_summary"]["stage"], "object")
@@ -219,7 +220,7 @@ class ObjectRepairRegression(unittest.TestCase):
             self.assertEqual(requests["b"]["rejectedAttempts"], [failed])
             self.assertIn(
                 "return x+2;",
-                (runner.attempt(dict(state, **changes)) / "candidate.c").read_text(),
+                draft(runner.attempt(dict(state, **changes))).decode(),
             )
 
     def test_all_exact_objects_trigger_verified_layout_repair(self):
