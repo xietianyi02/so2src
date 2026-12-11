@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>本机字段浏览 · ELF Atlas</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="native-page">
+  <header class="page-heading"><a href="/">← ELF Atlas 工作台</a><h1>本机字段浏览</h1></header>
+  <section class="panel"><div class="toolbar"><label>样本库 <select id="native-library" aria-label="选择 ELF 文件"></select></label>
+  <label>导入其他 ELF <input type="file" multiple id="native-upload"></label></div></section>
+  <div id="native-browser"></div>
+</main>
+<script src="labels.js"></script><script src="native.js"></script>
+</body></html>

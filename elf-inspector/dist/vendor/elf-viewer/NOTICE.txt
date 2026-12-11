@@ -1,0 +1,8 @@
+ELF Viewer v0.3.0
+Copyright (c) 2026 Mitsuru Kariya. MIT license, see LICENSE.
+
+Source https://github.com/kariya-mitsuru/elf-viewer/tree/v0.3.0
+Release https://github.com/kariya-mitsuru/elf-viewer/releases/download/v0.3.0/elf-viewer-v0.3.0.html
+Original release SHA-256 77cf63a22fbef5930c042c47b6f71e6a2283842efa33b78845afa39564207be5
+
+Local changes to index.html include bilingual navigation, headings and field labels, an iframe File message adapter, and a content security policy permitting only the two bundled scripts.

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>ELF 字段取证</title>
+    <link rel="stylesheet" href="/atlas/style.css" />
+    <style>
+      body {
+        background: #fafbf8;
+      }
+      main {
+        padding: 12px;
+      }
+      .panel {
+        background: #fff;
+      }
+      h2 {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="evidence" aria-live="polite">正在读取字段目录…</main>
+    <script src="/atlas/labels.js"></script>
+    <script src="/atlas/native.js"></script>
+    <script>
+      (async () => {
+        const root = document.querySelector("#evidence");
+        try {
+          const res = await fetch("/api/libraries");
+          if (!res.ok) throw Error("样本库不可用");
+          const id = new URLSearchParams(location.search).get("id");
+          const entry = (await res.json()).find((x) => x.id === id);
+          if (!entry) throw Error("所选输入不存在");
+          ElfNative.mount(root, entry);
+        } catch (e) {
+          root.textContent = e.message;
+        }
+      })();
+    </script>
+  </body>
+</html>

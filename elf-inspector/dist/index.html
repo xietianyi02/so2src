@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142331"><title>ELF Atlas · ELF 文件分析台（ELF File Workbench）</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="shell">
+  <aside id="sidebar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">▱<i>▱</i></span><div><strong>ELF Atlas</strong><small>二进制分析工作台（Binary Analysis Workbench）</small></div></div>
+    <nav id="nav" aria-label="分析视图（Analysis Views）"></nav>
+    <div class="side-bottom"><span class="local-dot"></span>本地解析（Local Parsing）</div>
+  </aside>
+  <div class="body">
+    <header class="top"><div class="crumb"><button id="menu" class="mobile icon-button" aria-label="显示导航（Show Navigation）">☰</button><span>工作台（Workbench）</span><b>/</b><strong id="crumb">文件概览（Overview）</strong></div>
+      <div class="top-actions">
+        <a class="quiet" href="native.html" id="nativeCatalog" hidden>本机样本库</a>
+        <button class="quiet" id="demoBtn"><span>载入示例<span class="action-en">（Load Demo）</span></span></button>
+        <button id="folderBtn" class="outline"><span data-icon="sources"></span><span>打开目录<span class="action-en">（Open Folder）</span></span></button>
+        <button id="openBtn" class="primary"><span data-icon="upload"></span><span>打开文件<span class="action-en">（Open Files）</span></span></button>
+      </div>
+    </header>
+    <div class="workspace-bar">
+      <nav class="workspace-tabs" aria-label="工作台视图（Workspace Views）">
+        <button type="button" id="analysisTab">文件分析（File Analysis）</button>
+        <button type="button" id="summaryTab">汇总目录（Directory Summary）</button>
+      </nav>
+      <label id="filePicker" hidden><span id="fileCount" class="subtle"></span><select id="activeFile" aria-label="当前 ELF 文件（Current ELF File）"></select></label>
+      <span id="importStatus" class="subtle" role="status" hidden></span>
+    </div>
+    <main id="main" tabindex="-1"></main>
+  </div>
+</div>
+<input id="file" type="file" multiple hidden>
+<input id="folder" type="file" webkitdirectory multiple hidden>
+<div id="dropMask" hidden><div><span data-icon="upload"></span><strong>松开以扫描文件或目录（Drop to Scan Files or Folders）</strong><small>自动识别 ELF 文件（ELF files are detected automatically）</small></div></div>
+<div id="toast" hidden role="status"></div>
+<dialog id="detail"><header><div><small class="eyebrow">字段检查器（Field Inspector）</small><h2 id="detailTitle"></h2></div><button id="closeDetail" class="icon-button" aria-label="关闭（Close）">×</button></header><div id="detailBody"></div></dialog>
+<script src="elf.js"></script><script src="demo.js"></script><script src="labels.js"></script><script src="workspace.js"></script>
+<script src="dwarf-types.js"></script><script src="symbol-index.js"></script><script src="native.js"></script><script src="app.js"></script>
+</body></html>

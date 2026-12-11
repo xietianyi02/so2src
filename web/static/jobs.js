@@ -1,0 +1,199 @@
+const statuses = {
+  draft: "草稿",
+  queued: "排队中",
+  running: "运行中",
+  passed: "通过",
+  partial: "部分完成",
+  blocked: "阻塞",
+  failed: "执行异常",
+};
+const labels = {
+  input: "输入快照",
+  evidence: "ELF 取证",
+  source: "Agent 源码",
+  compile: "编译链接",
+  verify: "指令比对",
+  clean: "清洁复验",
+  publish: "交付",
+};
+export const statusName = (state) => statuses[state] || state;
+export function runViews(ui) {
+  const { esc, icon, badge, panelhead, link, pagehead, factrows, blank } = ui;
+  const tag = (s) =>
+    badge(
+      statusName(s),
+      s === "passed"
+        ? ""
+        : s === "running"
+          ? "blue"
+          : s === "partial" || s === "blocked" || s === "failed"
+            ? "amber"
+            : "gray",
+    );
+  const timestamp = (s) =>
+    s ? new Date(s).toLocaleTimeString("zh-CN", { hour12: false }) : "";
+  const pre = (t) => `<pre class="code logtext">${esc(t)}</pre>`;
+  function list(jobs, route = "job") {
+    if (!jobs.length)
+      return blank(
+        "inbox",
+        "尚无运行记录",
+        "选择一组输入库并开始批次后，执行记录将出现在这里。",
+      );
+    return `<div class="table-scroll"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  function commands(logs) {
+    return (logs || [])
+      .map(
+        (l) =>
+          `<div class="run-command">${badge("退出码 " + l.code, l.code ? "amber" : "")}${pre("$ " + l.command + (l.stdout ? "\n" + l.stdout : "") + (l.stderr ? "\n" + l.stderr : ""))}</div>`,
+      )
+      .join("");
+  }
+  function comparison(p) {
+    if (!p.ranges) return "";
+    return (
+      factrows([
+        ["可执行区字节", p.originalBytes + " B → " + p.candidateBytes + " B"],
+        ["指令编码与地址", p.instructionExact ? "一致" : "存在差异或未知范围"],
+        ["已匹配并解码", p.instructions + " 条指令"],
+        ["已分配节", p.allocatedSectionsEqual ? "一致" : "有差异"],
+        ...(p.sourceUnitsComplete !== undefined
+          ? [["函数与依赖覆盖", p.sourceUnitsComplete ? "完整" : "有未解项"]]
+          : []),
+        ["整文件 SHA-256", p.originalSha === p.candidateSha ? "一致" : "不同"],
+      ]) +
+      (p.preview.length
+        ? `<div class="table-scroll"><table><thead><tr><th>地址</th><th>原库编码</th><th>重编编码</th><th>指令</th></tr></thead><tbody>${p.preview.map((i) => `<tr>${[i.address, i.original, i.candidate, i.instruction].map((v) => `<td class="small mono">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+        : "") +
+      (p.units?.length
+        ? `<h3 class="minor">按函数对照</h3><div class="table-scroll"><table><thead><tr><th>ELF 符号</th><th>原库 → 重编地址</th><th>函数编码</th></tr></thead><tbody>${p.units.map((u) => `<tr><td class="small mono">${esc(u.name)}</td><td class="small mono">${esc(u.address)} → ${esc(u.candidateAddress || "—")}</td><td>${badge(u.encodingEqual ? "一致" : u.candidateAddress ? "有差异" : "未恢复", u.encodingEqual ? "" : "amber")}</td></tr>`).join("")}</tbody></table></div>`
+        : "") +
+      p.ranges
+        .filter((r) => !r.equal)
+        .map((r) =>
+          pre(
+            `差异区间 ${r.address} · ${r.originalSize} B → ${r.candidateSize} B\n首个未匹配地址 ${r.firstDifference}\n原库  ${r.original || "∅"}\n重编  ${r.candidate || "∅"}`,
+          ),
+        )
+        .join("")
+    );
+  }
+  function body(j, e) {
+    const p = e.payload;
+    if (!e.finished) return '<p class="subnote">正在执行…</p>';
+    if (p.error) return pre(p.error);
+    switch (e.stage) {
+      case "input":
+        return factrows([
+          ["文件大小", p.bytes + " B"],
+          ["输入 SHA-256", p.sha256],
+        ]);
+      case "evidence":
+        return (
+          factrows([
+            ["反编译工具", p.provider || "Kuna"],
+            ["有符号的候选函数", p.functions],
+            ["本次选取 / 得到 C", p.selected + " / " + p.recovered],
+            ["动态依赖", p.dependencies.join(", ") || "无"],
+          ]) +
+          pre(
+            [...p.units.map((x) => x.address + "  " + x.name), ...p.notes].join(
+              "\n",
+            ) || "无函数证据",
+          )
+        );
+      case "source":
+        return (
+          factrows([
+            ["源码生成", p.agent],
+            [
+              "构建配置",
+              p.oldProfile && p.oldProfile !== p.profile
+                ? p.oldProfile + " → " + p.profile
+                : p.profile || "—",
+            ],
+            ["根据", p.feedback],
+            ["源文件 SHA-256", p.sha256],
+          ]) +
+          (p.note ? `<p class="subnote">${esc(p.note)}</p>` : "") +
+          (p.omitted?.length
+            ? pre("本轮未纳入的函数\n" + p.omitted.join("\n"))
+            : "") +
+          (p.diff ? pre(p.diff) : '<p class="subnote">本轮源码内容相同。</p>')
+        );
+      case "compile":
+        return (
+          (p.tools
+            ? factrows([
+                ["编译器", p.tools.Clang],
+                ["链接器", p.tools.LLD],
+              ])
+            : "") + commands(p.commands)
+        );
+      case "verify":
+        return comparison(p);
+      case "clean":
+        return commands(p.commands) + comparison(p.comparison || {});
+      case "publish":
+        return `<div class="actions">${(p.files || []).map((file) => `<a class="btn" download href="/api/artifact?id=${esc(j.id)}&amp;file=${encodeURIComponent(file)}">${icon("download")}${esc(file)}</a>`).join("")}</div>`;
+      default:
+        return "";
+    }
+  }
+  const titles = {
+    job: "单库运行",
+    attempts: "Agent 尝试",
+    build: "构建与验收",
+    outputs: "交付产物",
+  };
+  const filters = {
+    attempts: ["source"],
+    build: ["compile", "verify", "clean"],
+    outputs: ["publish"],
+  };
+  function verdict(e) {
+    const p = e.payload;
+    if (!e.finished) return badge("执行中", "blue");
+    if (p.error) return badge("受阻", "amber");
+    if (e.stage === "source")
+      return badge(p.diff ? "有源码改动" : "沿用源码", "gray");
+    if (e.stage === "compile")
+      return badge(p.ok ? "构建成功" : "构建失败", p.ok ? "" : "amber");
+    if (e.stage === "verify")
+      return badge(
+        !p.instructionExact
+          ? "指令或地址有差异"
+          : p.exact && p.sourceUnitsComplete
+            ? "匹配"
+            : "仍有未解项",
+        p.exact && p.sourceUnitsComplete ? "" : "amber",
+      );
+    if (e.stage === "clean")
+      return badge(p.ok ? "复验通过" : "复验失败", p.ok ? "" : "amber");
+    return "";
+  }
+  function details(j, page) {
+    const events = j.events.filter(
+      (e) => !filters[page] || filters[page].includes(e.stage),
+    );
+    const timeline = `<div class="run-stages">${Object.entries(labels)
+      .map(([id, name]) => {
+        const e = j.events.filter((e) => e.stage === id).at(-1);
+        const state = e?.finished
+          ? e.payload.error ||
+            e.payload.ok === false ||
+            e.payload.exact === false
+            ? "warn"
+            : "done"
+          : e
+            ? "current"
+            : "pending";
+        return `<span class="${state}">${icon(state === "done" ? "circle-check" : state === "warn" ? "circle-alert" : state === "current" ? "activity" : "circle")}${name}</span>`;
+      })
+      .join("")}</div>`;
+    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
+      <section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
+  }
+  return { list, details, tag, titles };
+}
