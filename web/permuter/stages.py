@@ -64,8 +64,29 @@ class ProbeStages:
                 return folder, record, logs
 
             run_metrics.record(out.parent, "workPlan", scope="flags", total=len(variants))
+            pending = enumerate(variants)
+            # The first complete C++ probe populates the diagnostic cache before
+            # parallel workers can repeat it. Each variant still preprocesses its
+            # own headers and built-ins, including optimization-dependent macros.
+            first = []
+            if (run_metrics.enabled() and profile["kind"] in ("host", "blink")
+                    and profile.get("language") == "c++"):
+                first.append(probe(next(pending)))
+                record = first[0][1]
+                # A full TU can already give the maximum possible leaf score.
+                # Try linking it before spending a sweep on tied codegen flags.
+                if (profile["kind"] == "blink" and not record["reducedSource"] and leaves
+                        and record.get("objectScore", [0])[0] == sum(u["size"] for u in leaves)):
+                    link_start = monotonic()
+                    linked = build(first[0][0], record["flags"], stage="link")
+                    record["probeLinkSeconds"] = round(monotonic() - link_start, 4)
+                    if not linked[-1]["code"]:
+                        record["earlyLink"] = True
+                        pending = ()
+                        run_metrics.record(out.parent, "workPlan", scope="flags", total=1)
+                        run_metrics.record(out.parent, "workDone")
             with ThreadPoolExecutor(max_workers=3) as pool:
-                measured = list(pool.map(probe, enumerate(variants)))
+                measured = first + list(pool.map(probe, pending))
             trials.extend(record for _, record, _ in measured)
             best = None
             failure = measured[0]
@@ -77,9 +98,12 @@ class ProbeStages:
                 if record["reducedSource"]:
                     project_layout.materialize(folder, full_source.decode(), project)
                     logs = build(folder, record["flags"], stage="full")
+                elif record.get("earlyLink"):
+                    logs = linked
                 else:
                     logs = build(folder, record["flags"], stage="link")
-                record["linkSeconds"] = round(monotonic() - start, 4)
+                record["linkSeconds"] = (record.pop("probeLinkSeconds") if record.get("earlyLink")
+                                         else round(monotonic() - start, 4))
                 if logs[-1]["code"]:
                     record["error"] = logs[-1]["stderr"][-1500:]
                     failure = folder, record, logs

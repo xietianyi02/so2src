@@ -19,7 +19,7 @@ from source_batches import descendants, parse, special_members
 
 SECTIONS = (".text", ".data.rel.ro", ".rodata", ".data", ".bss")
 SYMBOL = re.compile(r"[a-zA-Z_.$][\w.$]*", re.ASCII)
-AUX_FILES = ("symbol-order.txt", "section-order.ld", "layout-pool.h")
+AUX_FILES = ("symbol-order.txt", "section-order.ld", "input-order.ld", "layout-pool.h", "local.map")
 
 
 def dynamic_options(elf):
@@ -71,13 +71,18 @@ def binding_differences(original, candidate):
 
 def evidence(path):
     order, aliases, strings = defaultdict(list), defaultdict(set), []
-    got_slots = []
+    got_slots, plt_slots = [], []
     with path.open("rb") as f:
         elf = ELFFile(f)
         table = elf.get_section_by_name(".symtab") or elf.get_section_by_name(".dynsym")
         bindings = import_bindings(elf)
         tls = defaultdict(set)
         symbols = elf.get_section_by_name(".dynsym")
+        exports = {}
+        for entry in symbols.iter_symbols() if symbols else ():
+            if (entry["st_info"]["type"] == "STT_FUNC" and isinstance(entry["st_shndx"], int)
+                    and entry["st_other"]["visibility"] == "STV_DEFAULT" and SYMBOL.fullmatch(entry.name)):
+                exports[entry.name] = entry["st_info"]["bind"] if entry.name not in exports else None
         weak = (
             {
                 s.name
@@ -113,6 +118,8 @@ def evidence(path):
                     kind = rel["r_info_type"]
                     if kind == 6 and rel["r_info_sym"]:
                         got_slots.append((rel["r_offset"], symbols.get_symbol(rel["r_info_sym"]).name))
+                    if kind == 7 and rel["r_info_sym"]:
+                        plt_slots.append((rel["r_offset"], symbols.get_symbol(rel["r_info_sym"]).name))
                     if kind in (16, 17, 18) and rel["r_info_sym"]:
                         tls[symbols.get_symbol(rel["r_info_sym"]).name].add(kind)
                     if rel["r_offset"] in addresses and kind == 8 and sec.is_RELA():
@@ -134,8 +141,10 @@ def evidence(path):
         strings=strings,
         tls=tls,
         weakImports=weak,
+        functionBindings=exports,
         bindings=bindings,
         gotOrder=[name for _, name in sorted(got_slots)],
+        pltOrder=[name for _, name in sorted(plt_slots)],
     )
 
 
@@ -311,7 +320,30 @@ def shared_type(node):
 
 
 def helper_types(tree):
-    return [s for node in tree.named_children if (s := shared_type(node))]
+    # A non-type template parameter can refer to a previously declared free
+    # function (decltype(&::f), &::f). Keep only the actual prototype, at its
+    # original position and with its language linkage. Never carry a body.
+    types = [(node, shared_type(node)) for node in tree.named_children]
+    needed = {n for _, text in types for n in re.findall(r"&\s*::\s*(\w+)", text, re.ASCII)}
+    result = []
+    for node, text in types:
+        if text:
+            result.append(text)
+        if not needed:
+            continue
+        linkage = node.type == "linkage_specification"
+        body = node.child_by_field_name("body") if linkage else node
+        if not body:
+            continue
+        for decl in body.named_children if body.type == "declaration_list" else [body]:
+            if decl.type != "declaration" or len(decl.children_by_field_name("declarator")) != 1:
+                continue
+            fn = decl.child_by_field_name("declarator")
+            ident = fn.child_by_field_name("declarator") if fn and fn.type == "function_declarator" else None
+            if ident and ident.type == "identifier" and ident.text.decode() in needed:
+                external = 'extern "C" ' if linkage and node.child_by_field_name("value").text == b'"C"' else ""
+                result.append(external + decl.text.decode())
+    return result
 
 
 def inline_imports(parts, project, old, new, *, helper_mode="got"):
@@ -721,7 +753,7 @@ def string_pool(parts, project, sequence):
     return [b.decode() for b in buffers], "\n".join(header)
 
 
-def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False):
+def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False, units=()):
     if not project:
         return
     old, new = evidence(original), evidence(candidate)
@@ -746,6 +778,39 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     members = emit_inline_members(candidate.parent, parts, project, old, new, profile)
     if members:
         yield ("生成原库中的内联构造或析构变体", project_layout.SEPARATOR.join(members).encode(), config)
+    if units:
+        from permuter import call_layout, cxx_abi, initializer_records, placement, value_paths
+        args = original, candidate.parent, profile, units, project, raw, config, old, new
+        trial = placement.proposal(*args)
+        if trial:
+            yield ("按调用依赖和独立输入节对齐函数、变量与链接绑定", *trial)
+        trial = placement.proposal(*args, layout_only=True)
+        if trial:
+            yield ("保留函数体和调用绑定，仅重排独立输入节", *trial)
+        for label, edited in call_layout.trials(original, candidate.parent, parts, project, profile):
+            yield label, project_layout.SEPARATOR.join(edited).encode(), config
+        abi = cxx_abi.trial(original, candidate.parent, project, parts, profile, config, old, new)
+        if abi:
+            edited, options = abi
+            yield "按 C++ 导入签名、弱定义和比较路径对齐调用", project_layout.SEPARATOR.join(edited).encode(), options
+        if config.get("layout", {}).get("linkScript"):
+            def remeasure():
+                if "-ffunction-sections" in config["flags"] and not config["layout"].get("pool"):
+                    return dict(config, layout=dict(config["layout"]), placeInputs=True)
+                return config
+            fields = initializer_records.trial(candidate.parent, project, parts, profile, original, candidate)
+            if fields:
+                yield "按静态对象写入顺序、字段宽度和对齐重编", project_layout.SEPARATOR.join(fields).encode(), remeasure()
+            values = value_paths.trial(original, candidate.parent, project, parts, profile)
+            if values:
+                yield "按比较、指针读写和异常清理路径调整函数体", project_layout.SEPARATOR.join(values).encode(), remeasure()
+            from permuter import emission
+            order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
+            for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
+                                                            config, old, units, prelink=order):
+                yield label, project_layout.SEPARATOR.join(edited).encode(), settings
+            if order:
+                yield "按原库函数顺序安排链接器扫描的输入重定位", raw, order
     tls = tls_binding_trial(parts, project, old, new)
     if tls:
         yield ("按动态重定位对齐线程局部变量绑定", project_layout.SEPARATOR.join(tls).encode(), config)
@@ -852,6 +917,14 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                 )
             yield "按 ELF 加载段合成节排序脚本", raw, sections
         if renamed:
+            settings = link_gc.alias_settings(config, old, new)
+            if settings:
+                edited = link_gc.defer_members(renamed, project, old, new) or renamed
+                yield (
+                    "按别名修正方法输入节并合并相同析构变体",
+                    project_layout.SEPARATOR.join(edited).encode(),
+                    settings,
+                )
             yield (
                 "用原始参数类型恢复虚表中的方法符号",
                 project_layout.SEPARATOR.join(renamed).encode(),
@@ -913,6 +986,14 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
 
 
 def materialize(folder, layout):
+    if layout.get("localDestructors"):
+        names = layout["localDestructors"]
+        if not all(link_gc.SPECIAL.fullmatch(n) and n.endswith("D0Ev") for n in names):
+            raise ValueError("无效的析构函数导出范围")
+        (folder / "local.map").write_text("{ local: " + "; ".join(names) + "; };\n")
+    if layout.get("inputOrder"):
+        (folder / "input-order.ld").write_text(
+            link_gc.relocation_script(layout["inputOrder"], layout.get("inputAlignments")))
     if layout.get("linkScript"):
         (folder / "section-order.ld").write_text(layout["linkScript"])
     for name, body in layout.get("helpers", {}).items():

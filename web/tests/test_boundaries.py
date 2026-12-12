@@ -19,6 +19,7 @@ import toolchains
 from stage_runtime import read_json, write_json
 from verifier import delivery
 import verify_boundaries
+import verify_candidate
 
 
 class Delivery(unittest.TestCase):
@@ -68,6 +69,39 @@ class Delivery(unittest.TestCase):
         self.assertEqual(status["status"], "partial")
         self.assertIn("boundaries.json", payload["files"])
         return read_json(self.export / "boundaries.json")
+
+    def test_complete_candidate_is_separate_and_proofs_are_recomputed(self):
+        left = "int inc(int x) {return x+1;}\n"
+        self.prepare(left + "int check(){return 3;}", left + "int check(){return 87;}")
+        self.publish()
+        self.assertIn("__builtin_trap", (self.export / self.src).read_text())
+        archive = self.work / "candidate.zip"
+        source = self.work / "full"
+        with ZipFile(archive) as z:
+            self.assertFalse(any(n.endswith((".o", ".so")) for n in z.namelist()))
+            self.assertIn("return 87", z.read(self.src).decode())
+            z.extractall(source)
+        summary = verify_candidate.verify(self.original, source, self.env)
+        self.assertEqual((summary["exact"], summary["total"], summary["wholeLibrary"]), (1, 2, False))
+        ledger = source_view.browse(archive, None)["boundaries"]
+        self.assertEqual(ledger["mode"], "candidate")
+        dest = self.root / "exports" / "copy"
+        dest.mkdir(parents=True)
+        shutil.copyfile(source / "boundaries.json", dest / "boundaries.json")
+        related, = source_view.related_candidates(self.root, self.work)
+        self.assertEqual(related["matched"], summary["matchedInstructions"])
+        write_json(dest / "boundaries.json", dict(ledger, originalSha256="0" * 64))
+        self.assertFalse(list(source_view.related_candidates(self.root, self.work)))
+        self.assertCountEqual([f["status"] for f in ledger["functions"]], ["CANDIDATE_OBJECT", "UNRECOVERED"])
+        with self.assertRaises(ValueError):
+            verify_boundaries.verify(self.original, source, self.env)
+        path = source / "boundaries.json"
+        forged = read_json(path)
+        for row in forged["functions"]:
+            row["status"] = "CANDIDATE_OBJECT"
+        write_json(path, forged)
+        with self.assertRaisesRegex(ValueError, "函数证明"):
+            verify_candidate.verify(self.original, source, self.env)
 
     def test_mixed_export_no_dwarf_isolation_prefix_and_replay(self):
         prefix = "struct Record { int first; int unknown; };\n"
@@ -182,6 +216,63 @@ class Delivery(unittest.TestCase):
         self.assertEqual((self.export / self.src).read_bytes(), (self.source / self.src).read_bytes())
         self.assertIn("include/so2src_boundaries.h", (self.export / "CMakeLists.txt").read_text())
         self.assertEqual(verify_boundaries.verify(self.original, self.export, self.env)["exactObjects"], 1)
+
+    def test_whole_library_navigation_survives_uneditable_definitions(self):
+        code = "int scale(int x){return x*17;}"
+        self.prepare(code, code)
+        with patch("verifier.delivery.isolate.index", side_effect=ValueError("non-editable")):
+            delivery.export(self.original, self.source, self.export, self.info, self.report, self.env, whole=True)
+        row, = read_json(self.export / "boundaries.json")["functions"]
+        self.assertEqual(row["file"], self.src)
+        self.assertEqual((self.export / row["file"]).read_text().splitlines()[row["line"]-1], code)
+        self.assertEqual(verify_boundaries.verify(self.original, self.export, self.env)["exactObjects"], 1)
+        with patch("elf_verify.load_data_checks", return_value={"compatible": False}):
+            with self.assertRaisesRegex(ValueError, "装载数据"):
+                verify_boundaries.verify(self.original, self.export, self.env)
+        with patch("elf_verify.dynamic_contract", side_effect=[{"abi": 1}, {"abi": 2}]):
+            with self.assertRaisesRegex(ValueError, "动态接口"):
+                verify_boundaries.verify(self.original, self.export, self.env)
+
+    def test_related_archives_require_matching_whole_replay(self):
+        digest, rebuilt = "1" * 64, "2" * 64
+        self.work.mkdir(parents=True, exist_ok=True)
+        write_json(self.work / "index.json", dict(sha256=digest))
+        dest = self.root / "exports" / "verified"
+        partial = dest.with_name("draft")
+        dest.mkdir(parents=True)
+        partial.mkdir()
+        (dest / "src").mkdir()
+        (dest / "src/x.c").write_text("int f(){return 2;}")
+        write_json(partial / "boundaries.json", dict(originalSha256=digest, mode="candidate",
+                                                    matchedInstructions=1, originalInstructions=3))
+        write_json(dest / "boundaries.json", dict(wholeLibrary=True, originalSha256=digest,
+                                                 replay=dict(sha256=rebuilt, network=False)))
+        proof = dict(exact=True, executableMappingsEqual=True, boundariesConfirmed=True, originalSha256=digest,
+                     rebuiltSha256=rebuilt, matchedInstructions=3, originalInstructions=3, rebuiltInstructions=3)
+        target = dest / "independent.json"
+        def related():
+            return [r["name"] for r in source_view.related_candidates(self.root, self.work)]
+        write_json(target, proof)
+        self.assertEqual(related(), ["verified", "draft"])
+        self.assertEqual(source_view.browse(dest)["boundaries"]["matchedInstructions"], 3)
+        for change in (dict(exact=False), dict(rebuiltSha256=digest), dict(originalSha256=rebuilt),
+                       dict(rebuiltInstructions=4), dict(boundariesConfirmed=False)):
+            write_json(target, dict(proof, **change))
+            self.assertEqual(related(), ["draft"])
+            row = source_view.browse(dest)["boundaries"]
+            self.assertNotIn("matchedInstructions", row)
+            self.assertFalse(row["wholeLibrary"])
+            self.assertTrue(row["proofMismatch"])
+        write_json(dest / "boundaries.json", dict(wholeLibrary=True, originalSha256=digest,
+                                                 replay=dict(sha256=rebuilt, network=True)))
+        write_json(target, proof)
+        self.assertEqual(related(), ["draft"])
+        write_json(dest / "boundaries.json", dict(wholeLibrary=True, originalSha256=digest,
+                                                 replay=dict(sha256=rebuilt, network=False)))
+        target.unlink()
+        write_json(self.root / "proof.json", proof)
+        target.symlink_to(self.root / "proof.json")
+        self.assertEqual(related(), ["draft"])
 
     def test_source_browser_only_lists_allowed_files_without_extraction(self):
         archive = self.root / "project.zip"

@@ -82,6 +82,52 @@ def _arguments(roots, symbols, groups):
             arg += 1
 
 
+def _confirmed_bodies(roots, raw, functions, definitions):
+    """Accept parser recovery only when Clang proves every standalone body.
+
+    Assignment sequences and pointer-to-member syntax in a valid TU can
+    confuse tree-sitter-cpp. Require a bijection of complete definitions
+    including each opening brace. Never cut a partially expanded macro.
+    """
+    if not functions or not definitions or len(functions) != len(definitions):
+        return False
+    known = {end: start for _, start, end, _ in definitions}
+    if len(known) != len(definitions):
+        return False
+    spans = {}
+    stack = list(roots)
+    while stack:
+        node = stack.pop()
+        if node.get("isImplicit") or node.get("kind") == "LambdaExpr":
+            continue
+        children = node.get("inner", ())
+        if node.get("kind") in ("FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl",
+                                "CXXDestructorDecl", "CXXConversionDecl"):
+            for body in children:
+                if body.get("kind") not in ("CompoundStmt", "CXXTryStmt"):
+                    continue
+                if "includedFrom" in node.get("loc", {}):
+                    continue
+                span = clang_frontend.extent(body, 0, len(raw))
+                if not span or body.get("kind") != "CompoundStmt" or span[1] not in known:
+                    return False
+                spans[span[1]] = span[0]
+            continue
+        stack.extend(children)
+    if spans.keys() != known.keys():
+        return False
+    for fn in functions:
+        body = fn.child_by_field_name("body")
+        if (not body or body.type != "compound_statement" or not fn.child_by_field_name("declarator")
+                or body.end_byte != fn.end_byte or spans.get(fn.end_byte) != body.start_byte
+                or raw[body.start_byte:body.start_byte+1] != b"{" or raw[body.end_byte-1:body.end_byte] != b"}"):
+            return False
+        decl = fn.parent if fn.parent.type == "template_declaration" else fn
+        if known[fn.end_byte] != decl.start_byte:
+            return False
+    return True
+
+
 def index(folder, inputs, profile, units, language):
     plan = rebuild.project_units(folder) or [
         dict(source="candidate.c", language=language, addresses=[u["address"] for u in units])
@@ -102,8 +148,9 @@ def index(folder, inputs, profile, units, language):
         )
         raw = (folder / name).read_bytes()
         root = source_batches.parse(raw.decode(), lang)
-        if root.has_error:
+        if root.has_error and (not tu or lang != "c++"):
             raise ValueError("无法确定定义边界 " + name)
+        functions = list(source_batches.descendants(root, "function_definition"))
         by_end = {}
         symbols = {}
         if tu:
@@ -130,8 +177,11 @@ def index(folder, inputs, profile, units, language):
                                 raise ValueError("宏展开的函数定义无法隔离 " + name)
                 stack.extend(node.get("inner", ()))
             if lang == "c++":
-                by_end = {end: n for n, _, end, _ in clang_frontend.definitions(roots, 0, raw)}
-        for fn in source_batches.descendants(root, "function_definition"):
+                definitions = clang_frontend.definitions(roots, 0, raw)
+                if root.has_error and not _confirmed_bodies(roots, raw, functions, definitions):
+                    raise ValueError("无法确定定义边界 " + name)
+                by_end = {end: n for n, _, end, _ in definitions}
+        for fn in functions:
             body = fn.child_by_field_name("body")
             if not body or body.type != "compound_statement" or body.end_byte != fn.end_byte:
                 raise ValueError("无法安全隔离函数体 " + name)
@@ -139,6 +189,12 @@ def index(folder, inputs, profile, units, language):
             if fn.parent.type == "template_declaration":
                 node = fn.parent
             n = source_batches.declarator_name(fn) if lang == "c" else by_end.get(fn.end_byte)
+            # Clang names the complete Itanium variant in the AST. A TU
+            # may only emit its base variant. Audit that actual symbol.
+            if lang == "c++" and n and n.startswith("_ZN") and n not in matching:
+                variants = [n.replace(k + "1E", k + "2E") for k in ("C", "D") if n.count(k + "1E") == 1]
+                if len(variants) == 1 and variants[0] in symbols:
+                    n = variants[0]
             symbol = symbols.get(n)
             instance = _instantiation(n) if symbol and node != fn else None
             # A constructor initializer or function-try-block can execute code

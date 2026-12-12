@@ -28,6 +28,36 @@
 
 已揭晓的样本用于回归。新一轮盲测要在开发前封存新 ELF 和 SHA-256。最早的 [holdout 协议](../../results/holdout-01/protocol.json) 使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 中的 LLD 19.1.7 生成输入，当时使用 Qwen 还原，[首次结果](../../results/holdout-01/summary.json) 为 1 / 3。
 
+## 离线复跑历史草稿
+
+[四个 C++ 库的实测](../../results/cpp-replay-20261212/README.md)列出了全库指令、静态初始化占比、对象复验及链接后完整函数的差别。
+
+[refine.py](refine.py)使用完整历史编译单元草稿和原库。它校验原库 SHA-256，重新取证，核对编译单元及函数归属，取原草稿正文并用新头文件构建。将 `SO2SRC_SOURCE_MODE` 设为 `evidence` 后执行工作台的试编、修复、选轮和发布。历史模型调用不计入本次指标。此评测用于比较流程改动对相同草稿的影响，不能代表首次盲测。
+
+按[工具链指南](../TOOLCHAINS.md#安装和验证)准备工具和 sysroot。下面以历史首轮为例。`--out` 必须是尚不存在的目录，旧任务保持原样。如果旧任务有 `dependencies/` 且没有另行指定 `SO2SRC_LIBDIR`，自动使用该目录。
+
+```sh
+export SO2SRC_TOOL_FIRST=1
+data="$HOME/Library/Application Support/so2src-workbench"
+old="$data/runs/$job_id"
+out=$(mktemp -d)
+web/.venv/bin/python -B web/evals/refine.py "$old/attempt-1" --out "$out/replay"
+run=$(find "$out/replay/runs" -mindepth 1 -maxdepth 1 -type d | head -1)
+cat "$run/metrics.json"
+```
+
+若只保留了可信历史归档，将 `source.zip` 与当时的 `independent.json` 放在同一目录，并显式提供原库。复跑读取归档清单，核对编译单元列表、源码正文和 C++ 转发辅助源码的摘要。遇到旧版生成的简单导入或弱导入转发，会核对辅助函数体、原型和调用点，先还原直接调用，再重新搜索链接绑定。源码阶段的 `draftSha256` 保留输入正文摘要，`sha256` 表示本轮实际参与构建的正文。头文件、构建脚本、链接选项和取证结果全部重新生成。需要匹配的外部原库和依赖，下面的路径按本机配置替换。
+
+```sh
+archive=results/issue-2-m4/flash-first-run/liborion_cpp_flash_modules_address_agent
+original=/path/to/liborion_cpp_flash_modules_address_agent.so
+out=$(mktemp -d)
+web/.venv/bin/python -B web/evals/refine.py "$archive/source.zip" \
+  --original "$original" --out "$out/replay"
+```
+
+命令打印包含任务状态和运行目录的 JSON。执行完毕的 `partial` 和 `passed` 均返回 0，整库状态以报告的 `status` 为准。`report.json.candidate` 记录完整候选的复验指标，`boundaries` 记录正式交付工程。见[整库复验命令](../verifier/README.md#整库复验)和[候选复验命令](../verifier/README.md#完整候选)。
+
 ## 执行固定评测
 
 先按[安装说明](../README.md) 准备虚拟环境、Kuna、工具链和 ChatGPT 登录。在仓库根目录选择一个空输出目录运行。[harness.py](../harness.py) 使用临时 `Workspace`，无须启动 HTTP 服务。套件的全部输入先导入同一批次，再由 `Runner.work(until_empty=True)` 处理队列。单库可将 `--suite …` 换成 `--input /path/to/library.so` 并去掉基线参数，同目录中由 `DT_NEEDED` 点名的库会作为依赖导入。

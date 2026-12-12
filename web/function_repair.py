@@ -18,6 +18,7 @@ import local_search
 import link_gc
 import source_batches
 import project_layout
+from permuter import placement
 from rebuild import project_units
 from elf_verify import compare_with_functions
 from stage_runtime import read_json, write_json
@@ -43,6 +44,7 @@ def rank(report, match=False):
             or u["classification"] in ("same-address", "moved", "pc-relative-only")
         ),
         -len(report.get("bindingDifferences", {})),
+        report.get("instructions", 0),
         sum(u.get("object", {}).get("alignment", {}).get("alignedEncodings", 0)
             for u in units if not u.get("object_exact")),
         sum(u.get("matchedAtOffset", 0) for u in units),
@@ -316,7 +318,8 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
             yield "按原库首个可执行节地址对齐 .text", raw, mapping, anchor
     if anchor_only:
         return
-    for label, source, options in layout_align.trials(raw, config, original, candidate, profile, project):
+    for label, source, options in layout_align.trials(raw, config, original, candidate, profile, project,
+                                                      units=units if run_metrics.enabled() else ()):
         yield label, source, mapping, options
     by_address = {u.get("key", u["name"]): u["address"] for u in units}
     slots = sorted(mapping["functions"], key=lambda n: mapping["functions"][n][0])
@@ -427,6 +430,23 @@ def repair_round(runner, state):
                 libraries,
                 info["dependencies"],
             )
+            place_inputs = options.pop("placeInputs", False)
+            link_only = options.pop("linkOnly", False)
+            if link_only:
+                if source != raw or target is not None or place_inputs or options["flags"] != config["flags"]:
+                    raise ValueError("仅链接试验不能改变源码或编译参数")
+                for tu in project:
+                    obj = tu["object"]
+                    shutil.copyfile(prior / obj, folder / obj)
+                    dep = Path(obj).with_suffix(".d")
+                    if (prior / dep).is_file():
+                        shutil.copyfile(prior / dep, folder / dep)
+            if place_inputs:
+                logs = runner.build_files(*args, stage="object", project=project, metrics_dir=work)
+                if logs[-1]["code"]:
+                    return None, logs[-1]["stderr"][-1800:]
+                if not placement.place(original, folder, project, options):
+                    return None, "没有可单独定位的函数节"
             if target is not None:
                 target_object = None
                 owner = owners.get(int(rows[target]["address"], 16))
@@ -453,7 +473,8 @@ def repair_round(runner, state):
                     if not improves(quality(rows[target]), trial_quality):
                         return None, dict(trial_quality, stage="object")
                 # An unpaired target may still have measurable linked instructions.
-            logs = runner.build_files(*args, stage="link" if target is not None else "full", project=project, metrics_dir=work)
+            stage = "link" if target is not None or place_inputs or link_only else "full"
+            logs = runner.build_files(*args, stage=stage, project=project, metrics_dir=work)
             if logs[-1]["code"]:
                 return None, logs[-1]["stderr"][-1800:]
             report = compare_with_functions(
@@ -584,7 +605,8 @@ def repair_round(runner, state):
     binding_selected = False
     if state["diagnosis"]["action"] == "repair-functions" and project:
         for hypothesis, trial, settings in layout_align.trials(
-                raw, config, original, prior / "candidate.so", profile, project, before_body_repair=True):
+                raw, config, original, prior / "candidate.so", profile, project, before_body_repair=True,
+                units=units if run_metrics.enabled() else ()):
             if any(prefix + hypothesis in tried_layout for prefix in ("对象试编 ", "绑定试编 ")):
                 continue
             tried_layout.append("对象试编 " + hypothesis)

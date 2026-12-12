@@ -67,6 +67,14 @@ class OptionalImport(unittest.TestCase):
             self.assertEqual(actual["bindings"], OLD["bindings"])
             self.assertEqual(actual["weakImports"], OLD["weakImports"])
 
+    def test_guarded_block_preserves_sequence_and_else(self):
+        src = BODY.replace("if (optional) optional();", "if (optional) { optional(); ++x; optional(); } else --x;")
+        (body,), settings = proposal(src)
+        self.assertIn("if (so2src_optional_optional_present())", body)
+        self.assertIn("_invoke(); ++x; so2src_optional_optional_invoke(); } else --x;", body)
+        self.assertIn("return optional != nullptr;", settings["layout"]["helpers"][FILE])
+        self.assertIsNone(proposal(src.replace("++x;", "x += optional != nullptr;")))
+
     def test_requires_weak_import_and_plain_guarded_calls(self):
         self.assertIsNone(proposal(old=dict(OLD, weakImports=set())))
         self.assertIsNone(proposal(new=OLD))

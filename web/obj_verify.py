@@ -39,6 +39,7 @@ class Image:
         self.definitions = []
         self.zero_objects = defaultdict(list)
         self.readonly_objects = defaultdict(list)
+        self.relro_objects = defaultdict(list)
         self.literal_pools = {}
         self.dso_handle = None
         self.hidden_handle_import = False
@@ -75,6 +76,8 @@ class Image:
                     )
         table = elf.get_section_by_name(".symtab") or elf.get_section_by_name(".dynsym")
         symbols = list(table.iter_symbols()) if table else []
+        relro = [(seg["p_vaddr"], seg["p_vaddr"] + seg["p_memsz"]) for seg in elf.iter_segments()
+                 if seg["p_type"] == "PT_GNU_RELRO"]
         for sym in symbols:
             index = sym["st_shndx"]
             if sym.name == "__dso_handle" and sym["st_other"]["visibility"] == "STV_HIDDEN":
@@ -90,6 +93,11 @@ class Image:
                 continue
             self.object_counts[sym.name] += 1
             sec = self.sections[index]
+            if (sec["sh_type"] == "SHT_PROGBITS" and sec["sh_flags"] & 7 == 3
+                    and (sec.name == ".data.rel.ro" or sec.name.startswith(".data.rel.ro."))
+                    and sym["st_size"] and (not self.linked or any(
+                        a <= sym["st_value"] and sym["st_value"] + sym["st_size"] <= b for a, b in relro))):
+                self.relro_objects[index].append((sym["st_value"] - sec["sh_addr"], sym["st_size"], sym.name))
             if sec["sh_type"] == "SHT_PROGBITS" and sec["sh_flags"] & 7 == 2 and sym["st_size"]:
                 self.readonly_objects[index].append(
                     (sym["st_value"] - sec["sh_addr"], sym["st_size"], sym.name)
@@ -139,13 +147,19 @@ class Image:
                     self.functions[sym.name].append((sec, addr, size))
 
     def section_identity(self, section, sites):
-        base = section["sh_addr"]
-        raw = bytearray(section.data())
+        return self._data_identity(section["sh_addr"], section.data(), sites)
+
+    def _data_identity(self, base, data, sites, *, record=False):
+        raw = bytearray(data)
         targets = []
         end = 0
+        if record and any(base - 8 < site < base for site in sites):
+            return None
         for site in sorted(s for s in sites if base <= s < base + len(raw)):
             rel, off = sites[site], site - base
             if not rel or off < end or off + 8 > len(raw):
+                return None
+            if record and (off % 8 or rel.name):
                 return None
             if self.linked and rel.kind == 8:
                 index, target = self.locate(rel.addend)
@@ -159,7 +173,23 @@ class Image:
             end = off + 8
             raw[off:end] = bytes(8)
             targets.append((off, identity))
+        if record and not targets:
+            return None
         return sha256(sha256(raw).digest() + json.dumps(targets).encode()).hexdigest()
+
+    def relro_record(self, section, off, width):
+        """Prove a whole vector-sized read, including every embedded pointer."""
+        records = [(start, size, name) for start, size, name in self.relro_objects[section]
+                   if start < off + width and off < start + size]
+        if len(records) != 1 or records[0][:2] != (off, width):
+            return None
+        name = records[0][2]
+        raw = self.data(section)[off:off + width]
+        if len(raw) != width or self.object_counts[name] != 1:
+            return None
+        base = self.sections[section]["sh_addr"] + off
+        digest = self._data_identity(base, raw, self.relocations[None if self.linked else section], record=True)
+        return ("relro-object", name, width, digest) if digest else None
 
     def data_reference(self, index, off):
         """Identify a whole named array before treating merged rodata as strings."""
@@ -170,10 +200,13 @@ class Image:
         spans = [s for s in self.readonly_objects[index] if s[0] <= off < s[0] + s[1]]
         if spans:
             start, size, name = spans[0]
-            if len(spans) != 1 or self.object_counts[name] != 1 or start < 0 or start + size > self.sections[index]["sh_size"]:
+            if (len(spans) != 1 or self.object_counts[name] != 1 or start < 0
+                    or start + size > self.sections[index]["sh_size"]
+                    or any(a < start + size and a + n > start and (a, n, sym) != spans[0]
+                           for a, n, sym in self.readonly_objects[index])):
                 return None
             base = self.sections[index]["sh_addr"] + start
-            if any(base <= r < base + size for r in self.relocations[None if self.linked else index]):
+            if any(base - 8 < r < base + size for r in self.relocations[None if self.linked else index]):
                 return None
             return ("readonly-object", name, size, off - start, sha256(self.data(index)[start:start+size]).hexdigest())
         identity = self.constant(index, off, 1)
@@ -279,7 +312,11 @@ class Image:
         if sec["sh_flags"] & 5:
             # Pointers in .data.rel.ro have loader relocations; their file bytes
             # alone do not identify the pointed-to functions.
-            if not sec.name.startswith(".data.rel.ro") or width not in (0, 8):
+            if not sec.name.startswith(".data.rel.ro"):
+                return None
+            if width in (16, 32, 64):
+                return self.relro_record(section, off, width)
+            if width not in (0, 8):
                 return None
             slot = off + sec["sh_addr"] if self.linked else off
             if width == 0:
@@ -297,7 +334,15 @@ class Image:
         raw = self.data(section)
         if section in self.literal_pools and width in (0, 1):
             return self.pool_string(section, off)
-        if sec["sh_flags"] & 32 and (sec["sh_entsize"] == 1 or self.linked and sec["sh_entsize"] == 0 and sec.name == ".rodata"):
+        # LEA references the address of a whole named object, even if the
+        # linker put it in the same SHF_STRINGS output as anonymous literals.
+        # Compare every byte, including bytes following any embedded NUL.
+        if (width == 0 and (self.linked or not sec["sh_flags"] & 32)
+                and any(start <= off < start + size for start, size, _ in self.readonly_objects[section])):
+            return self.data_reference(section, off)
+        # LLD may merge string and vector inputs into one SHF_STRINGS .rodata.
+        # A multi-byte load must account for every byte, even after a NUL.
+        if width in (0, 1) and sec["sh_flags"] & 32 and (sec["sh_entsize"] == 1 or self.linked and sec["sh_entsize"] == 0 and sec.name == ".rodata"):
             end = raw.find(b"\0", off)
             if end >= off:
                 return ("string", raw[off : end + 1].hex())
@@ -315,6 +360,11 @@ class Image:
         if va in self.plt:
             return self.plt[va]
         rel = self.relocations[None].get(va)
+        if boundary and rel and rel.kind == 8 and not rel.name and rel.addend == boundary[0]:
+            index, offset = self.locate(va)
+            if (index is not None and self.sections[index].name == ".got"
+                    and offset % 8 == 0 and offset + 8 <= self.sections[index]["sh_size"]):
+                return ("got-boundary", *boundary[1][1:])
         if rel and rel.kind in (6, 7) and rel.name:
             return ("got", rel.name, 0)
         if rel and rel.kind == 18 and rel.name:
@@ -339,6 +389,9 @@ class Image:
         if rel.kind == 22 and rel.name:
             return ("tls-offset", rel.name, addend)
         if rel.kind in GOT:
+            if (rel.section == "SHN_UNDEF" and not addend and rel.name in self.boundaries
+                    and expected and expected[0] == "got-boundary"):
+                return ("got-boundary", *self.boundaries[rel.name][1][1:])
             return ("got", rel.name, addend) if rel.name else None
         if rel.kind not in (PC32, PLT32):
             return None

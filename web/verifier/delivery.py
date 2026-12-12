@@ -11,7 +11,7 @@ import rebuild
 import project_layout
 from layout_align import auxiliary_files
 from stage_runtime import read_json, write_json
-from verifier import isolate, layouts
+from verifier import isolate, layouts, navigation, static_init
 from verify_boundaries import audit, key, replay
 
 
@@ -32,10 +32,15 @@ def blocker(row):
     return "INSTRUCTION_ENCODING"
 
 
-def _materialize(source, dest, spec, defs, exact, whole, memory, layout):
+def _materialize(source, dest, spec, defs, exact, whole, memory, layout, original, units):
     locations, isolated = isolate.materialize(source, dest, spec["inputs"], defs, exact, whole=whole)
     if not whole:
-        layouts.guard_records(dest, spec["inputs"], layout, exact)
+        layouts.guard_records(dest, spec["inputs"], layout, exact, original=original, profile=spec.get("profile"))
+        removed = static_init.isolate(dest, spec["inputs"], spec.get("profile", {}), units, exact)
+        if removed:
+            k, location = removed
+            locations[k] = location
+            isolated.append(dict(location, key=k, name="static initialization"))
     header = dest / layouts.HEADER
     header.parent.mkdir(exist_ok=True)
     header.write_text(memory)
@@ -118,7 +123,7 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
         # or a relocation in a previously accepted caller.
         while True:
             memory, layout = layouts.render(observations, units, exact, groups)
-            locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, layout)
+            locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, layout, original, units)
             with TemporaryDirectory() as temp:
                 output = Path(temp)
                 receipt = replay(dest, output, env)
@@ -133,6 +138,11 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
                 blockers[k] = "OBJECT_REPLAY_MISMATCH"
             exact -= lost
         ledger["manifestSha256"] = rebuild.digest(dest / "build-manifest.json")
+        # A successful whole TU may contain constructs the partial isolator
+        # does not edit. Resolve unambiguous bodies for navigation separately.
+        if whole and len(locations) < len(units):
+            extra = navigation.locations(dest, units, spec.get("profile", {}))
+            locations = {**extra, **locations}
     except (ValueError, OSError, KeyError, ELFError, subprocess.SubprocessError) as exc:
         if whole:
             # Whole-library verification already ran. Do not turn a partial

@@ -43,6 +43,24 @@
 
 `source-checkpoints/` 保存通过源码检查的共享声明与函数定义。同一任务恢复时，按请求、模型配置和提示词摘要查找并再次校验。新批次独立生成。`model-calls.jsonl` 记录请求阶段、文件、函数地址、尝试序号、耗时、用量和错误等元数据，不保存请求正文。
 
+### 编译失败与地址错位
+
+1. [DWARF 头生成](dwarf_header_gen.py)沿命名空间中的 typedef 链查找确定的基本类型，保留符号性和整数类型拼写。跳过类型冲突、匿名作用域、标准库内部声明和非标量类型。验证见 [test_placement.py](tests/test_placement.py)。
+2. [参数探测](permuter/stages.py)先执行一次完整 C++ 试编。同一轮只有预处理内容相同且语言、CPU、ABI 等选项一致时才复用确定的缺名或语法错误。Blink 的完整单元若代表函数全部通过且能链接，可先进入全库验证。代表函数命中不计入整库验收。
+3. [初始化](initializer_alignment.py)只在确认原库缺少该局部对象、候选多出零写入且 Clang 确认变量未被引用时尝试丢掉逗号表达式末尾的空结果。检查保留此前的副作用。[调用和链接布局](TOOLCHAINS.md#按实测差异修复调用和布局)可在修复函数体前试编。对每个新方案重新检查冻结函数，并保留完整的链接结果和指令计数。
+4. [值与控制流试编](permuter/value_paths.py)只比较同名且范围唯一的函数。原库和候选在比较分支、指针搬运或异常清理上有差异时，结合目标指令、Clang 类型和 Tree-sitter 语句边界生成局部修改。循环首轮拆分还会核对局部变量的声明 ID 和最后使用点。地址不明确、类型不支持或编辑范围相交时，跳过对应试验。
+5. 同址指令全部匹配仍可能出现展开表或虚表差异。[发射顺序](permuter/emission.py)根据 FDE 的覆盖范围和符号绑定决定是否推迟弱定义。[链接顺序](link_gc.py)通过独立输入节试验重定位扫描次序。只有完整构建、动态接口、装载数据和独立解码均通过，才可以发布整库。
+
+离线回归使用 Python 3.12.16、Node.js 26.15.0 和[工具链指南](TOOLCHAINS.md#安装和验证)中的依赖。Ruff 0.17.7 仅用于静态检查。可在仓库根目录执行以下命令。
+
+```sh
+web/.venv/bin/python -m pip install ruff==0.17.7
+web/.venv/bin/ruff check --select F,E9 web/permuter web/verifier web/evals/refine.py web/verify_candidate.py
+web/.venv/bin/python -B -m unittest discover -s web/tests -v \
+  -k test_placement -k test_value_paths -k test_draft_import -k test_prior_cpp -k test_boundaries
+node --test web/tests/usage.test.mjs
+```
+
 ### 前端检查与变体试编
 
 [Clang 前端](clang_frontend.py)对完整 C++ 翻译单元做 `-fsyntax-only -Xclang -ast-dump=json`，按修饰名和 UTF-8 字节范围定位定义。跳过宏、隐式定义和共用函数体的歧义实例。tree-sitter 0.25.2、tree-sitter-cpp 0.23.4 和 tree-sitter-c 0.24.2 用于片段结构检查与局部改写。C++ 片段可保留容错节点，由实际目标编译器复核。词法限制、pcpp 1.30 宏检查和目标预处理器 `-E` 仍执行。宿主 AST 无法解析目标方言时，只沿用内容摘要一致的显式范围。

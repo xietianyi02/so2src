@@ -6,6 +6,7 @@ import target_paths
 from verifier import delivery
 import shutil
 import sys
+import subprocess
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import layout_align
@@ -13,6 +14,7 @@ import project_layout
 import rebuild as package
 import run_metrics
 import toolchains
+import verify_candidate
 from elf_verify import (
     compare,
     compare_with_functions,
@@ -308,6 +310,16 @@ class VerificationStages:
                 report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path),
             )
             report["boundaries"] = {k: ledger[k] for k in ("exact", "total", "wholeLibrary", "error") if k in ledger}
+            # A complete draft can still be useful if isolating it changes codegen
+            # or fails entirely. Keep its proofs and inputs out of project.zip.
+            if (state == "partial" and (path / "build-manifest.json").is_file()
+                    and not s.get("partialInitialization") and report.get("comparison")
+                    and any(u.get("object_exact") for u in report["comparison"]["units"])):
+                try:
+                    report["candidate"] = verify_candidate.publish(work / "original.so", path, work, env)
+                    files.append("candidate.zip")
+                except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+                    report["candidateError"] = str(exc)
             report["metrics"] = run_metrics.snapshot(work, finish=True)
             write_json(work / "report.json", report)
             tmp = work / "project.zip.new"
@@ -338,5 +350,6 @@ class VerificationStages:
             report["metrics"] = run_metrics.snapshot(work, finish=True)
             write_json(work / "report.json", report)
         return dict(status=state, reason=report["reason"]), dict(
-            files=files, selectedAttempt=turn, status=state, metrics=report["metrics"], boundaries=report.get("boundaries")
+            files=files, selectedAttempt=turn, status=state, metrics=report["metrics"], boundaries=report.get("boundaries"),
+            candidate=report.get("candidate")
         )

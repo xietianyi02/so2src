@@ -18,9 +18,66 @@ def archives(data):
             if (
                 re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.+-]*", path.name)
                 and not path.is_symlink()
+                and not (path / "boundaries.json").is_symlink()
                 and (path / "boundaries.json").is_file()
             ):
-                yield dict(id="export-" + path.name, name=path.name, archived=True)
+                download = path / "project.zip"
+                yield dict(id="export-" + path.name, name=path.name, archived=True,
+                           downloadable=not download.is_symlink() and download.is_file())
+
+
+def _verified_instructions(row, proof):
+    """Display a whole result only for a matching independent replay and original."""
+    if not isinstance(row, dict) or not isinstance(proof, dict):
+        return
+    replay = row.get("replay")
+    count = proof.get("matchedInstructions")
+    if (row.get("wholeLibrary") is True and row.get("mode") != "candidate" and isinstance(replay, dict)
+            and replay.get("network") is False
+            and proof.get("exact") is True and proof.get("executableMappingsEqual") is True
+            and proof.get("boundariesConfirmed") is True and type(count) is int and count > 0
+            and all(type(proof.get(k)) is int for k in ("originalInstructions", "rebuiltInstructions"))
+            and proof.get("originalInstructions") == proof.get("rebuiltInstructions") == count
+            and all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d)
+                    for d in (row.get("originalSha256"), replay.get("sha256")))
+            and proof.get("originalSha256") == row["originalSha256"]
+            and proof.get("rebuiltSha256") == replay["sha256"]):
+        return dict(matchedInstructions=count, originalInstructions=count)
+
+
+def related_candidates(data, run):
+    """Link separate replay archives by original digest, never by library name."""
+    index = run / "index.json"
+    try:
+        digest = json.loads(index.read_text())["sha256"]
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            return
+    except (OSError, KeyError, ValueError, TypeError):
+        return
+    candidates = []
+    for item in archives(data):
+        path = data / "exports" / item["name"] / "boundaries.json"
+        try:
+            if path.is_symlink() or path.stat().st_size > LIMIT:
+                continue
+            row = json.loads(path.read_text())
+            if not isinstance(row, dict) or row.get("originalSha256") != digest:
+                continue
+            if row.get("wholeLibrary") is True:
+                proof = path.with_name("independent.json")
+                if proof.is_symlink() or proof.stat().st_size > LIMIT:
+                    continue
+                if result := _verified_instructions(row, json.loads(proof.read_text())):
+                    yield dict(item, matched=result["matchedInstructions"], total=result["originalInstructions"],
+                               wholeLibrary=True)
+            elif (row.get("mode") == "candidate"
+                    and type(row.get("matchedInstructions")) is int
+                    and type(row.get("originalInstructions")) is int
+                    and 0 <= row["matchedInstructions"] <= row["originalInstructions"] > 0):
+                candidates.append(dict(item, matched=row["matchedInstructions"], total=row["originalInstructions"]))
+        except (OSError, ValueError):
+            continue
+    yield from candidates
 
 
 def is_source(name):
@@ -82,7 +139,15 @@ def _read(names, read, filename):
     ledger = None
     if "boundaries.json" in names:
         data = json.loads(read("boundaries.json"))
-        ledger = {k: data[k] for k in ("exact", "total", "wholeLibrary", "functions", "error") if k in data}
+        ledger = {k: data[k] for k in ("exact", "total", "wholeLibrary", "functions", "error", "mode") if k in data}
+        if data.get("mode") == "candidate":
+            ledger.update({k: data[k] for k in ("matchedInstructions", "originalInstructions") if k in data})
+        elif data.get("wholeLibrary") and "independent.json" in names:
+            proof = _verified_instructions(data, json.loads(read("independent.json")))
+            if proof:
+                ledger.update(proof)
+            else:
+                ledger.update(wholeLibrary=False, proofMismatch=True)
     return dict(files=files, boundaries=ledger)
 
 

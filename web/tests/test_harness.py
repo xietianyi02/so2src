@@ -1,4 +1,5 @@
 from argparse import Namespace
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from elftools.elf.elffile import ELFFile
 
@@ -19,6 +21,7 @@ import harness
 import independent_verify as oracle
 import rebuild
 from executor import KUNA, Runner, ZIG, execute
+from evals import refine
 
 
 class HarnessRegression(unittest.TestCase):
@@ -48,6 +51,62 @@ class HarnessRegression(unittest.TestCase):
         report = oracle.verify(copy, copy, ledger)
         self.assertFalse(report["exact"])
         self.assertGreater(report["undecoded"], 0)
+
+    def test_draft_import_checks_paths_and_hashes_without_reusing_build_scripts(self):
+        archive = self.root / "source.zip"
+        def pack(source="src/path/entry.cpp", corrupt=False):
+            plan = json.dumps({"units": [{"source": source}]}).encode()
+            code = b"int run(){return 2;}"
+            inputs = {"project.json": sha256(plan).hexdigest(), source: sha256(code).hexdigest()}
+            with ZipFile(archive, "w") as z:
+                z.writestr("build-manifest.json", json.dumps({"inputs": inputs}))
+                z.writestr("project.json", plan)
+                z.writestr(source, code + (b"x" if corrupt else b""))
+                z.writestr("build.sh", b"false\n")
+                z.writestr("cached.o", b"unused")
+        pack()
+        dest = self.root / "checked"
+        refine.archive_sources(archive, dest)
+        self.assertCountEqual([p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()],
+                              ["project.json", "src/path/entry.cpp"])
+        pack(corrupt=True)
+        with self.assertRaisesRegex(ValueError, "摘要"):
+            refine.archive_sources(archive, self.root / "bad")
+        pack("../unsafe.cpp")
+        with self.assertRaisesRegex(ValueError, "路径"):
+            refine.archive_sources(archive, self.root / "escape")
+        self.assertFalse((self.root / "unsafe.cpp").exists())
+        (self.root / "independent.json").write_text(json.dumps({"originalSha256": "0" * 64}))
+        with self.assertRaisesRegex(ValueError, "原始 ELF"):
+            refine.refine(archive, self.root / "output", self.original)
+        self.assertFalse((self.root / "output").exists())
+
+    def test_prior_cpp_imports_are_resolved_before_new_binding_trials(self):
+        source = """extern "C" int convert(int);
+extern "C" int so2src_import_convert(int so2src_arg_0);
+extern "C" __attribute__((weak)) void notify();
+extern "C" void so2src_optional_notify();
+extern "C" bool so2src_optional_notify_present();
+extern "C" void so2src_optional_notify_invoke();
+int send(int v) {
+    so2src_optional_notify();
+    if (so2src_optional_notify_present()) { ++v; so2src_optional_notify_invoke(); }
+    return so2src_import_convert(v);
+}"""
+        helper = """extern "C" __attribute__((always_inline)) int so2src_import_convert(int so2src_arg_0) { return convert(so2src_arg_0); }
+extern "C" __attribute__((always_inline)) void so2src_optional_notify() { if (notify) notify(); }
+extern "C" __attribute__((always_inline)) bool so2src_optional_notify_present() { return notify != nullptr; }
+extern "C" __attribute__((always_inline)) void so2src_optional_notify_invoke() { notify(); }
+"""
+        result = refine.restore_imports(source, helper)
+        self.assertNotIn("so2src_", result)
+        self.assertIn("if (notify) notify();", result)
+        self.assertIn("if (notify) { ++v; notify(); }", result)
+        self.assertIn("return convert(v);", result)
+        with self.assertRaises(ValueError):
+            refine.restore_imports(source, helper.replace("return convert(", "return other("))
+        with self.assertRaises(ValueError):
+            refine.restore_imports(source + "\nauto ptr = &so2src_import_convert;", helper)
 
     def test_blind_suite_rejects_changed_input(self):
         suite = self.root / "cases.json"

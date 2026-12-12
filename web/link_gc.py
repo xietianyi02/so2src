@@ -1,5 +1,6 @@
 """LLD trials for inline C++ special members and the ELF section layout."""
 
+from collections import Counter, defaultdict
 import re
 
 from elftools.elf.elffile import ELFFile
@@ -166,7 +167,205 @@ def _contains(segment, section):
     )
 
 
-def section_script(elf, *, anchor_text=False):
+def input_order(elf, folder, project, *, relocatable=False, alignment_candidates=None):
+    """Identify indivisible ELF input sections, without guessing their spelling."""
+    wanted = {}
+    table = elf.get_section_by_name(".symtab")
+    for symbol in table.iter_symbols() if table else ():
+        idx = symbol["st_shndx"]
+        if not isinstance(idx, int) or not symbol["st_size"] or not symbol.name:
+            continue
+        item = elf.get_section(idx).name, symbol["st_value"], symbol["st_info"]["type"], symbol["st_size"]
+        wanted[symbol.name] = item if symbol.name not in wanted else None
+    matches, counts = defaultdict(list), Counter()
+    for tu in project:
+        with (folder / tu["object"]).open("rb") as stream:
+            obj = ELFFile(stream)
+            sections = list(obj.iter_sections())
+            counts.update(s.name for s in sections)
+            symbols = obj.get_section_by_name(".symtab")
+            for symbol in symbols.iter_symbols() if symbols else ():
+                item = wanted.get(symbol.name)
+                idx = symbol["st_shndx"]
+                if not item or not isinstance(idx, int) or symbol["st_value"] != 0:
+                    continue
+                base, address, kind, old_size = item
+                section = sections[idx]
+                if (base not in (".text", ".bss") or symbol["st_info"]["type"] != kind
+                        or kind != ("STT_FUNC" if base == ".text" else "STT_OBJECT")
+                        or not section.name.startswith(base + ".") or not SECTION.fullmatch(section.name)
+                        or not symbol["st_size"] or section["sh_size"] != symbol["st_size"]):
+                    continue
+                matches[base].append((address, section.name, section["sh_size"], old_size))
+                if (alignment_candidates is not None and base == ".bss" and tu["language"] == "c++"
+                        and section["sh_type"] == "SHT_NOBITS" and section["sh_addralign"] > 1
+                        and address % section["sh_addralign"] and section["sh_size"] == old_size
+                        and symbol["st_info"]["bind"] == "STB_LOCAL"):
+                    alignment_candidates[section.name] = tu, symbol.name, address
+    result = {}
+    for base, entries in matches.items():
+        output = elf.get_section_by_name(base)
+        end = output["sh_addr"] + output["sh_size"]
+        addresses = Counter(a for a, *_ in entries)
+        if relocatable:
+            # The partial link only reorders whole sections. Even an oversized
+            # body whose final VA cannot be anchored has a known relative rank.
+            result[base] = [(a, n) for a, n, _, _ in sorted(entries)
+                            if addresses[a] == counts[n] == 1 and output["sh_addr"] <= a < end]
+            continue
+        stops = dict(zip(sorted(addresses), [*sorted(addresses)[1:], end]))
+        # Never trim. Only the very last function may extend .text, since
+        # subsequent output sections advance with MAX rather than overlap.
+        result[base] = [(a, n) for a, n, size, old_size in sorted(entries)
+                        if addresses[a] == counts[n] == 1 and output["sh_addr"] <= a < end
+                        and (a + size <= min(end, stops[a])
+                             or (base == ".text" and a + old_size == stops[a] == end))]
+    return result
+
+
+def _packed_alignments(folder, profile, candidates, placements):
+    """Only drop excess alignment when a packed POD declares its own alignment."""
+    from initializer_alignment import _variables
+
+    result, cache = {}, {}
+    for address, name in placements:
+        if name not in candidates:
+            continue
+        tu, symbol, expected = candidates[name]
+        if address != expected:
+            continue
+        if tu["source"] not in cache:
+            records = {}
+            raw = (folder / tu["source"]).read_bytes()
+            variables = _variables(folder, tu, raw, profile, records=records)
+            cache[tu["source"]] = records, {var["mangledName"]: var for var in variables.values()}
+        records, variables = cache[tu["source"]]
+        var = variables.get(symbol)
+        if not var or any(n.get("kind") == "AlignedAttr" for n in var.get("inner", ())):
+            continue
+        typ = var["type"]["qualType"].removeprefix("volatile ")
+        record = records.get(typ) or {}
+        nodes = record.get("inner", ())
+        if (not record.get("definitionData", {}).get("isPOD")
+                or not any(n.get("kind") == "PackedAttr" for n in nodes)):
+            continue
+        values = [v.get("value") for n in nodes if n.get("kind") == "AlignedAttr" for v in n.get("inner", ())]
+        if len(values) == 1 and values[0] in ("1", "2", "4", "8", "16") and address % int(values[0]) == 0:
+            result[name] = int(values[0])
+    return result
+
+
+def relocation_order(folder, original, project, profile, config, old, new):
+    """LLD allocates GOT and PLT slots as it scans input relocations.
+
+    Sorting the *output* symbols doesn't affect that scan. Try an ordinary
+    relocatable link, still keeping each function in a separate section.
+    """
+    layout = config.get("layout", {})
+    if (not project or profile["kind"] != "blink" or profile.get("flagsKnown")
+            or layout.get("inputOrder") or not layout.get("linkScript")
+            or not all((folder / t["object"]).is_file() for t in project)):
+        return
+    common = set(old["gotOrder"]) & set(new["gotOrder"])
+    same = ([n for n in old["gotOrder"] if n in common] == [n for n in new["gotOrder"] if n in common]
+            and old.get("pltOrder") == new.get("pltOrder"))
+    if same and old.get("order", {}).get(".bss") == new.get("order", {}).get(".bss"):
+        return
+    with original.open("rb") as f:
+        elf = ELFFile(f)
+        candidates = {}
+        inputs = input_order(elf, folder, project, relocatable=True, alignment_candidates=candidates)
+        sections = inputs.get(".text", [])
+        align = _packed_alignments(folder, profile, candidates, inputs.get(".bss", ()))
+        if same and not align:
+            return
+        # Re-evaluate which bodies fit after the source repairs. Keep any
+        # custom literal placement intact.
+        if not layout.get("pool") and "-ffunction-sections" in config["flags"]:
+            order = input_order(elf, folder, project)
+            if order.get(".text") and (script := section_script(elf, placements=order)):
+                layout = dict(layout, linkScript=script)
+    if len(sections) < 2:
+        return
+    if align:
+        layout = dict(layout, inputAlignments=align)
+    return dict(config, layout=dict(layout, inputOrder=[name for _, name in sections]), linkOnly=True)
+
+
+def relocation_script(names, alignments=None):
+    if len(names) != len(set(names)) or any(
+        (name != ".text" and not name.startswith(".text.")) or not SECTION.fullmatch(name) for name in names
+    ):
+        raise ValueError("无效的重定位输入节")
+    lines = [f"  {name} : {{ *({name}) }}" for name in names]
+    for name, alignment in (alignments or {}).items():
+        if (not name.startswith(".bss.") or not SECTION.fullmatch(name)
+                or type(alignment) != int or alignment not in (1, 2, 4, 8, 16)):
+            raise ValueError("无效的静态对象输入节对齐")
+        lines.append(f"  {name} : SUBALIGN({alignment}) {{ *({name}) }}")
+    return "\n".join(["SECTIONS {", *lines, "}", ""])
+
+
+def grouped_script(script):
+    """Return leftover live functions to .text when compiling a contiguous TU.
+
+    An empty catch-all output can itself change the section indices recorded
+    in .dynsym. Never discard unclaimed input sections.
+    """
+    orphan = re.search(r"^  \.text\.unplaced : \{ (\*\(\.text\.\*\)) \}( :p\d+)\n", script, re.M)
+    start = script.find("  .text : {")
+    if not orphan or start < 0:
+        return script
+    end = script.find("  }" + orphan[2] + "\n", start, orphan.start())
+    if end < 0:
+        return script
+    return script[:end] + "    " + orphan[1] + "\n" + script[end:orphan.start()] + script[orphan.end():]
+
+
+def alias_settings(config, old, new):
+    """Retarget unambiguous function selectors after recovering C++ signatures.
+
+    A hidden method and its exported alias share a body. Once the compiler
+    emits that body under the public name, the previous KEEP selector no
+    longer matches. Both the relocatable link and the final link need the
+    same substitution. Keep the original layout available as a fallback.
+    """
+    layout = config.get("layout", {})
+    script = layout.get("linkScript")
+    if not (script and layout.get("lld") and "-ffunction-sections" in config["flags"]
+            and "--gc-sections" in config["ldflags"]):
+        return
+    wanted = {name for _, name in old["order"].get(".text", ())}
+    replacements = {}
+    for group in new["aliases"]:
+        names = set(group)
+        if len(names) != 2 or len(names & wanted) != 1:
+            continue
+        src, dst = (".text." + next(iter(s)) for s in (names - wanted, names & wanted))
+        if not SECTION.fullmatch(src) or not SECTION.fullmatch(dst) or f"*({src})" not in script:
+            continue
+        if (src in replacements or dst in replacements.values()
+                or f"*({dst})" in script or script.count(f"*({src})") != 1):
+            return
+        replacements[src] = dst
+    if not replacements:
+        return
+    for src, dst in replacements.items():
+        script = script.replace(f"*({src})", f"*({dst})")
+    # Let LLD fold equivalent special members within one output section.
+    # Constructor aliases would suppress the individual input FDEs.
+    updated = dict(layout, linkScript=grouped_script(script))
+    if "inputOrder" in layout:
+        order = [replacements.get(name, name) for name in layout["inputOrder"]]
+        if len(order) != len(set(order)):
+            return
+        updated["inputOrder"] = order
+    flags = [f for f in config["flags"] if f != "-mconstructor-aliases"]
+    ldflags = [f for f in config["ldflags"] if not f.startswith("--icf=")]
+    return dict(config, layout=updated, flags=flags, ldflags=[*ldflags, "--icf=all"])
+
+
+def section_script(elf, *, anchor_text=False, placements=None):
     """Preserve PHDRS and section order. Optional bounded gap before RX .text."""
     if elf["e_type"] != "ET_DYN" or elf["e_machine"] != "EM_X86_64":
         return None
@@ -203,7 +402,7 @@ def section_script(elf, *, anchor_text=False):
 
     lines = [*header, "}", "SECTIONS {", "  . = SIZEOF_HEADERS;"]
     used, sections = set(), set()
-    previous, end = None, 0
+    previous, end, remainder = None, 0, None
     ordered = sorted((s for s in elf.iter_sections() if s["sh_flags"] & 2), key=lambda s: s["sh_addr"])
     for s in ordered:
         name, alignment = s.name, s["sh_addralign"]
@@ -224,7 +423,18 @@ def section_script(elf, *, anchor_text=False):
         current = owners[0]
         if bool(s["sh_flags"] & 4) != bool(loads[current]["p_flags"] & 1):
             return None
-        if current != previous and previous is not None:
+        if placements and (end > 1 << 30 or name == ".text.unplaced"):
+            return None
+        if placements and current != previous and previous is not None:
+            if remainder:
+                lines.append(remainder)
+                remainder = None
+            # Separate mappings on page boundaries even if the preceding
+            # region grew. Never seek backwards or overlap loadable regions.
+            lines.append(f'  . = MAX(ALIGN(CONSTANT(MAXPAGESIZE)), {s["sh_addr"]:#x});')
+        elif placements and loads[current]["p_flags"] != 4:
+            lines.append(f'  . = MAX(., {s["sh_addr"]:#x});')
+        elif current != previous and previous is not None:
             lines.append("  . += CONSTANT(MAXPAGESIZE);")
         if anchor_text and name == ".text":
             if current == previous or s["sh_addr"] != loads[current]["p_vaddr"]:
@@ -235,7 +445,20 @@ def section_script(elf, *, anchor_text=False):
         previous = current
         owners.extend(i for i, seg in auxiliary.items() if _contains(seg, s))
         used.update(owners)
-        lines.append(_section_rule(name, alignment) + "".join(f" :p{i}" for i in owners))
+        target = "".join(f" :p{i}" for i in owners)
+        if placements and placements.get(name):
+            lines.append(f"  {name} : {{ KEEP(*({name}))")
+            for address, section in placements[name]:
+                lines.append(f"    . = MAX(., {address:#x}); KEEP(*({section}))")
+            if name == ".text":
+                remainder = "  .text.unplaced : { *(.text.*) }" + target
+            else:
+                lines.append(f"    *({name}.*)")
+            lines.append("  }" + target)
+        else:
+            lines.append(_section_rule(name, alignment) + target)
+    if remainder:
+        lines.append(remainder)
     if used != loads.keys() | auxiliary.keys() or ".text" not in sections:
         return None
     return "\n".join([*lines, "}", ""])

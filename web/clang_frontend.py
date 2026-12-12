@@ -17,6 +17,7 @@ class SweepFailures:
     _codegen = re.compile(r"-O[0-3s]|-f(?:no-)?(?:omit-frame-pointer|plt|semantic-interposition)"
                           r"|-fcf-protection=(?:none|full)|-f(?:no-stack-protector|stack-protector-strong)")
     _diagnostic = re.compile(r"^.+:\d+:\d+: error: (?:use of undeclared identifier |unknown type name |redefinition of "
+                             r"|no (?:type|member|template) named '.+?' in (?:namespace )?'"
                              r"|expected [‘']|out-of-line definition of .+ does not match any declaration )", re.M)
 
     def __init__(self):
@@ -86,7 +87,7 @@ def system_record_guard(log, profile, project):
     return None
 
 
-def tree(folder, tu, profile):
+def tree(folder, tu, profile, *, suffix=None):
     lang = tu.get("language", "c++")
     args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", lang, "-Iinclude"]
     if profile.get("kind") == "host":
@@ -104,9 +105,23 @@ def tree(folder, tu, profile):
     args += [f for f in flags if f.startswith(("-std=", "-D", "-U", "-I", "-mavx", "-msse"))
              or f in ("-fno-exceptions", "-fno-rtti", "-fshort-enums", "-fshort-wchar", "-fPIC", "-fpic", "-fno-PIC", "-fno-pic")]
     try:
+        # Mirror the generated pre-include used by the target build. The
+        # declaration suffices for indexing and preserves TU byte offsets.
+        pool = profile.get("layout", {}).get("pool")
+        header = folder / "layout-pool.h"
+        if pool and header.is_file() and not header.is_symlink() and header.read_text() == pool:
+            args.extend(["-include", header.name])
+        path = tu["source"]
+        data = None
+        if suffix is not None:
+            # Probe types in the complete TU using only a temporary stdin
+            # addition. Preserve the source-relative header search path.
+            args.extend(["-iquote", str(Path(path).parent)])
+            data = (folder / path).read_bytes() + b"\n" + suffix.encode("ascii")
+            path = "-"
         check = subprocess.run(
-            [*args, "-fsyntax-only", "-Xclang", "-ast-dump=json", tu["source"]],
-            cwd=folder, capture_output=True, timeout=45,
+            [*args, "-fsyntax-only", "-Xclang", "-ast-dump=json", path],
+            cwd=folder, input=data, capture_output=True, timeout=45,
         )
         # The native/OCI toolchain may have a different language dialect or
         # include set. Its build remains authoritative in that case.

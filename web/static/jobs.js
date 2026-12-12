@@ -274,7 +274,11 @@ export function runViews(ui) {
           (p.independent?.decoder ? factrows([["独立解码器", p.independent.decoder],
             ["独立复验同址同编码指令", p.independent.matchedInstructions + " / " + p.independent.originalInstructions]]) : "");
       case "publish":
-        return `<div class="actions">${(p.files || []).map((file) => `<a class="btn" download href="/api/artifact?id=${esc(j.id)}&amp;file=${encodeURIComponent(file)}">${icon("download")}${esc(file)}</a>`).join("")}</div>`;
+        return (p.candidate ? factrows([
+          ["完整候选 · 同址同编码指令", p.candidate.matchedInstructions + " / " + p.candidate.originalInstructions],
+          ["完整候选 · 对象级复验", p.candidate.exact + " / " + p.candidate.total],
+          ["隔离工程 · 对象级复验", p.boundaries.exact + " / " + p.boundaries.total],
+        ]) : "") + `<div class="actions">${(p.files || []).map((file) => `<a class="btn" download href="/api/artifact?id=${esc(j.id)}&amp;file=${encodeURIComponent(file)}">${icon("download")}${esc(file)}</a>`).join("")}</div>`;
       default:
         return "";
     }
@@ -313,8 +317,14 @@ export function runViews(ui) {
   }
   const metrics = (m, running, now) => usageView(m, running, ui, now);
   function details(j, page) {
-    const source = j.events.some(e => e.stage === "publish" && e.payload.files?.includes("project.zip"))
-      ? `<a class="btn primary" href="#outputs/${esc(j.id)}">${icon("folder-code")}查看源码</a>` : "";
+    const files = j.events.findLast(e => e.stage === "publish" && e.payload.files)?.payload.files || [];
+    const candidate = files.includes("candidate.zip");
+    const replays = (j.replays || []).map(r =>
+      `<a class="btn" href="#outputs/${esc(r.id)}" title="${esc(r.name)}">${icon("folder-code")}${r.wholeLibrary ? "整库复验通过" : "离线候选"} · ${esc(r.matched)} / ${esc(r.total)} 条指令</a>`).join("");
+    const source = replays + (candidate
+      ? `<a class="btn primary" href="#outputs/candidate-${esc(j.id)}">${icon("folder-code")}完整候选源码</a>` : "") +
+      (files.includes("project.zip")
+        ? `<a class="btn ${candidate ? "" : "primary"}" href="#outputs/${esc(j.id)}">${icon("folder-code")}${candidate ? "隔离工程" : "查看源码"}</a>` : "");
     const events = j.events.filter(
       (e) => !filters[page] || filters[page].includes(e.stage),
     );
