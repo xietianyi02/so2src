@@ -9,6 +9,7 @@ from time import monotonic
 import leaf_probe
 import obj_verify
 import project_layout
+import run_metrics
 import toolchains
 from elf_verify import (
     compare_with_functions,
@@ -59,14 +60,18 @@ class ProbeStages:
                     bodies = obj_verify.probe(original, folder / "candidate.o", units, selected)
                     record["objectScore"] = leaf_probe.score(bodies, leaves)
                 record["objectSeconds"] = round(monotonic() - start, 4)
+                run_metrics.record(out.parent, "workDone")
                 return folder, record, logs
 
+            run_metrics.record(out.parent, "workPlan", scope="flags", total=len(variants))
             with ThreadPoolExecutor(max_workers=3) as pool:
                 measured = list(pool.map(probe, enumerate(variants)))
             trials.extend(record for _, record, _ in measured)
             best = None
             failure = measured[0]
-            for folder, record in leaf_probe.finalists(measured):
+            finalists = list(leaf_probe.finalists(measured))
+            run_metrics.record(out.parent, "workPlan", scope="links", total=len(finalists))
+            for folder, record in finalists:
                 record["stage"] = "link"
                 start = monotonic()
                 if record["reducedSource"]:
@@ -85,6 +90,7 @@ class ProbeStages:
                     record.update(linkScore=score, matchedBytes=comparison["matchedBytes"])
                     if best is None or score > best[0]:
                         best = score, folder, logs
+                run_metrics.record(out.parent, "workDone")
             if best:
                 _, folder, logs = best
             else:

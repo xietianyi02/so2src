@@ -1,3 +1,4 @@
+import { progressView, usageView } from "./usage.js";
 const statuses = {
   draft: "草稿",
   queued: "排队中",
@@ -310,27 +311,7 @@ export function runViews(ui) {
       return badge(p.ok ? "复验通过" : "复验失败", p.ok ? "" : "amber");
     return "";
   }
-  function metrics(m, running) {
-    if (!m) return "";
-    const number = (v) => v == null ? "—" : v.toLocaleString("zh-CN");
-    const tokens = m.unknownUsageCalls
-      ? "已知 " + number(m.reportedTokens) + "，" + m.unknownUsageCalls + " 次缺少回执"
-      : number(m.totalTokens);
-    const rows = [
-      ["模型调用", number(m.modelCalls) + " 次"],
-      ["Token 总量", tokens],
-      ["输入 / 输出", number(m.inputTokens) + " / " + number(m.outputTokens) + "（输入含缓存 " + number(m.cachedInputTokens) + "）"],
-      ["试编", number(m.compileTrials) + " 次，另有 " + number(m.linkOnlyTrials) + " 次仅链接"],
-      [m.measuredLibraries ? "各库累计耗时" : "总耗时", number(m.elapsedSeconds) + " 秒"],
-      ["冻结函数退化", number(m.frozenRegressions) + " 次，涉及 " + number(m.frozenRegressionTrials) + " 个候选"],
-      ["本地变体搜索", number(m.localTrials) + " 个候选，采用 " + number(m.localAccepted) + " 个"],
-    ];
-    if (m.reusedFrontendErrors) rows.push(["复用编译器诊断", number(m.reusedFrontendErrors) + " 次"]);
-    const scope = m.measuredLibraries ? m.measuredLibraries + " 个库" : running ? "进行中" : "全部轮次";
-    return '<section class="panel full-gap">' +
-      panelhead("还原开销", "clock-3", badge(scope, "gray")) +
-      factrows(rows) + "</section>";
-  }
+  const metrics = (m, running, now) => usageView(m, running, ui, now);
   function details(j, page) {
     const source = j.events.some(e => e.stage === "publish" && e.payload.files?.includes("project.zip"))
       ? `<a class="btn primary" href="#outputs/${esc(j.id)}">${icon("folder-code")}查看源码</a>` : "";
@@ -369,7 +350,7 @@ export function runViews(ui) {
           .join("") +
         "</tbody></table></div></section>"
       : "";
-    const costs = metrics(j.metrics, j.state === "running");
+    const costs = metrics(j.metrics, j.state === "running", j.progress?.now);
     const timeline = `<div class="run-stages">${Object.entries(labels)
       .map(([id, name]) => {
         const e = j.events.filter((e) => e.stage === id).at(-1);
@@ -385,7 +366,7 @@ export function runViews(ui) {
         return `<span class="${state}">${icon(state === "done" ? "circle-check" : state === "warn" ? "circle-alert" : state === "current" ? "activity" : "circle")}${name}</span>`;
       })
       .join("")}</div>`;
-    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${source}${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
+    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}${progressView(j, ui, labels[j.stage] || j.stage)}<div class="actions">${source}${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
       ${costs}${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }
   return { list, details, tag, titles, metrics };

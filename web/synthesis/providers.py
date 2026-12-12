@@ -53,7 +53,11 @@ def _start(provider, model, request, step, retry, payload, timeout, attempts, lo
         inputBytes=len(payload.encode()),
         timeoutSeconds=timeout,
     )
-    entry["requestId"] = run_metrics.request_id(log_path)
+    entry["requestId"] = run_metrics.request_id(
+        log_path, provider=provider, model=model, phase=phase, file=entry["file"],
+        lookupRound=step + 1, attempt=retry + 1, timeoutSeconds=timeout,
+        functions=len(entry["addresses"]),
+    )
     attempts.append(entry)
     return entry
 

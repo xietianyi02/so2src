@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 import re
 import shutil
+import run_metrics
 import subprocess
 
 from elftools.elf.elffile import ELFFile
@@ -209,6 +210,37 @@ def special_members(names):
     return members
 
 
+def compiler_init(name):
+    return name.startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
+
+
+def partition(units):
+    """Same evidence budget for source generation and the running-job view."""
+    groups = []
+    group = []
+    size = 0
+    for unit in units:
+        unit = dict(unit)
+        for field in ("asm", "code"):
+            key = unit["address"] + "-" + field
+            if len(unit[field]) > 16000:
+                # Generated rows have an independent structured ledger. Other
+                # functions need their complete control flow to recover the body.
+                snippet = 8000 if compiler_init(unit["name"]) else 80000
+                unit[field] = unit[field][:snippet]
+                unit[field + "Table"] = key
+        cost = len(unit["asm"]) + len(unit["code"]) + sum(
+            min(4096, len(json.dumps(unit.get(k)))) for k in ("callEvidence", "typeEvidence"))
+        if group and (size + cost > MAX_CHARACTERS or len(group) >= MAX_FUNCTIONS):
+            groups.append(group)
+            group, size = [], 0
+        group.append(unit)
+        size += cost
+    if group:
+        groups.append(group)
+    return groups
+
+
 def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=None):
     import model_agent
     language = context["toolchain"].get("language", "c")
@@ -217,6 +249,13 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
              signature=u["code"].partition("{")[0][:500], entry=u["asm"].splitlines()[:6])
         for group in groups for u in group
     ]
+    def progress(completed):
+        if checkpoint_dir:
+            run_metrics.record(checkpoint_dir.parent, "sourceProgress", completed=completed,
+                               batches=len(groups), sizes=[len(g) for g in groups],
+                               file=context.get("translationUnit", {}).get("file"))
+
+    progress(0)
     symbols = [u["name"] for u in catalog]
     implicit = special_members(symbols) if language == "c++" else set()
     # Feed validation errors back to the same stage. Keep accepted batches intact.
@@ -264,11 +303,12 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
         return header, shared_declarations(header, language, symbols)
 
     header, shared = ask(dict(context, phase="interface", functions=catalog), accept_header)
+    progress(1)
     interface_calls = len(calls)
     definitions = {}
     body_context = {k:v for k,v in context.items() if k not in
                     ("globalInitializers", "initializationLedger", "staticDefinitionHeaders")}
-    for group in groups:
+    for batch_index, group in enumerate(groups):
         names = {u["name"] for u in group}
         def accept_bodies(answer):
             if not isinstance(answer, list):
@@ -289,6 +329,7 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
         definitions.update(ask(dict(body_context, phase="definitions", interface=header, functions=group,
                                     compilerEmittable=sorted(implicit & names)),
                                accept_bodies))
+        progress(batch_index + 2)
     parts = [header.rstrip()]
     offset = len(parts[0].encode())
     spans = {}

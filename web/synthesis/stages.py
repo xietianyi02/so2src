@@ -176,30 +176,8 @@ class SourceStages:
             context["translationUnit"] = profile["translationUnit"]
         if interface is not None:
             context.update(interface=interface, phase="repair")
-        groups = []
-        group = []
-        size = 0
-        def compiler_init(name):
-            return name.startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
-        for unit in units:
-            unit = dict(unit)
-            for field in ("asm", "code"):
-                key = unit["address"] + "-" + field
-                if key in excerpts:
-                    # Generated rows have an independent structured ledger. Other
-                    # functions need their complete control flow to recover the body.
-                    snippet = 8000 if compiler_init(unit["name"]) else 80000
-                    unit[field] = excerpts[key][:snippet]
-                    unit[field + "Table"] = key
-            cost = len(unit["asm"]) + len(unit["code"]) + sum(
-                min(4096, len(json.dumps(unit.get(k)))) for k in ("callEvidence", "typeEvidence"))
-            if group and (size + cost > source_batches.MAX_CHARACTERS or len(group) >= source_batches.MAX_FUNCTIONS):
-                groups.append(group)
-                group, size = [], 0
-            group.append(unit)
-            size += cost
-        if group:
-            groups.append(group)
+        compiler_init = source_batches.compiler_init
+        groups = source_batches.partition(units)
         needs_symbol_map = profile.get("translationUnit") and any(u["name"].startswith("_Z") for u in units)
         generate = partial(model_agent.generate, log_path=work / "model-calls.jsonl")
         assemble = partial(source_batches.assemble, lookup=lookup, generate=generate,

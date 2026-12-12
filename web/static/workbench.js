@@ -1,3 +1,4 @@
+import { tickClocks } from "./usage.js";
 import { showSource } from "./sources.js";
 import { runViews } from "./jobs.js";
 import { drawLayers } from "./layers.js";
@@ -1110,9 +1111,30 @@ nav(route().page);
 icons();
 void boot();
 
+setInterval(tickClocks, 1000);
+
+function changeRate(form, reset) {
+  try {
+    const key = form.dataset.key;
+    if (reset) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify([...new FormData(form).values()].map(Number)));
+    render();
+    toast(reset ? "已恢复默认单价" : "已在本机应用单价");
+  } catch { toast("浏览器未允许保存单价"); }
+}
+document.addEventListener("submit", event => {
+  if (!event.target.matches(".run-rate-form")) return;
+  event.preventDefault();
+  changeRate(event.target, false);
+});
+document.addEventListener("click", event => {
+  const clear = event.target.closest("[data-clear-rates]");
+  if (clear) changeRate(clear.form, true);
+});
+
 async function pollRuns() {
   try {
-    if (data && !document.hidden && !dialog.open) {
+    if (data && !document.hidden && !dialog.open && !document.activeElement.closest(".run-rate-form")) {
       const updated = await refreshWorkspace();
       if ($("#online").classList.contains("off")) {
         $("#online").textContent = "本机在线";

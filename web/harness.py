@@ -265,6 +265,7 @@ def main():
     modules = [
         "executor.py",
         "run_metrics.py",
+        "run_progress.py",
         "model_context.py",
         "function_evidence.py",
         "clang_frontend.py",

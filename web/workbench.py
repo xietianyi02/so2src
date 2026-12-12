@@ -2,6 +2,7 @@
 
 import argparse
 import run_metrics
+import run_progress
 import source_view
 from zipfile import BadZipFile
 from contextlib import closing
@@ -254,7 +255,9 @@ class Handler(AtlasHandler):
             if not job:
                 return self.json_response({"error": "任务不存在"}, 404)
             if url.path == "/api/job":
-                job["metrics"] = run_metrics.read(ws.data / "runs" / job["id"])
+                work = ws.data / "runs" / job["id"]
+                job["metrics"] = run_metrics.read(work, details=True, running=job["state"] == "running")
+                job["progress"] = run_progress.describe(ws.store, work, job)
                 return self.json_response(job)
             if url.path == "/api/instructions":
                 try:

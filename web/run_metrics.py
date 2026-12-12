@@ -69,10 +69,10 @@ def begin(work):
     record(work, "start", toolFirst=enabled())
 
 
-def request_id(log_path):
+def request_id(log_path, **metadata):
     key = uuid4().hex
     if log_path:
-        record(log_path.parent, "model", requestId=key)
+        record(log_path.parent, "model", requestId=key, **metadata)
     return key
 
 
@@ -88,23 +88,70 @@ def _rows(path):
                     yield row
 
 
-def snapshot(work, *, finish=False):
+def requests(work, activity, *, running):
+    """Join starts with receipts, keeping interrupted requests out of the live count."""
+    calls = {}
+    last_start = max((i for i, r in enumerate(activity) if r.get("kind") == "start"), default=-1)
+    for i, row in enumerate(activity):
+        if row.get("kind") == "model" and row.get("requestId"):
+            state = "pending" if running and i > last_start else "interrupted"
+            calls[row["requestId"]] = dict(row, state=state)
+    for n, row in enumerate(_rows(work / "model-calls.jsonl")):
+        key = row.get("requestId", n)
+        entry = calls.setdefault(key, {})
+        entry.update(row)
+        entry["state"] = "error" if row.get("error") else "done"
+    for entry in calls.values():
+        usage_row = entry.get("usage")
+        receipt = None
+        if isinstance(usage_row, dict):
+            receipt = token_counts(usage_row.get("inputTokens"), usage_row.get("outputTokens"),
+                                   usage_row.get("cachedInputTokens", 0))
+        # Only diagnostic metadata, never the raw response or error text.
+        data = {k: entry[k] for k in ("state", "model", "provider", "phase", "file", "lookupRound",
+                "attempt", "time", "started", "elapsedSeconds", "timeoutSeconds", "functions") if k in entry}
+        if receipt is not None:
+            data.update(receipt)
+        yield data
+
+
+def billing_groups(calls):
+    """Keep the context tier per request. Do not price a sum as one very long prompt."""
+    groups = {}
+    for row in calls:
+        if "inputTokens" not in row:
+            continue
+        provider, model = row.get("provider"), row.get("model")
+        long_context = row["inputTokens"] > 272_000
+        key = (provider, model, long_context)
+        group = groups.setdefault(key, dict(provider=provider, model=model, longContext=long_context,
+                                            calls=0, uncachedInputTokens=0, cachedInputTokens=0, outputTokens=0))
+        group["calls"] += 1
+        group["uncachedInputTokens"] += row["inputTokens"] - row["cachedInputTokens"]
+        group["cachedInputTokens"] += row["cachedInputTokens"]
+        group["outputTokens"] += row["outputTokens"]
+    return list(groups.values())
+
+
+def snapshot(work, *, finish=False, details=False, running=True):
     activity = list(_rows(work / "activity.jsonl"))
     starts = [r for r in activity if r.get("kind") == "start"]
     if not starts:
         return None  # Historical jobs did not record trials or an accurate start.
     first = starts[0]
-    calls = {r["requestId"]: None for r in activity if r.get("kind") == "model"}
-    for n, row in enumerate(_rows(work / "model-calls.jsonl")):
-        calls[row.get("requestId", n)] = row.get("usage")
+    calls = list(requests(work, activity, running=running and not finish))
     counts = Counter(r.get("kind") for r in activity)
-    known = [v for v in calls.values() if v is not None]
+    known = [v for v in calls if "inputTokens" in v]
+    pending = sum(c["state"] == "pending" for c in calls)
     missing = len(calls) - len(known)
     tokens = {k: sum(v[k] for v in known) for k in ("inputTokens", "outputTokens", "cachedInputTokens")}
     broken = [r for r in activity if r.get("kind") == "frozen"]
     elapsed = round(max(0, time() - first["time"]), 3)
     total = tokens["inputTokens"] + tokens["outputTokens"]
-    result = dict(schema=1, toolFirst=first["toolFirst"], modelCalls=len(calls),
+    result = dict(schema=2, toolFirst=first["toolFirst"], modelCalls=len(calls),
+                  pendingCalls=pending, missingUsageCalls=missing - pending,
+                  uncachedInputTokens=tokens["inputTokens"] - tokens["cachedInputTokens"],
+                  billingGroups=billing_groups(calls),
                   totalTokens=None if missing else total, reportedTokens=total, **tokens,
                   unknownUsageCalls=missing, elapsedSeconds=elapsed,
                   compileTrials=counts["object"] + counts["full"], linkOnlyTrials=counts["link"],
@@ -116,12 +163,25 @@ def snapshot(work, *, finish=False):
         tmp = work / "metrics.json.new"
         tmp.write_text(json.dumps(result, indent=2))
         tmp.replace(work / "metrics.json")
+    if details:
+        result["requests"] = calls
     return result
 
 
-def read(work):
+def read(work, *, details=False, running=True):
     path = work / "metrics.json"
-    return json.loads(path.read_text()) if path.is_file() else snapshot(work)
+    if not path.is_file():
+        return snapshot(work, details=details, running=running)
+    result = json.loads(path.read_text())
+    # A v1 worker can finish a job after the UI has been updated. Reconstruct
+    # its groups from the original receipts without modifying the saved report.
+    if details or "billingGroups" not in result:
+        calls = list(requests(work, list(_rows(work / "activity.jsonl")), running=False))
+        if details:
+            result["requests"] = calls
+        if "billingGroups" not in result:
+            result["billingGroups"] = billing_groups(calls)
+    return result
 
 
 def aggregate(rows):
@@ -130,6 +190,10 @@ def aggregate(rows):
     for k in (*FIELDS, "reportedTokens"):
         values = [m.get(k) for m in items]
         totals[k] = (round(sum(values), 3) if len(items) == len(rows) and None not in values else None)
+    if items and len(items) == len(rows):
+        totals["billingGroups"] = [g for m in items for g in m.get("billingGroups", [])]
+        totals["pendingCalls"] = sum(m.get("pendingCalls", 0) for m in items)
+        totals["missingUsageCalls"] = sum(m.get("missingUsageCalls", m.get("unknownUsageCalls", 0)) for m in items)
     return totals
 
 

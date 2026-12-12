@@ -635,8 +635,15 @@ def repair_round(runner, state):
                 {},
             )
         unavailable = {}
+        def tracked_repair(name):
+            try:
+                return repair(name)
+            finally:
+                run_metrics.record(work, "workDone")
+
+        run_metrics.record(work, "workPlan", scope="repairs", total=len(names))
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(names)))) as pool:
-            futures = {name: pool.submit(repair, name) for name in names}
+            futures = {name: pool.submit(tracked_repair, name) for name in names}
             for name, future in futures.items():
                 rounds[name] = rounds.get(name, 0) + 1
                 try:
