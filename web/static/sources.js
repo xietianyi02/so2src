@@ -65,19 +65,26 @@ export async function showSource(view, job, jobs, ui) {
   if (!current()) return;
   const [,, encoded, line] = location.hash.split("/");
   const functions = ledger?.functions || [];
-  const first = functions.find(f => f.status === "EXACT_OBJECT" && f.file);
+  const candidate = ledger?.mode === "candidate" || functions.some(f => f.status === "CANDIDATE_OBJECT");
+  const run = esc(job.run || job.id);
+  const first = functions.find(f => ["EXACT_OBJECT", "CANDIDATE_OBJECT"].includes(f.status) && f.file);
   const file = encoded ? decodeURIComponent(encoded) : first?.file ||
     files.find(p => /^src\/.*\.(cpp|c)$/.test(p)) || files.find(p => /\.(c|cpp)$/.test(p)) || files[0];
   const filePath = files.includes(file) ? file : files[0];
   const link = (title, name) => `<button class="iconbtn" data-tool="${name}" aria-label="${title}" title="${title}">${icon(name)}</button>`;
   const missing = functions.filter(f => f.status === "UNRECOVERED");
   const picker = jobs.map(j => `<option value="${esc(j.id)}" ${j.id === job.id ? "selected" : ""}>${esc(j.name)} · ${esc(j.group)}</option>`).join("");
-  const summary = ledger ? badge(ledger.exact + " / " + ledger.total + " 对象级通过", ledger.exact ? "" : "gray") +
+  const summary = ledger ? (candidate ? badge("完整候选", "amber") : "") +
+    (ledger.originalInstructions ? badge(esc(ledger.matchedInstructions) + " / " + esc(ledger.originalInstructions) + " 同址同编码", candidate ? "amber" : "") : "") +
+    badge(ledger.exact + " / " + ledger.total + " 对象级通过", ledger.exact ? "" : "gray") +
     (missing.length ? badge(missing.length + " 未还原", "amber") : ledger.wholeLibrary ? badge("整库通过") : badge("整库未通过", "amber")) :
     badge(job.state === "passed" ? "历史工程 · 整库通过" : "历史候选 · 未分离草稿", "amber");
+  const historyLink = job.archived ? "" : `<a class="linkbtn" href="#job/${run}">运行记录 ${icon("arrow-up-right")}</a>`;
+  const download = job.archived && !job.downloadable ? "" :
+    `<a class="btn" href="/api/artifact?id=${run}&amp;file=${job.run ? "candidate" : "project"}.zip" download>${icon("download")} 工程</a>`;
   view.innerHTML = `<div class="src-top">
     <div class="src-project">${icon("book-open")}<select id="run-select" data-page="outputs" aria-label="切换源码工程">${picker}</select></div>
-    <div class="actions">${summary}${job.archived ? "" : `<a class="linkbtn" href="#job/${esc(job.id)}">运行记录 ${icon("arrow-up-right")}</a><a class="btn" href="/api/artifact?id=${esc(job.id)}&amp;file=project.zip" download>${icon("download")} 工程</a>`}</div></div>
+    <div class="actions">${summary}${historyLink}${download}</div></div>
     <div class="src-browser">
     <aside class="src-files"><header>${icon("files")}<strong>文件</strong><span class="small">${files.length}</span>
       <button type="button" class="iconbtn" data-tool="collapse" aria-label="折叠全部" title="折叠全部">${icon("fold-vertical")}</button></header>
@@ -149,7 +156,8 @@ export async function showSource(view, job, jobs, ui) {
         const loc = ref ? f.referenceLine : f.line;
         const signature = rawLines[loc-1]?.trim().startsWith("template") ? rawLines[loc] : rawLines[loc-1];
         const label = signature?.replace(/__attribute__\(\(\w+\)\)/g, "").trim().split("(")[0] || f.name;
-        return `<option value="${i}">L${loc} · ${esc(label.slice(0, 75))} · ${esc(blockers[f.blocker] || "通过")}</option>`;
+        const verdict = blockers[f.blocker] || (f.status === "UNRECOVERED" ? "未还原" : candidate ? "对象级通过" : "通过");
+        return `<option value="${i}">L${loc} · ${esc(label.slice(0, 75))} · ${esc(verdict)}</option>`;
       }).join("");
       $(".src-meta").innerHTML = `<span>${lang} &nbsp; ${lines.length} 行 &nbsp; ${formatSize(size)}</span>${jumps ? `<select aria-label="跳转到函数"><option value="">跳转函数 (${related.length})</option>${jumps}</select>` : ""}${counterpart}`;
       const jump = $(".src-meta select");
@@ -160,7 +168,9 @@ export async function showSource(view, job, jobs, ui) {
         locate(row, true);
         save(row);
       };
-      const warning = ref ? "未还原的候选代码，仅供对照，未参与编译。" :
+      const warning = candidate ? "完整候选含未还原的实现，整库未通过，请勿替换原库。" :
+        ref ? "未还原的候选代码，仅供对照，未参与编译。" :
+        ledger?.proofMismatch ? "归档的整库复验凭据与工程不一致，请重新复验。" :
         ledger?.error ? "隔离复建受阻，未认证任何函数。" :
         !ledger && job.state !== "passed" ? "旧版交付未逐函数复验，文件可能包含未还原的实现。" :
         related.some(f => f.status === "UNRECOVERED") ? "标记 UNRECOVERED 的函数为安全桩，调用时将立即终止。" : "";

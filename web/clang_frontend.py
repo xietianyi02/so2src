@@ -105,6 +105,12 @@ def tree(folder, tu, profile, *, suffix=None):
     args += [f for f in flags if f.startswith(("-std=", "-D", "-U", "-I", "-mavx", "-msse"))
              or f in ("-fno-exceptions", "-fno-rtti", "-fshort-enums", "-fshort-wchar", "-fPIC", "-fpic", "-fno-PIC", "-fno-pic")]
     try:
+        # Mirror the generated pre-include used by the target build. The
+        # declaration suffices for indexing and preserves TU byte offsets.
+        pool = profile.get("layout", {}).get("pool")
+        header = folder / "layout-pool.h"
+        if pool and header.is_file() and not header.is_symlink() and header.read_text() == pool:
+            args.extend(["-include", header.name])
         path = tu["source"]
         data = None
         if suffix is not None:

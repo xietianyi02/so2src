@@ -225,6 +225,11 @@ def verify(original, source, env):
 
             if not verify_library(original, folder / "candidate.so", folder / "library.jsonl")["exact"]:
                 raise ValueError("整库声明与独立复验不符")
+            rebuilt = folder / "candidate.so"
+            if elf_verify.dynamic_contract(original) != elf_verify.dynamic_contract(rebuilt):
+                raise ValueError("交付物动态接口与原库不符")
+            if not elf_verify.load_data_checks(original, rebuilt)["compatible"]:
+                raise ValueError("交付物装载数据或重定位与原库不符")
         proofs = audit(original, folder, units, claims, partial=not whole)
         if proofs != claims:
             raise ValueError(

@@ -67,16 +67,20 @@ function picker(page, id) {
 async function runPage(page, id, token) {
   if (page === "outputs") {
     const projects = [
-      ...data.jobs.filter(j => j.hasSource).map(j => ({
-        ...j, group: data.batches.find(b => b.id === j.batch)?.name || j.id.slice(0, 8),
-      })),
+      ...data.jobs.flatMap(j => {
+        const group = data.batches.find(b => b.id === j.batch)?.name || j.id.slice(0, 8);
+        return [
+          ...(j.hasCandidate ? [{...j, run: j.id, id: "candidate-" + j.id, group: group + " · 完整候选"}] : []),
+          ...(j.hasSource ? [{...j, group: group + (j.hasCandidate ? " · 隔离工程" : "")}] : []),
+        ];
+      }),
       ...(data.exports || []).map(j => ({...j, group: "归档复验"})),
     ];
     const selected = id || sessionStorage.getItem("so2src-project") || sessionStorage.getItem("so2src-job");
     const project = projects.find(j => j.id === selected) || (!id && projects[0]);
     if (project) {
       sessionStorage.setItem("so2src-project", project.id);
-      if (!project.archived) sessionStorage.setItem("so2src-job", project.id);
+      if (!project.archived) sessionStorage.setItem("so2src-job", project.run || project.id);
       view.dataset.job = project.id;
       view.dataset.jobPage = page;
       try {
@@ -113,7 +117,8 @@ async function runPage(page, id, token) {
     const detail = await request("/api/job?id=" + encodeURIComponent(job.id));
     if (renderToken !== token) return;
     sessionStorage.setItem("so2src-job", job.id);
-    if (job.hasSource) sessionStorage.setItem("so2src-project", job.id);
+    if (job.hasCandidate || job.hasSource)
+      sessionStorage.setItem("so2src-project", job.hasCandidate ? "candidate-" + job.id : job.id);
     view.dataset.job = job.id;
     view.dataset.jobPage = page;
     view.innerHTML =

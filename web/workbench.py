@@ -225,6 +225,22 @@ class Handler(AtlasHandler):
     def list_directory(self, path):
         return self.send_error(404)
 
+    def _download(self, path, prefix):
+        name = path.name
+        with path.open("rb") as stream:
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                "application/zip" if name.endswith("zip") else "application/json",
+            )
+            self.send_header(
+                "Content-Disposition",
+                f'attachment; filename="{prefix}-{name}"',
+            )
+            self.send_header("Content-Length", str(path.stat().st_size))
+            self.end_headers()
+            self.copyfile(stream, self.wfile)
+
     def do_GET(self):
         url = urlsplit(self.path)
         ws = self.server.workspace
@@ -237,10 +253,11 @@ class Handler(AtlasHandler):
             if item:
                 path = ws.data / "exports" / item["name"]
             else:
-                job = next((j for j in ws.store.summaries() if j["id"] == key), None)
+                run = key.removeprefix("candidate-")
+                job = next((j for j in ws.store.summaries() if j["id"] == run), None)
                 if not job or job["state"] in ("queued", "running"):
                     return self.json_response({"error": "此任务尚无可浏览的源码"}, 404)
-                path = ws.data / "runs" / job["id"] / "project.zip"
+                path = ws.data / "runs" / job["id"] / ("candidate.zip" if run != key else "project.zip")
             try:
                 return self.json_response(source_view.browse(path, query.get("file", [None])[0]))
             except FileNotFoundError:
@@ -251,13 +268,22 @@ class Handler(AtlasHandler):
             if not self.local_request():
                 return
             query = parse_qs(url.query)
-            job = ws.store.detail(query.get("id", [""])[0])
+            identifier = query.get("id", [""])[0]
+            if url.path == "/api/artifact" and identifier.startswith("export-"):
+                item = next((a for a in source_view.archives(ws.data) if a["id"] == identifier), None)
+                if not item or not item["downloadable"] or query.get("file") != ["project.zip"]:
+                    return self.json_response({"error": "归档工程不存在"}, 404)
+                self._download(ws.data / "exports" / item["name"] / "project.zip", item["name"])
+                return
+            job = ws.store.detail(identifier)
             if not job:
                 return self.json_response({"error": "任务不存在"}, 404)
             if url.path == "/api/job":
                 work = ws.data / "runs" / job["id"]
                 job["metrics"] = run_metrics.read(work, details=True, running=job["state"] == "running")
                 job["progress"] = run_progress.describe(ws.store, work, job)
+                if job["state"] == "partial":
+                    job["replays"] = list(source_view.related_candidates(ws.data, work))
                 return self.json_response(job)
             if url.path == "/api/instructions":
                 try:
@@ -288,7 +314,7 @@ class Handler(AtlasHandler):
                 self.wfile.write(body)
                 return
             name = query.get("file", [""])[0]
-            if name not in ("report.json", "project.zip", "boundaries.json") or job["state"] in (
+            if name not in ("report.json", "project.zip", "candidate.zip", "boundaries.json") or job["state"] in (
                 "queued",
                 "running",
             ):
@@ -298,19 +324,7 @@ class Handler(AtlasHandler):
                 path = path.parent / "delivery" / name
             if not path.is_file():
                 return self.json_response({"error": "产物不存在"}, 404)
-            with path.open("rb") as stream:
-                self.send_response(200)
-                self.send_header(
-                    "Content-Type",
-                    "application/zip" if name.endswith("zip") else "application/json",
-                )
-                self.send_header(
-                    "Content-Disposition",
-                    f'attachment; filename="{job["id"][:8]}-{name}"',
-                )
-                self.send_header("Content-Length", str(path.stat().st_size))
-                self.end_headers()
-                self.copyfile(stream, self.wfile)
+            self._download(path, job["id"][:8])
             return
         if url.path == "/api/workspace":
             if self.local_request():
@@ -318,8 +332,10 @@ class Handler(AtlasHandler):
                     entries = list(ws.library.entries)
                 jobs = ws.store.summaries()
                 for job in jobs:
-                    job["hasSource"] = (job["state"] not in ("queued", "running")
-                                        and (ws.data / "runs" / job["id"] / "project.zip").is_file())
+                    published = job["state"] not in ("queued", "running")
+                    folder = ws.data / "runs" / job["id"]
+                    job["hasSource"] = published and (folder / "project.zip").is_file()
+                    job["hasCandidate"] = published and (folder / "candidate.zip").is_file()
                 self.json_response(
                     dict(
                         libraries=entries,

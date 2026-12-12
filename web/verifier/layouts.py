@@ -128,7 +128,7 @@ def _prefix(view, fields, exact):
     return members
 
 
-def guard_records(dest, files, layout, exact):
+def guard_records(dest, files, layout, exact, *, original=None, profile=None):
     """Lock draft record definitions that would otherwise truncate observed accesses.
 
     DWARF-generated records already have target sizeof and member checks. For
@@ -141,6 +141,12 @@ def guard_records(dest, files, layout, exact):
             targets[view["scope"].split("/")[-1].split("::")[-1]].append(view)
     if not targets:
         return
+    import rebuild
+    from verifier import record_bounds
+    units = {t["source"]: t for t in rebuild.project_units(dest)}
+    for helper in (profile or {}).get("layout", {}).get("helpers", {}):
+        if re.fullmatch(r"bindings_unit_\d+\.cpp", helper):
+            units[helper] = dict(source=helper, language="c++")
     for path in files:
         if not path.endswith((".c", ".cpp", ".h", ".hpp")):
             continue
@@ -148,7 +154,7 @@ def guard_records(dest, files, layout, exact):
         if not any(name.encode() in raw for name in targets):
             continue
         root = source_batches.parse(raw.decode(), "c" if path.endswith(".c") else "c++")
-        edits = []
+        edits, mixed = [], []
         for record in source_batches.descendants(root, "struct_specifier"):
             tag = record.child_by_field_name("name")
             body = record.child_by_field_name("body")
@@ -169,13 +175,16 @@ def guard_records(dest, files, layout, exact):
                 continue
             if not record.next_sibling or record.next_sibling.type != ";":
                 raise ValueError("无法确定结构体声明范围 " + name)
-            if len(targets[name]) != 1:
-                raise ValueError("结构体来源不唯一 " + name)
-            (view,) = targets[name]
             fields = [f for f in body.named_children if f.type != "comment"]
             methods = [f for f in fields if any(source_batches.descendants(f, "function_declarator"))]
             if methods and len(methods) != len(fields):
+                if original and profile and path in units and units[path]["language"] == "c++":
+                    mixed.append((record, targets[name]))
+                    continue
                 raise ValueError("无法安全改写混合成员 " + name)
+            if len(targets[name]) != 1:
+                raise ValueError("结构体来源不唯一 " + name)
+            (view,) = targets[name]
             members = _prefix(view, [] if methods else fields, exact)
             replacement = " /* Observed prefix only */ " + " ".join(decl for _, _, decl in members)
             start = body.end_byte - 1 if methods else body.start_byte + 1
@@ -189,6 +198,8 @@ def guard_records(dest, files, layout, exact):
             checks.append(f' {check}(sizeof(struct {name}) >= {view["minBytes"]}, "access span");')
             end = record.next_sibling.end_byte
             edits.append((end, end, "".join(checks).encode()))
+        if mixed:
+            edits.extend(record_bounds.edits(dest, units[path], profile, original, mixed))
         if edits:
             for lo, hi, chunk in sorted(edits, reverse=True):
                 raw = raw[:lo] + chunk + raw[hi:]
