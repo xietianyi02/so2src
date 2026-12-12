@@ -104,6 +104,7 @@ class BuildStages:
         libraries=None,
         needed=None,
         *, stage="full", project=(), target_object=None, metrics_dir=None, sweep_failures=None,
+        measurement_phase="definitions",
     ):
         profile = profile or toolchains.HOST
         oci = profile["kind"] == "oci"
@@ -252,9 +253,20 @@ class BuildStages:
         policy = project_layout.source_policy(project)
 
         def run_script(name, phase):
-            if oci:
-                return package.container_build(profile, directory, libraries, linked, stage=phase, target_object=target_object)
-            return self._execute(["/bin/sh", "-x", name, *([target_object] if target_object and phase == "object" else [])], directory, env=env)
+            run_metrics.record(metrics_dir, phase, target=target_object, phase=measurement_phase)
+            ok = False
+            try:
+                if oci:
+                    result = package.container_build(profile, directory, libraries, linked, stage=phase,
+                                                     target_object=target_object)
+                else:
+                    action = [target_object] if target_object and phase == "object" else []
+                    result = self._execute(["/bin/sh", "-x", name, *action], directory, env=env)
+                ok = not result["code"]
+                return result
+            finally:
+                run_metrics.record(metrics_dir, "execution", stage=phase, phase=measurement_phase, ok=ok,
+                                   target=target_object, units=len(active) if phase != "link" else 0)
 
         failure_key = None
         if stage != "link":
@@ -285,7 +297,7 @@ class BuildStages:
                         failure_key = sweep_failures.key(directory, units, ccflags)
                         cached = sweep_failures.lookup(failure_key)
                         if cached:
-                            run_metrics.record(metrics_dir, "reusedFrontendError")
+                            run_metrics.record(metrics_dir, "reusedFrontendError", phase=measurement_phase)
                             return [cached]
                 for tu in inspect_units:
                     # Parse only a validated, complete TU. The target compiler still owns
@@ -303,7 +315,6 @@ class BuildStages:
                 return [dict(command="source_safety", code=1, stdout="", stderr=str(exc))]
         if stage in ("object", "link"):
             write(directory / script, preamble + (compile_line if stage == "object" else link_line))
-        run_metrics.record(metrics_dir, stage, target=target_object)
         log = run_script("build.sh" if target_object else script, stage)
         if failure_key is not None:
             sweep_failures.remember(failure_key, log)
@@ -340,7 +351,7 @@ class BuildStages:
                 libraries,
                 index["dependencies"],
                 stage=stage, project=index.get("translationUnits", []), metrics_dir=out.parent,
-                sweep_failures=failures,
+                sweep_failures=failures, measurement_phase="repair" if s.get("turn", 1) > 1 else "definitions",
             )
 
         flags = list(profile.get("cflags", []))

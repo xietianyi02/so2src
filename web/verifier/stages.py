@@ -171,12 +171,14 @@ class VerificationStages:
         if clean.exists():
             shutil.rmtree(clean)
         env = self.package_inputs(s, out)
-        log = execute(
-            [sys.executable, ROOT / "rebuild.py", "--source", out, "--out", clean],
-            work,
-            timeout=240,
-            env={k: env[k] for k in ("ZIG", "SO2SRC_SYSROOT", "SO2SRC_LIBDIR")},
-        )
+        with run_metrics.replay_trial(work, "clean", len(package.project_units(out)) or 1) as trial:
+            log = execute(
+                [sys.executable, ROOT / "rebuild.py", "--source", out, "--out", clean],
+                work,
+                timeout=240,
+                env={k: env[k] for k in ("ZIG", "SO2SRC_SYSROOT", "SO2SRC_LIBDIR")},
+            )
+            trial["ok"] = not log["code"]
         result = (
             compare(work / "original.so", clean / "candidate.so")
             if log["code"] == 0
@@ -224,6 +226,7 @@ class VerificationStages:
                 snippets.append("\n".join(bodies)+"\n")
         if not plan:
             return None
+        run_metrics.record(work, "fallback", phase="isolation", reason="initializer-only")
         turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
         out = self.attempt(state,turn)
         out.mkdir()
@@ -236,7 +239,8 @@ class VerificationStages:
             flags.append("-fno-plt")
         linked = self.dependencies(state,index["dependencies"])
         logs = self.build_files(out,index["soname"],"-O2","c++",linked=linked,profile=profile,
-                                flags=flags,needed=index["dependencies"],project=plan,metrics_dir=work)
+                                flags=flags,needed=index["dependencies"],project=plan, metrics_dir=work,
+                                measurement_phase="isolation")
         if logs[-1]["code"]:
             self.store.event(state["job"],"initializer-candidate",turn,"初始化定义试编失败",dict(commands=logs))
             return None
@@ -307,7 +311,7 @@ class VerificationStages:
                 shutil.rmtree(stage)
             ledger = delivery.export(
                 work / "original.so", path, stage, read_json(work / "index.json"),
-                report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path),
+                report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path), metrics_dir=work,
             )
             report["boundaries"] = {k: ledger[k] for k in ("exact", "total", "wholeLibrary", "error") if k in ledger}
             # A complete draft can still be useful if isolating it changes codegen
@@ -316,7 +320,8 @@ class VerificationStages:
                     and not s.get("partialInitialization") and report.get("comparison")
                     and any(u.get("object_exact") for u in report["comparison"]["units"])):
                 try:
-                    report["candidate"] = verify_candidate.publish(work / "original.so", path, work, env)
+                    with run_metrics.replay_trial(work, "candidate", len(package.project_units(path)) or 1):
+                        report["candidate"] = verify_candidate.publish(work / "original.so", path, work, env)
                     files.append("candidate.zip")
                 except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
                     report["candidateError"] = str(exc)

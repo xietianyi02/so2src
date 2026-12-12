@@ -4,6 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
+import dependency_graph
 from forensics import ir
 import function_evidence
 import init_evidence
@@ -130,13 +131,22 @@ class EvidenceStages:
                             hidden=u.get("hidden", False), local=u.get("local", False),
                         )
                     )
-        if run_metrics.enabled():
-            details = function_evidence.collect(original, info["units"])
+        graph_info = None
+        graph_mode = dependency_graph.scheduler() == "graph"
+        if run_metrics.enabled() or graph_mode:
+            details = function_evidence.collect(original, info["units"], profile=profile)
             write_json(work / "function-evidence.json", details)
             notes.extend(details["notes"])
             analysis = ir.collect(original, info, recovered)
             write_json(work / "analysis-evidence.json", analysis)
             notes.extend(analysis["notes"])
+            if graph_mode:
+                facts = dependency_graph.build(original, info, profile=profile, evidence=details,
+                                                analysis=analysis, initialization=ledger, providers=external)
+                dependency_graph.save(work, facts)
+                graph_info = dict(version=facts["version"], sha256=facts["factsSha256"],
+                                  entities=len(facts["entities"]), edges=len(facts["edges"]),
+                                  unresolved=len(facts["unresolved"]), conflicts=len(facts["conflicts"]))
             for u in recovered:
                 if u["address"] in analysis["functions"]:
                     u["typeEvidence"] = analysis["functions"][u["address"]]
@@ -153,6 +163,7 @@ class EvidenceStages:
             producers=info["producers"],
             comments=info["comments"],
             inputSha=info["sha256"],
+            dependencyGraph=graph_info,
             functions=info["eligible"],
             selected=len(info["units"]),
             recovered=len(recovered),

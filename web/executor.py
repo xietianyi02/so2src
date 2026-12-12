@@ -249,7 +249,8 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         shutil.copyfile(prior/n, out/n)
                     logs = self.build_files(out,index["soname"],"-O2",state["language"],linked=linked,
                         flags=profile["selectedFlags"],profile=profile,libraries=self.library_dir(out),
-                        needed=index["dependencies"], project=index["translationUnits"], metrics_dir=work)
+                        needed=index["dependencies"], project=index["translationUnits"], metrics_dir=work,
+                        measurement_phase="repair")
                     if logs[-1]["code"]:
                         raise ValueError(logs[-1]["stderr"][-400:])
                     checked, _ = self.verify(state)

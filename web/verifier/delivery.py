@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from elftools.common.exceptions import ELFError
 
 import rebuild
+import run_metrics
 import project_layout
 from layout_align import auxiliary_files
 from stage_runtime import read_json, write_json
@@ -107,18 +108,19 @@ def _consumed(facts, assessment, exact, *, calls="inline"):
     return lost
 
 
-def _preflight(source, env, storage):
+def _preflight(source, env, storage, work):
     # Never trust an imported candidate.o. Rebuild the entire unedited input
     # before relying on a storage symbol's linkage, alignment or visibility.
     if not storage:
         return {}
     with TemporaryDirectory() as temp:
         folder = Path(temp)
-        replay(source, folder, env)
+        with run_metrics.replay_trial(work, "storage", len(rebuild.project_units(source)) or 1):
+            replay(source, folder, env)
         return static_init.storage_errors(folder, storage, before=True)
 
 
-def export(original, source, dest, info, report, env, *, whole=False, files=()):
+def export(original, source, dest, info, report, env, *, whole=False, files=(), metrics_dir=None):
     """Create a new directory, leaving the search candidate and all evidence untouched."""
     units = info["units"]
     rows = {u["key"]: u for u in report.get("units", ())[: len(units)]}
@@ -138,6 +140,8 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
             blockers[symbol] = issue["blocker"]
             details[symbol] = issue
             ledger["demotions"].append(dict(issue, key=symbol))
+        if lost:
+            run_metrics.record(metrics_dir, "fallback", phase="isolation", reason="demotion", functions=sorted(lost))
         exact.difference_update(lost)
         return bool(lost)
 
@@ -190,13 +194,14 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
                     continue
                 init = static_init.analyze(source, files, units, exact, plan, facts,
                                            original=original, effects=effects, definitions=defs)
-                if retract(init.blocked) or retract(_preflight(source, env, init.storage)):
+                if retract(init.blocked) or retract(_preflight(source, env, init.storage, metrics_dir)):
                     continue
             locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init)
             load_traps = sorted({item["object"] for item in init.entries.values()})
             with TemporaryDirectory() as temp:
                 output = Path(temp)
-                receipt = replay(dest, output, env)
+                with run_metrics.replay_trial(metrics_dir, "delivery", len(plan)):
+                    receipt = replay(dest, output, env)
                 if whole and receipt["sha256"] != rebuild.digest(source / "candidate.so"):
                     raise ValueError("交付工程与整库终审结果不一致")
                 try:

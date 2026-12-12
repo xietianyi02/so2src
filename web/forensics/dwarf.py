@@ -1,0 +1,198 @@
+"""DWARF identity and source provenance shared by facts and target header selection.
+
+A DIE offset only has meaning with its CU and input identity. Paths from a
+line table are evidence, never permission to open an arbitrary host file.
+"""
+from functools import lru_cache
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
+import posixpath
+
+from dwarf_header_gen import RECORDS, attribute, spelling
+
+
+def ref(die):
+    return dict(cu=die.cu.cu_offset, die=die.offset)
+
+
+def uid(die):
+    return f"{die.cu.cu_offset:x}:{die.offset:x}"
+
+
+def chain(die):
+    """Instance -> abstract subprogram -> declaration, with cycle detection."""
+    seen = set()
+    while die is not None:
+        identity = uid(die)
+        if identity in seen:
+            raise ValueError("cyclic DWARF origin " + identity)
+        seen.add(identity)
+        yield die
+        die = next((die.get_DIE_from_attribute(k) for k in ("DW_AT_abstract_origin", "DW_AT_specification")
+                    if k in die.attributes), None)
+
+
+def inherited(die, name, default=None):
+    for node in chain(die):
+        if "DW_AT_" + name in node.attributes:
+            return attribute(node, name)
+    return default
+
+
+def target(die):
+    return next((node.get_DIE_from_attribute("DW_AT_type") for node in chain(die)
+                 if "DW_AT_type" in node.attributes), None)
+
+
+def scopes(die):
+    parents = []
+    node = die.get_parent()
+    while node and node.tag not in ("DW_TAG_compile_unit", "DW_TAG_type_unit"):
+        if node.tag in RECORDS | {"DW_TAG_namespace", "DW_TAG_subprogram"}:
+            parents.append(node)
+        node = node.get_parent()
+    return list(reversed(parents))
+
+
+def qualified(die):
+    return "::".join(spelling(d, "<anonymous>") for d in [*scopes(die), die])
+
+
+def text(value):
+    return value.decode(errors="replace") if isinstance(value, bytes) else str(value or "")
+
+
+def linkage(die):
+    return text(inherited(die, "linkage_name") or inherited(die, "MIPS_linkage_name"))
+
+
+def template_arguments(die):
+    for node in chain(die):
+        args = []
+        for arg in node.iter_children():
+            if arg.tag not in ("DW_TAG_template_type_param", "DW_TAG_template_value_param",
+                                "DW_TAG_GNU_template_parameter_pack"):
+                continue
+            typ = target(arg)
+            item = dict(parameter=spelling(arg), **ref(arg))
+            if typ:
+                item.update(type=qualified(typ), typeRef=ref(typ))
+            value = attribute(arg, "const_value")
+            if isinstance(value, (int, bytes)):
+                item["value"] = value if isinstance(value, int) else text(value)
+            args.append(item)
+        if args:
+            return args
+    return []
+
+
+def role(declaration):
+    """Use record ownership, not a mangled-name substring, to identify lifetimes."""
+    owner = declaration.get_parent()
+    if owner and owner.tag in RECORDS:
+        name, record = spelling(declaration), spelling(owner).partition("<")[0]
+        if record and name == "~" + record:
+            return "destructor"
+        if record and name == record:
+            return "constructor"
+        return "method"
+    return "function"
+
+
+def header_roots(profile):
+    """Only catalogued target search roots can supply a file witness."""
+    for kind in ("cxxIncludes", "includes"):
+        for origin, rel in profile.get(kind, ()):
+            key = "root" if origin == "toolchain" else "sysroot"
+            if profile.get(key):
+                p = (Path(profile[key]) / rel).resolve()
+                yield kind, p
+    for root in profile.get("targetIncludeRoots", ()):
+        path = Path(root).resolve()
+        if path.is_dir() and path != Path(path.anchor):
+            yield "includes", path
+    if profile.get("sysroot"):
+        yield "includes", (Path(profile["sysroot"]) / "usr/include").resolve()
+
+
+class SourceFiles:
+    def __init__(self, dwarf, profile=None):
+        self.dwarf = dwarf
+        self.roots = tuple(dict.fromkeys(header_roots(profile or {})))
+        self.tables = {}
+        self.witness = lru_cache(maxsize=4096)(self._witness)
+
+    def file(self, die, index):
+        if type(index) is not int:
+            return None
+        cu = die.cu
+        if cu.cu_offset not in self.tables:
+            self.tables[cu.cu_offset] = self.dwarf.line_program_for_CU(cu)
+        program = self.tables[cu.cu_offset]
+        if program is None:
+            return None
+        shift = int(cu["version"] < 5)
+        entries = program["file_entry"]
+        if not 0 <= index - shift < len(entries):
+            return None
+        entry = entries[index - shift]
+        folder = text(attribute(cu.get_top_DIE(), "comp_dir"))
+        directory = entry.dir_index - shift
+        dirs = program["include_directory"]
+        if 0 <= directory < len(dirs):
+            folder = posixpath.join(folder, text(dirs[directory]))
+        elif directory != -1:
+            return None
+        return posixpath.normpath(posixpath.join(folder, text(entry.name)))
+
+    def _witness(self, path):
+        if not path or "\0" in path:
+            return None
+        parts = PurePosixPath(path).parts
+        # A producer can have a different build root. Require the target
+        # include tree suffix (including the ABI version for C++ headers).
+        for kind, root in self.roots:
+            anchor = root.parts
+            if "include" in anchor:
+                n = len(anchor) - 1 - anchor[::-1].index("include")
+                if n and anchor[n-1] == "usr" and kind != "cxxIncludes":
+                    n -= 1
+                if n == len(anchor) - 1:
+                    # "include/foo.h" alone can just as well be a local project header.
+                    n = 0
+                anchor = anchor[n:]
+            else:
+                anchor = anchor[-2:]
+            for i in range(len(parts) - len(anchor), -1, -1):
+                if tuple(parts[i:i+len(anchor)]) != anchor:
+                    continue
+                rel = PurePosixPath(*parts[i+len(anchor):])
+                if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                    continue
+                try:
+                    candidate = (root / rel).resolve()
+                    if (candidate.is_relative_to(root) and candidate.is_file()
+                            and candidate.stat().st_size <= 16 << 20):
+                        return dict(path=str(rel), root=kind, sha256=sha256(candidate.read_bytes()).hexdigest())
+                except (OSError, RuntimeError):
+                    continue
+        return None
+
+    def declaration(self, die):
+        history = list(chain(die))
+        decl = history[-1]
+        origin = next((d for d in history if "DW_AT_decl_file" in d.attributes), decl)
+        filename = self.file(origin, attribute(origin, "decl_file"))
+        witness = self.witness(filename)
+        namespaces = [spelling(p) for p in scopes(decl) if p.tag == "DW_TAG_namespace"]
+        path = "/" + (filename or "").lstrip("/")
+        system = bool(witness or any(part in path for part in ("/usr/include/", "/include/c++/", "/lib/clang/")))
+        if not filename:
+            provenance = "unknown"
+        elif system:
+            provenance = ("standard-library" if namespaces and namespaces[0] in ("std", "__gnu_cxx")
+                          else "system")
+        else:
+            provenance = "project"
+        return dict(file=filename, line=attribute(origin, "decl_line"), namespace=namespaces,
+                    origin=provenance, targetHeader=witness, declaration=ref(decl))

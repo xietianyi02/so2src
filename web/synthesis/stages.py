@@ -345,6 +345,8 @@ class SourceStages:
                 agent = " · ".join(filter(None, [model_call.get("provider", "OpenAI Codex"), model_call["model"], model_call.get("auth")]))
             except ValueError as exc:
                 model_call["accepted"] = False
+                run_metrics.record(work, "fallback", phase="repair" if previous else "definitions",
+                                   reason="source-rejected")
                 note = "模型候选未通过源码检查，使用反编译证据。" + str(exc)
                 if not all(u["code"] for u in requested):
                     return dict(status="partial", halt=True, reason=note), dict(

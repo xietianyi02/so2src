@@ -455,7 +455,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
     mapping = source_map(prior, units, language)
     reusable_objects = all((prior / tu["object"]).is_file() for tu in project)
 
-    def measure(source, options, target=None, *, baseline=None):
+    def measure(source, options, target=None, *, baseline=None, phase="repair"):
         with TemporaryDirectory(dir=out) as temporary:
             folder = Path(temporary)
             project_layout.materialize(folder, source, project)
@@ -483,7 +483,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
                     if (prior / dep).is_file():
                         shutil.copyfile(prior / dep, folder / dep)
             if place_inputs:
-                logs = runner.build_files(*args, stage="object", project=project, metrics_dir=work)
+                logs = runner.build_files(*args, stage="object", project=project, metrics_dir=work, measurement_phase=phase)
                 if logs[-1]["code"]:
                     return None, logs[-1]["stderr"][-1800:]
                 if not placement.place(original, folder, project, options):
@@ -500,13 +500,14 @@ def _repair_snapshot(runner, state, info, prior, raw):
                             depfile = Path(obj).with_suffix(".d")
                             if (prior / depfile).is_file():
                                 shutil.copyfile(prior / depfile, folder / depfile)
-                logs = runner.build_files(*args, stage="object", project=project, target_object=target_object, metrics_dir=work)
+                logs = runner.build_files(*args, stage="object", project=project, target_object=target_object,
+                                          metrics_dir=work, measurement_phase=phase)
                 if logs[-1]["code"]:
                     return None, logs[-1]["stderr"][-1800:]
                 objects = obj_verify.probe(original, folder / "candidate.o", units, frozen | {target})
                 broken = sorted(n for n in frozen if not objects.get(n, {}).get("object_exact"))
                 if broken:
-                    run_metrics.record(work, "frozen", functions=broken, stage="object", turn=turn)
+                    run_metrics.record(work, "frozen", phase=phase, functions=broken, stage="object", turn=turn)
                     return None, dict(stage="object", brokenFrozen=broken)
                 body = objects.get(target)
                 if baseline is not None and not body:
@@ -517,7 +518,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
                         return None, dict(trial_quality, stage="object")
                 # An unpaired target may still have measurable linked instructions.
             stage = "link" if target is not None or place_inputs or link_only else "full"
-            logs = runner.build_files(*args, stage=stage, project=project, metrics_dir=work)
+            logs = runner.build_files(*args, stage=stage, project=project, metrics_dir=work, measurement_phase=phase)
             if logs[-1]["code"]:
                 return None, logs[-1]["stderr"][-1800:]
             report = compare_with_functions(
@@ -528,7 +529,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
             )
             exact = {u["key"] for u in report["units"] if u.get("object_exact")}
             if frozen - exact:
-                run_metrics.record(work, "frozen", functions=sorted(frozen - exact), stage="linked", turn=turn)
+                run_metrics.record(work, "frozen", phase=phase, functions=sorted(frozen - exact), stage="linked", turn=turn)
                 return None, dict(stage="linked", brokenFrozen=sorted(frozen - exact))
             if report["exact"]:
                 from elf_verify import load_data_checks
@@ -618,7 +619,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
                     run_metrics.record(work, "localTrial", turn=turn, function=name, operator=operator,
                                        hypothesis=label, step=len(steps) + 1, input=index["sha256"],
                                        candidate=updated["sha256"], before=score)
-                    report, error = measure(trial, config, target=name, baseline=score)
+                    report, error = measure(trial, config, target=name, baseline=score, phase="local")
                     if report:
                         after = next(u for u in report["units"] if u["key"] == name)
                         summary = quality(after)

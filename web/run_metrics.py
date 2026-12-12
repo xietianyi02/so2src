@@ -1,6 +1,7 @@
 """Job-local append-only measurements. Snapshots never count graph events or cached replies."""
 
 from collections import Counter
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -11,7 +12,10 @@ from uuid import uuid4
 _lock = Lock()
 FIELDS = ("modelCalls", "totalTokens", "compileTrials", "elapsedSeconds", "frozenRegressions",
           "inputTokens", "outputTokens", "cachedInputTokens", "unknownUsageCalls",
-          "frozenRegressionTrials", "localTrials", "localAccepted", "linkOnlyTrials", "reusedFrontendErrors")
+          "frozenRegressionTrials", "localTrials", "localAccepted", "linkOnlyTrials", "reusedFrontendErrors",
+          "uncachedInputTokens", "W", "interfaceUnfrozen", "preprocessTrials", "replayTrials", "fallbacks",
+          "compiledUnits", "preprocessedUnits", "successfulLinks", "failedActions")
+PHASES = ("interface", "definitions", "local", "repair", "isolation")
 
 
 def enabled():
@@ -119,10 +123,12 @@ def requests(work, activity, *, running):
             receipt = token_counts(usage_row.get("inputTokens"), usage_row.get("outputTokens"),
                                    usage_row.get("cachedInputTokens", 0))
         # Only diagnostic metadata, never the raw response or error text.
-        data = {k: entry[k] for k in ("state", "model", "provider", "phase", "file", "lookupRound",
+        data = {k: entry[k] for k in ("requestId", "state", "model", "provider", "phase", "file", "lookupRound",
                 "attempt", "time", "started", "elapsedSeconds", "timeoutSeconds", "functions") if k in entry}
         if receipt is not None:
-            data.update(receipt)
+            uncached = receipt["inputTokens"] - receipt["cachedInputTokens"]
+            data.update(receipt, uncachedInputTokens=uncached, W=uncached + 4 * receipt["outputTokens"],
+                        totalTokens=receipt["inputTokens"] + receipt["outputTokens"])
         yield data
 
 
@@ -144,6 +150,65 @@ def billing_groups(calls):
     return list(groups.values())
 
 
+def _phase(row):
+    phase = row.get("phase")
+    if phase in PHASES:
+        return phase
+    if phase in ("skeleton", "abi-probe", "repair-interface"):
+        return "interface"
+    if row.get("kind") in ("localTrial", "localAccepted", "localDecision"):
+        return "local"
+    if phase == "initializer-preamble" or row.get("kind") in ("frozen", "interfaceUnfrozen"):
+        return "repair"
+    return "definitions"
+
+
+@contextmanager
+def replay_trial(work, purpose, units):
+    """Meter independent rebuilds at the caller. The verifier consumes no scheduling data."""
+    result = {"ok": True}
+    try:
+        yield result
+    except BaseException:
+        result["ok"] = False
+        raise
+    finally:
+        record(work, "replay", phase="isolation", purpose=purpose, units=units, ok=result["ok"])
+
+
+def _totals(activity, calls):
+    counts = Counter(r["kind"] for r in activity if "kind" in r)
+    known = [v for v in calls if "inputTokens" in v]
+    pending = sum(c["state"] == "pending" for c in calls)
+    missing = len(calls) - len(known)
+    tokens = {k: sum(v[k] for v in known) for k in
+              ("inputTokens", "outputTokens", "cachedInputTokens", "uncachedInputTokens")}
+    broken = [r for r in activity if r.get("kind") == "frozen"]
+    total = tokens["inputTokens"] + tokens["outputTokens"]
+    # An action can compile several TUs or stop at the first diagnostic.
+    # Count launched scripts separately from completed TU outputs. Replays
+    # do not inflate the legacy compileTrials or linkOnlyTrials counters.
+    complete = [r for r in activity if r.get("ok") and r.get("kind") in ("execution", "replay")]
+    return dict(modelCalls=len(calls), pendingCalls=pending, missingUsageCalls=missing - pending,
+                atlasCalls=sum((v.get("lookupRound") or 1) > 1 for v in calls),
+                retryCalls=sum((v.get("attempt") or 1) > 1 for v in calls),
+                totalTokens=None if missing else total, reportedTokens=total, **tokens,
+                W=None if missing else sum(v["W"] for v in known), unknownUsageCalls=missing,
+                preprocessTrials=counts["preprocess"], compileTrials=counts["object"] + counts["full"],
+                linkOnlyTrials=counts["link"], replayTrials=counts["replay"],
+                preprocessedUnits=sum(r["units"] for r in complete if r.get("stage") == "preprocess"),
+                compiledUnits=sum(r["units"] for r in complete if r.get("stage") != "preprocess"),
+                successfulLinks=sum(r.get("stage") in ("link", "full") or r["kind"] == "replay"
+                                    for r in complete),
+                failedActions=sum(r.get("ok") is False and r.get("kind") in ("execution", "replay")
+                                  for r in activity),
+                fallbacks=counts["fallback"], interfaceUnfrozen=counts["interfaceUnfrozen"],
+                reusedFrontendErrors=counts["reusedFrontendError"],
+                frozenRegressions=sum(len(r["functions"]) for r in broken),
+                frozenRegressionTrials=len(broken), localTrials=counts["localTrial"],
+                localAccepted=counts["localAccepted"])
+
+
 def snapshot(work, *, finish=False, details=False, running=True):
     activity = list(_rows(work / "activity.jsonl"))
     starts = [r for r in activity if r.get("kind") == "start"]
@@ -151,25 +216,11 @@ def snapshot(work, *, finish=False, details=False, running=True):
         return None  # Historical jobs did not record trials or an accurate start.
     first = starts[0]
     calls = list(requests(work, activity, running=running and not finish))
-    counts = Counter(r.get("kind") for r in activity)
-    known = [v for v in calls if "inputTokens" in v]
-    pending = sum(c["state"] == "pending" for c in calls)
-    missing = len(calls) - len(known)
-    tokens = {k: sum(v[k] for v in known) for k in ("inputTokens", "outputTokens", "cachedInputTokens")}
-    broken = [r for r in activity if r.get("kind") == "frozen"]
     elapsed = round(max(0, time() - first["time"]), 3)
-    total = tokens["inputTokens"] + tokens["outputTokens"]
-    result = dict(schema=2, toolFirst=first["toolFirst"], modelCalls=len(calls),
-                  pendingCalls=pending, missingUsageCalls=missing - pending,
-                  uncachedInputTokens=tokens["inputTokens"] - tokens["cachedInputTokens"],
-                  billingGroups=billing_groups(calls),
-                  totalTokens=None if missing else total, reportedTokens=total, **tokens,
-                  unknownUsageCalls=missing, elapsedSeconds=elapsed,
-                  compileTrials=counts["object"] + counts["full"], linkOnlyTrials=counts["link"],
-                  reusedFrontendErrors=counts["reusedFrontendError"],
-                  frozenRegressions=sum(len(r["functions"]) for r in broken),
-                  frozenRegressionTrials=len(broken), localTrials=counts["localTrial"],
-                  localAccepted=counts["localAccepted"],
+    result = dict(schema=2, toolFirst=first["toolFirst"], **_totals(activity, calls),
+                  elapsedSeconds=elapsed, billingGroups=billing_groups(calls),
+                  byPhase={phase: _totals([r for r in activity if _phase(r) == phase],
+                                           [c for c in calls if _phase(c) == phase]) for phase in PHASES},
                   localOutcomes=dict(Counter(r["reason"] for r in activity if r.get("kind") == "localDecision")),
                   localOperators=dict(Counter(r.get("operator", "legacy") for r in activity
                                               if r.get("kind") == "localTrial")))
@@ -208,6 +259,14 @@ def aggregate(rows):
         totals["billingGroups"] = [g for m in items for g in m.get("billingGroups", [])]
         totals["pendingCalls"] = sum(m.get("pendingCalls", 0) for m in items)
         totals["missingUsageCalls"] = sum(m.get("missingUsageCalls", m.get("unknownUsageCalls", 0)) for m in items)
+        if all("byPhase" in m for m in items):
+            totals["byPhase"] = {}
+            for phase in PHASES:
+                combined = {}
+                for key in _totals((), ()):
+                    values = [m["byPhase"].get(phase, {}).get(key) for m in items]
+                    combined[key] = sum(values) if None not in values else None
+                totals["byPhase"][phase] = combined
     return totals
 
 

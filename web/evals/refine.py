@@ -150,6 +150,10 @@ class DraftRunner(Runner):
             raise ValueError("本次取证与草稿的编译单元或函数归属不一致")
         source = project_layout.draft(self.draft)
         digest = project_layout.fingerprint(source)
+        inputs = dict(schema=1, mode="offline-draft-replay", originalSha256=info["sha256"],
+                      archiveSha256=self.archive_digest, draftSha256=digest,
+                      projectSha256=rebuild.digest(self.draft / "project.json"),
+                      draftFiles=project_layout.versions(source), helperFiles={})
         # Re-run header inference. Keep the exact archived inputs separately
         # from the bytes actually compiled under the current evidence.
         source = {**project_layout.headers(project), **{tu["source"]: source[tu["source"]] for tu in project}}
@@ -159,6 +163,7 @@ class DraftRunner(Runner):
             helper = self.draft / helper_name(tu["object"], "c++")
             if helper.is_file() and not helper.is_symlink():
                 name = tu["source"]
+                inputs["helperFiles"][helper.name] = rebuild.digest(helper)
                 source[name] = restore_imports(source[name].decode(), helper.read_text()).encode()
         out = self.attempt(s, 1)
         out.mkdir()
@@ -170,18 +175,22 @@ class DraftRunner(Runner):
         else:
             names = read_json(self.draft / "units.json")
         write_json(out / "units.json", names)
+        inputs.update(compiledSha256=project_layout.fingerprint(source), compiledFiles=project_layout.versions(source),
+                      translationUnits=[t["source"] for t in project], units=names)
+        write_json(self.folder(s) / "draft-input.json", inputs)
         return dict(turn=1, language=info["language"], opt="-O2"), dict(
             agent="离线复用历史草稿", draftSha256=digest, sha256=project_layout.fingerprint(source), functions=names
         )
 
 
-def _run(draft, out, original, *, from_archive=False):
+def _run(draft, out, original, *, archive_digest=None):
     out.mkdir(parents=True)
     os.environ["SO2SRC_SOURCE_MODE"] = "evidence"
     workspace = Workspace(out, out)
     runner = DraftRunner(workspace)
     runner.draft = draft
-    runner.from_archive = from_archive
+    runner.from_archive = archive_digest is not None
+    runner.archive_digest = archive_digest
     with original.open("rb") as stream:
         item = workspace.import_file(original.name, stream, original.stat().st_size)
     workspace.create_batch(dict(name=draft.name, start=True, libs=[item["id"]]))
@@ -196,7 +205,7 @@ def refine(draft, out, original=None):
             raise ValueError("原始 ELF 与归档复验摘要不一致")
         with TemporaryDirectory() as folder:
             archive_sources(draft, Path(folder))
-            return _run(Path(folder), out, original, from_archive=True)
+            return _run(Path(folder), out, original, archive_digest=rebuild.digest(draft))
     original = draft.parent / "original.so"
     if rebuild.digest(original) != read_json(draft.parent / "index.json")["sha256"]:
         raise ValueError("原始 ELF 与草稿索引不一致")

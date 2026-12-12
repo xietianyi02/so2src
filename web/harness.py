@@ -1,6 +1,7 @@
 """Run the workbench on pinned ELF inputs, export source, rebuild it and audit every instruction."""
 
 import argparse
+import dependency_graph
 import local_search
 import model_agent
 import run_metrics
@@ -99,7 +100,10 @@ def run_case(case, output, workspace, runner, completed_job=None):
         )
         run = runner.root / job["id"]
         result["metrics"] = run_metrics.read(run)
-        for ledger in ("activity.jsonl", "model-calls.jsonl", "metrics.json", "function-evidence.json", "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json", "provider-types.json"):
+        for ledger in ("activity.jsonl", "model-calls.jsonl", "metrics.json", "function-evidence.json",
+                       "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json",
+                       "provider-types.json", "index.json", "dependency-graph.json", "schedule.jsonl",
+                       "draft-input.json"):
             if (run/ledger).exists():
                 shutil.copyfile(run/ledger, output/ledger)
         if (run / "report.json").exists():
@@ -266,6 +270,8 @@ def main():
     web = Path(__file__).resolve().parent
     modules = [
         "executor.py",
+        "dependency_graph.py",
+        "evals/refine.py",
         "run_metrics.py",
         "run_progress.py",
         "model_context.py",
@@ -314,6 +320,8 @@ def main():
         dict(
             started=datetime.now(timezone.utc).isoformat(),
             toolFirst=run_metrics.enabled(),
+            scheduler=dependency_graph.scheduler(),
+            graphVersion=dependency_graph.VERSION,
             sourceMode="evidence" if offline else model_agent.provider(),
             localTrialsPerFunction=local_search.budget() if run_metrics.enabled() else 0,
             model=None if offline else model_agent.configuration()[1],

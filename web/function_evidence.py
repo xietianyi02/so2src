@@ -1,15 +1,17 @@
 """Correlate call PCs with DWARF lines, inline instances and Itanium LSDA ranges."""
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
+from collections import defaultdict
 from io import BytesIO
 from pathlib import Path
 
 from elftools.common.exceptions import ELFError, DWARFError
 from elftools.elf.elffile import ELFFile
 from elftools.dwarf.callframe import FDE
-from iced_x86 import Decoder, FlowControl, Mnemonic
+from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind
 
 from dwarf_header_gen import attribute, spelling
+from forensics import dwarf as debug
 from init_evidence import Addresses
 from project_layout import ranges
 
@@ -81,15 +83,23 @@ def parse_lsda(data, base, size):
     return sites
 
 
-def _target(ins, index):
-    if ins.is_ip_rel_memory_operand:
-        dest = ins.ip_rel_memory_address
-    elif ins.flow_control == FlowControl.CALL:
+def _transfer(ins, index, tail, slots):
+    direct = ins.flow_control in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH)
+    kind = "tail" if tail else "call"
+    row = dict(pc=hex(ins.ip), kind=kind, indirect=not direct)
+    if direct:
         dest = ins.near_branch_target
+        info = index.describe(dest)
+        row.update(encoding="plt" if info.get("plt") else "direct", targetPc=hex(dest),
+                   target=info.get("plt") or info.get("symbol") or hex(dest))
+        if info.get("plt") and len(slots[info["plt"]]) == 1:
+            row["relocation"] = slots[info["plt"]][0]
+    elif ins.is_ip_rel_memory_operand and (name := index.describe(ins.ip_rel_memory_address).get("got")):
+        row.update(encoding="got", target=name, relocation=hex(ins.ip_rel_memory_address))
     else:
-        return "<indirect>"
-    ref = index.describe(dest)
-    return ref.get("plt") or ref.get("got") or ref.get("symbol") or hex(dest)
+        row.update(encoding="indirect", target="<indirect>",
+                   operand="register" if ins.op0_kind == OpKind.REGISTER else "memory")
+    return row
 
 
 def _cleanup(start, instructions, calls):
@@ -138,22 +148,34 @@ def scope_tree(pads):
     return dict(nodes=nodes, groups=groups)
 
 
-def _lines(dwarf, records, pcs):
+def _protected(entry, spans):
+    def inside(pc):
+        return any(a <= pc < b for a, b in spans)
+    sites = [i for i, row in enumerate(entry.get("callSites", ()))
+             if any(lo < int(row["end"], 16) and int(row["start"], 16) < hi for lo, hi in spans)]
+    scope = entry.get("scopeTree", {})
+    groups = [i for i, row in enumerate(scope.get("groups", ()))
+              if inside(int(row["landingPad"], 16)) or set(sites).intersection(row["callSiteIndices"])]
+    nodes = [i for i, row in enumerate(scope.get("nodes", ())) if inside(int(row["pc"], 16))]
+    return dict(lsda=entry.get("lsda"), callSites=sites, scopeGroups=groups, scopeNodes=nodes,
+                landingPads=[scope["groups"][i]["landingPad"] for i in groups])
+
+
+def _lines(dwarf, records, units, result, definitions, instances, profile, unresolved):
+    pcs = sorted(records)
+    files = debug.SourceFiles(dwarf, profile)
+    sizes = {u["address"]: u["size"] for u in units}
+    starts = sorted(sizes)
     for cu in dwarf.iter_CUs():
         program = dwarf.line_program_for_CU(cu)
-        if not program:
-            continue
-        files = program["file_entry"]
+        top = cu.get_top_DIE()
+
         def filename(idx):
-            if idx is None:
-                return None
-            idx -= int(cu["version"] < 5)
-            if 0 <= idx < len(files):
-                return Path(files[idx].name.decode(errors="replace")).name
-            return None
+            path = files.file(top, idx)
+            return Path(path).name if path else None
 
         previous = None
-        for entry in program.get_entries():
+        for entry in program.get_entries() if program else ():
             state = entry.state
             if state is None:
                 continue
@@ -164,27 +186,79 @@ def _lines(dwarf, records, pcs):
         for die in cu.iter_DIEs():
             if die.tag != "DW_TAG_inlined_subroutine":
                 continue
-            origin = die.get_DIE_from_attribute("DW_AT_abstract_origin") if attribute(die, "abstract_origin") is not None else die
-            for lo, hi in ranges(die, dwarf):
+            history = list(debug.chain(die))
+            origin = history[-1]
+            key = debug.uid(origin)
+            if key not in definitions:
+                definitions[key] = dict(**files.declaration(die), name=spelling(origin),
+                    qualified=debug.qualified(origin), linkage=debug.linkage(die),
+                    role=debug.role(origin), templateArguments=debug.template_arguments(die))
+            spans = [(lo, hi) for lo, hi in ranges(die, dwarf) if lo < hi]
+            owners = {}
+            site = attribute(die, "call_file")
+            instance = debug.uid(die)
+            for lo, hi in spans:
                 for pc in pcs[bisect_left(pcs, lo):bisect_left(pcs, hi)]:
                     records[pc].setdefault("inline", []).append(dict(
-                        name=spelling(origin), file=filename(attribute(die, "call_file")),
-                        line=attribute(die, "call_line"), start=hex(lo), end=hex(hi)))
+                        name=spelling(origin), file=filename(site), line=attribute(die, "call_line"),
+                        start=hex(lo), end=hex(hi), definition=key, instance=instance))
+                # No call opcode is required. For example, a fully inlined
+                # destructor may only contain a store on the exception path.
+                pos = max(0, bisect_right(starts, lo) - 1)
+                cursor = lo
+                for base in starts[pos:bisect_left(starts, hi)]:
+                    a, b = max(lo, base), min(hi, base + sizes[base])
+                    if a >= b:
+                        continue
+                    if cursor < a:
+                        unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, a]))
+                    cursor = max(cursor, b)
+                    owners.setdefault(base, []).append((a, b))
+                if cursor < hi:
+                    unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, hi]))
+            if not spans or len(history) == 1:
+                unresolved.append(dict(instance=instance, reason="missing-range" if not spans else "unknown-origin"))
+            callers = {}
+            for base, clipped in owners.items():
+                addr = hex(base)
+                entry = result.setdefault(addr, dict(calls=[], tails=[]))
+                entry.setdefault("inlineInstances", []).append(instance)
+                callers[addr] = dict(ranges=clipped, **_protected(entry, clipped))
+            parent = die.get_parent()
+            path = []
+            while parent and parent.tag != "DW_TAG_compile_unit":
+                if parent.tag in ("DW_TAG_inlined_subroutine", "DW_TAG_subprogram"):
+                    path.append(debug.uid(parent))
+                parent = parent.get_parent()
+            instances[instance] = dict(definition=key, originChain=[debug.ref(d) for d in history],
+                callFile=files.file(die, site), callLine=attribute(die, "call_line"),
+                callChain=path[::-1], ranges=spans, callers=callers)
 
 
-def collect(path, units):
+def collect(path, units, *, profile=None):
     result, records, notes = {}, {}, []
+    definitions, instances, unresolved, frames = {}, {}, [], {}
     with Path(path).open("rb") as stream:
         elf = ELFFile(stream)
         dwarf = elf.get_dwarf_info(follow_links=False)
         index = Addresses(elf)
+        slots = defaultdict(list)
+        for va, rel in index.image.relocations[None].items():
+            if rel and rel.kind in (6, 7):
+                slots[rel.name].append(hex(va))
         table = elf.get_section_by_name(".gcc_except_table")
         pointers = {}
         errors = (ELFError, DWARFError, KeyError, ValueError, IndexError, TypeError, AssertionError)
-        if table and dwarf.has_EH_CFI():
+        if dwarf.has_EH_CFI():
             try:
-                pointers = {f["initial_location"]: (f.lsda_pointer, f["address_range"])
-                            for f in dwarf.EH_CFI_entries() if isinstance(f, FDE) and f.lsda_pointer}
+                for f in dwarf.EH_CFI_entries():
+                    if not isinstance(f, FDE):
+                        continue
+                    base = f["initial_location"]
+                    frames[hex(base)] = dict(offset=f.offset, cie=f.cie.offset, size=f["address_range"],
+                                              order=len(frames), lsda=f.lsda_pointer)
+                    if table and f.lsda_pointer:
+                        pointers[base] = f.lsda_pointer, f["address_range"]
             except errors as exc:
                 notes.append("CFI: " + str(exc)[:160])
         addresses = sorted({ptr for ptr, _ in pointers.values()})
@@ -197,12 +271,21 @@ def collect(path, units):
                 continue
             raw = index.image.data(sec)[off:off + u["size"]]
             insns = {i.ip: i for i in Decoder(64, raw, ip=base)}
-            calls = {pc: _target(i, index) for pc, i in insns.items() if i.mnemonic == Mnemonic.CALL}
-            rows = []
-            for pc, name in calls.items():
-                records[pc] = dict(pc=hex(pc), target=name)
-                rows.append(records[pc])
-            entry = dict(calls=rows)
+            calls, rows, tails = {}, [], []
+            for pc, ins in insns.items():
+                tail = (ins.flow_control == FlowControl.UNCONDITIONAL_BRANCH
+                        and not base <= ins.near_branch_target < base + u["size"])
+                if not tail and ins.mnemonic != Mnemonic.CALL and ins.flow_control != FlowControl.INDIRECT_BRANCH:
+                    continue
+                # Unresolved indirect jumps might also be switch dispatch.
+                tail = tail or ins.flow_control == FlowControl.INDIRECT_BRANCH
+                row = records[pc] = _transfer(ins, index, tail, slots)
+                if tail:
+                    tails.append(row)
+                else:
+                    calls[pc] = row["target"]
+                    rows.append(row)
+            entry = dict(calls=rows, tails=tails)
             if base in pointers:
                 pointer, size = pointers[base]
                 pos = pointer - table["sh_addr"]
@@ -221,11 +304,12 @@ def collect(path, units):
                     entry["scopeTree"] = scope_tree(entry["landingPads"])
                 except errors as exc:
                     notes.append(f"LSDA {base:#x}: {str(exc)[:160]}")
-            if rows or "lsda" in entry:
+            if rows or tails or "lsda" in entry:
                 result[hex(base)] = entry
-        if records and elf.has_dwarf_info(strict=True):
+        if elf.has_dwarf_info(strict=True):
             try:
-                _lines(dwarf, records, sorted(records))
+                _lines(dwarf, records, units, result, definitions, instances, profile, unresolved)
             except errors as exc:
                 notes.append("DWARF: " + str(exc)[:160])
-    return dict(functions=result, notes=notes)
+    return dict(functions=result, frames=frames, notes=notes, inlineDefinitions=definitions,
+                inlineInstances=instances, unresolved=unresolved)

@@ -1,0 +1,245 @@
+"""Concrete DWARF type constraints and distinctly labelled access hypotheses."""
+
+from collections import defaultdict
+
+import dependency_graph as graph
+from dwarf_header_gen import RECORDS, QUALIFIERS, attribute, spelling
+from forensics import dwarf as debug
+from project_layout import ranges
+
+INDIRECT = {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}
+
+
+def type_id(die):
+    return "type:" + debug.uid(die)
+
+
+def reference(die):
+    return graph.source_ref("original.so", **debug.ref(die))
+
+
+def describe(die):
+    """Peel qualifiers, arrays and aliases without confusing pointees with values."""
+    path, seen = [], set()
+    while die and die.tag in QUALIFIERS | INDIRECT | {"DW_TAG_array_type", "DW_TAG_atomic_type"}:
+        uid = debug.uid(die)
+        if uid in seen:
+            raise ValueError("cyclic DWARF type " + uid)
+        seen.add(uid)
+        path.append(die.tag.removeprefix("DW_TAG_"))
+        die = debug.target(die)
+    via = any("DW_TAG_" + t in INDIRECT for t in path)
+    if not die:
+        return dict(name="void", indirect=via, modifiers=path)
+    base = dict(name=debug.qualified(die), indirect=via, modifiers=path, typeRef=debug.ref(die))
+    if die.tag in RECORDS:
+        base["record"] = type_id(die)
+    return base
+
+
+def _offset(die):
+    value = attribute(die, "data_member_location")
+    return value if type(value) is int else None
+
+
+def _method(die):
+    return dict(name=spelling(die), role=debug.role(die), linkage=debug.linkage(die),
+                virtuality=attribute(die, "virtuality"), artificial=bool(attribute(die, "artificial")),
+                parameters=[describe(debug.target(p)) for p in die.iter_children()
+                            if p.tag == "DW_TAG_formal_parameter" and not attribute(p, "artificial")],
+                **debug.ref(die))
+
+
+def _field(die, union):
+    typ = debug.target(die)
+    spec = describe(typ)  # Reject cyclic qualifier references before following them.
+    base = typ
+    while base and base.tag in QUALIFIERS:
+        base = debug.target(base)
+    offset = 0 if union else _offset(die)
+    bits = attribute(die, "bit_size")
+    width = attribute(base, "byte_size") if base else None
+    if base and base.tag in INDIRECT:
+        width = width or die.cu["address_size"]
+    start = attribute(die, "data_bit_offset")
+    if start is None and offset is not None:
+        if bits is None:
+            start = 8 * offset
+        else:
+            old = attribute(die, "bit_offset")
+            storage = attribute(die, "byte_size", width)
+            if isinstance(old, int) and isinstance(storage, int):
+                start = 8 * (offset + storage) - old - bits
+    return dict(name=spelling(die), byteOffset=offset, bitOffset=start, bits=bits, size=width,
+                type=spec, artificial=bool(attribute(die, "artificial")), **debug.ref(die))
+
+
+def _use(facts, spec, user, kind, source):
+    if "record" not in spec:
+        return
+    if spec["indirect"]:
+        requires = "forward-declaration"
+    elif kind in ("parameter", "return"):
+        requires = "by-value-abi"
+    else:
+        requires = "complete-layout"
+    facts.relate(spec["record"], user, kind, requires, source)
+
+
+def _record(facts, die, files):
+    size = attribute(die, "byte_size")
+    identifier = type_id(die)
+    concrete = type(size) is int and size > 0 and not attribute(die, "declaration")
+    node = dict(**debug.ref(die), tu=facts.by_cu.get(die.cu.cu_offset), name=spelling(die),
+                qualified=debug.qualified(die), tag=die.tag, size=size if concrete else None,
+                layout="dwarf-exact" if concrete else "unknown", alignment=attribute(die, "alignment"),
+                callingConvention=attribute(die, "calling_convention"), members=[], bases=[],
+                specialMembers=[], virtualMethods=[], templateArguments=debug.template_arguments(die),
+                **files.declaration(die))
+    facts.node(identifier, "TypeNode", reference(die), **node)
+    for child in die.iter_children():
+        if child.tag == "DW_TAG_inheritance":
+            typ = describe(debug.target(child))
+            node["bases"].append(dict(type=typ, offset=_offset(child),
+                                      virtual=bool(attribute(child, "virtuality")), **debug.ref(child)))
+        elif child.tag == "DW_TAG_member" and not attribute(child, "declaration"):
+            field = _field(child, die.tag == "DW_TAG_union_type")
+            node["members"].append(field)
+            start, bits, width = field["bitOffset"], field["bits"], field["size"]
+            end = (start + (bits if bits is not None else 8 * width)
+                   if type(start) is int and (type(bits) is int or type(width) is int) else None)
+            if concrete and end is not None and (start < 0 or end > 8 * size):
+                facts.nodes[identifier]["layout"] = "conflict"
+                facts.conflict(identifier, "member-exceeds-size", [reference(die), reference(child)],
+                               size=size, endBit=end)
+        elif child.tag == "DW_TAG_subprogram":
+            if debug.role(child) in ("constructor", "destructor"):
+                node["specialMembers"].append(_method(child))
+            if attribute(child, "virtuality"):
+                node["virtualMethods"].append(_method(child))
+
+
+def _signature(facts, die, dwarf, files):
+    pc_ranges = [(a, b) for a, b in ranges(die, dwarf) if a < b]
+    if not pc_ranges:
+        return
+    history = list(debug.chain(die))
+    decl = history[-1]
+    params, variadic = [], False
+    for parent in history:
+        for param in parent.iter_children():
+            if param.tag == "DW_TAG_formal_parameter":
+                params.append(dict(describe(debug.target(param)), nameInSource=debug.text(debug.inherited(param, "name")),
+                                   artificial=bool(debug.inherited(param, "artificial")), **debug.ref(param)))
+            elif param.tag == "DW_TAG_unspecified_parameters":
+                variadic = True
+        if params or variadic:
+            break
+    result = describe(debug.target(die))
+    sig = dict(result=result, parameters=params, variadic=variadic, qualified=debug.qualified(decl),
+               linkage=debug.linkage(die), role=debug.role(decl), **files.declaration(die))
+    for address, _ in pc_ranges:
+        dest = facts.by_address.get(address)
+        if not dest:
+            continue
+        fn = facts.nodes[dest]
+        other = fn.get("signature")
+        if other and other != sig:
+            facts.conflict(dest, "ambiguous-signature", [fn["signatureRef"], reference(die)])
+            continue
+        fn.update(signature=sig, signatureRef=reference(die))
+        for n, arg in enumerate(params):
+            _use(facts, arg, dest, "parameter", dict(reference(die), argument=n, parameterDie=arg["die"]))
+        _use(facts, result, dest, "return", reference(die))
+        if decl.get_parent() and decl.get_parent().tag in RECORDS:
+            owner = type_id(decl.get_parent())
+            fn["memberOf"] = owner
+            facts.relate(owner, dest, "method", "member-declaration", reference(decl))
+
+
+def collect(facts, dwarf, profile):
+    files = debug.SourceFiles(dwarf, profile)
+    by_name = defaultdict(list)
+    for cu in dwarf.iter_CUs():
+        for die in cu.iter_DIEs():
+            if die.tag in RECORDS:
+                _record(facts, die, files)
+                node = facts.nodes[type_id(die)]
+                if node["name"] and node["size"]:
+                    by_name[node["qualified"]].append(node)
+    for name, choices in by_name.items():
+        def layout(t):
+            fields = tuple((m["name"], m["bitOffset"], m["bits"], m["size"]) for m in t["members"])
+            return t["size"], t["alignment"], fields
+
+        if len({layout(t) for t in choices}) > 1:
+            # The individual measurements remain valid for their own CUs.
+            facts.conflict(None, "same-name-different-layout", [t["evidenceRef"] for t in choices],
+                           qualified=name, candidates=[t["id"] for t in choices])
+    for node in list(facts.nodes.values()):
+        if node["kind"] != "TypeNode":
+            continue
+        for kind, uses in (("field", node["members"]), ("base", node["bases"])):
+            for item in uses:
+                _use(facts, item["type"], node["id"], kind,
+                     graph.source_ref("original.so", cu=item["cu"], die=item["die"]))
+        for arg in node["templateArguments"]:
+            if "typeRef" in arg:
+                key = "type:{cu:x}:{die:x}".format(**arg["typeRef"])
+                if key in facts.nodes:
+                    # A template argument alone does not prove a by-value use.
+                    facts.relate(key, node["id"], "template-argument", "declaration", node["evidenceRef"])
+    globals_ = defaultdict(list)
+    for node in facts.nodes.values():
+        if node["kind"] == "GlobalInitNode" and node["role"] == "object":
+            for symbol in node["symbols"]:
+                globals_[symbol].append(node)
+    headers = {tu["source"]: tu["header"] for tu in facts.plan}
+    for cu in dwarf.iter_CUs():
+        if cu.cu_offset not in facts.by_cu:
+            continue
+        for die in cu.iter_DIEs():
+            if die.tag == "DW_TAG_subprogram":
+                _signature(facts, die, dwarf, files)
+            elif die.tag == "DW_TAG_variable" and "DW_AT_location" in die.attributes:
+                choices = globals_.get(debug.linkage(die) or spelling(die), ())
+                if len(choices) == 1 and not any(p.tag == "DW_TAG_subprogram" for p in debug.scopes(die)):
+                    obj, = choices
+                    owner = facts.by_cu[cu.cu_offset]
+                    obj.update(tu=owner, header=headers[owner], sourceDeclaration=files.declaration(die))
+                    _use(facts, describe(debug.target(die)), obj["id"], "global-value", reference(die))
+            elif die.tag == "DW_TAG_inlined_subroutine":
+                declaration = list(debug.chain(die))[-1]
+                parent = declaration.get_parent()
+                if parent and parent.tag in RECORDS and "inline:" + debug.uid(declaration) in facts.nodes:
+                    facts.relate(type_id(parent), "inline:" + debug.uid(declaration), "inline-owner",
+                                 "complete-layout", reference(die))
+
+
+def observations(facts, analysis):
+    """Do not merge a register-based lower bound into a DWARF record by name."""
+    for address, record in analysis.get("functions", {}).items():
+        owner = facts.by_address.get(int(address, 16))
+        if not owner:
+            continue
+        if record.get("truncated"):
+            facts.unresolved(owner, "truncated-analysis", graph.source_ref("analysis-evidence.json", address=address))
+        for layout in record.get("layouts", ()):
+            n, end = layout["argument"], 0
+            ref = graph.source_ref("analysis-evidence.json", address=address, argument=n)
+            observed, gaps = [], []
+            for f in layout["fields"]:
+                if f["offset"] > end:
+                    gaps.append([end, f["offset"]])
+                end = max(end, f["end"])
+                observed.append(dict(span=[f["offset"], f["end"]], ambiguous=f["ambiguous"],
+                                     pcs=[u["pc"] for u in f["uses"]]))
+            gaps.append([end, None])
+            candidate = facts.node(f"access:{address}:{n}", "TypeNode", ref, confidence="inferred",
+                                   layout="access-lower-bound", size=None, minBytes=layout["minBytes"],
+                                   unknownIntervals=gaps, observed=observed, tu=facts.nodes[owner]["tu"])
+            facts.relate(candidate, owner, "access", "diagnostic", ref, confidence="inferred")
+        if "signatureConflict" in record.get("triggers", ()):
+            facts.conflict(owner, "signature-arity", [facts.nodes[owner].get("signatureRef"),
+                           graph.source_ref("analysis-evidence.json", address=address)],
+                           dwarf=record.get("dwarfParameters"), hypothesis=record.get("kunaParameters"))
