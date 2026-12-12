@@ -1,58 +1,66 @@
 """Move a complete optional call into an inline helper with normal PLT semantics."""
 
-from collections import defaultdict
-import re
-
-from source_batches import parse
-from source_safety import walk
-
-
-DECL = re.compile(
-    rb"__attribute__\s*\(\s*\(\s*weak\s*\)\s*\)\s*void\s+([a-zA-Z_]\w*)\s*\(\s*(?:void\s*)?\)\s*;"
+from permuter.ast_edits import (
+    attribute,
+    canonical,
+    children,
+    direct_callee,
+    nodes,
+    snapshot,
+    span,
+    terminated,
+    unwrap,
 )
-CHECK = re.compile(rb"if\s*\(\s*([a-zA-Z_]\w*)\s*\)\s*\1\s*\(\s*\)\s*;")
 
 
-def sites(body, targets):
-    """Require explicit C linkage and exhaust every use with plain guarded calls."""
-    declarations, guards, blocks = defaultdict(list), defaultdict(list), defaultdict(list)
-    for node in walk(parse(body, "c++")):
-        if node.type == "declaration" and (match := DECL.fullmatch(node.text)):
-            parent = node.parent
-            linkage = False
-            while parent:
-                if parent.type == "linkage_specification" and parent.child_by_field_name("value").text == b'"C"':
-                    linkage = True
-                elif parent.type == "namespace_definition" and parent.child_by_field_name("name"):
-                    pass
-                elif parent.type != "declaration_list":
-                    break
-                parent = parent.parent
-            if linkage and parent and parent.type == "translation_unit":
-                declarations[match[1].decode()].append(node)
-        elif node.type == "if_statement" and (match := CHECK.fullmatch(node.text)):
-            guards[match[1].decode()].append(node)
-        elif node.type == "if_statement":
-            branch = node.child_by_field_name("consequence")
-            test = node.child_by_field_name("condition")
-            if not test or not branch or branch.type != "compound_statement":
-                continue
-            match = re.fullmatch(rb"\(\s*([a-zA-Z_]\w*)\s*\)", test.text)
-            if not match or match[1].decode() not in targets:
-                continue
-            calls = [child for child in branch.named_children
-                     if re.fullmatch(match[1] + rb"\s*\(\s*\)\s*;", child.text)]
-            if calls:
-                blocks[match[1].decode()].append((test, calls))
-    for name in sorted(targets & (guards.keys() | blocks.keys()) & declarations.keys()):
-        if len(declarations[name]) != 1:
+def sites(body, targets, tu, folder, profile):
+    """Account for every reference by declaration identity, including qualified calls."""
+    raw = body.encode()
+    roots, prefix = snapshot(body, tu, folder, profile)
+    all_nodes = list(nodes(roots))
+    for decl in all_nodes:
+        name = decl.get("mangledName")
+        if (decl.get("kind") != "FunctionDecl" or name not in targets or name != decl.get("name")
+                or canonical(decl) != "void ()" or not attribute(decl, "WeakAttr")
+                or decl.get("previousDecl") or any(n.get("previousDecl") == decl["id"] for n in all_nodes)):
             continue
-        count = len(re.findall(r"\b" + re.escape(name) + r"\b", body))
-        if count == 1 + 2 * len(guards[name]) + sum(1 + len(calls) for _, calls in blocks[name]):
-            yield name, declarations[name][0], guards[name], blocks[name]
+        bounds = span(decl, prefix, raw)
+        if not bounds or not (end := terminated(bounds[1], raw)):
+            continue
+        refs = {id(n) for n in all_nodes if n.get("referencedDecl", {}).get("id") == decl["id"]}
+        guards, blocks = [], []
+        for stmt in all_nodes:
+            if (stmt.get("kind") != "IfStmt" or stmt.get("hasInit") or stmt.get("hasVar")
+                    or stmt.get("isConstexpr") or stmt.get("isConsteval")):
+                continue
+            test, branch, *other = children(stmt)
+            ref = unwrap(test)
+            cond = span(test, prefix, raw)
+            if not cond or id(ref) not in refs or not span(ref, prefix, raw):
+                continue
+            block = branch.get("kind") == "CompoundStmt"
+            if not block and other:
+                continue
+            calls, used = [], set()
+            for item in children(branch) if block else (branch,):
+                callee = direct_callee(item)
+                if id(callee) not in refs or not span(callee, prefix, raw):
+                    continue
+                call = span(item, prefix, raw)
+                if call and (stop := terminated(call[1], raw)):
+                    calls.append((call[0], stop))
+                    used.add(id(callee))
+            if calls and (scope := span(stmt, prefix, raw)):
+                refs.difference_update(used | {id(ref)})
+                if block:
+                    blocks.append((cond, calls))
+                else:
+                    guards.append((scope[0], stop))
+        if not refs and (guards or blocks):
+            yield name, end, guards, blocks
 
 
-def trial(parts, project, old, new, config):
+def trial(parts, project, old, new, config, *, folder=None, profile=None):
     """For -fno-plt Blink TUs, leave the weak GOT test and PLT call in the same helper."""
     from layout_align import helper_name
 
@@ -78,10 +86,10 @@ def trial(parts, project, old, new, config):
         if "-fno-plt" not in flags or "-fplt" in flags:
             continue
         edits = []
-        for name, decl, calls, blocks in sites(body, targets):
+        for name, decl, calls, blocks in sites(body, targets, tu, folder, profile):
             wrapper = "so2src_optional_" + name
             source = helpers.get(helper, "")
-            if wrapper in body or wrapper in source or re.search(r"\b" + re.escape(name) + r"\b", source):
+            if wrapper in body or wrapper in source or name in source:
                 continue
             # Keeping just the test in the main TU makes Clang propagate
             # its non-PLT attribute to the imported declaration on inlining.
@@ -104,10 +112,10 @@ def trial(parts, project, old, new, config):
                 )
                 proto += f'extern "C" bool {test_fn}();\nextern "C" void {invoke}();\n'.encode()
                 for test, group in blocks:
-                    edits.append((test.start_byte, test.end_byte, f"({test_fn}())".encode()))
-                    edits.extend((call.start_byte, call.end_byte, f"{invoke}();".encode()) for call in group)
-            edits.append((decl.end_byte, decl.end_byte, proto))
-            edits.extend((call.start_byte, call.end_byte, (wrapper + "();").encode()) for call in calls)
+                    edits.append((*test, f"{test_fn}()".encode()))
+                    edits.extend((*call, f"{invoke}();".encode()) for call in group)
+            edits.append((decl, decl, proto))
+            edits.extend((*call, (wrapper + "();").encode()) for call in calls)
         raw = body.encode()
         for lo, hi, text in sorted(edits, reverse=True):
             raw = raw[:lo] + text + raw[hi:]

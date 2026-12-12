@@ -2,6 +2,8 @@
 
 [项目首页](../README.md) · [系统架构](../ARCHITECTURE.md) · [工作台配置](README.md#运行配置) · [工具链](TOOLCHAINS.md) · [评测](evals/README.md)
 
+开发、重构和评测以[架构优先与反过拟合原则](../agent.md#架构优先与反过拟合原则)为准。先用取证和差异账本确定问题层级，再改动对应模块。架构边界和当前调度顺序见[函数与布局修复](../ARCHITECTURE.md#函数与布局修复)。
+
 ## 按问题找代码
 
 | 问题 | 从哪里跟踪 | 核对什么 |
@@ -11,9 +13,10 @@
 | 为什么某个函数没有源码 | [输入与取证](forensics/stages.py) → [函数发现](function_discovery.py) → [翻译单元划分](project_layout.py) | `index.json` 的 `units`、`translationUnits` 和 `evidence.json` 中同一地址的记录 |
 | 哪一轮改动了源码 | [生成](synthesis/stages.py) → [模型请求](model_agent.py) → [适配器](synthesis/providers.py) | 单库事件、`source-checkpoints/`、`model-calls.jsonl` 和各轮 `source-map.json` |
 | 编译参数为什么不同 | [工具链选择](toolchains/__init__.py) → [参数试编](permuter/stages.py) → [构建](toolchains/build.py) | `toolchain.json`、`build.sh` 和编译事件的 `payload.trials` |
-| 函数失配后怎样修复 | [函数比较](function_diff.py) → [重定位解析](obj_verify.py) → [局部修复](function_repair.py) → [布局调整](layout_align.py) | `verify.json`、`repair.json`、`source-map.json` 的 `frozen` |
+| 函数失配后怎样修复 | [函数比较](function_diff.py) → [重定位解析](obj_verify.py) → [修复调度](function_repair.py) | 先查 [ABI 与布局试验](layout_align.py)，再查[局部变体](local_search.py)、`repair.json` 和 `source-map.json` 的 `frozen` |
 | 为什么已冻结函数未正式交付 | [选轮与发布](verifier/stages.py) → [定界](verifier/delivery.py) → [独立复验](verify_boundaries.py) | `report.json.selectedAttempt`、`boundaries.json.functions`、`differences.json` |
-| 源码页为什么缺少文件 | [HTTP 路由](workbench.py) → [文件读取](source_view.py) → [目录树与源码](static/sources.js) | `hasSource`、`exports`、`/api/source` 的 `files` 和 `boundaries` |
+| 为什么候选与交付对象数不同 | [完整候选复验](verify_candidate.py) 与 [隔离重编](verifier/delivery.py)后的[正式工程复验](verify_boundaries.py) | 分别检查 `report.json` 的 `candidate`、`boundaries` 与各包内的函数账本 |
+| 源码页为什么缺少文件 | [HTTP 路由](workbench.py) → [文件读取](source_view.py) → [目录树与源码](static/sources.js) | `hasSource`、`hasCandidate`、`exports`、`/api/source` 的 `files` 和 `boundaries` |
 
 ## 从原库提取证据
 
@@ -35,7 +38,7 @@
 
 ### 分批与模型输入
 
-[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。常规分批阈值为 12 个函数或约 48,000 个反汇编与反编译字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
+[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。[分批器](source_batches.py)按单元内函数清单顺序累加反汇编、反编译、调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
 
 [跨文件声明](source_batches.py)在首轮尝试用 DWARF 还原多翻译单元的普通 C 链接签名和前向声明。名称、函数入口、参数数量及跨文件类型必须一致。函数体来自 Kuna。缺少证据时按原流程处理。见[小库离线实测与复验命令](../results/issue-3-m5/README.md#小库离线实测)。
 
@@ -47,15 +50,16 @@
 
 1. [DWARF 头生成](dwarf_header_gen.py)沿命名空间中的 typedef 链查找确定的基本类型，保留符号性和整数类型拼写。跳过类型冲突、匿名作用域、标准库内部声明和非标量类型。验证见 [test_placement.py](tests/test_placement.py)。
 2. [参数探测](permuter/stages.py)先执行一次完整 C++ 试编。同一轮只有预处理内容相同且语言、CPU、ABI 等选项一致时才复用确定的缺名或语法错误。Blink 的完整单元若代表函数全部通过且能链接，可先进入全库验证。代表函数命中不计入整库验收。
-3. [初始化](initializer_alignment.py)只在确认原库缺少该局部对象、候选多出零写入且 Clang 确认变量未被引用时尝试丢掉逗号表达式末尾的空结果。检查保留此前的副作用。[调用和链接布局](TOOLCHAINS.md#按实测差异修复调用和布局)可在修复函数体前试编。对每个新方案重新检查冻结函数，并保留完整的链接结果和指令计数。
-4. [值与控制流试编](permuter/value_paths.py)只比较同名且范围唯一的函数。原库和候选在比较分支、指针搬运或异常清理上有差异时，结合目标指令、Clang 类型和 Tree-sitter 语句边界生成局部修改。循环首轮拆分还会核对局部变量的声明 ID 和最后使用点。地址不明确、类型不支持或编辑范围相交时，跳过对应试验。
+3. [初始化](initializer_alignment.py)对照原库与候选的静态写入、引用和目标调用，再用 Clang 核对变量类型、引用关系与编辑范围。[链接布局](TOOLCHAINS.md#按实测差异修复调用和布局)可在修复函数体前试编。对每个新方案重新检查冻结函数，并保留完整的链接结果和指令计数。
+4. [C++ ABI](permuter/cxx_abi.py)按导入、弱定义和构造别名匹配声明。对原库与候选共同导入的函数，[不可达调用点](permuter/copy_paths.py)仅在唯一声明带有 `noreturn`，且可按声明 ID 覆盖全部直接调用时，尝试把不可达约束移到调用点。取地址、宏展开、引用不全或声明歧义时跳过。
 5. 同址指令全部匹配仍可能出现展开表或虚表差异。[发射顺序](permuter/emission.py)根据 FDE 的覆盖范围和符号绑定决定是否推迟弱定义。[链接顺序](link_gc.py)通过独立输入节试验重定位扫描次序。只有完整构建、动态接口、装载数据和独立解码均通过，才可以发布整库。
 
 离线回归使用 Python 3.12.16、Node.js 26.15.0 和[工具链指南](TOOLCHAINS.md#安装和验证)中的依赖。Ruff 0.17.7 仅用于静态检查。可在仓库根目录执行以下命令。
 
 ```sh
 web/.venv/bin/python -m pip install ruff==0.17.7
-web/.venv/bin/ruff check --select F,E9 web/permuter web/verifier web/evals/refine.py web/verify_candidate.py
+web/.venv/bin/ruff check --select F,E9 web --exclude .venv
+web/.venv/bin/ruff check web/permuter web/local_search.py web/link_gc.py web/weak_binding.py web/initializer_alignment.py web/tests/test_value_paths.py
 web/.venv/bin/python -B -m unittest discover -s web/tests -v \
   -k test_placement -k test_value_paths -k test_draft_import -k test_prior_cpp -k test_boundaries
 node --test web/tests/usage.test.mjs
@@ -65,7 +69,16 @@ node --test web/tests/usage.test.mjs
 
 [Clang 前端](clang_frontend.py)对完整 C++ 翻译单元做 `-fsyntax-only -Xclang -ast-dump=json`，按修饰名和 UTF-8 字节范围定位定义。跳过宏、隐式定义和共用函数体的歧义实例。tree-sitter 0.25.2、tree-sitter-cpp 0.23.4 和 tree-sitter-c 0.24.2 用于片段结构检查与局部改写。C++ 片段可保留容错节点，由实际目标编译器复核。词法限制、pcpp 1.30 宏检查和目标预处理器 `-E` 仍执行。宿主 AST 无法解析目标方言时，只沿用内容摘要一致的显式范围。
 
-[局部搜索](local_search.py)仅对[结构诊断](block_diff.py)选中的近似函数试分支提示、双分支互换、无初始化标量声明换序、显式整数扩展与临时量提取，以及 C 中简单操作数换序、临时量内联、短路条件与三元式改写。每个变体仍走源码检查、对象比较和必要的链接验证。对象或链接阶段发现冻结函数失配就拒绝该候选，合并后再检查。模型仅在本地没有找到改善且允许联网时参与该次函数修复。
+#### permuter 的适用边界
+
+[局部搜索](local_search.py)对[结构诊断](block_diff.py)标为 `localCandidate` 的近似函数按预算轮流试验各组变换。[函数修复](function_repair.py)按轮次和翻译单元缓存 Clang JSON AST，扣除头文件前缀和跨文件偏移。[编辑范围](permuter/ast_edits.py)使用源文件字节坐标，类型优先取 `desugaredQualType`。标准属性按 Clang 的属性范围编辑。GNU `noreturn` 在本机 Clang JSON 中仅作为函数类型属性出现，此时先由 Clang 确认声明和属性，再由 tree-sitter 在该声明范围内定位属性项。
+
+- [标量变换](permuter/scalars.py)在 Linux x86-64 的 LP64 数据模型下识别从 32 位无符号数到 64 位无符号数的 `IntegralCast`。保留原表达式的运算位宽，紧邻使用语句提取临时量，不越过短路或条件求值边界。
+- 对无副作用的内置条件尝试分支提示、提前返回条件翻转和双分支互换。相邻标量声明换序要排除依赖、遮蔽、调用、写入和 `volatile`。只有能证明窄无符号下标加正常量不会溢出，才试验双向下标重结合。C 另有简单操作数换序、临时量内联和短路表达式等变换。
+- 链接与发射试验以 ELF 输入节、重定位、符号绑定、常量池和 FDE 为依据。禁止用库名、函数名白名单、历史草稿文本、固定语句序号或总数识别变换。遇到向量拷贝、首轮剥离或尾块复制差异，保留比较证据，不能据此生成特定业务循环。
+- 每个变体仍须通过原有源码检查和对象比较。合并及链接时复核冻结函数，出现退化就拒绝。局部改善不能替代独立解码、动态接口、装载数据与隔离交付复验。历史成绩见[同稿对照](../results/cpp-replay-20261212/README.md)。
+
+新增或修改算子时，使用与触发问题无关的最小程序，分别替换 `typedef`/`using`、重命名变量并插入无关声明。验证同一算子仍适用、变换后可编译且语义一致，同时提供应拒绝的反例。参考[标量与调用点测试](tests/test_value_paths.py)、[布局测试](tests/test_placement.py)和[冻结回归测试](tests/test_tool_first.py)。对历史草稿的改善须另行测量。
 
 同轮宿主或 Blink 参数扫描保留所有预处理检查。输入、预处理输出和相关前端参数一致时，可复用明确的语法或名称错误。复用记录标记 `reusedFrontendError`。Blink 的单个 C++ 翻译单元若被目标标准库报告类型重定义，会同时校验两处诊断位置、命名空间和生成头的类型摘要。仅当它们指向同一个自动生成的 `std` 记录时，才在一次完整试编中用 `-D` 关闭对应的重复定义，保留原始头文件和最终构建参数。LLD 布局试验仅处理可留出空隙的单一可执行映射，并继续检查装载数据和动态契约。
 
@@ -77,14 +90,14 @@ node --test web/tests/usage.test.mjs
 
 | 本机只读请求 | 返回内容 |
 | --- | --- |
-| `GET /api/workspace` | 库、批次、作业和 `exports`。作业结束且存在 `project.zip` 时 `hasSource` 为真。 |
-| `GET /api/job?id=<job-id>` | 该作业的事件、`progress` 和 `metrics`。逐次用量在 `metrics.requests`，独立归档没有作业记录。 |
+| `GET /api/workspace` | 库、批次、作业和 `exports`。作业结束后，`hasSource` 和 `hasCandidate` 分别表示存在 `project.zip` 和 `candidate.zip`。 |
+| `GET /api/job?id=<job-id>` | 事件、`progress` 和 `metrics`。逐次用量在 `metrics.requests`。`partial` 作业的 `replays` 按原库摘要关联独立归档，整库复验通过项排在离线候选前面。 |
 | `GET /api/instructions?id=<job-id>&turn=<n>` | 已完成比对的候选轮次的指令页面。 |
 | `GET /api/source?id=<id>` | `files` 为允许浏览的相对路径，`boundaries` 为账本摘要和函数列表。历史包可能返回 `null`。 |
 | `GET /api/source?id=<id>&file=<path>` | `tokens` 为着色类别和文本组成的序列，`size` 为原文件字节数。路径须在返回的文件列表内。 |
-| `GET /api/artifact?id=<job-id>&file=<name>` | 已结束作业的 `report.json`、`project.zip` 或 `boundaries.json`。 |
+| `GET /api/artifact?id=<job-id>&file=<name>` | 已结束作业的 `report.json`、`project.zip`、`candidate.zip` 或 `boundaries.json`。下载候选包使用原作业 ID。可下载的 `export-<名称>` 只提供 `project.zip`。 |
 
-源码接口的 `id` 可为作业 ID 或 `export-<名称>`。作业从发布包读取，不直接访问 `attempt-<n>/`。独立归档从 `exports/<名称>/` 读取。只允许 `.c`、`.cpp`、`.h` 和 `.hpp`，文件超过 1 MiB 时省略语法着色，超过 16 MiB 时需在本地查看。接口对不存在的文件返回 404，归档损坏或超限时返回 422。
+源码浏览接口用作业 ID 读取 `project.zip`，用 `candidate-<job-id>` 读取 `candidate.zip`，用 `export-<名称>` 读取 `exports/<名称>/`。不会直接访问 `attempt-<n>/`。只允许 `.c`、`.cpp`、`.h` 和 `.hpp`，文件超过 1 MiB 时省略语法着色，超过 16 MiB 时需在本地查看。接口对不存在的文件返回 404，归档损坏或超限时返回 422。
 
 ### 进度和费用如何更新
 
@@ -154,7 +167,25 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -v \
   -k test_run_progress
 ```
 
-完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。其他环境相关用例依赖相应工具链和本地样本。[固定套件、基线与历史结果](evals/README.md)
+完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。只跑离线回归时，按完整测试名排除这一项，其他用例照常发现并报告环境跳过项。[固定套件、基线与历史结果](evals/README.md)
+
+```sh
+web/.venv/bin/python -B - <<'PYTEST'
+import unittest
+
+def offline(suite):
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from offline(test)
+        elif test.id() != "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run":
+            yield test
+
+suite = unittest.TestSuite(offline(unittest.defaultTestLoader.discover("web/tests")))
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+raise SystemExit(not result.wasSuccessful())
+PYTEST
+node --test web/tests/*.mjs
+```
 
 ### 静态检查
 
@@ -168,6 +199,10 @@ node --check web/static/usage.js
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_run_progress.py -v
 node --test web/tests/usage.test.mjs
 web/.venv/bin/python -m pip install ruff==0.14.10
+web/.venv/bin/ruff check --ignore E402 web/permuter web/function_repair.py web/local_search.py \
+  web/initializer_alignment.py web/layout_align.py web/link_gc.py web/weak_binding.py \
+  web/tests/test_initializer_alignment.py web/tests/test_placement.py web/tests/test_tool_first.py \
+  web/tests/test_value_paths.py web/tests/test_weak_binding.py
 web/.venv/bin/ruff check --ignore E402 web/run_metrics.py web/run_progress.py web/tests/test_run_progress.py
 web/.venv/bin/ruff check --ignore E402 web/verifier/delivery.py web/verifier/isolate.py \
   web/verifier/layouts.py web/source_view.py web/verify_boundaries.py web/evals/bounded.py web/tests/test_boundaries.py

@@ -1,18 +1,19 @@
 """Use unwind records to recover C++ emission order, including alignment NOPs."""
 
-from collections import Counter, defaultdict
-import re
+import itertools
 import struct
+from collections import Counter, defaultdict
 
+import clang_frontend
+import link_gc
 from elftools.common.exceptions import DWARFError, ELFError
 from elftools.dwarf.callframe import FDE
 from elftools.elf.elffile import ELFFile
 from iced_x86 import Decoder, Mnemonic
+from source_batches import parse
 
-import clang_frontend
-import link_gc
 from permuter import cxx_abi, literal_order
-from source_batches import descendants, parse
+from permuter.ast_edits import attr_deletion, attribute, children, span, terminated
 
 
 def _emission_order(elf, units):
@@ -39,7 +40,7 @@ def _compiler_gaps(elf, units):
         return False
     raw = text.data()
     rows = sorted(units, key=lambda u: u["address"])
-    for a, b in zip(rows, rows[1:]):
+    for a, b in itertools.pairwise(rows):
         at = a["address"] + a["size"] - text["sh_addr"]
         end = b["address"] - text["sh_addr"]
         if 0 <= at < end <= len(raw) and end - at <= 64:
@@ -63,30 +64,28 @@ def _symbol(node, order):
     return name if name in order else None
 
 
-def _member_edits(raw, declarations, weak):
+def _member_edits(raw, declarations, weak, prefix):
     """Only functions known weak in the original can become inline COMDATs."""
     changes, absorbed = {}, set()
     for symbol, rows in declarations.items():
         if symbol not in weak:
             continue
-        for (a, b), node in rows:
-            if node["kind"] in ("CXXMethodDecl", "FunctionDecl") and (m := cxx_abi.WEAK.match(raw[a:b])):
-                changes[a, a + m.end()] = b"__attribute__((noinline)) inline"
-        # A virtual base destructor declared inline and defined out of class
-        # with 'used' may create an unwanted deleting variant. Restore an
-        # empty in-class definition only if just the base variant is wanted.
+        for _, node in rows:
+            if node["kind"] in ("CXXMethodDecl", "FunctionDecl"):
+                changes.update(cxx_abi.inline_edits(node, prefix, raw))
         if not symbol.endswith("D2Ev") or symbol[:-4] + "D0Ev" in weak:
             continue
-        decl, body = [], []
-        for (a, b), node in rows:
-            if node["kind"] != "CXXDestructorDecl":
+        decl, bodies = [], []
+        for (_, end), node in rows:
+            if node["kind"] != "CXXDestructorDecl" or not node.get("inline"):
                 continue
-            if re.fullmatch(rb"inline\s+virtual\s+~\w+\(\)", raw[a:b]) and raw[b:b+1] == b";":
-                decl.append(b)
-            if re.fullmatch(rb"__attribute__\(\(used\)\)\s+inline\s+[\w:]+::~\w+\(\)\s*\{\s*\}", raw[a:b]):
-                body.append((a, b))
-        if len(decl) == len(body) == 1:
-            changes[decl[0], decl[0]+1] = b" {}"
+            block = attribute(node, "CompoundStmt")
+            if block is None and node.get("virtual") and (stop := terminated(end, raw)):
+                decl.append((stop-1, stop))
+            elif block and not children(block) and attribute(node, "UsedAttr"):
+                bodies.append(node)
+        if len(decl) == len(bodies) == 1:
+            changes[decl[0]] = b" {}"
             absorbed.add(symbol)
     return changes, absorbed
 
@@ -102,51 +101,32 @@ def _late_calls(units, order, bindings):
             and bindings.get(u["name"]) == "STB_WEAK" and order.get(u["name"], -1) > ends[u["cie"]]}
 
 
-def _deferred_edits(nodes, top, bodies, units, order, bindings, raw):
-    """Restore an inlining boundary without introducing a new out-of-line symbol.
-
-    A member called directly from the strong section can otherwise create
-    its LLVM declaration too early. Only wrap whole discarded calls.
-    """
+def _deferred_edits(nodes, bodies, units, order, bindings, raw, prefix):
+    """Limit the inlining experiment to a discarded method call within the same CIE."""
     late = _late_calls(units, order, bindings)
     cie = {u["name"]: u.get("cie") for u in units}
     ids = {n["id"]: late[n["mangledName"]] for _, n in nodes
            if n.get("kind") == "CXXMethodDecl" and n.get("mangledName") in late}
-    calls = {span: ids[ref] for span, n in nodes if n["kind"] == "CXXMemberCallExpr" and n.get("inner")
-             and (ref := n["inner"][0].get("referencedMemberDecl")) in ids}
     changes = {}
-    for item in top:
-        if item.end_byte not in bodies or item.has_error:
+    for name, _, fn in bodies.values():
+        if bindings.get(name) != "STB_GLOBAL" or cie.get(name) is None:
             continue
-        name = bodies[item.end_byte][0]
-        if bindings.get(name) != "STB_GLOBAL":
-            continue
-        for s in descendants(item, "expression_statement"):
-            if (s.parent.type != "compound_statement" or len(s.named_children) != 1
-                    or s.named_children[0].type != "call_expression" or re.search(rb"#|\b__\w+__\b", s.text)):
+        for block in cxx_abi.nodes([fn]):
+            if block.get("kind") != "CompoundStmt":
                 continue
-            expr = s.named_children[0]
-            if calls.get((expr.start_byte, expr.end_byte), -1) == cie.get(name):
-                changes[s.start_byte, s.end_byte] = b"[&]() __attribute__((always_inline)) { " + s.text + b" }();"
-    # Clang emits its terminate helper in the first cleanup that needs it.
-    # A genuinely unused static lookalike in the draft must not be forced
-    # into the shared .text section alongside the compiler-generated one.
-    helper = "__clang_call_terminate"
-    if helper not in order:
-        return changes
-    referenced = {n["referencedDecl"]["id"] for _, n in nodes if n.get("referencedDecl", {}).get("id")}
-    for (a, b), n in nodes:
-        if (n["kind"] == "FunctionDecl" and n.get("storageClass") == "static" and n.get("name") == helper
-                and n.get("mangledName") not in order and n["id"] not in referenced):
-            if m := re.match(rb"__attribute__\(\(used,\s*(?=visibility\()", raw[a:b]):
-                changes[a, a+m.end()] = b"__attribute__(("
-        if n["kind"] != "CXXDestructorDecl" or not n.get("mangledName", "").startswith("_ZZ"):
-            continue
-        # An immediately inlined release still runs inside this destructor.
-        # Keep the same noexcept boundary and the same operator delete.
-        if m := re.fullmatch(rb"__attribute__\(\(always_inline\)\)\s*~\w+\(\)\s*\{\s*"
-                             rb"(::operator\s+delete\(\w+\);)\s*\}", raw[a:b]):
-            changes[a+m.start(1), a+m.end(1)] = b"[&]() __attribute__((always_inline)) { " + m[1] + b" }();"
+            for call in children(block):
+                if call.get("kind") != "CXXMemberCallExpr" or not children(call):
+                    continue
+                ref = children(call)[0].get("referencedMemberDecl")
+                bounds = span(call, prefix, raw)
+                if not bounds or ids.get(ref) != cie[name]:
+                    continue
+                if any(n.get("kind") in ("PredefinedExpr", "LambdaExpr") or not span(n, prefix, raw)
+                       for n in cxx_abi.nodes([call])):
+                    continue
+                a, b = bounds
+                if terminated(b, raw):
+                    changes[a, b] = b"[&]() __attribute__((always_inline)) { " + raw[a:b] + b"; }()"
     return changes
 
 
@@ -168,10 +148,10 @@ def _rewrite(folder, tu, profile, part, order, old, deferred=()):
             if any(c.get("kind") == "CompoundStmt" for c in n.get("inner", ())):
                 bodies[span[1]] = (symbol, span[0], n)
     weak = {n for n, binding in old["functionBindings"].items() if binding == "STB_WEAK"}
-    changes, absorbed = _member_edits(raw, decls, weak)
+    changes, absorbed = _member_edits(raw, decls, weak, prefix)
     top = parse(part, "c++").named_children
     if deferred:
-        changes.update(_deferred_edits(nodes, top, bodies, deferred, order, old["functionBindings"], raw))
+        changes.update(_deferred_edits(nodes, bodies, deferred, order, old["functionBindings"], raw, prefix))
     chunks, initial, classes, constructors = {}, [], set(), set()
     left = right = None
     for item in top:
@@ -179,16 +159,20 @@ def _rewrite(folder, tu, profile, part, order, old, deferred=()):
             continue
         symbol, a, n = bodies[item.end_byte]
         start, end = item.start_byte, item.end_byte
-        if (symbol in chunks or raw[start:a].strip() not in (b"", b'extern "C"')
+        if (symbol in chunks or (item.type != "linkage_specification" and raw[start:a].strip())
                 or b"#" in item.text or right is not None and raw[right:start].strip()):
             return
         left = start if left is None else left
         right = end
         if symbol in absorbed:
             continue
+        if n.get("storageClass") == "static" or symbol.startswith("_ZN") and symbol not in weak:
+            used = attribute(n, "UsedAttr")
+            if used and attribute(n, "NoInlineAttr") and (edit := attr_deletion(used, prefix, raw)):
+                changes[edit[:2]] = edit[2]
         data = raw[start:end]
         for (lo, hi), text in sorted(changes.items(), reverse=True):
-            if start <= lo < hi <= end:
+            if start <= lo <= hi <= end and lo < end:
                 data = data[:lo-start] + text + data[hi-start:]
         attrs = {c.get("kind") for c in n.get("inner", ())}
         if "ConstructorAttr" in attrs:
@@ -196,9 +180,6 @@ def _rewrite(folder, tu, profile, part, order, old, deferred=()):
         if n["kind"] == "CXXConstructorDecl":
             classes.add(n["name"])
             constructors.add(symbol)
-        if n.get("storageClass") == "static" or symbol.startswith("_ZN") and symbol not in weak:
-            # Try letting referenced helpers be emitted on first use.
-            data = re.sub(rb"^(__attribute__\(\(noinline\)\)\s+)__attribute__\(\(used\)\)\s+", rb"\1", data)
         chunks[symbol] = data
     if len(chunks) < 2 or left is None or not weak.intersection(chunks):
         return

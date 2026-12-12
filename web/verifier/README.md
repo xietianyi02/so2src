@@ -2,9 +2,9 @@
 
 [工作台](../README.md) · [发布流程](../../ARCHITECTURE.md#源码发布与浏览) · [评测指南](../evals/README.md)
 
-打开本机工作台的[还原源码](http://127.0.0.1:8780/#outputs)，或在单库记录点击「查看源码」。左侧展开目录或搜索文件，右侧查看实现和头文件。通过「跳转函数」定位定义，点击行号后可复制带行号的链接。存在参考文件时，用「查看隔离草稿」和「返回正式源码」对照。
+打开本机工作台的[还原源码](http://127.0.0.1:8780/#outputs)，或在单库记录点击「查看源码」。当作业同时提供两份工程时，选择「隔离工程」检查实际交付，选择「完整候选源码」查看保留全部实现的草稿。左侧展开目录或搜索文件，右侧查看实现和头文件。通过「跳转函数」定位定义，点击行号后可复制带行号的链接。存在参考文件时，用「查看隔离草稿」和「返回正式源码」对照。
 
-**先看整库状态，再看函数标签。** 部分工程用于阅读、定位差异和继续修复。调用 `UNRECOVERED` 占位函数会终止进程，即使发起调用的函数已经通过对象复验，也不能把部分工程当作原库替换件。
+**先看整库状态，再看工程类型和函数标签。** 在可构建的部分交付工程里，调用 `UNRECOVERED` 占位函数会终止进程。完整候选中的 `UNRECOVERED` 仍保留未经证明的实现。即使部分函数通过了对象复验，两类工程都不能替换原库。
 
 [交付目录](#交付目录) · [如何读结果](#如何读结果) · [内存访问边界](#内存访问边界) · [离线示例](#复验) · [接入工作台](#接入工作台) · [重放 Stripe](#从历史归档生成交付目录)
 
@@ -27,7 +27,7 @@ SO2SRC_LIBDIR="$run/dependencies" web/.venv/bin/python -I web/verify_boundaries.
 
 ## 完整候选
 
-当部分还原的工程有通过对象比对的函数时，发布器还会尝试导出 `candidate.zip`。包中保留完整候选实现、辅助源码、构建清单、链接脚本及独立账本。仅在清洁复建所得库的 SHA-256 和所选轮次一致时才发布。即使隔离工程无法生成，也可以读取和重新编译这个包。失败原因见 `report.json.candidateError`。批量命令行评测同样会保留该包。
+对 `partial` 作业，若选中轮次具有构建清单、比对结果和至少一项 `object_exact`，发布器会尝试导出 `candidate.zip`。仅恢复静态初始化的回退结果不参与该导出。包中保留完整候选实现、辅助源码、构建清单、链接脚本及独立账本。仅在清洁复建所得库的 SHA-256 和所选轮次一致时才发布。即使隔离工程无法生成，也可以读取和重新编译这个包。失败原因见 `report.json.candidateError`。批量命令行评测同样会保留该包。
 
 | 指标 | 证明范围 |
 | --- | --- |
@@ -82,7 +82,7 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 
 ## 如何读结果
 
-`report.json.comparison` 和选择的 `attempt-<n>/verify.json` 用于定位试编差异。`boundaries.json` 列出交付工程的最终结果，`report.json.boundaries` 只保留汇总。没有定界账本的历史包仅显示历史状态，其中可能混有草稿。
+`report.json.comparison` 和选择的 `attempt-<n>/verify.json` 用于定位试编差异。以下表格适用于 `project.zip` 中版本 1 的 `boundaries.json`。完整候选使用[版本 2 账本](#完整候选)。`report.json.boundaries` 只保留汇总。没有定界账本的历史包仅显示历史状态，其中可能混有草稿。
 
 | `functions[].status` | 含义 | 计入 `exact` |
 | --- | --- | --- |
@@ -113,6 +113,8 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 
 ## 内存访问边界
 
+部分交付中的混合成员记录需要[布局互证](record_bounds.py)。先核对限定类型名和字段，再用编译器测量标准布局、大小、成员偏移与宽度，对照原库 DWARF 的成员区间和指令访问下限。无法确认类型或布局时，隔离会失败。此时查看 `boundaries.error`，不能沿用完整候选的对象数。见 [dr_shard_md 的实际回落](../../results/cpp-replay-20261212/README.md#回落在哪里)。
+
 [布局检查](layouts.py)扫描所有已索引原函数的原始指令，包括未还原函数。DWARF 可定位的普通字段保留大小和偏移断言。没有调试信息时，根据 x86-64 SysV 参数寄存器跟踪直接访问及固定偏移，按可关联的参数类型或方法的 `this` 合并访问范围。简单标量结构只保留有已证访问支持的偏移与宽度，盲区改为不透明字节。生成的 `include/so2src_boundaries.h` 另列各访问范围、未知间隙和未还原函数访问的区间，并用编译期断言检查偏移。**观察到的最大访问末端只是大小下限**，字段名称、动态索引、无法追溯的别名以及完整类型大小不据此认证。无法归属的访问地址和未完整解码的范围记在 `memory.unknown`。位域和非标准布局等无法合法使用 `offsetof` 的成员不会获得该项证明。
 
 例如，下面的实验关闭局部搜索后，`sum_pair` 未能还原。原库中该函数访问了 `Pair` 的 `[0, 4)` 和 `[4, 8)` 两段。`memory.views[].spans` 记录这些区间及涉及的未还原函数，`minBytes=8` 给出已观察到的大小下限。`so2src_boundaries.h` 用两段不透明字节和偏移断言表示该访问范围。
@@ -130,6 +132,8 @@ SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=1 SO2SRC_LOCAL_TRIALS=0 \
   web/.venv/bin/python -B web/harness.py --input "$original" --output "$out/partial" || test "$?" = 1
 partial="$out/partial/libpair.so-72443b3331c6/src"
 web/.venv/bin/python -I web/verify_boundaries.py "$original" "$partial"
+unzip -q "$out/partial/libpair.so-72443b3331c6/candidate.zip" -d "$out/candidate"
+web/.venv/bin/python -I web/verify_candidate.py "$original" "$out/candidate"
 
 SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=1 SO2SRC_LOCAL_TRIALS=4 \
   web/.venv/bin/python -B web/harness.py --input "$original" --output "$out/full"
@@ -137,12 +141,15 @@ project="$out/full/libpair.so-72443b3331c6/src"
 web/.venv/bin/python -I web/verify_boundaries.py "$original" "$project"
 ```
 
-| 本机实测 | 对象复验 | 整库独立匹配字节 | 结果 |
-| --- | --- | --- | --- |
-| 关闭局部搜索 | 1 / 2 | 58 / 64 | `shifted_sum` 通过，但它调用的 `sum_pair` 仍是占位函数。 |
-| 每轮最多 4 次局部试编 | 2 / 2 | 64 / 64 | `sum_pair` 也通过，整库为 `passed`。 |
+| 本机实测 | 被复验的工程 | 对象复验 | 同址匹配指令 | 匹配字节 |
+| --- | --- | ---: | ---: | ---: |
+| 关闭局部搜索 | `candidate.zip` 完整候选 | 1 / 2 | 23 / 25 | 59 / 64 |
+| 关闭局部搜索 | `project.zip` 隔离工程 | 1 / 2 | 22 / 25 | 58 / 64 |
+| 每轮最多 4 次局部试编 | `project.zip` 整库交付 | 2 / 2 | 25 / 25 | 64 / 64 |
 
-对象通过数看复验命令输出的 `exactObjects` 和 `total`。整库匹配字节来自每个工程上一级的 `independent.json`。若要验证隔离、伪造声明和重定位变更的反例，运行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_boundaries.py -v`。
+2026-12-13 在本机重测。关闭搜索时，`shifted_sum` 通过对象复验，`sum_pair` 在隔离工程中被替换为占位函数。启用搜索后实际试编并采用 1 个本地变体，整库通过。两次均未调用模型。
+
+完整候选的对象数取自 `verify_candidate.py` 输出的 `exact`，指令与字节数取自 `$out/candidate/independent.json`。正式工程的对象数取自 `verify_boundaries.py` 输出的 `exactObjects`，指令与字节数取自 `src/` 上一级的 `independent.json`。若要验证隔离、伪造声明和重定位变更的反例，运行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_boundaries.py -v`。
 
 ## 接入工作台
 

@@ -2,9 +2,8 @@
 import ast
 import json
 
-from elftools.elf.elffile import ELFFile
-
 import link_gc
+from elftools.elf.elffile import ELFFile
 from source_batches import descendants, parse
 
 

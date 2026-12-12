@@ -1,10 +1,28 @@
-"""Small, deterministic source edits. Every result still needs object and linked proofs."""
+"""Local AST trials. The caller measures every candidate in the original TU."""
 
 import os
-import re
 
 import run_metrics
-from source_batches import descendants, parse
+from permuter.ast_edits import (
+    apply,
+    canonical,
+    children,
+    nodes,
+    only,
+    scalar,
+    span,
+    standalone,
+    terminated,
+    unwrap,
+)
+from permuter.scalars import (
+    INTEGERS,
+    declarations,
+    index_edits,
+    pure,
+    variable,
+    widening,
+)
 
 
 def budget():
@@ -14,211 +32,159 @@ def budget():
         raise ValueError("SO2SRC_LOCAL_TRIALS 需要整数") from None
 
 
-def candidates(fragment, language, row):
-    alignment = row.get("object", {}).get("alignment", {})
-    if not run_metrics.enabled() or not alignment.get("localCandidate") or not budget():
+def enabled(row):
+    return run_metrics.enabled() and row.get("object", {}).get("alignment", {}).get("localCandidate") and budget()
+
+
+def candidates(fragment, language, row, *, context=None):
+    if not enabled(row) or b"#" in fragment:
         return
-    tree = parse(fragment.decode(), language)
-    if tree.has_error or b"#" in fragment:
+    roots, prefix = context if context is not None else (standalone(fragment, language), 0)
+    # Drop nodes outside this definition, including macros and included headers.
+    blocks = [n for n in nodes(roots) if n.get("kind") == "CompoundStmt" and span(n, prefix, fragment)]
+    if not blocks:
         return
-    # Round-robin the edit families so a run with many ifs cannot spend the
-    # entire trial budget on branch hints alone.
-    pending = [_branches(tree, fragment), _declarations(tree, fragment), _casts(tree, fragment)]
+    families = [_branches, widening, declarations, _indices]
     if language == "c":
-        pending.extend((_operands(tree, fragment), _expressions(tree, fragment)))
+        families.extend((_operands, _expressions))
+
+    def edits(family):
+        for block in blocks:
+            yield from family(block, fragment, prefix)
+
+    pending = [edits(family) for family in families]
+    seen = set()
     while pending:
-        for edits in list(pending):
-            variant = next(edits, None)
-            if variant is None:
-                pending.remove(edits)
-            else:
-                yield variant
+        for stream in list(pending):
+            entry = next(stream, None)
+            if entry is None:
+                pending.remove(stream)
+                continue
+            label, changes = entry
+            candidate = apply(fragment, changes)
+            if candidate and candidate != fragment and candidate not in seen:
+                seen.add(candidate)
+                yield f"{label} · +{changes[0][0]}", candidate
 
 
-def _operands(tree, fragment):
-    # C only. C++ may resolve the reversed operands to another overload.
-    # Keep the expression tree intact and exclude calls, increments and casts.
-    simple = re.compile(rb"[A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)?")
-    for expr in descendants(tree, "binary_expression"):
-        op = expr.child_by_field_name("operator")
-        if not op or op.text not in (b"+", b"*", b"&", b"|", b"^"):
-            continue
-        left, right = expr.child_by_field_name("left"), expr.child_by_field_name("right")
-        if not left or not right or left.text == right.text:
-            continue
-        if simple.fullmatch(left.text) and simple.fullmatch(right.text):
-            yield (
-                f"对调 {op.text.decode()} 两侧操作数 · +{expr.start_byte}",
-                (
-                    fragment[: left.start_byte]
-                    + right.text
-                    + fragment[left.end_byte : right.start_byte]
-                    + left.text
-                    + fragment[right.end_byte :]
-                ),
-            )
+def _indices(block, raw, prefix):
+    for reverse in (False, True):
+        for bounds, text in index_edits([block], prefix, raw, reverse=reverse):
+            yield "重结合数组下标", [(*bounds, text)]
 
 
-def _branches(tree, fragment):
-    # A conditional expression uses the same contextual bool conversion as
-    # if, including in C++ with overloaded operator! or explicit operator bool.
-    for stmt in descendants(tree, "if_statement"):
-        condition = stmt.child_by_field_name("condition")
-        if not condition or len(condition.named_children) != 1:
+def _plain_load(operand):
+    """C lvalues reached through identifiers and built-in member access only."""
+    if scalar(operand) not in INTEGERS:
+        return False
+    for node in nodes([operand]):
+        if node.get("kind") not in ("ImplicitCastExpr", "DeclRefExpr", "MemberExpr", "ParenExpr"):
+            return False
+        if "volatile" in canonical(node) or "_Atomic" in canonical(node):
+            return False
+    return True
+
+
+def _operands(block, raw, prefix):
+    for expr in nodes([block]):
+        if expr.get("kind") != "BinaryOperator" or expr.get("opcode") not in ("+", "*", "&", "|", "^"):
             continue
-        expr = condition.named_children[0]
-        if (
-            expr.type in ("declaration", "init_statement")
-            or b"constexpr" in stmt.text[: condition.start_byte - stmt.start_byte]
-        ):
+        left, right = children(expr)
+        if not (_plain_load(left) and _plain_load(right)):
             continue
-        test = expr.text
-        if b"__builtin_expect" in test:
+        a, b = span(left, prefix, raw), span(right, prefix, raw)
+        if a and b and raw[slice(*a)] != raw[slice(*b)]:
+            yield "交换操作数", [(*a, raw[slice(*b)]), (*b, raw[slice(*a)])]
+
+
+def _conditions(block, raw, prefix):
+    for stmt in children(block):
+        if (stmt.get("kind") != "IfStmt" or stmt.get("hasVar") or stmt.get("hasInit")
+                or stmt.get("isConstexpr") or stmt.get("isConsteval")):
             continue
+        cond, yes, *rest = children(stmt)
+        test = span(cond, prefix, raw)
+        if test and pure(cond, pointers=True):
+            yield stmt, cond, test, yes, only(rest)
+
+
+def _statement(node, raw, prefix):
+    bounds = span(node, prefix, raw)
+    if not bounds:
+        return
+    a, b = bounds
+    if node.get("kind") == "CompoundStmt":
+        return bounds
+    compound = {"IfStmt", "ForStmt", "WhileStmt", "SwitchStmt", "DoStmt", "LabelStmt"}
+    if node.get("kind") not in compound and (end := terminated(b, raw)):
+        return a, end
+
+
+def _branches(block, raw, prefix):
+    for stmt, _, test, yes, no in _conditions(block, raw, prefix):
+        expr = raw[slice(*test)]
         for hint in (0, 1):
-            code = b"__builtin_expect((%s) ? 1L : 0L, %d)" % (test, hint)
-            yield (
-                f"条件分支预测 {hint} · +{expr.start_byte}",
-                fragment[: expr.start_byte] + code + fragment[expr.end_byte :],
-            )
-        yes, alt = stmt.child_by_field_name("consequence"), stmt.child_by_field_name("alternative")
-        if not yes or yes.type != "compound_statement" or not alt or len(alt.named_children) != 1:
+            code = b"__builtin_expect((%s) ? 1L : 0L, %d)" % (expr, hint)
+            yield f"条件分支预测 {hint}", [(*test, code)]
+        left = _statement(yes, raw, prefix)
+        if not left:
             continue
-        no = alt.named_children[0]
-        if no.type == "compound_statement":
-            yield (
-                f"互换条件分支 · +{expr.start_byte}",
-                (
-                    fragment[: expr.start_byte]
-                    + b"("
-                    + test
-                    + b") ? 0 : 1"
-                    + fragment[expr.end_byte : yes.start_byte]
-                    + no.text
-                    + fragment[yes.end_byte : no.start_byte]
-                    + yes.text
-                    + fragment[no.end_byte :]
-                ),
-            )
+        inverted = (*test, b"(" + expr + b") ? 0 : 1")
+        if no:
+            right = _statement(no, raw, prefix)
+            if right:
+                yield "互换条件分支", [inverted, (*left, raw[slice(*right)]), (*right, raw[slice(*left)])]
+        elif _return(yes):
+            # Leave the continuation in its original scope, including C++ cleanups.
+            yield "翻转提前返回", [inverted, (*left, b"{} else " + raw[slice(*left)])]
 
 
-def _declarations(tree, fragment):
-    # Only reorder adjacent, uninitialized built-in scalars. No constructors,
-    # initializers, dependent declarators, attributes, or macro directives.
-    scalar = re.compile(rb"(?:unsigned\s+)?(?:int|char|short|long|float|double)\s+[a-zA-Z_]\w*\s*;")
-    for decl in descendants(tree, "declaration"):
-        nxt = decl.next_named_sibling
-        if not nxt or nxt.type != "declaration" or decl.parent.type != "compound_statement":
-            continue
-        if scalar.fullmatch(decl.text) and scalar.fullmatch(nxt.text):
-            yield (
-                f"交换局部声明 · +{decl.start_byte}",
-                (
-                    fragment[: decl.start_byte]
-                    + nxt.text
-                    + fragment[decl.end_byte : nxt.start_byte]
-                    + decl.text
-                    + fragment[nxt.end_byte :]
-                ),
-            )
+def _return(node):
+    if node and node.get("kind") == "CompoundStmt":
+        node = only(children(node))
+    if node and node.get("kind") == "ReturnStmt":
+        return node
 
 
-def _casts(tree, fragment):
-    # Keep the operand's original signedness and evaluation count. The
-    # selected target is x86-64 Linux (LP64).
-    for cast in descendants(tree, "cast_expression"):
-        value = cast.child_by_field_name("value")
-        typ = cast.child_by_field_name("type")
-        if not value or not typ or value.type != "cast_expression":
+def _expressions(block, raw, prefix):
+    for stmt, cond, test, yes, no in _conditions(block, raw, prefix):
+        expr = unwrap(cond)
+        if expr.get("opcode") in ("&&", "||"):
+            spans = [span(n, prefix, raw) for n in children(expr)]
+            if all(spans):
+                left, right = [raw[slice(*s)] for s in spans]
+                rhs = b"((%s) ? 1 : 0)" % right
+                code = b"(%s) ? %s : 0" % (left, rhs) if expr["opcode"] == "&&" else b"(%s) ? 1 : %s" % (left, rhs)
+                yield "短路条件改三元式", [(*test, code)]
+        if _return(yes) and _return(no):
+            values = [only(children(_return(arm))) for arm in (yes, no)]
+            start, end = span(stmt, prefix, raw), _statement(no, raw, prefix)
+            if (start and end and all(v and unwrap(v).get("kind") == "IntegerLiteral"
+                                      and span(v, prefix, raw) for v in values)
+                    and scalar(unwrap(values[0])) == scalar(unwrap(values[1]))):
+                a, b = [raw[slice(*span(v, prefix, raw))] for v in values]
+                yield "合并返回分支", [(start[0], end[1], b"return (%s) ? %s : %s;" % (raw[slice(*test)], a, b))]
+    previous = None
+    for stmt in children(block):
+        prev, previous = previous, stmt
+        if stmt.get("kind") != "ReturnStmt" or not (expr := only(children(stmt))):
             continue
-        inner = value.child_by_field_name("type")
-        if not inner:
+        bounds = _statement(stmt, raw, prefix)
+        if not bounds:
             continue
-        unsigned = typ.text in (b"unsigned long", b"unsigned long long", b"uint64_t") and inner.text in (
-            b"unsigned",
-            b"unsigned int",
-            b"uint32_t",
-        )
-        signed = typ.text in (b"long", b"long long", b"int64_t") and inner.text in (b"int", b"int32_t")
-        if unsigned:
-            code = b"(%s)((%s)(%s) & 0xffffffffULL)" % (typ.text, typ.text, value.text)
-            yield (
-                f"显式零扩展 · +{cast.start_byte}",
-                fragment[: cast.start_byte] + code + fragment[cast.end_byte :],
-            )
-        stmt = cast.parent
-        if (
-            not (signed or unsigned)
-            or stmt.type != "return_statement"
-            or stmt.parent.type != "compound_statement"
-        ):
+        if expr.get("kind") == "ConditionalOperator" and pure(expr):
+            spans = [span(c, prefix, raw) for c in children(expr)]
+            if all(spans) and all(scalar(unwrap(c)) == scalar(expr) for c in children(expr)[1:]):
+                args = tuple(raw[slice(*s)] for s in spans)
+                yield "展开三元返回", [(*bounds, b"if (%s) {return %s;} else {return %s;}" % args)]
+        var = variable(prev) if prev else None
+        if not var or unwrap(expr).get("referencedDecl", {}).get("id") != var["id"]:
             continue
-        name = b"so2src_widen"
-        if name not in fragment and len(stmt.named_children) == 1:
-            code = b"{ %s %s = %s; return (%s)%s; }" % (inner.text, name, value.text, typ.text, name)
-            yield (
-                f"分离整数扩展 · +{cast.start_byte}",
-                fragment[: stmt.start_byte] + code + fragment[stmt.end_byte :],
-            )
-
-
-def _expressions(tree, fragment):
-    """C scalar conditions use the same truth conversion for if, ?:, && and ||."""
-    for stmt in descendants(tree, "if_statement"):
-        condition = stmt.child_by_field_name("condition")
-        if not condition or len(condition.named_children) != 1:
+        init = only(children(var))
+        at = span(prev, prefix, raw)
+        if not init or not at or not (rhs := span(init, prefix, raw)):
             continue
-        expr = condition.named_children[0]
-        op = expr.child_by_field_name("operator")
-        if expr.type == "binary_expression" and op and op.text in (b"&&", b"||"):
-            left = expr.child_by_field_name("left").text
-            right = expr.child_by_field_name("right").text
-            rhs = b"((%s) ? 1 : 0)" % right
-            code = b"(%s) ? %s : 0" % (left, rhs) if op.text == b"&&" else b"(%s) ? 1 : %s" % (left, rhs)
-            yield (
-                f"短路条件改三元式 · +{expr.start_byte}",
-                fragment[: expr.start_byte] + code + fragment[expr.end_byte :],
-            )
-        alt = stmt.child_by_field_name("alternative")
-        if not alt or len(alt.named_children) != 1:
-            continue
-        parts = [stmt.child_by_field_name("consequence"), alt.named_children[0]]
-        returns = [re.fullmatch(rb"\{\s*return\s+([01])\s*;\s*\}", part.text) for part in parts]
-        if all(returns):
-            code = b"return (%s) ? %s : %s;" % (expr.text, returns[0][1], returns[1][1])
-            yield (
-                f"合并返回分支 · +{stmt.start_byte}",
-                fragment[: stmt.start_byte] + code + fragment[stmt.end_byte :],
-            )
-    for stmt in descendants(tree, "return_statement"):
-        if len(stmt.named_children) != 1 or stmt.parent.type != "compound_statement":
-            continue
-        expr = stmt.named_children[0]
-        if expr.type == "conditional_expression":
-            yes, no = (expr.child_by_field_name(k) for k in ("consequence", "alternative"))
-            if yes and no and {yes.text, no.text} == {b"0", b"1"}:
-                code = b"if (%s) {return %s;} else {return %s;}" % (
-                    expr.child_by_field_name("condition").text,
-                    yes.text,
-                    no.text,
-                )
-                yield (
-                    f"展开三元返回 · +{stmt.start_byte}",
-                    fragment[: stmt.start_byte] + code + fragment[stmt.end_byte :],
-                )
-        prev = stmt.prev_named_sibling
-        if expr.type != "identifier" or not prev or prev.type != "declaration" or stmt.next_named_sibling:
-            continue
-        # Preserve the assignment conversion. Refuse shadowing, self-reference and escaping locals.
-        match = re.fullmatch(rb"(int|unsigned int)\s+([a-zA-Z_]\w*)\s*=\s*([^;{}]+);", prev.text)
-        if (
-            match
-            and expr.text == match[2]
-            and not re.search(rb"\b" + match[2] + rb"\b", match[3])
-            and not re.search(rb"\b(?:setjmp|__attribute__)\b|[&#]", match[3])
-        ):
-            code = b"return (%s)(%s);" % (match[1], match[3])
-            yield (
-                f"内联返回临时量 · +{prev.start_byte}",
-                fragment[: prev.start_byte] + code + fragment[stmt.end_byte :],
-            )
+        refs = [r for r in nodes([block]) if r.get("referencedDecl", {}).get("id") == var["id"]]
+        if only(refs) is unwrap(expr) and not raw[at[1]:bounds[0]].strip():
+            code = b"return (%s)(%s);" % (scalar(var).encode(), raw[slice(*rhs)])
+            yield "内联返回临时量", [(at[0], bounds[1], code)]

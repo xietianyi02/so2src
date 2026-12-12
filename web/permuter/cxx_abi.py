@@ -1,26 +1,22 @@
-"""Small, source-level ABI trials derived from unambiguous Itanium symbols."""
-from collections import defaultdict
-import re
+"""Small source-level ABI trials derived from unambiguous Itanium symbols."""
 import shutil
 import subprocess
+from collections import defaultdict
 
 import clang_frontend
 import link_gc
-from permuter import compare_paths
 
-IDENT = r"[A-Za-z_]\w*"
-CTOR = re.compile(rf"((?:{IDENT}::)*)({IDENT})::\2\(([^()]*)\)", re.ASCII)
-WEAK = re.compile(rb"__attribute__\s*\(\(\s*weak\s*\)\)")
-INLINE_CTOR = re.compile(rb"__attribute__\s*\(\(\s*weak\s*,\s*noinline\s*\)\)")
-
-
-def nodes(roots):
-    stack = list(roots)
-    while stack:
-        n = stack.pop()
-        if not n.get("isImplicit"):
-            yield n
-            stack.extend(n.get("inner", ()))
+from permuter.ast_edits import (
+    apply,
+    attr_deletion,
+    attribute,
+    canonical,
+    children,
+    nodes,
+    only,
+    span,
+    unwrap,
+)
 
 
 def nested_arguments(old, new):
@@ -39,81 +35,97 @@ def nested_arguments(old, new):
         return
     groups = defaultdict(list)
     for name, line in zip(names, lines):
-        if match := CTOR.fullmatch(line):
-            groups[match[1], match[2]].append((name, match[3].split(", ")))
-    for (ns, owner), rows in groups.items():
-        want = [r for r in rows if r[0] in missing]
-        have = [r for r in rows if r[0] in extra]
-        if len(want) != 1 or len(have) != 1 or len(want[0][1]) != len(have[0][1]):
+        function, paren, args = line.partition("(")
+        owner, _, ctor = function.rpartition("::")
+        if paren and args.endswith(")") and ctor.isidentifier() and owner.split("::")[-1] == ctor:
+            groups[owner].append((name, args[:-1].split(", ")))
+    for owner, rows in groups.items():
+        want = only([r for r in rows if r[0] in missing])
+        have = only([r for r in rows if r[0] in extra])
+        if not want or not have or len(want[1]) != len(have[1]):
             continue
-        diff = [(i, a, b) for i, (a, b) in enumerate(zip(want[0][1], have[0][1])) if a != b]
-        if len(diff) != 1:
+        mismatch = only([(i, a, b) for i, (a, b) in enumerate(zip(want[1], have[1])) if a != b])
+        if not mismatch:
             continue
-        pos, left, right = diff[0]
-        m = re.fullmatch(re.escape(ns) + rf"({IDENT})( const)?\*", right, re.ASCII)
-        if m and left == ns + owner + "::" + right[len(ns):] and m[1] != owner:
-            yield have[0][0], ns + owner, m[1], pos
+        pos, left, right = mismatch
+        ns, _, simple = owner.rpartition("::")
+        old_arg = right.removeprefix(ns + "::") if ns else right
+        opaque = old_arg.removesuffix("*").removesuffix(" const")
+        if (right.endswith("*") and opaque.isidentifier() and opaque != simple
+                and left == owner + "::" + old_arg):
+            yield have[0], owner, opaque, pos
 
 
-def _qualify(raw, spans, symbol, owner, opaque, pos):
-    """Do not move an existing type. Introduce a nested forward declaration."""
-    simple = owner.split("::")[-1]
-    decls = [span for span, node in spans if node.get("kind") == "CXXConstructorDecl"
-             and node.get("mangledName") == symbol]
-    records = [(span, n) for span, n in spans if n.get("kind") == "CXXRecordDecl"
-               and n.get("completeDefinition") and n.get("name") == simple]
-    if len(decls) != 1 or len(records) != 1:
-        return
-    (lo, hi), record = records[0]
-    if record.get("tagUsed") != "struct" or record.get("bases") or not (lo < decls[0][0] < hi):
-        return
-    typ = opaque.encode()
-    body = raw[lo:hi]
-    opening = re.match(rb"struct\s+" + simple.encode() + rb"\s*\{", body)
-    if (not opening or len(re.findall(rb"\b" + typ + rb"\b", body)) != 1
-            or not re.search(rb"\b" + typ + rb"\s*\*", raw[slice(*decls[0])])
-            or not re.search(rb"\bstruct\s+" + typ + rb"\s*;", raw[:lo])):
-        return
-    at = lo + opening.end()
-    edits = {(at, at): b"\n    struct " + typ + b";"}
-    for _, node in spans:
-        if (node.get("kind") not in ("CXXTemporaryObjectExpr", "CXXConstructExpr")
-                or node.get("type", {}).get("desugaredQualType") != owner):
+def _qualify(raw, roots, prefix, symbol, owner, opaque, pos):
+    """Use the exact constructor declaration and its argument's Clang cast range."""
+    records = [r for r in nodes(roots) if r.get("kind") == "CXXRecordDecl" and r.get("completeDefinition")
+               and r.get("name") == owner.split("::")[-1] and r.get("tagUsed") == "struct"]
+    found = only([(r, d) for r in records for d in children(r)
+                  if d.get("kind") == "CXXConstructorDecl" and d.get("mangledName") == symbol])
+    if not found:
+        return {}
+    record, decl = found
+    params = [p for p in children(decl) if p.get("kind") == "ParmVarDecl"]
+    at = span(decl, prefix, raw)
+    if not at or pos >= len(params) or any(d.get("name") == opaque for d in children(record)):
+        return {}
+    param = params[pos]
+    pointer = canonical(param).removeprefix("const ").removesuffix(" *")
+    if pointer.split("::")[-1] != opaque or not canonical(param).endswith(" *"):
+        return {}
+    forward = b"struct " + opaque.encode() + b";\n"
+    changes = {(at[0], at[0]): forward}
+    for n in nodes(roots):
+        if (n.get("kind") not in ("CXXTemporaryObjectExpr", "CXXConstructExpr")
+                or canonical(n) != owner or pos >= len(children(n))):
             continue
-        args = node.get("inner", ())
-        if len(args) <= pos or args[pos].get("kind") != "CXXReinterpretCastExpr":
+        cast = unwrap(children(n)[pos])
+        if cast.get("kind") != "CXXReinterpretCastExpr":
             continue
-        cast = args[pos]
-        for (a, b), expr in spans:
-            if expr is cast:
-                match = re.match(rb"reinterpret_cast\s*<\s*(?:const\s+)?(" + typ + rb")\s*\*\s*>", raw[a:b])
-                if match:
-                    edits[a + match.start(1), a + match.end(1)] = simple.encode() + b"::" + typ
-                break
-    return edits
+        typ = canonical(cast)
+        if not typ.endswith(" *") or typ.removesuffix(" *").split("::")[-1].removeprefix("const ") != opaque:
+            continue
+        bounds = span(cast, prefix, raw)
+        child = only(children(cast))
+        arg = child and span(child, prefix, raw)
+        if not bounds or not arg:
+            return {}
+        qualifier = b"const " if typ.startswith("const ") else b""
+        target = qualifier + record["name"].encode() + b"::" + opaque.encode() + b" *"
+        changes[bounds] = b"reinterpret_cast<" + target + b">(" + raw[slice(*arg)] + b")"
+    return changes
 
 
-def _source(raw, roots, prefix, bindings, aliases, nested, joins):
-    all_nodes = list(nodes(roots))
-    spans = [(span, node) for node in all_nodes
-             if (span := clang_frontend.extent(node, prefix, len(raw)))]
-    edits = {(a, b): t for a, b, t in compare_paths.edits(raw, all_nodes, spans, joins)}
+def inline_edits(node, prefix, raw):
+    weak = attribute(node, "WeakAttr")
+    bounds = span(node, prefix, raw)
+    if not bounds or not weak or node.get("inline"):
+        return {}
+    deletion = attr_deletion(weak, prefix, raw)
+    if not deletion:
+        return {}
+    a, b, text = deletion
+    intro = b"inline " if attribute(node, "NoInlineAttr") else b"__attribute__((noinline)) inline "
+    return {(a, b): text, (bounds[0], bounds[0]): intro}
+
+
+def _source(raw, roots, prefix, bindings, aliases, nested):
+    edits = {}
     for symbol, owner, opaque, pos in nested:
-        edits.update(_qualify(raw, spans, symbol, owner, opaque, pos) or {})
-    for (a, b), node in spans:
+        edits.update(_qualify(raw, roots, prefix, symbol, owner, opaque, pos))
+    for node in nodes(roots):
         name = node.get("mangledName")
-        kind = node.get("kind")
-        attrs = {c.get("kind") for c in node.get("inner", ())}
+        if not name or not (bounds := span(node, prefix, raw)):
+            continue
+        kind = node["kind"]
+        attrs = {c.get("kind") for c in children(node)}
         if (name in bindings and kind in ("CXXMethodDecl", "FunctionDecl") and "CompoundStmt" in attrs
                 and not attrs.intersection(("WeakAttr", "AliasAttr", "AlwaysInlineAttr"))
                 and node.get("storageClass") != "static" and not node.get("inline")):
-            edits[a, a] = b"__attribute__((weak)) "
-        if (name in aliases and kind == "CXXConstructorDecl" and "WeakAttr" in attrs and not node.get("inline")
-                and (m := INLINE_CTOR.match(raw[a:b]) or WEAK.match(raw[a:b]))):
-            edits[a, a + m.end()] = b"__attribute__((noinline)) inline"
-    for (lo, hi), text in sorted(edits.items(), reverse=True):
-        raw = raw[:lo] + text + raw[hi:]
-    return raw.decode()
+            edits[bounds[0], bounds[0]] = b"__attribute__((weak)) "
+        if name in aliases and kind == "CXXConstructorDecl":
+            edits.update(inline_edits(node, prefix, raw))
+    return (apply(raw, [(*k, v) for k, v in edits.items()]) or raw).decode()
 
 
 def trial(original, folder, project, parts, profile, config, old, new):
@@ -132,8 +144,7 @@ def trial(original, folder, project, parts, profile, config, old, new):
                 aliases.add(full)
     nested = list(nested_arguments(old, new))
     out = list(parts)
-    joins = compare_paths.targets(original, folder / "candidate.so")
-    if changes or aliases or nested or joins:
+    if changes or aliases or nested:
         for i, (part, tu) in enumerate(zip(parts, project, strict=True)):
             if tu["language"] != "c++":
                 continue
@@ -141,7 +152,7 @@ def trial(original, folder, project, parts, profile, config, old, new):
             raw = part.encode()
             if source.endswith(raw):
                 out[i] = _source(raw, clang_frontend.tree(folder, tu, profile), len(source) - len(raw),
-                                 changes, aliases, nested, joins)
+                                 changes, aliases, nested)
     settings = config
     # Clang can emit both the deleting and base destructor for a used
     # definition. Let section GC collect unreferenced deleting variants only.

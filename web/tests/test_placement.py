@@ -7,7 +7,6 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 from elftools.elf.elffile import ELFFile
 
@@ -18,8 +17,7 @@ import independent_verify
 import layout_align
 import link_gc
 from obj_verify import Image
-from permuter import call_layout, cxx_abi, initializer_records, literal_order, placement
-from source_batches import parse
+from permuter import cxx_abi, literal_order, placement
 from stage_runtime import write_json
 import toolchains
 from verifier import static_init
@@ -270,28 +268,34 @@ Line build(unsigned long *p) { return Line(reinterpret_cast<const Note *>(p), 7)
         self.assertEqual(old["functionBindings"], fixed["functionBindings"])
         self.assertIsNone(cxx_abi.trial(original, self.root, [self.tu], parts, toolchains.HOST, cfg, old, fixed))
 
-    def test_do_not_duplicate_persistent_or_captured_state_in_shared_tail(self):
-        source = """void act(bool ignore, bool flag, bool either) {
-    if (ignore) return;
-    if (!flag) {
-        if (either) { int i = 1; } else { int i = 2; }
-        { ping(); }
-    }
-    if (either) return done();
-}"""
-        def changes(body):
-            stmt = parse(body, "c++").named_children[0]
-            at = body.index("!flag")
-            return list(call_layout._guarded_tail(stmt, {(at, at + 5)}))
-        edits = changes(source)
-        self.assertTrue(edits)
-        text = source.encode()
-        for lo, hi, replacement in sorted(edits, reverse=True):
-            text = text[:lo] + replacement + text[hi:]
-        self.assertEqual(text.count(b"ping();"), 2)
-        self.compile("void ping(); void done();\n" + text.decode(), "changed.so")
-        for stmt in ("static int count; ping();", "auto f = [] { ping(); };", 'ping("key");', "label: ping();"):
-            self.assertFalse(changes(source.replace("ping();", stmt)))
+        spaced = draft.replace("return Line(", "const int unused = 1; return Line(").replace(
+            "reinterpret_cast<const Note *>(p)", "reinterpret_cast  < Note const * > ( p )")
+        candidate = self.compile(spaced, "spaced.so")
+        parts, _ = cxx_abi.trial(original, self.root, [self.tu], [spaced], toolchains.HOST,
+                                 cfg, old, layout_align.evidence(candidate))
+        actual = layout_align.evidence(self.compile(parts[0], "spaced-rebuilt.so"))
+        self.assertEqual(old["bindings"], actual["bindings"])
+        self.assertEqual(old["functionBindings"], actual["functionBindings"])
+
+    def test_packed_alignment_uses_declared_record_and_respects_variable_alignment(self):
+        for specifier, expected in (("", {".bss.test": 4}), ("alignas(16)", {})):
+            code = ("struct __attribute__((packed, aligned(4))) Row { unsigned word; }; "
+                    "using Cell = Row; " + specifier + " static Cell item; int get(){return item.word;}")
+            (self.root / "unit.cpp").write_text(code)
+            candidates = {".bss.test": (self.tu, "_ZL4item", 0x104)}
+            self.assertEqual(link_gc._packed_alignments(self.root, toolchains.HOST, candidates,
+                                                        [(0x104, ".bss.test")]), expected)
+
+    def test_boundary_visibility_uses_attribute_ranges(self):
+        for attr in ('__attribute__(( visibility ( "protected" ) , aligned(8) ))',
+                     '[[gnu::aligned(8), gnu::visibility("protected")]]'):
+            code = ('extern "C" { typedef int Number; ' + attr + ' extern Number edge[]; } '
+                    'extern "C" int read_edge() { int unused; return edge[0]; }')
+            (self.root / "unit.cpp").write_text(code)
+            changed = placement.ordered_part(self.root, self.tu, toolchains.HOST, code, {}, {"edge"}, [])
+            self.assertNotIn("protected", changed)
+            self.assertIn("aligned(8)", changed)
+            self.compile(changed, "visible.so")
 
     def test_literal_order_cannot_import_unspelled_bytes(self):
         code = 'extern "C" const char *pick(bool x){ return x ? "one" : "two"; }'
@@ -300,15 +304,6 @@ Line build(unsigned long *p) { return Line(reinterpret_cast<const Note *>(p), 7)
             elf = ELFFile(stream)
             self.assertEqual(literal_order._pool(elf, code), (8, {b"one", b"two"}))
             self.assertIsNone(literal_order._pool(elf, code.replace("two", "six")))
-
-    def test_field_recovery_checks_gaps_and_original_write_order(self):
-        fields = initializer_records._layout(0x104, 12, [(8, 1, 3), (0, 8, 7)], ["a", "b", "c"])
-        self.assertEqual(fields[0], 4)
-        self.assertIn("c = arg1", fields[2][0])
-        self.assertIn(">> 32", fields[2][-1])
-        self.assertIsNone(initializer_records._layout(0x100, 8, [(0, 4, 0), (2, 4, 0)], []))
-        self.assertIsNone(initializer_records._layout(0x100, 16, [(0, 1, 0), (5, 1, 1)], []))
-        self.assertIsNone(initializer_records._number("read()"))
 
     def test_only_narrow_indices_and_contiguous_functions_are_reordered(self):
         code = """extern int data[200000];
@@ -359,27 +354,3 @@ extern "C" int second(unsigned x) {return data[x + 3];}
         self.assertEqual(im.original_target(row, "__start_list"), expected)
         im.relocations[None][64].addend += 1
         self.assertNotEqual(im.original_target(row, "__start_list"), expected)
-
-    def test_missing_local_call_and_shared_exit_are_independent_trials(self):
-        src = """__attribute__((used)) static int cube(int x){return x*x*x;}
-extern "C" int report(int);
-extern "C" int run(int x) {
-    if (x == 4 || x > 30) return report(x);
-    return cube(x)+1;
-}"""
-        original = self.compile(src.replace("used", "used,noinline"), "original.so")
-        candidate = self.compile(src, "candidate.so")
-        before, after = map(call_layout._patterns, (original, candidate))
-        self.assertTrue(before["run"][0] - after["run"][0])
-        before["run"][1].append(((1, True), (2, True)))
-        after["run"][1].append(((1, False), (2, False)))
-        with patch.object(call_layout, "_patterns", side_effect=[before, after]):
-            edits = [parts[0] for _, parts in call_layout.trials(
-                original, self.root, [src], [self.tu], toolchains.HOST)]
-        self.assertEqual(len(edits), 3)
-        self.assertIn("noinline", edits[0])
-        self.assertIn("__builtin_expect", edits[0])
-        self.assertNotIn("__builtin_expect", edits[1])
-        self.assertNotIn("noinline", edits[2])
-        rebuilt = self.compile(edits[0], "restored.so")
-        self.assertEqual(call_layout._patterns(rebuilt)["run"][0], before["run"][0])

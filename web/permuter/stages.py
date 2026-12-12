@@ -50,8 +50,8 @@ class ProbeStages:
                     project_layout.materialize(folder, full_source.decode(), project)
                     logs = build(folder, list(options), stage="object")
                     narrowed = False
-                record = dict(flags=list(options), stage="object", reducedSource=narrowed,
-                              functions=[u["name"] for u in leaves])
+                record = {"flags": list(options), "stage": "object", "reducedSource": narrowed,
+                          "functions": [u["name"] for u in leaves]}
                 if logs[-1]["code"]:
                     record["error"] = logs[-1]["stderr"][-1500:]
                     if logs[-1].get("reusedFrontendError"):

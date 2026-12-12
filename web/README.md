@@ -95,7 +95,9 @@ curl -fsS http://127.0.0.1:8780/api/workspace | web/.venv/bin/python -c 'import 
 
 **先看单库状态，再看匹配率。**「构建与验收」的整库计数按虚拟地址和实际编码核对，函数内计数按已配对且可解码的函数入口相对偏移核对。函数移动后两者可能不同。点击「仅看差异」查看逐地址记录，展开「指令证据」查看分支目标和后继指令。
 
-**查看交付源码。** 在单库页点击「查看源码」或打开「还原源码」。按文件名筛选目录，在「跳转函数」中选中实现。点击行号后可复制当前地址。存在同路径的草稿时，点击「查看隔离草稿」对照。`UNRECOVERED` 标记的占位函数会在调用时终止进程。字段、范围与示例见[交付指南](verifier/README.md#如何读结果)。
+**查看交付源码。** 在单库页点击「查看源码」或「隔离工程」，也可从「还原源码」进入。按文件名筛选目录，在「跳转函数」中选中实现。点击行号后可复制当前地址。存在同路径的草稿时，点击「查看隔离草稿」对照。
+
+**先确认工程类型再读函数标签。** 在可构建的部分交付工程里，调用 `UNRECOVERED` 占位函数会终止进程。在完整候选里，同一标签表示未通过的实现仍参与构建。候选的 `CANDIDATE_OBJECT` 与隔离工程的 `EXACT_OBJECT` 分别复验，不能相加。详见[交付指南](verifier/README.md#如何读结果)。
 
 ### 进度和剩余时间
 
@@ -139,6 +141,7 @@ printf '%s\n' "$result_dir"
 | 文件或目录 | 内容 |
 | --- | --- |
 | `project.zip`、`src/` | 工作台交付包及从中提取的复建输入。提取时排除已有二进制、报告和逐指令账本。 |
+| `candidate.zip` | 部分还原时可能另附的完整候选。命令行评测保留原包，需[单独解压复验](verifier/README.md#完整候选)。 |
 | `src/boundaries.json`、`src/unrecovered/` | 函数复验与结构体访问边界。未通过的候选实现只供对照，不进入部分工程的构建。 |
 | `src/project.json`、`src/src/`、`src/include/` | 编译单元、原函数地址与目标文件的对应关系，以及 C/C++ 源码和头文件。 |
 | `src/build-manifest.json`、`src/rebuild.py` | 构建输入与依赖摘要、隔离复建入口。实际命令和链接顺序见 `src/build.sh`，CMake 构建也调用该脚本。 |
@@ -172,7 +175,7 @@ web/.venv/bin/python -I web/verify_boundaries.py web/evals/inputs/libquartz_word
 | `SO2SRC_MAX_TURNS` | 默认 8 轮，包含首次构建。构建失败时，仅在当前轮次低于上限且可继续时返回源码生成。 |
 | `SO2SRC_FUNCTION_ROUNDS` | 默认每个待修函数 8 轮。函数及布局修复可超出初始构建的轮数。 |
 | `SO2SRC_TOOL_FIRST` | 默认 `1`，启用调用点取证、基本块与调用顺序诊断、确定性局部搜索、重复编译错误复用及布局锚定试验。设为 `0` 做对照。两组共用源码安全检查、Clang 范围索引、同址终审及计量。 |
-| `SO2SRC_LOCAL_TRIALS` | 默认每轮每函数最多试 4 个不同的本地变体，最大 32，设为 0 只关闭局部搜索。 |
+| `SO2SRC_LOCAL_TRIALS` | 默认每轮每函数最多试 4 个不同的本地变体，最大 32。只有结构诊断筛选出的近似函数才会进入局部搜索。设为 0 不会关闭编译参数与布局试验。 |
 | `SO2SRC_KUNA` | 指向 Kuna 可执行文件。未设置时依次查找 `PATH` 和默认数据目录下的工具。 |
 | `SO2SRC_MODEL_PROVIDER` | 默认 `codex`。设为 `http` 后向你配置的服务发送相同的还原证据和反馈，失败时不会切换服务。 |
 | `SO2SRC_MODEL_BASE_URL`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_API_KEY` | HTTP 服务的 API 根地址（例如 `http://127.0.0.1:8000/v1`）、模型名和可选 Bearer 密钥。远端仅允许 HTTPS。服务要支持 `POST /chat/completions` 和严格 JSON Schema。 |
@@ -197,6 +200,7 @@ macOS 工作区默认在 `~/Library/Application Support/so2src-workbench/`，Lin
 | 单库正式源码与隔离草稿 | `runs/<job-id>/delivery/`，完整结构见[交付目录](verifier/README.md#交付目录) |
 | 从旧包单独生成的工程 | `exports/<名称>/`，根目录需有 `boundaries.json` |
 | 运行报告、选中轮次和下载包 | `runs/<job-id>/report.json`、`runs/<job-id>/attempt-<轮次>/` 和 `runs/<job-id>/project.zip` |
+| 可继续修改的完整候选 | `runs/<job-id>/candidate.zip`，导出成功时见 `report.json.candidate`，导出异常时见 `candidateError` |
 | 进度、用量与开销 | `runs/<job-id>/` 下的 `activity.jsonl`、`model-calls.jsonl` 和 `metrics.json`，见[运行进度与开销](../ARCHITECTURE.md#运行进度与开销) |
 | 恢复信息 | `workspace.sqlite` 保存批次和任务，`runs/checkpoints.sqlite` 保存单库执行进度 |
 
@@ -209,6 +213,7 @@ macOS 工作区默认在 `~/Library/Application Support/so2src-workbench/`，Lin
 | 源码页找不到某个库 | 确认端口和工作区。作业结束且成功导出工程后才可浏览。`harness.py` 的输出独立保存，可按[接入工作台](verifier/README.md#接入工作台)复制到 `exports/`。 |
 | 函数都匹配，整库仍为 `partial` | 看 `report.json` 的 `comparison`、`reason` 和 `dependencyInputs`。地址、装载数据、动态契约、隔离复建或批内依赖均可能阻止通过。来源为 `stub` 时需[批内重链](../ARCHITECTURE.md#批内依赖怎样影响运行)。 |
 | 交付源码与最后一次尝试不同 | `selectedAttempt` 指向选中轮次，可能早于最后一轮。部分交付会剥离未验证函数并重新编译，交付函数以 `boundaries.json` 为准。 |
+| 完整候选有对象命中，隔离工程却是 0 | 查看 `report.json` 中的 `boundaries.error` 和交付账本的 `blocker`。类型边界不明或静态初始化入口无法隔离时，发布器可能只保留参考源码。见[实际案例](../results/cpp-replay-20261212/README.md#回落在哪里)。 |
 | 状态为 `blocked` 或 `failed` | 先查单库事件。前者常见于缺少取证、工具链或登录条件，后者可查前台输出或 LaunchAgent 的 `server.err.log`。发布前异常可能没有报告。 |
 | 重启时报工作区锁冲突 | 同一数据目录只允许一个执行器进程。需要另开实例时，同时更换数据目录和端口。 |
 

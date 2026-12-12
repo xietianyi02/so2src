@@ -1,18 +1,19 @@
 """Try section placement and C++ call binding together, then verify the linked result."""
 
 from collections import defaultdict
-import re
-
-from elftools.elf.elffile import ELFFile
-from iced_x86 import Decoder, FlowControl
 
 import clang_frontend
 import layout_align
 import link_gc
-from obj_verify import Image
 import project_layout
-from source_batches import parse
 import weak_binding
+from elftools.elf.elffile import ELFFile
+from iced_x86 import Decoder, FlowControl
+from obj_verify import Image
+from source_batches import parse
+
+from permuter.ast_edits import attr_deletion, attribute, canonical, nodes
+from permuter.scalars import index_edits
 
 
 def references(elf, units):
@@ -39,40 +40,6 @@ def references(elf, units):
     return edges, boundaries, [target[1] for _, target in sorted(image.plt.items(), reverse=True)]
 
 
-def index_edits(roots, prefix, raw):
-    """Try (array + constant)[index] for narrow unsigned indices promoted to int.
-
-    These equivalent expressions can swap base and index in an x86 SIB byte.
-    Never reassociate a potentially wrapping sum, pointer overload or side effect.
-    """
-    stack = list(roots)
-    while stack:
-        node = stack.pop()
-        stack.extend(node.get("inner", ()))
-        if node.get("kind") != "ArraySubscriptExpr" or len(node.get("inner", ())) != 2:
-            continue
-        span = clang_frontend.extent(node, prefix, len(raw))
-        if not span:
-            continue
-        base, sub = node["inner"]
-        if (base.get("castKind") != "ArrayToPointerDecay" or sub.get("opcode") != "+"
-                or sub["type"]["qualType"] != "int" or len(sub.get("inner", ())) != 2):
-            continue
-        index, value = sub["inner"]
-        if value.get("kind") != "IntegerLiteral" or not 0 < int(value["value"]) <= 0x7fffffff - 65535:
-            continue
-        while index.get("kind") == "ImplicitCastExpr":
-            index = index["inner"][0]
-        typ = index.get("type", {})
-        if index["kind"] != "DeclRefExpr" or typ.get("desugaredQualType", typ.get("qualType")) not in (
-            "unsigned short", "unsigned char"
-        ):
-            continue
-        match = re.fullmatch(rb"(\w+)\s*\[\s*(\w+)\s*\+\s*([1-9]\d*)\s*\]", raw[slice(*span)])
-        if match:
-            yield span, b"(" + match[1] + b" + " + match[3] + b")[" + match[2] + b"]"
-
-
 def ordered_part(folder, tu, profile, part, edges, boundaries, targets):
     """Clang can assign nonlazybind to a declaration used before its definition."""
     raw = part.encode()
@@ -92,14 +59,16 @@ def ordered_part(folder, tu, profile, part, edges, boundaries, targets):
             if name in spans:
                 return part
             spans[name] = (node.start_byte, node.end_byte)
-        if node.type == "linkage_specification" and decl and decl.type == "declaration_list":
-            for item in decl.named_children:
-                match = re.fullmatch(
-                    rb'(__attribute__\(\(visibility\("protected"\)\)\)\s+)extern [\w: ]+ (\w+)\[\];',
-                    item.text,
-                )
-                if match and match[2].decode() in boundaries:
-                    edits[item.start_byte, item.start_byte + len(match[1])] = b""
+    for var in nodes(roots):
+        if (var.get("kind") != "VarDecl" or var.get("mangledName") not in boundaries
+                or var.get("storageClass") != "extern" or not canonical(var).endswith("[]")):
+            continue
+        visibility = attribute(var, "VisibilityAttr")
+        if visibility and visibility.get("visibility") == "protected":
+            change = attr_deletion(visibility, prefix, raw)
+            if change:
+                a, b, text = change
+                edits[a, b] = text
 
     # Leave declarations and macros in place. Never move through a directive.
     ordered = []
@@ -183,7 +152,7 @@ def proposal(original, folder, profile, units, project, raw, config, old, new, *
                 layout.update(helpers=files, unitFlags=modes, helperMode={n: "-fplt" for n in files})
     settings = dict(settings, flags=flags, ldflags=ldflags, layout=layout)
     if not layout_only:
-        optional = weak_binding.trial(parts, project, old, new, settings)
+        optional = weak_binding.trial(parts, project, old, new, settings, folder=folder, profile=profile)
         if optional:
             parts, settings = optional
     settings["placeInputs"] = True

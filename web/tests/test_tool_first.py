@@ -240,7 +240,9 @@ class ToolFirst(unittest.TestCase):
         evidence = dict(object=dict(alignment=dict(localCandidate=True)))
         for lang in ("c", "c++"):
             variants = list(local_search.candidates(source, lang, evidence))
-            self.assertEqual(len(variants), 6)
+            self.assertEqual({label.split(" · ")[0] for label, _ in variants}, {
+                "条件分支预测 0", "条件分支预测 1", "互换条件分支", "交换局部声明", "分离整数扩展",
+            })
             for label, code in variants:
                 (self.root/"candidate.c").write_bytes(code)
                 logs = self.runner.build_files(self.root, "", "-O2", lang, stage="object")

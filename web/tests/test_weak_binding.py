@@ -75,6 +75,15 @@ class OptionalImport(unittest.TestCase):
         self.assertIn("return optional != nullptr;", settings["layout"]["helpers"][FILE])
         self.assertIsNone(proposal(src.replace("++x;", "x += optional != nullptr;")))
 
+    def test_qualified_calls_and_attribute_spelling(self):
+        src = (BODY.replace("__attribute__((weak))", "[[gnu::weak]]")
+               .replace("if (optional) optional();", "int scratch; if (::optional) ::optional ();"))
+        (body,), config = proposal(src)
+        self.assertIn("int scratch; so2src_optional_optional();", body)
+        self.assertEqual(config["layout"]["helperMode"][FILE], "-fplt")
+        subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", "c++", "-fsyntax-only", "-"],
+                       input=body.encode(), check=True)
+
     def test_requires_weak_import_and_plain_guarded_calls(self):
         self.assertIsNone(proposal(old=dict(OLD, weakImports=set())))
         self.assertIsNone(proposal(new=OLD))

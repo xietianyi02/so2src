@@ -10,6 +10,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
 from clang_frontend import tree as clang_tree
+from permuter.scalars import INTEGERS
 import project_layout
 import link_gc
 import initializer_alignment
@@ -499,21 +500,28 @@ def discard_unused_results(folder, parts, project, paths, old_symbols, profile):
                     and not node.get("isUsed")
                     and not node.get("isReferenced")
                 ):
-                    names[node["name"]] = targets[node["mangledName"]]
+                    loc = node.get("loc", {})
+                    if "offset" in loc and "includedFrom" not in loc:
+                        names[loc["offset"]] = targets[node["mangledName"]]
+            source = (folder / tu["source"]).read_bytes()
+            if not source.endswith(raw):
+                return
+            shift = len(source) - len(raw)
             tree = parse(body, "c++")
             for decl in descendants(tree, "init_declarator"):
                 ident, call = decl.child_by_field_name("declarator"), decl.child_by_field_name("value")
                 if not ident or ident.type != "identifier" or not call or call.type != "call_expression":
                     continue
-                name = ident.text.decode()
-                if name not in names or len(re.findall(rb"\b" + re.escape(ident.text) + rb"\b", raw)) != 1:
+                target = names.get(ident.start_byte + shift)
+                if not target:
                     continue
                 fn = call.child_by_field_name("function").text.decode()
-                if not any(fn == ns + "::" + names[name] for ns in headers):
+                if not any(fn == ns + "::" + target for ns in headers):
                     continue
                 # Only our known trivial two-word aggregate is eligible. Keep the
                 # external call and its arguments, while discarding its result.
-                if not re.search(rb"\bauto\b", decl.parent.text[: ident.start_byte - decl.parent.start_byte]):
+                typ = decl.parent.child_by_field_name("type")
+                if not typ or typ.type != "placeholder_type_specifier":
                     continue
                 # A scalar dummy would itself generate a global store with
                 # -femit-all-decls. An empty aggregate has no fields to store.
@@ -543,6 +551,7 @@ def emit_inline_members(folder, parts, project, original, candidate, profile):
         if tu["language"] == "c++" and path.is_file() and path.read_bytes().endswith(raw):
             delta = path.stat().st_size - len(raw)
             pending = clang_tree(folder, tu, profile)
+            defaults = list(descendants(parse(body, "c++"), "default_method_clause"))
             edits = {}
             while pending:
                 node = pending.pop()
@@ -573,12 +582,13 @@ def emit_inline_members(folder, parts, project, original, candidate, profile):
                             continue
                         end = node["range"]["end"]
                         hi = end.get("offset", -1) - delta + end.get("tokLen", 0)
-                        tail = re.search(rb"=\s*default\s*;?$", raw[lo:hi]) if lo < hi <= len(raw) else None
-                        if not tail:
+                        clauses = [c for c in defaults if lo < c.start_byte < hi <= c.end_byte]
+                        if len(clauses) != 1:
                             continue
                         # A virtual destructor is already nontrivial. An empty
                         # body still invokes the same base and member destructors.
-                        edits[lo + tail.start(), hi] = b"{}"
+                        clause, = clauses
+                        edits[clause.start_byte, clause.end_byte] = b"{}"
                     edits[lo, lo] = b"__attribute__((used)) "
             for (lo, hi), replacement in sorted(edits.items(), reverse=True):
                 raw = raw[:lo] + replacement + raw[hi:]
@@ -593,9 +603,7 @@ def operator_bindings(folder, parts, project, old, new, profile):
     if not changed:
         return
     edited, files, modes = [], {}, {}
-    scalar = re.compile(
-        r"(?:bool|char|int|long|short|float|double|unsigned|signed)(?: (?:long|short|char|int|unsigned|signed|double))*"
-    )
+    scalar = INTEGERS | {"float", "double", "long double"}
     operators = {"+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "==", "!=", "<", ">", "<=", ">="}
     for tu, body in zip(project, parts, strict=True):
         edited.append(body)
@@ -648,7 +656,7 @@ def operator_bindings(folder, parts, project, old, new, profile):
                 continue
             arg = param[0]["type"].get("desugaredQualType", param[0]["type"]["qualType"])
             site, lhs, rhs = span(expr), span(left), span(right)
-            if not scalar.fullmatch(arg) or not all((site, lhs, rhs)):
+            if arg not in scalar or not all((site, lhs, rhs)):
                 continue
             if site[0] != lhs[0] or site[1] != rhs[1] or raw[lhs[1] : rhs[0]].strip() != op.encode():
                 continue
@@ -779,7 +787,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     if members:
         yield ("生成原库中的内联构造或析构变体", project_layout.SEPARATOR.join(members).encode(), config)
     if units:
-        from permuter import call_layout, cxx_abi, initializer_records, placement, value_paths
+        from permuter import copy_paths, cxx_abi, placement
         args = original, candidate.parent, profile, units, project, raw, config, old, new
         trial = placement.proposal(*args)
         if trial:
@@ -787,23 +795,14 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         trial = placement.proposal(*args, layout_only=True)
         if trial:
             yield ("保留函数体和调用绑定，仅重排独立输入节", *trial)
-        for label, edited in call_layout.trials(original, candidate.parent, parts, project, profile):
+        imports = old["bindings"].keys() & new["bindings"].keys()
+        for label, edited in copy_paths.trials(candidate.parent, project, parts, profile, imports):
             yield label, project_layout.SEPARATOR.join(edited).encode(), config
         abi = cxx_abi.trial(original, candidate.parent, project, parts, profile, config, old, new)
         if abi:
             edited, options = abi
-            yield "按 C++ 导入签名、弱定义和比较路径对齐调用", project_layout.SEPARATOR.join(edited).encode(), options
+            yield "按 C++ 导入签名和弱定义对齐调用", project_layout.SEPARATOR.join(edited).encode(), options
         if config.get("layout", {}).get("linkScript"):
-            def remeasure():
-                if "-ffunction-sections" in config["flags"] and not config["layout"].get("pool"):
-                    return dict(config, layout=dict(config["layout"]), placeInputs=True)
-                return config
-            fields = initializer_records.trial(candidate.parent, project, parts, profile, original, candidate)
-            if fields:
-                yield "按静态对象写入顺序、字段宽度和对齐重编", project_layout.SEPARATOR.join(fields).encode(), remeasure()
-            values = value_paths.trial(original, candidate.parent, project, parts, profile)
-            if values:
-                yield "按比较、指针读写和异常清理路径调整函数体", project_layout.SEPARATOR.join(values).encode(), remeasure()
             from permuter import emission
             order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
             for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
@@ -858,7 +857,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                         helperMode={**current.get("helperMode", {}), **{n: cc_flag for n in files}},
                     ),
                 )
-                combined = weak_binding.trial(edited, project, old, new, settings)
+                combined = weak_binding.trial(edited, project, old, new, settings, folder=candidate.parent, profile=profile)
                 if combined:
                     both, combined_config = combined
                     yield (
@@ -871,7 +870,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                     project_layout.SEPARATOR.join(edited).encode(),
                     settings,
                 )
-        weak = weak_binding.trial(parts, project, old, new, config)
+        weak = weak_binding.trial(parts, project, old, new, config, folder=candidate.parent, profile=profile)
         if weak:
             edited, settings = weak
             yield "按弱导入保留 GOT 判空和 PLT 调用", project_layout.SEPARATOR.join(edited).encode(), settings
@@ -891,10 +890,10 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         # rejects the combination or a frozen function would regress.
         renamed = alias_types.trial(parts, project, old, new)
         aliases = defer_aliases(parts, project, old, new) if new["aliases"] else None
-        deferred = link_gc.defer_members(parts, project, old, new)
+        deferred = link_gc.defer_members(parts, project, old, new, folder=candidate.parent, profile=profile)
         if sections:
             grouped = renamed or aliases or parts
-            grouped = link_gc.defer_members(grouped, project, old, new) or grouped
+            grouped = link_gc.defer_members(grouped, project, old, new, folder=candidate.parent, profile=profile) or grouped
             pool = string_pool(grouped, project, old["strings"])
             if pool and not config.get("layout", {}).get("pool"):
                 edited, header = pool
@@ -919,7 +918,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         if renamed:
             settings = link_gc.alias_settings(config, old, new)
             if settings:
-                edited = link_gc.defer_members(renamed, project, old, new) or renamed
+                edited = link_gc.defer_members(renamed, project, old, new, folder=candidate.parent, profile=profile) or renamed
                 yield (
                     "按别名修正方法输入节并合并相同析构变体",
                     project_layout.SEPARATOR.join(edited).encode(),

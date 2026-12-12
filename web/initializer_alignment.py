@@ -2,12 +2,13 @@
 
 from collections import Counter, deque
 from pathlib import Path
-import re
 
 from elftools.elf.elffile import ELFFile
 from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind, RegisterExt
-
 from init_evidence import IMMEDIATES, collect
+from permuter.ast_edits import canonical, children, direct_callee, only, span, unwrap
+from permuter.ast_edits import nodes as ast_nodes
+from permuter.scalars import INTEGERS
 from source_batches import parse
 from source_safety import walk
 
@@ -81,7 +82,7 @@ def _image(path):
                 elif sec.name == ".rodata":
                     objects[sym.name] = (size, int.from_bytes(read(idx, off, size), "little"))
             elif info["type"] == "STT_FUNC" and sym.name.startswith("_GLOBAL__sub_I_"):
-                units.append(dict(name=sym.name, address=addr, size=size))
+                units.append({"name": sym.name, "address": addr, "size": size})
                 window = deque(maxlen=7)
                 for ins in Decoder(64, read(idx, off, size), ip=addr):
                     window.append(ins)
@@ -144,7 +145,7 @@ def _image(path):
     return functions, objects, names.keys()
 
 
-def _variables(folder, tu, body, profile, *, records=None, globals_=None):
+def _variables(folder, tu, body, profile, *, records=None):
     from layout_align import clang_tree
 
     source = folder / tu["source"]
@@ -155,10 +156,12 @@ def _variables(folder, tu, body, profile, *, records=None, globals_=None):
         return {}
     shift = len(raw) - len(body)
     nodes = clang_tree(folder, tu, profile)
-    variables, aggregates = {}, {}
+    variables, aggregates, callees = {}, {}, {}
     while nodes:
         node = nodes.pop()
         nodes.extend(node.get("inner", ()))
+        if node.get("kind") == "FunctionDecl" and node.get("mangledName"):
+            callees[node["id"]] = node["mangledName"]
         if node.get("kind") == "CXXRecordDecl" and node.get("completeDefinition") and node.get("name"):
             traits = node.get("definitionData", {})
             # The source might contain several different records with this
@@ -169,23 +172,17 @@ def _variables(folder, tu, body, profile, *, records=None, globals_=None):
             aggregates[name] = name not in aggregates and all(
                 traits.get(key) for key in ("isAggregate", "isTrivial", "isTriviallyCopyable")
             )
-        if node.get("kind") != "VarDecl":
-            continue
-        static = node.get("storageClass") == "static"
-        if not static and (globals_ is None or "storageClass" in node or not node.get("init")):
+        if node.get("kind") != "VarDecl" or node.get("storageClass") != "static":
             continue
         loc = node.get("loc", {})
         if "includedFrom" in loc or "offset" not in loc or "mangledName" not in node or "tokLen" not in loc:
             continue
         pos = loc["offset"] - shift
         if 0 <= pos < len(body) and body[pos : pos + loc["tokLen"]] == node["name"].encode():
-            if static:
-                variables[pos] = dict(node, sourceShift=shift)
-            else:
-                globals_[pos] = dict(node, sourceShift=shift)
+            variables[pos] = dict(node, sourceShift=shift)
     for var in variables.values():
-        kind = var["type"]
-        full_type = kind.get("desugaredQualType", kind["qualType"]).removeprefix("const ")
+        full_type = canonical(var).removeprefix("const ")
+        var["callees"] = callees
         short = full_type.rsplit("::", 1)[-1]
         if aggregates.get(short) and any(n.get("kind") == "InitListExpr" for n in var.get("inner", ())):
             var["aggregateName"] = short
@@ -207,7 +204,7 @@ def _conditional_edit(body, var):
     if (
         condition.get("castKind") != "LValueToRValue"
         or ref.get("kind") != "VarDecl"
-        or ref["type"]["qualType"] not in ("bool", "const bool")
+        or ref["type"].get("desugaredQualType", ref["type"]["qualType"]).removeprefix("const ") != "bool"
         or any(n["kind"] != "ParenExpr" and not (
             n["kind"] == "BinaryOperator" and n.get("opcode") == "|"
         ) for n in (yes, no))
@@ -233,55 +230,10 @@ def _conditional_edit(body, var):
         and body[d:e].strip() == b":"
     ):
         return
-    if not re.search(rb"\bbool\s+" + re.escape(body[a:b]) + rb"\s*=", body[:a]):
-        return
     return a, f, b"!" + body[a:b] + b" ? " + body[e:f] + b" : " + body[c:d]
 
 
-def _callee(statement):
-    if statement is None or statement.type != "expression_statement" or not statement.named_children:
-        return
-    expr = statement.named_children[0]
-    if expr.type == "call_expression":
-        fn = expr.child_by_field_name("function")
-        if fn and fn.type == "identifier":
-            return fn.text.decode()
-
-
-def _marker_edits(raw, variables, discarded):
-    """Keep the side effects of an unobserved, zero-valued comma expression.
-
-    Clang owns the full declarator range. Tree-sitter can mistake a long
-    sequence of assignments for several declarations, even in parentheses.
-    """
-    from clang_frontend import extent
-
-    for var in variables.values():
-        if (var["mangledName"] not in discarded or var["type"]["qualType"] != "const int"
-                or var.get("isReferenced") or var.get("isUsed")):
-            continue
-        children = var.get("inner", ())
-        if len(children) != 1 or children[0].get("kind") != "ParenExpr":
-            continue
-        ops = children[0].get("inner", ())
-        if (len(ops) != 1 or ops[0].get("kind") != "BinaryOperator" or ops[0].get("opcode") != ","
-                or len(ops[0].get("inner", ())) != 2):
-            continue
-        last = ops[0]["inner"][1]
-        decl = extent(var, var["sourceShift"], len(raw))
-        span = extent(last, var["sourceShift"], len(raw))
-        if (not decl or not span or last.get("kind") != "IntegerLiteral" or last.get("value") != "0"
-                or not decl[0] < span[0] < span[1] < decl[1] or raw[slice(*span)] != b"0"
-                or raw[span[1]:decl[1]].strip() != b")" or not re.match(rb"\s*;", raw[decl[1]:])):
-            continue
-        start = re.match(rb"static\s+const\s+(int)\s+" + re.escape(var["name"].encode()) + rb"\s*=\s*\(",
-                         raw[slice(*decl)])
-        if start:
-            yield decl[0] + start.start(1), decl[0] + start.end(1), b"auto"
-            yield span[0], span[1], b"[] { struct Empty {}; return Empty{}; }()"
-
-
-def _edits(tree, variables, dynamic, discarded, noreturn):
+def _edits(tree, variables, dynamic, discarded, noreturn, raw):
     aborts = []
     for decl in walk(tree):
         if decl.type != "init_declarator" or decl.parent.type != "declaration":
@@ -290,7 +242,7 @@ def _edits(tree, variables, dynamic, discarded, noreturn):
         if not ident or not value or ident.start_byte not in variables:
             continue
         var = variables[ident.start_byte]
-        name, kind = var["mangledName"], var["type"]["qualType"]
+        name, kind = var["mangledName"], canonical(var).removeprefix("const ")
         if (
             name in dynamic
             and not var.get("constexpr")
@@ -304,19 +256,7 @@ def _edits(tree, variables, dynamic, discarded, noreturn):
                 yield value.start_byte, value.end_byte, b"[] { return " + typ.text + value.text + b"; }()"
         if (
             name in dynamic
-            and kind.removeprefix("const ")
-            in (
-                "int",
-                "short",
-                "long",
-                "long long",
-                "signed char",
-                "unsigned char",
-                "unsigned int",
-                "unsigned short",
-                "unsigned long",
-                "unsigned long long",
-            )
+            and kind in INTEGERS - {"bool", "_Bool", "char"}
             and not var.get("constexpr")
             and value.type not in ("initializer_list", "call_expression")
         ):
@@ -331,15 +271,27 @@ def _edits(tree, variables, dynamic, discarded, noreturn):
         body = fn.child_by_field_name("body")
         if not body:
             continue
-        returns = []
-        for node in walk(body):
-            if node.type == "return_statement":
-                returns.append(node)
-            if noreturn and _callee(node) == "abort" and _callee(node.prev_named_sibling) == noreturn:
-                aborts.append(node)
+        returns = [node for node in walk(body) if node.type == "return_statement"]
+        boolean_returns = set()
+        for node in ast_nodes([var]):
+            if node.get("kind") == "ReturnStmt":
+                expr = only(children(node))
+                if (expr and unwrap(expr).get("kind") == "CXXBoolLiteralExpr"
+                        and (bounds := span(node, var["sourceShift"], raw))):
+                    boolean_returns.add(bounds[0])
+            if noreturn and node.get("kind") == "CompoundStmt":
+                previous = None
+                for stmt in children(node):
+                    ref = direct_callee(stmt)
+                    callee = ref and var["callees"].get(ref["referencedDecl"]["id"])
+                    if (previous == noreturn and callee == "abort" and len(children(stmt)) == 1
+                            and (bounds := span(stmt, var["sourceShift"], raw))):
+                        aborts.append(bounds)
+                    previous = callee
         if (
             name in discarded
-            and kind == "const bool"
+            and kind == "bool"
+            and not var.get("constexpr")
             and not var.get("isReferenced")
             and not var.get("isUsed")
             and len(returns) == 1
@@ -348,15 +300,14 @@ def _edits(tree, variables, dynamic, discarded, noreturn):
         ):
             ret = returns[0]
             typ = decl.parent.child_by_field_name("type")
-            if typ and typ.text == b"bool" and ret.text in (b"return true;", b"return false;"):
+            if typ and ret.start_byte in boolean_returns:
                 # Keep all side effects, but an empty return object needs no store.
                 yield typ.start_byte, typ.end_byte, b"auto"
                 yield ret.start_byte, ret.end_byte, b"struct Empty {}; return Empty{};"
-    if len(aborts) == 1:
+    if len(set(aborts)) == 1:
         # The exact same imported call ends the original function, whereas the
         # draft immediately calls abort. Other uses of the import may return.
-        node = aborts[0]
-        yield node.start_byte, node.end_byte, b"__builtin_unreachable();"
+        yield *aborts[0], b"__builtin_unreachable()"
 
 
 def trial(folder, parts, project, paths, profile):
@@ -381,7 +332,7 @@ def trial(folder, parts, project, paths, profile):
         _, after, _, rhs = candidate[name]
         reverse = {n for n in lhs.keys() & rhs.keys() if _reversed(lhs[n], rhs[n])}
         dynamic = {n for n, write in before.items() if write and n not in after and objects.get(n) == write}
-        discarded = {n for n, write in after.items() if n not in names and write in ((1, 0), (1, 1), (4, 0))}
+        discarded = {n for n, write in after.items() if n not in names and write in ((1, 0), (1, 1))}
         tails = []
         for fn in original.keys() & candidate.keys():
             if fn == name or fn.startswith(name + ".cold."):
@@ -398,8 +349,7 @@ def trial(folder, parts, project, paths, profile):
             continue
         raw = parts[i].encode()
         variables = _variables(Path(folder), tu, raw, profile)
-        edits = set(_edits(parse(parts[i], "c++"), variables, dynamic, discarded, noreturn))
-        edits.update(_marker_edits(raw, variables, discarded))
+        edits = set(_edits(parse(parts[i], "c++"), variables, dynamic, discarded, noreturn, raw))
         # Several variable definitions can share one macro spelling range.
         for var in variables.values():
             if var["mangledName"] in reverse and (edit := _conditional_edit(raw, var)):

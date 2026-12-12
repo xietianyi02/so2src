@@ -500,6 +500,31 @@ def repair_round(runner, state):
             improves(quality(rows[n]), quality(measured[n])) for n in names
         )
 
+    # Build at most one AST per physical TU per round. The draft is a
+    # concatenation, but Clang offsets are local to a file including its header.
+    from threading import Lock
+    trees, tree_lock = {}, Lock()
+    materialized = project_units(prior)
+
+    def context_for(unit, start):
+        tu = unit if materialized else {"language": language, "source": "candidate.c"}
+        path = tu["source"]
+        with tree_lock:
+            if path not in trees:
+                offset = 0
+                body = raw
+                if materialized:
+                    for owner, part in zip(materialized, project_layout.parts(raw.decode(), materialized), strict=True):
+                        body = part.encode()
+                        if owner["source"] == path:
+                            break
+                        offset += len(body) + len(project_layout.SEPARATOR.encode())
+                source = (prior / path).read_bytes()
+                roots = clang_frontend.tree(prior, tu, built) if source.endswith(body) else []
+                trees[path] = roots, len(source) - len(body) - offset
+            roots, shift = trees[path]
+        return roots, shift + start
+
     def repair(name):
         unit = owners.get(int(rows[name]["address"], 16), {})
         lang = unit.get("language", language)
@@ -566,7 +591,8 @@ def repair_round(runner, state):
             return best
 
         variants = (dict(source=code.decode(), hypothesis=label) for label, code in
-                    local_search.candidates(raw[start:end], lang, rows[name]))
+                    local_search.candidates(raw[start:end], lang, rows[name],
+                        context=context_for(unit, start) if local_search.enabled(rows[name]) else None))
         best = evaluate(variants, local=True)
         if best or offline:
             return best, failures, dict(provider="local", hypothesis=best[1] if best else None)

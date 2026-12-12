@@ -1,11 +1,19 @@
 """LLD trials for inline C++ special members and the ELF section layout."""
 
-from collections import Counter, defaultdict
 import re
+from collections import Counter, defaultdict
 
 from elftools.elf.elffile import ELFFile
-from source_batches import descendants, parse
-
+from permuter.ast_edits import (
+    attr_deletion,
+    attribute,
+    canonical,
+    children,
+    nodes,
+    snapshot,
+    span,
+)
+from source_batches import parse
 
 SPECIAL = re.compile(r"_ZN[\w.$]*(?:D[012]Ev|C[12]E[\w.$]+)", re.ASCII)
 ORDER_FILE = "--symbol-ordering-file=symbol-order.txt"
@@ -17,7 +25,7 @@ def _scope(node):
     while node.type != "translation_unit":
         if node.type in ("class_specifier", "struct_specifier", "namespace_definition"):
             name = node.child_by_field_name("name")
-            if not name or not re.fullmatch(rb"[A-Za-z_]\w*", name.text):
+            if not name or not name.text.isascii() or not name.text.decode().isidentifier():
                 return []
             names.append(name.text)
         elif node.type not in ("field_declaration_list", "declaration_list"):
@@ -26,7 +34,7 @@ def _scope(node):
     return names[::-1]
 
 
-def defer_members(parts, project, old, new):
+def defer_members(parts, project, old, new, *, folder=None, profile=None):
     """Try emitting empty virtual destructor FDEs after ordinary method FDEs.
 
     Clang emits a used inline member at its definition. LLD's symbol ordering
@@ -46,29 +54,44 @@ def defer_members(parts, project, old, new):
         if tu["language"] != "c++":
             continue
         raw, edits, definitions = part.encode(), [], []
-        for node in descendants(parse(part, "c++"), "function_definition"):
-            # Limit this to the exact simple declarations handled by the
-            # inline-member emission pass. Do not lift a nonempty destructor,
-            # a template, an anonymous class, or any exception specification.
-            match = re.fullmatch(
-                rb'__attribute__\(\(used\)\)\s+((?:__attribute__\(\(visibility\("hidden"\)\)\)\s+)?'
-                rb"virtual\s+~([A-Za-z_]\w*)\(\))\s*\{\s*\}",
-                node.text,
-            )
-            if not match:
+        roots, prefix = snapshot(part, tu, folder, profile)
+        tree = parse(part, "c++")
+        for dtor in nodes(roots):
+            if (dtor.get("kind") != "CXXDestructorDecl" or not dtor.get("virtual")
+                    or dtor.get("inline") or dtor.get("previousDecl")):
+                continue
+            symbol = dtor.get("mangledName", "").replace("D1Ev", "D2Ev").encode()
+            used = attribute(dtor, "UsedAttr")
+            block = attribute(dtor, "CompoundStmt")
+            bounds = span(dtor, prefix, raw)
+            if (symbol not in targets or not used or not block or children(block) or not bounds
+                    or not (body := span(block, prefix, raw))):
+                continue
+            node = tree.descendant_for_byte_range(*bounds)
+            if node.type != "function_definition" or node.has_error:
                 continue
             names = _scope(node.parent)
-            if not names or names[-1] != match[2]:
+            if not names or b"~" + names[-1] != dtor["name"].encode():
                 continue
-            symbol = b"_ZN" + b"".join(str(len(s)).encode() + s for s in names) + b"D2Ev"
-            if symbol not in targets:
+            if any(c.type in ("noexcept", "throw_specifier") for c in node.child_by_field_name("declarator").children):
                 continue
+            edit = attr_deletion(used, prefix, raw)
+            if not edit or not bounds[0] <= edit[0] < edit[1] <= body[0]:
+                continue
+            lo, hi = edit[:2]
+            spec = tree.descendant_for_byte_range(lo, hi)
+            while spec and spec.type != "attribute_specifier":
+                spec = spec.parent
+            if spec and spec.start_byte >= bounds[0] and all(
+                    lo <= c.start_byte and c.end_byte <= hi for arg in spec.named_children for c in arg.named_children):
+                lo, hi = spec.start_byte, spec.end_byte
+            head = (raw[bounds[0]:lo] + raw[hi:body[0]]).strip()
             semicolon = b"" if node.next_sibling and node.next_sibling.type == ";" else b";"
-            edits.append((node.start_byte, node.end_byte, b"inline " + match[1] + semicolon))
+            edits.append((*bounds, b"inline " + head + semicolon))
             qualified = b"::".join(names) + b"::~" + names[-1]
             definitions.append((targets[symbol], b"__attribute__((used)) inline " + qualified + b"() {}\n"))
         if edits:
-            for start, end, text in reversed(edits):
+            for start, end, text in sorted(edits, reverse=True):
                 raw = raw[:start] + text + raw[end:]
             result[index] = (raw + b"\n" + b"".join(t for _, t in sorted(definitions))).decode()
     return result if result != parts else None
@@ -243,7 +266,7 @@ def _packed_alignments(folder, profile, candidates, placements):
         var = variables.get(symbol)
         if not var or any(n.get("kind") == "AlignedAttr" for n in var.get("inner", ())):
             continue
-        typ = var["type"]["qualType"].removeprefix("volatile ")
+        typ = canonical(var).removeprefix("volatile ")
         record = records.get(typ) or {}
         nodes = record.get("inner", ())
         if (not record.get("definitionData", {}).get("isPOD")
@@ -300,7 +323,7 @@ def relocation_script(names, alignments=None):
     lines = [f"  {name} : {{ *({name}) }}" for name in names]
     for name, alignment in (alignments or {}).items():
         if (not name.startswith(".bss.") or not SECTION.fullmatch(name)
-                or type(alignment) != int or alignment not in (1, 2, 4, 8, 16)):
+                or type(alignment) is not int or alignment not in (1, 2, 4, 8, 16)):
             raise ValueError("无效的静态对象输入节对齐")
         lines.append(f"  {name} : SUBALIGN({alignment}) {{ *({name}) }}")
     return "\n".join(["SECTIONS {", *lines, "}", ""])
@@ -312,7 +335,7 @@ def grouped_script(script):
     An empty catch-all output can itself change the section indices recorded
     in .dynsym. Never discard unclaimed input sections.
     """
-    orphan = re.search(r"^  \.text\.unplaced : \{ (\*\(\.text\.\*\)) \}( :p\d+)\n", script, re.M)
+    orphan = re.search(r"^  \.text\.unplaced : \{ (\*\(\.text\.\*\)) \}( :p\d+)\n", script, re.MULTILINE)
     start = script.find("  .text : {")
     if not orphan or start < 0:
         return script

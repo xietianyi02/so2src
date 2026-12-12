@@ -1,143 +1,193 @@
 {
   "mode": "offline-draft-replay",
+  "runDate": "2026-12-13",
+  "baselineCommit": "18253d3613762dbb59965931a97c4705c045d41d",
+  "revision": "de-overfitting",
   "cases": [
     {
       "name": "libmock_cpp_dr_shard_md.so",
       "draftTurn": 1,
-      "priorMatchedInstructions": 0,
-      "intermediate": {
-        "selectedAttempt": 4,
-        "candidateObjects": 29,
-        "fullyMatchedFunctions": 17,
-        "isolatedObjects": 0,
-        "matchedInstructions": 3146
-      },
       "draftSha256": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
       "sourceSha256": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
-      "status": "passed",
-      "selectedAttempt": 8,
+      "baseline": {
+        "status": "passed",
+        "matchedInstructions": 3732,
+        "candidateObjects": 33,
+        "matchedLinkedFunctions": 33,
+        "deliveredObjects": 33
+      },
+      "status": "partial",
+      "selectedAttempt": 6,
       "metrics": {
         "modelCalls": 0,
-        "compileTrials": 15,
-        "linkOnlyTrials": 3,
+        "compileTrials": 13,
+        "linkOnlyTrials": 2,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "frozenRegressionTrials": 0,
         "frozenRegressions": 0
       },
       "independent": {
-        "exact": true,
+        "exact": false,
         "decoder": "iced-x86 1.21.0",
         "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
-        "rebuiltSha256": "4615f4d07943551876cbba5eb3c83ce81899f426efade71d1ecbcf1060a2cb63",
+        "rebuiltSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
         "originalInstructions": 3732,
-        "rebuiltInstructions": 3732,
-        "matchedInstructions": 3732,
+        "rebuiltInstructions": 3860,
+        "matchedInstructions": 3131,
         "originalBytes": 16672,
-        "matchedBytes": 16672,
+        "matchedBytes": 13777,
         "undecoded": 0,
-        "executableMappingsEqual": true,
-        "sectionBoundariesEqual": true,
-        "boundariesConfirmed": true
+        "executableMappingsEqual": false,
+        "sectionBoundariesEqual": false,
+        "boundariesConfirmed": false
       },
       "staticInitializer": {
-        "matched": 2588,
+        "matched": 2434,
         "total": 2588
       },
       "outsideInitializer": {
-        "matched": 1144,
+        "matched": 697,
         "total": 1144
       },
-      "matchedLinkedFunctions": 33,
-      "candidateObjects": 33,
-      "deliveryReplay": {
-        "exactObjects": 33,
+      "matchedLinkedFunctions": 25,
+      "candidateObjects": 27,
+      "linkedClassifications": {
+        "same-address": 25,
+        "body-difference": 6,
+        "reference-unresolved": 2
+      },
+      "unmatchedLocalCandidates": 0,
+      "candidateReplay": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 27,
         "total": 33,
-        "sandbox": "macOS Seatbelt",
-        "network": false,
-        "verifiedInputs": 14,
-        "verifiedDependencies": 49,
-        "sha256": "4615f4d07943551876cbba5eb3c83ce81899f426efade71d1ecbcf1060a2cb63"
+        "manifestSha256": "3e783149b0a41bd6feaeb6266849a2633bb58a901474148ff0219a4a4bb734d1",
+        "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+        "rebuiltSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+        "matchedInstructions": 3131,
+        "originalInstructions": 3732,
+        "rebuiltInstructions": 3860,
+        "matchedBytes": 13777,
+        "originalBytes": 16672
+      },
+      "deliveryReplay": {
+        "exactObjects": 0,
+        "total": 33,
+        "verified": false,
+        "error": "无法确认混合成员类型 MDChunk"
       },
       "dynamicContractEqual": true,
-      "loadDataCompatible": true,
-      "relocationTargetsEqual": true,
+      "loadDataCompatible": false,
+      "relocationTargetsEqual": false,
       "originalAllocatedSections": 26,
-      "sameAddressSizeTypeAndBytes": 26,
+      "sameAddressSizeTypeAndBytes": 20,
       "fileByteIdentical": false
     },
     {
       "name": "libmock_cpp_data_provider.so",
       "draftTurn": 3,
-      "priorMatchedInstructions": 38,
-      "intermediate": {
-        "selectedAttempt": 4,
-        "candidateObjects": 14,
-        "fullyMatchedFunctions": 7,
-        "isolatedObjects": 0,
-        "matchedInstructions": 3460
-      },
       "draftSha256": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
       "sourceSha256": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
-      "status": "passed",
-      "selectedAttempt": 8,
+      "baseline": {
+        "status": "passed",
+        "matchedInstructions": 5580,
+        "candidateObjects": 45,
+        "matchedLinkedFunctions": 45,
+        "deliveredObjects": 45
+      },
+      "status": "partial",
+      "selectedAttempt": 5,
       "metrics": {
         "modelCalls": 0,
-        "compileTrials": 15,
-        "linkOnlyTrials": 4,
-        "frozenRegressions": 0
+        "compileTrials": 14,
+        "linkOnlyTrials": 3,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "frozenRegressionTrials": 2,
+        "frozenRegressions": 11
       },
       "independent": {
-        "exact": true,
+        "exact": false,
         "decoder": "iced-x86 1.21.0",
         "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
-        "rebuiltSha256": "a1a77105eaea9e75210c5c71ab8e58f765298547600c52d701b0bd0c2133e9fa",
+        "rebuiltSha256": "5351b03e41bfb8820dcc815e699a0fc9411da665554a986eb578409f2069a8bc",
         "originalInstructions": 5580,
-        "rebuiltInstructions": 5580,
-        "matchedInstructions": 5580,
+        "rebuiltInstructions": 7006,
+        "matchedInstructions": 1596,
         "originalBytes": 24000,
-        "matchedBytes": 24000,
+        "matchedBytes": 5485,
         "undecoded": 0,
-        "executableMappingsEqual": true,
-        "sectionBoundariesEqual": true,
-        "boundariesConfirmed": true
+        "executableMappingsEqual": false,
+        "sectionBoundariesEqual": false,
+        "boundariesConfirmed": false
       },
       "staticInitializer": {
-        "matched": 2591,
+        "matched": 29,
         "total": 2591
       },
       "outsideInitializer": {
-        "matched": 2989,
+        "matched": 1567,
         "total": 2989
       },
-      "matchedLinkedFunctions": 45,
-      "candidateObjects": 45,
-      "deliveryReplay": {
-        "exactObjects": 45,
-        "total": 45,
-        "sandbox": "macOS Seatbelt",
-        "network": false,
-        "verifiedInputs": 13,
-        "verifiedDependencies": 35,
-        "sha256": "a1a77105eaea9e75210c5c71ab8e58f765298547600c52d701b0bd0c2133e9fa"
+      "matchedLinkedFunctions": 8,
+      "candidateObjects": 28,
+      "linkedClassifications": {
+        "same-address": 8,
+        "reference-unresolved": 20,
+        "body-difference": 17
       },
-      "dynamicContractEqual": true,
-      "loadDataCompatible": true,
-      "relocationTargetsEqual": true,
+      "unmatchedLocalCandidates": 0,
+      "candidateReplay": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 28,
+        "total": 45,
+        "manifestSha256": "0a926eebe9e6d65211ffa74fec125772cb1633bb6dcf1afe5c27fee97d13dff1",
+        "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+        "rebuiltSha256": "5351b03e41bfb8820dcc815e699a0fc9411da665554a986eb578409f2069a8bc",
+        "matchedInstructions": 1596,
+        "originalInstructions": 5580,
+        "rebuiltInstructions": 7006,
+        "matchedBytes": 5485,
+        "originalBytes": 24000
+      },
+      "deliveryReplay": {
+        "exactObjects": 0,
+        "total": 45,
+        "verified": false,
+        "error": "未隔离的对象定义 _GLOBAL__sub_I_data_provider_mock.cpp"
+      },
+      "dynamicContractEqual": false,
+      "loadDataCompatible": false,
+      "relocationTargetsEqual": false,
       "originalAllocatedSections": 26,
-      "sameAddressSizeTypeAndBytes": 26,
+      "sameAddressSizeTypeAndBytes": 4,
       "fileByteIdentical": false
     },
     {
       "name": "liborion_cpp_flash_modules_address_agent.so",
       "draftArchive": "flash-first-run/liborion_cpp_flash_modules_address_agent/source.zip",
       "archiveSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
-      "priorMatchedInstructions": 0,
       "draftSha256": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
       "sourceSha256": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
+      "baseline": {
+        "status": "passed",
+        "matchedInstructions": 2793,
+        "candidateObjects": 11,
+        "matchedLinkedFunctions": 11,
+        "deliveredObjects": 11
+      },
       "status": "passed",
       "selectedAttempt": 5,
       "metrics": {
         "modelCalls": 0,
-        "compileTrials": 9,
+        "compileTrials": 10,
         "linkOnlyTrials": 3,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "frozenRegressionTrials": 0,
         "frozenRegressions": 0
       },
       "independent": {
@@ -165,6 +215,10 @@
       },
       "matchedLinkedFunctions": 11,
       "candidateObjects": 11,
+      "linkedClassifications": {
+        "same-address": 11
+      },
+      "unmatchedLocalCandidates": 0,
       "deliveryReplay": {
         "exactObjects": 11,
         "total": 11,
@@ -185,15 +239,24 @@
       "name": "liborion_cpp_stripe.so",
       "draftArchive": "regression/liborion_cpp_stripe/source.zip",
       "archiveSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
-      "priorMatchedInstructions": 207,
       "draftSha256": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
       "sourceSha256": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
+      "baseline": {
+        "status": "partial",
+        "matchedInstructions": 2724,
+        "candidateObjects": 7,
+        "matchedLinkedFunctions": 6,
+        "deliveredObjects": 6
+      },
       "status": "partial",
       "selectedAttempt": 3,
       "metrics": {
         "modelCalls": 0,
-        "compileTrials": 54,
+        "compileTrials": 55,
         "linkOnlyTrials": 5,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "frozenRegressionTrials": 0,
         "frozenRegressions": 0
       },
       "independent": {
@@ -221,6 +284,26 @@
       },
       "matchedLinkedFunctions": 6,
       "candidateObjects": 7,
+      "linkedClassifications": {
+        "same-address": 6,
+        "body-difference": 4,
+        "reference-unresolved": 1
+      },
+      "unmatchedLocalCandidates": 0,
+      "candidateReplay": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 7,
+        "total": 11,
+        "manifestSha256": "4fef15fcb5b161ab4ebb7e7b9c62f5a64076e3e2ec352ac5017b3fc074b6f215",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+        "matchedInstructions": 2724,
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4307,
+        "matchedBytes": 12148,
+        "originalBytes": 18224
+      },
       "deliveryReplay": {
         "exactObjects": 6,
         "total": 11,
@@ -241,15 +324,24 @@
       "name": "liborion_cpp_stripe.so",
       "draftArchive": "stripe-followup/liborion_cpp_stripe/source.zip",
       "archiveSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
-      "priorMatchedInstructions": 0,
       "draftSha256": "c2f0f8a2f4c4b5eb5a6198b2b530c63f908d9b3500cff52d374a791a46b2ae85",
       "sourceSha256": "d082f5f8f5f107de913f90408c5731cece6770e6e890591204a2bc5b527d6732",
+      "baseline": {
+        "status": "partial",
+        "matchedInstructions": 2873,
+        "candidateObjects": 9,
+        "matchedLinkedFunctions": 6,
+        "deliveredObjects": 9
+      },
       "status": "partial",
       "selectedAttempt": 3,
       "metrics": {
         "modelCalls": 0,
-        "compileTrials": 4,
+        "compileTrials": 5,
         "linkOnlyTrials": 3,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "frozenRegressionTrials": 0,
         "frozenRegressions": 0
       },
       "independent": {
@@ -277,6 +369,26 @@
       },
       "matchedLinkedFunctions": 6,
       "candidateObjects": 9,
+      "linkedClassifications": {
+        "same-address": 6,
+        "body-difference": 2,
+        "reference-unresolved": 3
+      },
+      "unmatchedLocalCandidates": 0,
+      "candidateReplay": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 9,
+        "total": 11,
+        "manifestSha256": "f9f0f9142f238633300832fb3ebfea752aa17281fbf508d32ae9327dc05f6406",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+        "matchedInstructions": 2873,
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4229,
+        "matchedBytes": 12797,
+        "originalBytes": 18224
+      },
       "deliveryReplay": {
         "exactObjects": 9,
         "total": 11,
