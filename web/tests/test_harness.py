@@ -108,6 +108,22 @@ class HarnessRegression(unittest.TestCase):
         units = json.loads((project / "project.json").read_text())["units"]
         self.assertTrue(all((project / u["source"]).is_file() for u in units))
 
+    def test_codex_sol_high(self):
+        def fake_run(command, **kwargs):
+            if "exec" in command:
+                self.assertEqual(command[command.index("--model") + 1], "gpt-6.2-sol")
+                effort = command.index('model_reasoning_effort="high"')
+                self.assertEqual(command[effort - 1], "-c")
+                answer = Path(command[command.index("--output-last-message") + 1])
+                answer.write_text(json.dumps({"source": "int x;"}))
+            return subprocess.CompletedProcess(command, 0, "Logged in using ChatGPT", "")
+
+        with patch.dict(os.environ, {"SO2SRC_CODEX_MODEL": ""}), patch(
+            "model_agent.subprocess.run", side_effect=fake_run
+        ):
+            _, metadata = model_agent.generate({"functions": []})
+        self.assertEqual(metadata["reasoningEffort"], "high")
+
     def test_codex_rejects_api_key_login_before_inference(self):
         login = subprocess.CompletedProcess([], 0, "Logged in using an API key", "")
         with patch.object(

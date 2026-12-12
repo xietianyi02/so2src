@@ -89,7 +89,7 @@ codex login status
 web/.venv/bin/python web/install_service.py
 ```
 
-本机验证的 Codex CLI 版本为 0.176.0-alpha.10，模型为 `gpt-6.2-astra`。工作台默认读取 Codex 配置的 `model`，可用 `SO2SRC_CODEX_MODEL` 显式指定订阅可用的 GPT 模型。`SO2SRC_CODEX` 可指定 CLI 可执行文件，`SO2SRC_KUNA` 可指定反编译工具。生成请求通过 `codex exec` 在临时只读目录执行，取最终的结构化源码。订阅调用失败时终止本轮，在报告中保留原因。已通过本机检查的编译与布局规则单独署名。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
+本机 Codex CLI 版本为 `0.177.3`（可用 `codex --version` 检查）。工作台默认使用 `gpt-6.2-sol`，显式设置 `model_reasoning_effort="high"`，独立于个人 Codex 配置。可在 `web/` 下运行 `.venv/bin/python -m unittest tests.test_harness.HarnessRegression.test_codex_sol_high` 验证调用参数。仍可用 `SO2SRC_CODEX_MODEL` 显式指定订阅可用的 GPT 模型。`SO2SRC_CODEX` 可指定 CLI 可执行文件，`SO2SRC_KUNA` 可指定反编译工具。生成请求通过 `codex exec` 在临时只读目录执行，取最终的结构化源码。订阅调用失败时终止本轮，在报告中保留原因。已通过本机检查的编译与布局规则单独署名。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
 
 ```sh
 launchctl print "gui/$(id -u)/local.so2src.workbench"

@@ -6,7 +6,6 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
-import tomllib
 
 BUNDLED = Path(
     "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
@@ -69,20 +68,15 @@ definitions with distinct hypotheses for the compiler to measure. Each must impl
 observed behavior, with the same function signature. Do not repeat a rejected edit."""
 
 
+REASONING_EFFORT = "high"
+
+
 class CodexUnavailable(RuntimeError):
     pass
 
 
 def configuration():
-    home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
-    config = home / "config.toml"
-    settings = {}
-    if config.is_file():
-        with config.open("rb") as f:
-            settings = tomllib.load(f)
-    model = (
-        os.environ.get("SO2SRC_CODEX_MODEL") or settings.get("model") or "gpt-6.2-astra"
-    )
+    model = os.environ.get("SO2SRC_CODEX_MODEL") or "gpt-6.2-sol"
     if not isinstance(model, str) or not model.startswith("gpt-"):
         raise CodexUnavailable(
             "请将 SO2SRC_CODEX_MODEL 设置为 ChatGPT 登录可用的 GPT 模型"
@@ -187,6 +181,8 @@ def generate(request, lookup=None):
                 "exec",
                 "--ignore-user-config",
                 "-c",
+                f'model_reasoning_effort="{REASONING_EFFORT}"',
+                "-c",
                 'model_provider="openai"',
                 "-c",
                 'forced_login_method="chatgpt"',
@@ -270,6 +266,7 @@ def generate(request, lookup=None):
             metadata = dict(
                 provider="OpenAI Codex",
                 model=model,
+                reasoningEffort=REASONING_EFFORT,
                 auth="ChatGPT",
                 cli=version,
                 evidenceQueries=[h["query"] for h in history],
