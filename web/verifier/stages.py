@@ -3,6 +3,7 @@
 import json
 import os
 import target_paths
+from verifier import delivery
 import shutil
 import sys
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -286,38 +287,37 @@ class VerificationStages:
             if provisional and state == "passed":
                 state = report["status"] = "partial"
                 report["reason"] = "源码复建通过，等待使用批内真实重建依赖复验"
-        report["metrics"] = run_metrics.snapshot(work, finish=True)
-        write_json(work / "report.json", report)
         files = ["report.json"]
         if turn and any(
             (self.attempt(s, turn) / name).exists()
             for name in self.export_files(self.attempt(s, turn)) if name.endswith((".c", ".cpp"))
         ):
             path = self.attempt(s, turn)
-            manifest_error = None
             if not (path / "build-manifest.json").exists():
                 try:
                     self.package_inputs(s, path)
                 except (OSError, KeyError, ValueError) as exc:
-                    manifest_error = str(exc)
-                    report["missingBuildDependency"] = manifest_error
-                    write_json(work / "report.json", report)
+                    report["missingBuildDependency"] = str(exc)
+            env = dict(os.environ, ZIG=str(ZIG), SO2SRC_LIBDIR=str(self.library_dir(path)))
+            env.setdefault("SO2SRC_SYSROOT", str(s.get("profile", {}).get("sysroot") or target_paths.sysroot()))
+            stage = work / "delivery.new"
+            if stage.exists():
+                shutil.rmtree(stage)
+            ledger = delivery.export(
+                work / "original.so", path, stage, read_json(work / "index.json"),
+                report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path),
+            )
+            report["boundaries"] = {k: ledger[k] for k in ("exact", "total", "wholeLibrary", "error") if k in ledger}
+            report["metrics"] = run_metrics.snapshot(work, finish=True)
+            write_json(work / "report.json", report)
             tmp = work / "project.zip.new"
             with ZipFile(tmp, "w", ZIP_DEFLATED) as z:
-                for name in (*self.export_files(path), "candidate.so"):
-                    base = (
-                        work / "clean"
-                        if state == "passed" and name == "candidate.so"
-                        else path
-                    )
-                    if (base / name).is_file():
-                        z.write(base / name, name)
+                for entry in sorted(stage.rglob("*")):
+                    if entry.is_file():
+                        z.write(entry, entry.relative_to(stage).as_posix())
                 if state == "passed":
-                    for name in ("independent.json", "independent-instructions.jsonl"):
+                    for name in ("candidate.so", "independent.json", "independent-instructions.jsonl"):
                         z.write(work / "clean" / name, name)
-                if not manifest_error:
-                    z.write(path / "build-manifest.json", "build-manifest.json")
-                    z.write(ROOT / "rebuild.py", "rebuild.py")
                 for filename, base in (
                     ("types.json", work),
                     ("init-evidence.json", work),
@@ -329,8 +329,14 @@ class VerificationStages:
                     if (base / filename).exists():
                         z.write(base / filename, filename)
                 z.write(work / "report.json", "report.json")
+            if (work / "delivery").exists():
+                shutil.rmtree(work / "delivery")
+            stage.replace(work / "delivery")
             tmp.replace(work / "project.zip")
-            files.append("project.zip")
+            files.extend(["boundaries.json", "project.zip"])
+        else:
+            report["metrics"] = run_metrics.snapshot(work, finish=True)
+            write_json(work / "report.json", report)
         return dict(status=state, reason=report["reason"]), dict(
-            files=files, selectedAttempt=turn, status=state, metrics=report["metrics"]
+            files=files, selectedAttempt=turn, status=state, metrics=report["metrics"], boundaries=report.get("boundaries")
         )

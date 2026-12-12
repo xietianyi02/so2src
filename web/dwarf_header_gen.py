@@ -257,7 +257,8 @@ class LayoutTypes:
                 cursor += count
             count, bits = divmod(stop-cursor, 8)
             if count:
-                fields.append(f"    unsigned char pad_{cursor}[{count}];")
+                fields.append(f"    unsigned char opaque_{cursor//8:x}[{count}]; /* Opaque Span */")
+                checks.append(f'SO2SRC_ASSERT(__builtin_offsetof({check_type}, opaque_{cursor//8:x}) == {cursor//8}, "opaque offset");')
             if bits:
                 fields.append(f"    unsigned char pad_bit_{stop-bits} : {bits};")
             cursor = stop

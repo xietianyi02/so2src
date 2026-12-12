@@ -42,7 +42,7 @@ export function runViews(ui) {
         "尚无运行记录",
         "选择一组输入库并开始批次后，执行记录将出现在这里。",
       );
-    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
   }
   function commands(logs) {
     return (logs || [])
@@ -282,7 +282,7 @@ export function runViews(ui) {
     job: "单库运行",
     attempts: "Agent 尝试",
     build: "构建与验收",
-    outputs: "交付产物",
+    outputs: "还原源码",
   };
   const filters = {
     attempts: ["source"],
@@ -332,6 +332,8 @@ export function runViews(ui) {
       factrows(rows) + "</section>";
   }
   function details(j, page) {
+    const source = j.events.some(e => e.stage === "publish" && e.payload.files?.includes("project.zip"))
+      ? `<a class="btn primary" href="#outputs/${esc(j.id)}">${icon("folder-code")}查看源码</a>` : "";
     const events = j.events.filter(
       (e) => !filters[page] || filters[page].includes(e.stage),
     );
@@ -383,7 +385,7 @@ export function runViews(ui) {
         return `<span class="${state}">${icon(state === "done" ? "circle-check" : state === "warn" ? "circle-alert" : state === "current" ? "activity" : "circle")}${name}</span>`;
       })
       .join("")}</div>`;
-    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
+    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${source}${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
       ${costs}${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }
   return { list, details, tag, titles, metrics };

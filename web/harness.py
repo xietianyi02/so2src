@@ -122,7 +122,8 @@ def run_case(case, output, workspace, runner, completed_job=None):
                         "independent-instructions.jsonl",
                     ):
                         continue
-                    if not valid_input(name):
+                    reference = name.removeprefix("unrecovered/")
+                    if not valid_input(reference) or (reference != name and not reference.endswith((".c", ".cpp", ".h", ".hpp"))):
                         raise ValueError("无效的源码包条目")
                     (src / name).parent.mkdir(parents=True, exist_ok=True)
                     (src / name).write_bytes(archive.read(name))

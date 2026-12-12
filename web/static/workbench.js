@@ -1,3 +1,4 @@
+import { showSource } from "./sources.js";
 import { runViews } from "./jobs.js";
 import { drawLayers } from "./layers.js";
 
@@ -63,6 +64,30 @@ function picker(page, id) {
   return `<div class="run-picker"><label for="run-select">单库任务</label><select id="run-select" data-page="${esc(page)}">${data.jobs.map((j) => `<option value="${esc(j.id)}" ${j.id === id ? "selected" : ""}>${esc(j.name)} · ${esc(data.batches.find((b) => b.id === j.batch)?.name || j.batch)}</option>`).join("")}</select></div>`;
 }
 async function runPage(page, id, token) {
+  if (page === "outputs") {
+    const projects = [
+      ...data.jobs.filter(j => j.hasSource).map(j => ({
+        ...j, group: data.batches.find(b => b.id === j.batch)?.name || j.id.slice(0, 8),
+      })),
+      ...(data.exports || []).map(j => ({...j, group: "归档复验"})),
+    ];
+    const selected = id || sessionStorage.getItem("so2src-project") || sessionStorage.getItem("so2src-job");
+    const project = projects.find(j => j.id === selected) || (!id && projects[0]);
+    if (project) {
+      sessionStorage.setItem("so2src-project", project.id);
+      if (!project.archived) sessionStorage.setItem("so2src-job", project.id);
+      view.dataset.job = project.id;
+      view.dataset.jobPage = page;
+      try {
+        await showSource(view, project, projects, {
+          esc, icons, icon, request, badge, toast, formatSize, current: () => token === renderToken,
+        });
+      } catch (e) {
+        if (renderToken === token) view.innerHTML = notice(e.message);
+      }
+      return;
+    }
+  }
   const job = id
     ? data.jobs.find((j) => j.id === id)
     : data.jobs.find((j) => j.id === sessionStorage.getItem("so2src-job")) ||
@@ -87,6 +112,7 @@ async function runPage(page, id, token) {
     const detail = await request("/api/job?id=" + encodeURIComponent(job.id));
     if (renderToken !== token) return;
     sessionStorage.setItem("so2src-job", job.id);
+    if (job.hasSource) sessionStorage.setItem("so2src-project", job.id);
     view.dataset.job = job.id;
     view.dataset.jobPage = page;
     view.innerHTML =
@@ -113,8 +139,8 @@ async function refreshWorkspace() {
   if (seq !== latestWorkspaceRequest) return false;
   const changed =
     !data ||
-    JSON.stringify([next.jobs, next.batches, next.libraries]) !==
-      JSON.stringify([data.jobs, data.batches, data.libraries]);
+    JSON.stringify([next.jobs, next.batches, next.libraries, next.exports]) !==
+      JSON.stringify([data.jobs, data.batches, data.libraries, data.exports]);
   data = next;
   return changed;
 }
@@ -133,7 +159,7 @@ const navGroups = [
       ["pipeline", "流程编排", "workflow"],
       ["attempts", "Agent 尝试", "scan-line"],
       ["build", "构建与验收", "list-checks"],
-      ["outputs", "交付产物", "package-check"],
+      ["outputs", "还原源码", "folder-code"],
     ],
   ],
   ["分析工具", [["atlas", "ELF Atlas", "scan-search"]]],
@@ -1094,6 +1120,8 @@ async function pollRuns() {
       }
       if (updated) {
         const { page } = route();
+        if (page === "outputs" && view.querySelector(".src-browser") &&
+            data.jobs.some(j => j.id === view.dataset.job && j.hasSource)) return;
         if (
           [
             "overview",

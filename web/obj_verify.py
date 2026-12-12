@@ -2,7 +2,7 @@
 
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import cached_property
 from hashlib import sha256
@@ -543,11 +543,11 @@ def probe(original, object_path, units, selected):
     return rows
 
 
-def inspect_objects(original, object_path, units, *, selected=None, linked=None, linked_units=()):
+@contextmanager
+def object_images(original, object_path, units):
+    """Share ELF loading and linker symbol resolution, not comparison results."""
     plan = project_units(object_path.parent) if object_path.name == "candidate.o" else []
     objects = [(object_path.parent / u["object"], set(u["addresses"])) for u in plan] or [(object_path, None)]
-    rows, symbols = {}, {}
-    counts = Counter(u["name"] for u in units)
     with ExitStack() as streams:
         left = Image(ELFFile(streams.enter_context(original.open("rb"))), units)
         images = [(Image(ELFFile(streams.enter_context(path.open("rb")))), addresses) for path, addresses in objects]
@@ -574,6 +574,13 @@ def inspect_objects(original, object_path, units, *, selected=None, linked=None,
         for obj, addresses in images:
             obj.project_symbols = resolved
             obj.boundaries = boundaries
+        yield left, images
+
+
+def inspect_objects(original, object_path, units, *, selected=None, linked=None, linked_units=()):
+    rows, symbols = {}, {}
+    counts = Counter(u["name"] for u in units)
+    with object_images(original, object_path, units) as (left, images):
         for obj, addresses in images:
             group = [u for u in units if addresses is None or u["address"] in addresses]
             selected_names = None if selected is None else {

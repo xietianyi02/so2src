@@ -2,6 +2,8 @@
 
 import argparse
 import run_metrics
+import source_view
+from zipfile import BadZipFile
 from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -225,6 +227,25 @@ class Handler(AtlasHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         ws = self.server.workspace
+        if url.path == "/api/source":
+            if not self.local_request():
+                return
+            query = parse_qs(url.query, keep_blank_values=True)
+            key = query.get("id", [""])[0]
+            item = next((a for a in source_view.archives(ws.data) if a["id"] == key), None)
+            if item:
+                path = ws.data / "exports" / item["name"]
+            else:
+                job = next((j for j in ws.store.summaries() if j["id"] == key), None)
+                if not job or job["state"] in ("queued", "running"):
+                    return self.json_response({"error": "此任务尚无可浏览的源码"}, 404)
+                path = ws.data / "runs" / job["id"] / "project.zip"
+            try:
+                return self.json_response(source_view.browse(path, query.get("file", [None])[0]))
+            except FileNotFoundError:
+                return self.json_response({"error": "未找到交付源码"}, 404)
+            except (BadZipFile, OSError, ValueError, KeyError) as exc:
+                return self.json_response({"error": "无法读取源码 · " + str(exc)}, 422)
         if url.path in ("/api/job", "/api/artifact", "/api/instructions"):
             if not self.local_request():
                 return
@@ -264,12 +285,14 @@ class Handler(AtlasHandler):
                 self.wfile.write(body)
                 return
             name = query.get("file", [""])[0]
-            if name not in ("report.json", "project.zip") or job["state"] in (
+            if name not in ("report.json", "project.zip", "boundaries.json") or job["state"] in (
                 "queued",
                 "running",
             ):
                 return self.json_response({"error": "产物尚不可用"}, 404)
             path = ws.data / "runs" / job["id"] / name
+            if name == "boundaries.json":
+                path = path.parent / "delivery" / name
             if not path.is_file():
                 return self.json_response({"error": "产物不存在"}, 404)
             with path.open("rb") as stream:
@@ -291,11 +314,15 @@ class Handler(AtlasHandler):
                 with ws.library.lock:
                     entries = list(ws.library.entries)
                 jobs = ws.store.summaries()
+                for job in jobs:
+                    job["hasSource"] = (job["state"] not in ("queued", "running")
+                                        and (ws.data / "runs" / job["id"] / "project.zip").is_file())
                 self.json_response(
                     dict(
                         libraries=entries,
                         batches=ws.batches(jobs),
                         jobs=jobs,
+                        exports=list(source_view.archives(ws.data)),
                         directory=ws.label,
                         executor="langgraph",
                         sample=self.server.sample,

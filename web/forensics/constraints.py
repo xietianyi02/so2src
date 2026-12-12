@@ -131,10 +131,10 @@ def _layout(base, arg, fields):
     )
 
 
-def analyze(raw, base):
+def analyze(raw, base, *, max_insns=MAX_INSNS):
     insns = {}
     for i in Decoder(64, raw, ip=base):
-        if len(insns) >= MAX_INSNS or i.is_invalid:
+        if len(insns) >= max_insns or i.is_invalid:
             break
         insns[i.ip] = i
     partial = not insns or insns[next(reversed(insns))].next_ip != base + len(raw)
