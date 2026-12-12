@@ -7,6 +7,7 @@
 | 问题 | 从哪里跟踪 | 核对什么 |
 | --- | --- | --- |
 | 为什么作业还在等待 | [工作区](workbench.py) → [依赖图](batch_dependencies.py) → [队列](run_store.py) → [执行器](executor.py) | `job_dependencies`、提供方状态和 `dependency-provenance.json` |
+| 剩余时间或费用从哪里来 | [计量](run_metrics.py) → [进度估算](run_progress.py) → [单库视图](static/usage.js) | [单库接口](#进度和费用如何更新)的 `progress`、`metrics.requests` 和 `metrics.billingGroups` |
 | 为什么某个函数没有源码 | [输入与取证](forensics/stages.py) → [函数发现](function_discovery.py) → [翻译单元划分](project_layout.py) | `index.json` 的 `units`、`translationUnits` 和 `evidence.json` 中同一地址的记录 |
 | 哪一轮改动了源码 | [生成](synthesis/stages.py) → [模型请求](model_agent.py) → [适配器](synthesis/providers.py) | 单库事件、`source-checkpoints/`、`model-calls.jsonl` 和各轮 `source-map.json` |
 | 编译参数为什么不同 | [工具链选择](toolchains/__init__.py) → [参数试编](permuter/stages.py) → [构建](toolchains/build.py) | `toolchain.json`、`build.sh` 和编译事件的 `payload.trials` |
@@ -59,13 +60,68 @@
 | 本机只读请求 | 返回内容 |
 | --- | --- |
 | `GET /api/workspace` | 库、批次、作业和 `exports`。作业结束且存在 `project.zip` 时 `hasSource` 为真。 |
-| `GET /api/job?id=<job-id>` | 该作业的事件和开销。独立归档没有作业记录。 |
+| `GET /api/job?id=<job-id>` | 该作业的事件、`progress` 和 `metrics`。逐次用量在 `metrics.requests`，独立归档没有作业记录。 |
 | `GET /api/instructions?id=<job-id>&turn=<n>` | 已完成比对的候选轮次的指令页面。 |
 | `GET /api/source?id=<id>` | `files` 为允许浏览的相对路径，`boundaries` 为账本摘要和函数列表。历史包可能返回 `null`。 |
 | `GET /api/source?id=<id>&file=<path>` | `tokens` 为着色类别和文本组成的序列，`size` 为原文件字节数。路径须在返回的文件列表内。 |
 | `GET /api/artifact?id=<job-id>&file=<name>` | 已结束作业的 `report.json`、`project.zip` 或 `boundaries.json`。 |
 
 源码接口的 `id` 可为作业 ID 或 `export-<名称>`。作业从发布包读取，不直接访问 `attempt-<n>/`。独立归档从 `exports/<名称>/` 读取。只允许 `.c`、`.cpp`、`.h` 和 `.hpp`，文件超过 1 MiB 时省略语法着色，超过 16 MiB 时需在本地查看。接口对不存在的文件返回 404，归档损坏或超限时返回 422。
+
+### 进度和费用如何更新
+
+[工作台](static/workbench.js)轮询 `/api/workspace`。运行中作业的 `activity` 记录两个日志的字节数。作业状态或日志大小变化时，单库页重新读取 `/api/job`。浏览器每秒更新计时，在编辑单价时暂停轮询。见[数据流图](../ARCHITECTURE.md#运行进度与开销)。
+
+| 单库接口字段 | 数据来源与含义 |
+| --- | --- |
+| `progress.source` | [源码组装](source_batches.py)写入 `sourceProgress`。`sizes` 是各批定义数，步骤总数为 `1 + len(sizes)`，其中一步是共享声明。`completed` 包含复用并复查通过的步骤。旧版单文件任务可由本轮写入的检查点推断，标记 `inferred`。 |
+| `progress.work` | [参数与链接试验](permuter/stages.py)、[函数修复](function_repair.py)写入 `workPlan` 与 `workDone`。只累计当前阶段最后一个计划的完成项，至少处理两项才按平均速度估算 `seconds`。 |
+| `progress.estimate` | `scope` 取 `job`（整库）、`previous`（根据上轮估算当前文件）或 `file`（根据本轮估算当前文件）。`lowSeconds` 和 `highSeconds` 表示返回时的剩余秒数。缺少估计时，前端可用 `work.seconds` 展示当前试验的估时。 |
+| `metrics.requests` | [模型适配器](synthesis/providers.py)将请求开始写入 `activity.jsonl`，将结果写入 `model-calls.jsonl`。[计量器](run_metrics.py)按 `requestId` 合并，分别标记 `pending`、`done`、`error`、`interrupted`。该列表只含展示用元数据和计数，不含请求正文、响应正文或原始错误文本。 |
+| `metrics.billingGroups` | [用量视图](static/usage.js)按[计量口径](evals/README.md#开销与开关对照)计算费用。单次明细与分组共用 `quote()`。自定义价格存于本站点的 `localStorage`。 |
+
+[估时模块](run_progress.py)从相同阶段和轮次的近期 `passed`、`partial` 记录中，筛选服务类型、模型和工具链类型相同，且函数数在当前任务一半到两倍之间的样本。用历史任务结束时间减去该阶段开始时间，再减去本次阶段已用时间。至少两个正值才取最小值与最大值作为整库剩余时间范围。
+
+整库样本不足时，若上一轮只有同一文件、批数相同且能定位各批起点，就按上轮从当前步骤起到生成结束的耗时推算。否则用本轮同类成功请求的平均耗时，按每步 1–5 次请求估算。声明阶段至少需两次同类请求，定义阶段至少需一次。重试和后续编译另计。
+
+### 从接口复核单库数据
+
+新版 `metrics.json` 使用 `schema=2`。已结束的旧任务保留原快照。读取 `schema=1` 时若原始日志仍在，接口会补充请求明细和用量分组，文件保持原样。缺失日志时只能使用快照中的统计量，无法还原的单次费用留空。
+
+在仓库根目录执行以下只读查询，默认选择一个运行中的作业。要指定作业，在第一行加上 `JOB_ID=作业编号`，编号取自单库页地址的 `#job/` 后一段。使用其他端口时修改 `BASE`。
+
+```sh
+BASE=http://127.0.0.1:8780 web/.venv/bin/python - <<'PY'
+import json, os
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+def read(path):
+    with urlopen(os.environ["BASE"] + path, timeout=10) as response:
+        return json.load(response)
+
+job_id = os.getenv("JOB_ID") or next(
+    (j["id"] for j in read("/api/workspace")["jobs"] if j["state"] == "running"), None)
+if not job_id:
+    raise SystemExit("当前没有运行中的作业，请指定 JOB_ID")
+job = read("/api/job?" + urlencode({"id": job_id}))
+print(job_id, job["state"], job["stage"], job["progress"])
+m = job.get("metrics") or {}
+if not m:
+    raise SystemExit("此作业没有计量记录")
+print("请求数", m["modelCalls"], "未知用量", m["unknownUsageCalls"])
+print("用量分组", m["billingGroups"])
+if m.get("schema") == 2:
+    assert m["unknownUsageCalls"] == m["pendingCalls"] + m["missingUsageCalls"]
+    assert m["inputTokens"] == m["uncachedInputTokens"] + m["cachedInputTokens"]
+assert m["reportedTokens"] == m["inputTokens"] + m["outputTokens"]
+if len(m["requests"]) == m["modelCalls"]:
+    known = [r for r in m["requests"] if "inputTokens" in r]
+    assert sum(r["inputTokens"] + r["outputTokens"] for r in known) == m["reportedTokens"]
+else:
+    print("原始日志不全，无法逐次复核")
+PY
+```
 
 ## 验证工作台
 
@@ -76,20 +132,25 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -v \
   -k test_executor -k test_section_verification -k test_reverse_batch_scheduling \
   -k test_cyclic_sources -k test_local_names_cross_unit -k test_batch_repair_freezes \
   -k test_tool_first -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle \
-  -k test_boundaries -k test_model_requests -k test_m5_completion -k test_codex_rejects_api_key_login
+  -k test_boundaries -k test_model_requests -k test_m5_completion -k test_codex_rejects_api_key_login \
+  -k test_run_progress
 ```
 
 完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。其他环境相关用例依赖相应工具链和本地样本。[固定套件、基线与历史结果](evals/README.md)
 
 ### 静态检查
 
-开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端脚本语法检查。用 Ruff 0.14.10 检查定界与源码浏览模块，保留独立入口在导入前设置模块搜索路径的写法。
+开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端语法检查和内置测试。用 Ruff 0.14.10 检查定界、源码浏览、进度与计量模块，保留独立入口在导入前设置模块搜索路径的写法。
 
 ```sh
 node --check web/static/workbench.js
 node --check web/static/jobs.js
 node --check web/static/sources.js
+node --check web/static/usage.js
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_run_progress.py -v
+node --test web/tests/usage.test.mjs
 web/.venv/bin/python -m pip install ruff==0.14.10
+web/.venv/bin/ruff check --ignore E402 web/run_metrics.py web/run_progress.py web/tests/test_run_progress.py
 web/.venv/bin/ruff check --ignore E402 web/verifier/delivery.py web/verifier/isolate.py \
   web/verifier/layouts.py web/source_view.py web/verify_boundaries.py web/evals/bounded.py web/tests/test_boundaries.py
 ```

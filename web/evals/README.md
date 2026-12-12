@@ -49,11 +49,34 @@ cat "$eval_dir/summary.json"
 | 字段 | 计量口径 |
 | --- | --- |
 | `modelCalls` | 每次发起 `codex exec` 或 HTTP 模型请求计一次，包括 Atlas 翻页、返回错误、超时和重试。登录、版本检查和命中源码检查点不计。启动与回执用请求 ID 去重。 |
-| `totalTokens` | 汇总 `turn.completed.usage` 的输入加输出，HTTP 读取 `usage.prompt_tokens` 与 `usage.completion_tokens`。缓存输入 `cachedInputTokens` 已含于 `inputTokens`。有请求在途或回执缺用量时总量为 `null`，`reportedTokens` 仅列已知值，`unknownUsageCalls` 列缺测次数。该口径不推算价格或额度。 |
+| `totalTokens` | 所有请求均有有效用量时等于 `inputTokens + outputTokens`。回执不全时为 `null`，`reportedTokens` 仅列已知值。 |
+| `uncachedInputTokens` | 单库普通输入，等于 `inputTokens - cachedInputTokens`。Codex 读取 `turn.completed.usage` 的 `input_tokens`、`cached_input_tokens` 和 `output_tokens`。HTTP 读取 `usage` 的 `prompt_tokens`、`prompt_tokens_details.cached_tokens` 和 `completion_tokens`。缺少缓存字段时按 0 处理。 |
+| `unknownUsageCalls` | 未知用量总次数。包括等待响应的 `pendingCalls` 和已结束或中断但没有有效用量的 `missingUsageCalls`。重启前悬空的请求归为中断。 |
+| `billingGroups` | 按服务类型、模型、单次请求的上下文档位汇总有效用量。每组包含请求数和三类 Token 数。多库汇总保留各库的分组，计算总费用时累加所有组。自定义单价只保存在浏览器，不写入评测结果。 |
 | `compileTrials` | 每次实际发起目标文件或完整工程试编计一次，包含失败、参数探针、局部和合并候选。一次脚本可涉及多个翻译单元。仅链接单列 `linkOnlyTrials`，诊断复用单列 `reusedFrontendErrors`。预处理、语法索引、清洁复建和包外复验不计试编。 |
 | `elapsedSeconds` | 从首次执行到发布快照或失败的墙钟秒数，含重启等待和必要的批内重链。多库汇总为各库之和。`wallSeconds` 单独覆盖 CLI 运行批次和包外复验。 |
 | `frozenRegressions` | 每个被拒候选中原本 `object_exact` 的函数丢失或失配各计一次。一个候选破坏两个函数计两次，`frozenRegressionTrials` 计一个。编译失败且无法比较时不算退化。 |
 | `localTrials`、`localAccepted` | 本地变体进入测量的数量与经合并保留下来的数量。候选通过仍需整库复验。 |
+
+#### 费用折算示例
+
+默认 Codex 模型使用 [GPT-6.2 Sol 标准 API 文本价格](https://developers.openai.com/api/docs/models/gpt-6.2-sol)（2026-12-12 核对）。下表为每百万 Token 的美元单价。按**每次请求的输入总量**选档，多个短请求累计超过阈值仍逐次适用短上下文费率。
+
+| 单次输入（含缓存） | 普通输入 | 缓存输入 | 输出 |
+| --- | ---: | ---: | ---: |
+| ≤ 272,000 | 2 | 0.10 | 10 |
+| > 272,000 | 4 | 0.20 | 15 |
+
+例如，4 次请求中已有 3 次返回有效用量，均为短上下文。已知输入 186,145 个 Token，输出 1,796 个，共 187,941 个。第 4 次等待中，此时 `reportedTokens=187941`，`totalTokens=null`。
+
+| 缓存输入 | 这 3 次请求的估算费用（美元） | 页面显示 |
+| ---: | --- | ---: |
+| 0 | `(186145 × 2 + 1796 × 10) / 1000000 = 0.39025` | $0.3903 |
+| 100,000 | `(86145 × 2 + 100000 × 0.10 + 1796 × 10) / 1000000 = 0.20025` | $0.2003 |
+
+两行的总 Token 数相同，第二行把命中缓存的部分从普通输入中扣除。估算只覆盖三类用量，未单列缓存写入、服务加速或订阅权益，实际扣费以账户账单为准。其他模型和 HTTP 服务可在[工作台设置单价](../README.md#用量和费用)。算例见[前端测试](../tests/usage.test.mjs)，历史作业可用[单库接口复核](../DEVELOPMENT.md#从接口复核单库数据)。
+
+#### 工具优先开关对照
 
 在仓库根目录运行以下离线对照。三个 C++ 库需要本机发行包。控制组保留相同的验收器、前端和计量。两轮之间保持输入、执行模块、模型设置与预算一致，核对两份 `protocol.json`。各组都使用新工作区，不共享源码检查点。
 
