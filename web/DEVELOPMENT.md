@@ -73,6 +73,7 @@ node --test web/tests/usage.test.mjs
 
 [局部搜索](local_search.py)对[结构诊断](block_diff.py)标为 `localCandidate` 的近似函数按预算轮流试验各组变换。[函数修复](function_repair.py)按轮次和翻译单元缓存 Clang JSON AST。`source-map.json` 使用 schema 2，函数键指向 `{file, sha256, span}`，区间为实际编译文件内的 UTF-8 字节，包含头文件指令。头文件也进入快照版本，任一输入变化都需重建索引。旧的单串检查点仅经 `load_legacy_snapshot` 读入一次，多 TU 必须有可核验的顺序。[编辑范围](permuter/ast_edits.py)使用源文件字节坐标，类型优先取 `desugaredQualType`。标准属性按 Clang 的属性范围编辑。GNU `noreturn` 在本机 Clang JSON 中仅作为函数类型属性出现，此时先由 Clang 确认声明和属性，再由 tree-sitter 在该声明范围内定位属性项。
 
+- [导入绑定](permuter/imports.py)把 Clang 调用点的引用 ID 关联到唯一的自由函数声明，以链接名和规范类型核对 PLT/GOT 证据。宏、变参、歧义声明、遮蔽、带副作用的实参和无法保真转发的 ABI 不生成自动包装。运行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_binding_invariance.py -v` 可复核混合绑定的目标重定位。
 - [标量变换](permuter/scalars.py)在 Linux x86-64 的 LP64 数据模型下识别从 32 位无符号数到 64 位无符号数的 `IntegralCast`。保留原表达式的运算位宽，紧邻使用语句提取临时量，不越过短路或条件求值边界。
 - 对无副作用的内置条件尝试分支提示、提前返回条件翻转和双分支互换。相邻标量声明换序要排除依赖、遮蔽、调用、写入和 `volatile`。只有能证明窄无符号下标加正常量不会溢出，才试验双向下标重结合。C 另有简单操作数换序、临时量内联和短路表达式等变换。
 - 链接与发射试验以 ELF 输入节、重定位、符号绑定、常量池和 FDE 为依据。禁止用库名、函数名白名单、历史草稿文本、固定语句序号或总数识别变换。遇到向量拷贝、首轮剥离或尾块复制差异，保留比较证据，不能据此生成特定业务循环。

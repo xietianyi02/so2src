@@ -144,7 +144,8 @@ def proposal(original, folder, profile, units, project, raw, config, old, new, *
                  if tu["language"] == "c++" else part for part, tu in zip(parts, project, strict=True)]
         if "-fno-plt" in flags:
             parts, helpers, modes = layout_align.inline_imports(
-                parts, project, old["bindings"], new["bindings"], helper_mode="plt"
+                parts, project, old["bindings"], new["bindings"], helper_mode="plt",
+                folder=folder, profile=profile
             )
             files = {layout_align.helper_name(t["object"], t["language"]): helpers[t["object"]]
                      for t in project if t["object"] in helpers}

@@ -10,6 +10,8 @@ from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
 from clang_frontend import tree as clang_tree
+from permuter import imports as import_ast
+from permuter.ast_edits import apply, nodes as ast_nodes, snapshot, span as ast_span, terminated
 from permuter.scalars import INTEGERS
 import project_layout
 import link_gc
@@ -252,39 +254,21 @@ def tls_binding_trial(parts, project, old, new):
         return parts_out
 
 
-def call_sites(tree):
-    """Include arguments and the bodies of immediately invoked lambdas."""
-    nodes = [tree]
-    while nodes:
-        node = nodes.pop()
-        if node.type == "call_expression":
-            yield node
-        nodes.extend(reversed(node.named_children))
-
-
-def bindings_for_sources(parts, project, original, candidate):
+def bindings_for_sources(parts, project, original, candidate, *, folder=None, profile=None):
     flags, edits = {}, []
+    symbols = {n for n, mode in original.items() if mode in ({"plt"}, {"got"}) and n in candidate}
+    if not any(original[n] != candidate[n] for n in symbols):
+        return {}, list(parts)
     for body, tu in zip(parts, project, strict=True):
-        tree = parse(body, tu["language"])
-        data = body.encode()
-        calls = {
-            n.child_by_field_name("function").text.decode()
-            for n in call_sites(tree)
-            if n.child_by_field_name("function")
-        }
-        modes = {n: original[n] for n in calls & original.keys() if len(original[n]) == 1}
-        if not any(v != candidate.get(n) for n, v in modes.items()):
+        resolved = import_ast.resolve(body, tu, symbols, folder=folder, profile=profile)
+        modes = {n: original[n] for n in resolved}
+        if not any(v != candidate[n] for n, v in modes.items()):
             edits.append(body)
             continue
         flags[tu["object"]] = ["-fno-plt"] if all(v == {"got"} for v in modes.values()) else ["-fplt"]
-        # With a mixed TU the default remains PLT and individual declarations
-        # opt in to direct GOT calls on compilers that implement noplt.
+        data = body.encode()
         if flags[tu["object"]] == ["-fplt"]:
-            positions = set()
-            for node in descendants(tree, "function_declarator"):
-                ident = node.child_by_field_name("declarator")
-                if ident and modes.get(ident.text.decode()) == {"got"}:
-                    positions.add(ident.start_byte)
+            positions = {resolved[n].identifier for n, mode in modes.items() if mode == {"got"}}
             for pos in sorted(positions, reverse=True):
                 data = data[:pos] + b"__attribute__((noplt)) " + data[pos:]
         edits.append(data.decode())
@@ -320,134 +304,61 @@ def shared_type(node):
     return ""
 
 
-def helper_types(tree):
-    # A non-type template parameter can refer to a previously declared free
-    # function (decltype(&::f), &::f). Keep only the actual prototype, at its
-    # original position and with its language linkage. Never carry a body.
-    types = [(node, shared_type(node)) for node in tree.named_children]
-    needed = {n for _, text in types for n in re.findall(r"&\s*::\s*(\w+)", text, re.ASCII)}
-    result = []
-    for node, text in types:
-        if text:
-            result.append(text)
-        if not needed:
+def helper_types(body, tu, folder=None, profile=None):
+    """Copy only prototypes referenced by a shared type, preserving linkage and scope."""
+    raw = body.encode()
+    tree = parse(body, tu["language"])
+    roots, prefix = snapshot(body, tu, folder, profile or {})
+    needed = set()
+    type_nodes = {"TypeAliasDecl", "TypedefDecl", "ClassTemplateDecl", "CXXRecordDecl",
+                  "RecordDecl", "EnumDecl", "TypeAliasTemplateDecl"}
+    for node in ast_nodes(roots):
+        if node.get("kind") in type_nodes and ast_span(node, prefix, raw):
+            for child in ast_nodes([node]):
+                ref = child.get("referencedDecl", child.get("decl", {}))
+                if ref.get("kind") == "FunctionDecl":
+                    needed.add(ref["id"])
+    items = [(node.start_byte, text) for node in tree.named_children if (text := shared_type(node))]
+    for decl, scope, c_linkage in import_ast.declarations(roots, tu["language"]):
+        if decl["id"] not in needed or any(n.get("kind") in ("CompoundStmt", "CXXTryStmt") for n in decl.get("inner", ())):
             continue
-        linkage = node.type == "linkage_specification"
-        body = node.child_by_field_name("body") if linkage else node
-        if not body:
+        bounds = ast_span(decl, prefix, raw)
+        if not bounds or not (end := terminated(bounds[1], raw)):
             continue
-        for decl in body.named_children if body.type == "declaration_list" else [body]:
-            if decl.type != "declaration" or len(decl.children_by_field_name("declarator")) != 1:
-                continue
-            fn = decl.child_by_field_name("declarator")
-            ident = fn.child_by_field_name("declarator") if fn and fn.type == "function_declarator" else None
-            if ident and ident.type == "identifier" and ident.text.decode() in needed:
-                external = 'extern "C" ' if linkage and node.child_by_field_name("value").text == b'"C"' else ""
-                result.append(external + decl.text.decode())
-    return result
+        prototype = raw[bounds[0]:end].decode()
+        if c_linkage and tu["language"] == "c++":
+            prototype = 'extern "C" { ' + prototype + " }"
+        for name in reversed(scope):
+            prototype = "namespace " + name + " { " + prototype + " }"
+        items.append((bounds[0], prototype))
+    return [text for _, text in sorted(items)]
 
 
-def inline_imports(parts, project, old, new, *, helper_mode="got"):
-    """Compile typed forwarding functions with a per-import PLT/GOT setting.
-
-    This uses Clang's bitcode-library input. The driver never reads or edits IR.
-    Limit synthesis to explicit, non-variadic free-function prototypes. The
-    compiler and the object verifier check the resulting call instructions.
-    """
+def inline_imports(parts, project, old, new, *, helper_mode="got", folder=None, profile=None):
+    """Forward only scalar direct calls with unique source and relocation identities."""
     edits, helpers, flags = [], {}, {}
+    symbols = {n for n in old.keys() & new.keys() if old[n] in ({"plt"}, {"got"})}
     for tu, body in zip(project, parts, strict=True):
-        tree, raw = parse(body, tu["language"]), body.encode()
-        calls = defaultdict(list)
-        for node in call_sites(tree):
-            callee = node.child_by_field_name("function")
-            if callee and callee.type == "identifier":
-                calls[callee.text.decode()].append(callee)
-        if not any(old.get(n) == {"plt"} for n in calls) or not any(
-            old.get(n) != new.get(n) for n in calls if n in old
-        ):
-            edits.append(body)
+        edits.append(body)
+        if not any(old[n] == {helper_mode} and old[n] != new[n] for n in symbols):
             continue
-        replacements, wrappers, handled = [], [], set()
-        for fn in descendants(tree, "function_declarator"):
-            decl = fn.parent
-            while decl and decl.type in ("pointer_declarator", "reference_declarator"):
-                decl = decl.parent
-            ident, params = fn.child_by_field_name("declarator"), fn.child_by_field_name("parameters")
-            if not ident or not params or not decl or decl.type != "declaration":
+        resolved = import_ast.resolve(body, tu, symbols, folder=folder, profile=profile)
+        if not any(old[n] == {helper_mode} and old[n] != new[n] for n in resolved):
+            continue
+        changes, wrappers = [], []
+        for symbol, binding in sorted(resolved.items(), key=lambda item: item[1].identifier):
+            if old[symbol] != {helper_mode} or not import_ast.forwardable(binding):
                 continue
-            name = ident.text.decode()
-            if name in handled or name not in calls or old.get(name) != {helper_mode}:
-                continue
-            scope = decl.parent
-            while scope and scope.type in ("declaration_list", "linkage_specification"):
-                scope = scope.parent
-            if not scope or scope.type != "translation_unit":
-                # Linkage specifications are not permitted inside a function.
-                continue
-            if not SYMBOL.fullmatch(name) or len(decl.children_by_field_name("declarator")) != 1:
-                continue
-            prefix = raw[decl.start_byte : ident.start_byte].decode().strip()
-            if not re.fullmatch(r"[\w: *&]+", prefix) or "static" in prefix.split():
-                continue
-            prefix = re.sub(r"\bextern\s+", "", prefix)
-            args, formal = [], []
-            for param in params.named_children:
-                if param.type != "parameter_declaration":
-                    break
-                text = param.text.decode()
-                if text == "void":
-                    continue
-                if not re.fullmatch(r"[\w: *&]+", text):
-                    break
-                arg = "so2src_arg_" + str(len(args))
-                pd = param.child_by_field_name("declarator")
-                while pd and pd.type in ("pointer_declarator", "reference_declarator"):
-                    pd = pd.child_by_field_name("declarator") or next(iter(pd.named_children), None)
-                if pd and pd.type == "identifier":
-                    size = pd.start_byte - param.start_byte
-                    text = text[:size] + arg + text[size + len(pd.text) :]
-                elif pd and pd.type not in ("abstract_pointer_declarator", "abstract_reference_declarator"):
-                    break
-                else:
-                    text += " " + arg
-                args.append(arg)
-                formal.append(text)
-            else:
-                # The ELF and source identifiers agree for these free imports.
-                # Preserve that C linkage in both translation units.
-                wrapper = "so2src_import_" + name
-                proto = f"{prefix} {wrapper}(" + ", ".join(formal or ["void"]) + ")"
-                external = 'extern "C" ' if tu["language"] == "c++" else "extern "
-                orig = f"{prefix} {name}(" + ", ".join(formal or ["void"]) + ");"
-                wrappers.extend(
-                    [
-                        external + orig,
-                        external
-                        + "__attribute__((always_inline)) "
-                        + proto
-                        + " { "
-                        + ("" if prefix == "void" else "return ")
-                        + name
-                        + "("
-                        + ", ".join(args)
-                        + "); }",
-                    ]
-                )
-                replacements.append((decl.end_byte, decl.end_byte, ("\n" + external + proto + ";").encode()))
-                replacements.extend((c.start_byte, c.end_byte, wrapper.encode()) for c in calls[name])
-                handled.add(name)
-        if wrappers:
-            helpers[tu["object"]] = (
-                '#include "'
-                + Path(tu["header"]).name
-                + '"\n'
-                + "\n".join([*helper_types(tree), *wrappers])
-                + "\n"
-            )
-            flags[tu["object"]] = ["-fplt" if helper_mode == "got" else "-fno-plt"]
-            for start, end, code in sorted(replacements, reverse=True):
-                raw = raw[:start] + code + raw[end:]
-        edits.append(raw.decode())
+            replacements, text = import_ast.wrapper(binding, tu["language"])
+            changes.extend(replacements)
+            wrappers.extend(text)
+        if not changes or not (edited := apply(body.encode(), changes)):
+            continue
+        helpers[tu["object"]] = "\n".join([
+            f'#include "{Path(tu["header"]).name}"', *helper_types(body, tu, folder, profile), *wrappers, ""
+        ])
+        flags[tu["object"]] = ["-fplt" if helper_mode == "got" else "-fno-plt"]
+        edits[-1] = edited.decode()
     return edits, helpers, flags
 
 
@@ -680,7 +591,7 @@ def operator_bindings(folder, parts, project, old, new, profile):
         if not replacements:
             continue
 
-        declarations = helper_types(tree)
+        declarations = helper_types(body, tu, folder, profile)
         helper = helper_name(tu["object"], "c++")
         files[helper] = "\n".join(
             [f'#include "{Path(tu["header"]).name}"', *declarations, *impl.values(), ""]
@@ -841,7 +752,8 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
             ):
                 continue
             edited, helpers, flags = inline_imports(
-                parts, project, old["bindings"], new["bindings"], helper_mode=mode
+                parts, project, old["bindings"], new["bindings"], helper_mode=mode,
+                folder=candidate.parent, profile=profile
             )
             if helpers:
                 files = {
@@ -878,7 +790,8 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         if weak:
             edited, settings = weak
             yield "按弱导入保留 GOT 判空和 PLT 调用", updated(edited), settings
-    flags, edited = bindings_for_sources(parts, project, old["bindings"], new["bindings"])
+    flags, edited = bindings_for_sources(parts, project, old["bindings"], new["bindings"],
+                                         folder=candidate.parent, profile=profile)
     if flags:
         yield (
             "按逐符号导入绑定试编",
