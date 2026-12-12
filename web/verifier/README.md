@@ -8,6 +8,46 @@
 
 [交付目录](#交付目录) · [如何读结果](#如何读结果) · [内存访问边界](#内存访问边界) · [离线示例](#复验) · [接入工作台](#接入工作台) · [重放 Stripe](#从历史归档生成交付目录)
 
+## 整库复验
+
+对标为 `wholeLibrary=true` 的工程，[verify_boundaries.py](../verify_boundaries.py)在禁网环境重编后重新核对原库的可执行映射、指令边界及实际编码、动态接口、装载数据和重定位目标。对象复验另行统计。读取只读数组时会检查整个具名对象，包含内嵌零字节之后的内容。对 RELRO 中整条向量的读取，还需逐个确认内嵌指针的重定位目标。原始 ELF 文件的调试信息、节表与符号排列仍可能不同。
+
+从仓库根目录运行，`run` 指向包含原库和工程包的任务目录。
+
+```sh
+dest=$(mktemp -d)
+unzip -q "$run/project.zip" -d "$dest/project"
+SO2SRC_LIBDIR="$run/dependencies" web/.venv/bin/python -I web/verify_boundaries.py \
+  "$run/original.so" "$dest/project"
+```
+
+工作台可在 `<data-dir>/exports/<名称>/` 读取已复验的解压工程。保留同一份 `project.zip` 可下载。只有归档中的原库摘要、禁网重建摘要、独立解码结论和指令计数互相匹配时，才在同一原库的旧任务旁显示整库通过链接。源码导航行号不参与认证。
+
+部分工程中，未通过的静态初始化入口可能连带阻断已通过函数的交付。[初始化隔离](static_init.py)只处理单个 C++ 编译单元且初始化入口唯一的情况。Clang 提供声明和引用关系，Tree-sitter 确认声明边界。保留仍被使用的对象及其传递依赖，将其余动态初始化声明存入 `unrecovered/` 供对照，在原编译单元中加入加载即终止的占位初始化。之后重编整个工程，包括编译器生成的入口在内，任何未经认证且仍有真实代码的函数都会阻止发布。
+
+## 完整候选
+
+当部分还原的工程有通过对象比对的函数时，发布器还会尝试导出 `candidate.zip`。包中保留完整候选实现、辅助源码、构建清单、链接脚本及独立账本。仅在清洁复建所得库的 SHA-256 和所选轮次一致时才发布。即使隔离工程无法生成，也可以读取和重新编译这个包。失败原因见 `report.json.candidateError`。批量命令行评测同样会保留该包。
+
+| 指标 | 证明范围 |
+| --- | --- |
+| `independent.json` 的 `matchedInstructions / originalInstructions` | 从原库与新库的可执行映射独立解码。只有地址、长度及实际编码均相同才记一条。逐条记录见 `independent-instructions.jsonl`。 |
+| `boundaries.json` 版本 2，`mode=candidate` | `CANDIDATE_OBJECT` 表示完整候选的目标文件通过逐函数复验。链接仍可能改变地址和编码。`UNRECOVERED` 表示仍有差异或缺少证明，真实候选实现仍参与编译。 |
+| `project.zip` 中的版本 1 账本 | 隔离其他函数后重新编译和检查，单独统计。两个工程的通过数不能相加。 |
+
+**完整候选请勿加载或替换原库。** 以下命令只用于本地可信构建产物。在仓库根目录执行，`run` 指向包含 `candidate.zip` 的任务目录，`original` 指向待核对的外部原库。优先使用原构建的依赖，若使用外部依赖目录则将变量设置为其实际路径。
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+export SO2SRC_LIBDIR="$run/dependencies"
+original="$run/original.so"
+dest=$(mktemp -d)
+unzip -q "$run/candidate.zip" -d "$dest/candidate"
+web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
+```
+
+[验证器](../verify_candidate.py)使用仓库中的构建器在空目录禁网重编。pyelftools 0.32 重新获取原库函数范围与重定位，iced-x86 1.21.0 逐地址核对机器指令，Capstone 5.0.7 独立检查目标文件中允许变化的重定位字段。命令重新计算并核对两份账本和逐函数证明。编译器、sysroot、Zig 及 Blink 的安装见[工具链指南](../TOOLCHAINS.md#安装和验证)。将验证过的目录放在 `<data-dir>/exports/<名称>/` 后，可以从同一原库 SHA-256 的部分还原任务打开离线候选。原任务指标保持不变。
+
 ## 交付目录
 
 | 入口 | 工程根目录 |

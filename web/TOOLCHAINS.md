@@ -180,6 +180,21 @@ Apple Clang 21 的 `-Xclang -ast-dump=json` 把方法的修饰名映射到源码
 
 [link_gc.py](link_gc.py) 的构造与析构变体回收试验仅用于 `host` 和 `blink`。其中只有 `blink` 会结合节回收，按 ELF 段成员关系、权限和对齐约束合成带 `PHDRS` 的完整 `section-order.ld`，用 `SIZEOF_HEADERS` 和 `CONSTANT(MAXPAGESIZE)` 计算位置。遇到未支持的段、TLS 段或非法节名时跳过该试验。Blink 还可尝试将 C++ 弱导入的判空和调用放在同一内联辅助函数中，保留 GOT 与 PLT 重定位。
 
+### 按实测差异修复调用和布局
+
+[输入节定位](permuter/placement.py)在工具优先模式下用于 host 和 Blink 路径。原库与候选的文本符号布局已经相同时跳过。用 pyelftools 0.32 读取原 ELF 和新编译的 ET_REL，按符号名、类型、节大小和唯一性匹配独立的函数节与 BSS 节。LLD 脚本只能调整位置，不写入原库指令。内部空间不足的函数保留在剩余节里。末尾函数可延长，后续映射向后对齐。拒绝不能解释的段布局、重复节名和自带脚本的配置。
+
+Blink 的 C++ 试编可组合构造别名、弱导入判空与调用、按依赖调整定义顺序及无溢出风险的窄索引改写。如果组合失败，单独试验输入节布局。[调用差异](permuter/call_layout.py)用 iced-x86 1.21.0 检查丢失的本地直接调用和多条远条件跳转共用的返回路径，结合 Apple Clang 21.0.0 的 AST 和 tree-sitter-cpp 0.23.4 试验 `noinline` 与分支提示。所有编辑都要经过源码检查、实际编译、链接和冻结函数复核。
+
+遇到相同函数体在链接后引用了不同的 GOT 槽位时，LLD 10 可以对每个翻译单元先运行一次 `ld.lld -r -T input-order.ld`。编译器原始目标文件保留给对象复验，重排产物仅供最终链接使用。对于同址的公开别名和隐藏方法，只有源节名和目标节名都能唯一对应时才尝试同步更新两个链接脚本。析构函数变体可同时尝试 `--icf=all` 并核对展开表。脚本保留未匹配的输入节。
+
+[静态对象](permuter/initializer_records.py)依据原库与候选的初始化写入、Clang 字段类型和对齐试验变体。[常量池](permuter/literal_order.py)使用候选源码中的字面量和目标文件里的引用关系恢复顺序。[控制流](permuter/value_paths.py)通过 iced-x86 比较同一函数的分支、访存宽度和调用点，用 Clang JSON AST 核对实际类型及引用关系。是否采用方案取决于重新编译后的验证结果。工具安装见[安装和验证](#安装和验证)。以下测试在仓库根目录执行。测试生成新的 C++ ELF，用 Zig 0.14.1 的 LLD 检查节排列和真实指令。Blink 工作流使用 Linux Clang 和 LLD 10.0.0。
+
+```sh
+web/.venv/bin/python -B -m unittest discover -s web/tests -v \
+  -k test_placement -k test_value_paths -k test_initializer_alignment -k test_weak_binding -k test_tool_first
+```
+
 ## 专项回归
 
 下面的测试无需调用在线模型，覆盖工具链选择、参数探测、源码检查、别名、虚表、初始化、弱导入、节回收和展开表。部分用例需要交叉 GCC、Kuna 或系统沙盒。OCI 用例需预装带 `x86_64-linux-gnu-gcc` 的镜像并设置 `SO2SRC_TEST_OCI_IMAGE`，未配置时会跳过。

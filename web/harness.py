@@ -109,6 +109,8 @@ def run_case(case, output, workspace, runner, completed_job=None):
                 diagnostic = run / f"attempt-{turn}" / name
                 if diagnostic.is_file():
                     shutil.copyfile(diagnostic, output / name)
+        if (run / "candidate.zip").is_file():
+            shutil.copyfile(run / "candidate.zip", output / "candidate.zip")
         if (run / "project.zip").is_file():
             shutil.copyfile(run / "project.zip", output / "project.zip")
             src = output / "src"
@@ -298,6 +300,9 @@ def main():
         "workbench.py",
         "rebuild.py",
         "independent_verify.py",
+        "verify_boundaries.py",
+        "verify_candidate.py",
+        "source_view.py",
         "harness.py",
         "requirements.txt",
     ]

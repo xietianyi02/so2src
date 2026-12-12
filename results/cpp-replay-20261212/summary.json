@@ -1,0 +1,307 @@
+{
+  "mode": "offline-draft-replay",
+  "cases": [
+    {
+      "name": "libmock_cpp_dr_shard_md.so",
+      "draftTurn": 1,
+      "priorMatchedInstructions": 0,
+      "intermediate": {
+        "selectedAttempt": 4,
+        "candidateObjects": 29,
+        "fullyMatchedFunctions": 17,
+        "isolatedObjects": 0,
+        "matchedInstructions": 3146
+      },
+      "draftSha256": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
+      "sourceSha256": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
+      "status": "passed",
+      "selectedAttempt": 8,
+      "metrics": {
+        "modelCalls": 0,
+        "compileTrials": 15,
+        "linkOnlyTrials": 3,
+        "frozenRegressions": 0
+      },
+      "independent": {
+        "exact": true,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+        "rebuiltSha256": "4615f4d07943551876cbba5eb3c83ce81899f426efade71d1ecbcf1060a2cb63",
+        "originalInstructions": 3732,
+        "rebuiltInstructions": 3732,
+        "matchedInstructions": 3732,
+        "originalBytes": 16672,
+        "matchedBytes": 16672,
+        "undecoded": 0,
+        "executableMappingsEqual": true,
+        "sectionBoundariesEqual": true,
+        "boundariesConfirmed": true
+      },
+      "staticInitializer": {
+        "matched": 2588,
+        "total": 2588
+      },
+      "outsideInitializer": {
+        "matched": 1144,
+        "total": 1144
+      },
+      "matchedLinkedFunctions": 33,
+      "candidateObjects": 33,
+      "deliveryReplay": {
+        "exactObjects": 33,
+        "total": 33,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 14,
+        "verifiedDependencies": 49,
+        "sha256": "4615f4d07943551876cbba5eb3c83ce81899f426efade71d1ecbcf1060a2cb63"
+      },
+      "dynamicContractEqual": true,
+      "loadDataCompatible": true,
+      "relocationTargetsEqual": true,
+      "originalAllocatedSections": 26,
+      "sameAddressSizeTypeAndBytes": 26,
+      "fileByteIdentical": false
+    },
+    {
+      "name": "libmock_cpp_data_provider.so",
+      "draftTurn": 3,
+      "priorMatchedInstructions": 38,
+      "intermediate": {
+        "selectedAttempt": 4,
+        "candidateObjects": 14,
+        "fullyMatchedFunctions": 7,
+        "isolatedObjects": 0,
+        "matchedInstructions": 3460
+      },
+      "draftSha256": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
+      "sourceSha256": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
+      "status": "passed",
+      "selectedAttempt": 8,
+      "metrics": {
+        "modelCalls": 0,
+        "compileTrials": 15,
+        "linkOnlyTrials": 4,
+        "frozenRegressions": 0
+      },
+      "independent": {
+        "exact": true,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+        "rebuiltSha256": "a1a77105eaea9e75210c5c71ab8e58f765298547600c52d701b0bd0c2133e9fa",
+        "originalInstructions": 5580,
+        "rebuiltInstructions": 5580,
+        "matchedInstructions": 5580,
+        "originalBytes": 24000,
+        "matchedBytes": 24000,
+        "undecoded": 0,
+        "executableMappingsEqual": true,
+        "sectionBoundariesEqual": true,
+        "boundariesConfirmed": true
+      },
+      "staticInitializer": {
+        "matched": 2591,
+        "total": 2591
+      },
+      "outsideInitializer": {
+        "matched": 2989,
+        "total": 2989
+      },
+      "matchedLinkedFunctions": 45,
+      "candidateObjects": 45,
+      "deliveryReplay": {
+        "exactObjects": 45,
+        "total": 45,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 13,
+        "verifiedDependencies": 35,
+        "sha256": "a1a77105eaea9e75210c5c71ab8e58f765298547600c52d701b0bd0c2133e9fa"
+      },
+      "dynamicContractEqual": true,
+      "loadDataCompatible": true,
+      "relocationTargetsEqual": true,
+      "originalAllocatedSections": 26,
+      "sameAddressSizeTypeAndBytes": 26,
+      "fileByteIdentical": false
+    },
+    {
+      "name": "liborion_cpp_flash_modules_address_agent.so",
+      "draftArchive": "flash-first-run/liborion_cpp_flash_modules_address_agent/source.zip",
+      "archiveSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
+      "priorMatchedInstructions": 0,
+      "draftSha256": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
+      "sourceSha256": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
+      "status": "passed",
+      "selectedAttempt": 5,
+      "metrics": {
+        "modelCalls": 0,
+        "compileTrials": 9,
+        "linkOnlyTrials": 3,
+        "frozenRegressions": 0
+      },
+      "independent": {
+        "exact": true,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+        "rebuiltSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+        "originalInstructions": 2793,
+        "rebuiltInstructions": 2793,
+        "matchedInstructions": 2793,
+        "originalBytes": 12784,
+        "matchedBytes": 12784,
+        "undecoded": 0,
+        "executableMappingsEqual": true,
+        "sectionBoundariesEqual": true,
+        "boundariesConfirmed": true
+      },
+      "staticInitializer": {
+        "matched": 2485,
+        "total": 2485
+      },
+      "outsideInitializer": {
+        "matched": 308,
+        "total": 308
+      },
+      "matchedLinkedFunctions": 11,
+      "candidateObjects": 11,
+      "deliveryReplay": {
+        "exactObjects": 11,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 13,
+        "verifiedDependencies": 44,
+        "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
+      },
+      "dynamicContractEqual": true,
+      "loadDataCompatible": true,
+      "relocationTargetsEqual": true,
+      "originalAllocatedSections": 25,
+      "sameAddressSizeTypeAndBytes": 19,
+      "fileByteIdentical": false
+    },
+    {
+      "name": "liborion_cpp_stripe.so",
+      "draftArchive": "regression/liborion_cpp_stripe/source.zip",
+      "archiveSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
+      "priorMatchedInstructions": 207,
+      "draftSha256": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
+      "sourceSha256": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
+      "status": "partial",
+      "selectedAttempt": 3,
+      "metrics": {
+        "modelCalls": 0,
+        "compileTrials": 54,
+        "linkOnlyTrials": 5,
+        "frozenRegressions": 0
+      },
+      "independent": {
+        "exact": false,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4307,
+        "matchedInstructions": 2724,
+        "originalBytes": 18224,
+        "matchedBytes": 12148,
+        "undecoded": 0,
+        "executableMappingsEqual": false,
+        "sectionBoundariesEqual": false,
+        "boundariesConfirmed": false
+      },
+      "staticInitializer": {
+        "matched": 2381,
+        "total": 2493
+      },
+      "outsideInitializer": {
+        "matched": 343,
+        "total": 1519
+      },
+      "matchedLinkedFunctions": 6,
+      "candidateObjects": 7,
+      "deliveryReplay": {
+        "exactObjects": 6,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 11,
+        "verifiedDependencies": 37,
+        "sha256": "79b8ac3428c53208f7f71c5901ed46161800bcd3c84d740068ca46051fe3c222"
+      },
+      "dynamicContractEqual": true,
+      "loadDataCompatible": false,
+      "relocationTargetsEqual": false,
+      "originalAllocatedSections": 26,
+      "sameAddressSizeTypeAndBytes": 13,
+      "fileByteIdentical": false
+    },
+    {
+      "name": "liborion_cpp_stripe.so",
+      "draftArchive": "stripe-followup/liborion_cpp_stripe/source.zip",
+      "archiveSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
+      "priorMatchedInstructions": 0,
+      "draftSha256": "c2f0f8a2f4c4b5eb5a6198b2b530c63f908d9b3500cff52d374a791a46b2ae85",
+      "sourceSha256": "d082f5f8f5f107de913f90408c5731cece6770e6e890591204a2bc5b527d6732",
+      "status": "partial",
+      "selectedAttempt": 3,
+      "metrics": {
+        "modelCalls": 0,
+        "compileTrials": 4,
+        "linkOnlyTrials": 3,
+        "frozenRegressions": 0
+      },
+      "independent": {
+        "exact": false,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4229,
+        "matchedInstructions": 2873,
+        "originalBytes": 18224,
+        "matchedBytes": 12797,
+        "undecoded": 0,
+        "executableMappingsEqual": false,
+        "sectionBoundariesEqual": true,
+        "boundariesConfirmed": false
+      },
+      "staticInitializer": {
+        "matched": 2482,
+        "total": 2493
+      },
+      "outsideInitializer": {
+        "matched": 391,
+        "total": 1519
+      },
+      "matchedLinkedFunctions": 6,
+      "candidateObjects": 9,
+      "deliveryReplay": {
+        "exactObjects": 9,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 11,
+        "verifiedDependencies": 37,
+        "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc"
+      },
+      "dynamicContractEqual": true,
+      "loadDataCompatible": false,
+      "relocationTargetsEqual": false,
+      "originalAllocatedSections": 26,
+      "sameAddressSizeTypeAndBytes": 13,
+      "fileByteIdentical": false
+    }
+  ],
+  "previousArchiveReplays": {
+    "holdout/libquartz_word/source.zip": true,
+    "holdout/libsealed_leaf/source.zip": true,
+    "holdout/libmeter_client/source.zip": true,
+    "medium/libstream_io/source.zip": true,
+    "complex-cpp/libnotes/source.zip": true,
+    "multi-tu/libpair/source.zip": true,
+    "multi-tu/libbranch/source.zip": true,
+    "flash_modules_address_agent/liborion_cpp_flash_modules_address_agent/source.zip": true
+  }
+}
