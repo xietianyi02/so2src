@@ -1,5 +1,7 @@
 # 从 Linux .so 还原可重编源码工程 · 项目调研索引
 
+> 本页保留选型时的调研与实验。工作台现已直接调用 Kuna，使用 Codex 生成和修复候选，通过本仓库的目标文件诊断和两套整库比较器验收。实际使用的模块、依赖及复验命令见[当前架构](ARCHITECTURE.md)、[工具链](web/TOOLCHAINS.md)和[评测记录](web/evals/README.md)。
+
 2026-12-10 · **44 个开源项目、3 个公开对照案例，每个项目一篇独立 Markdown。** 全文按实现职责分组。项目页包含数据如何流动、关键算法、流程图、验证边界，以及固定到提交版本的实现文件。
 
 **如果只读三篇**，先看 [REA（Reverse Engineer Anything）](开源项目调研/agents/rea.md) 怎样取得可追溯的函数伪 C，再看 [decomp.anything](开源项目调研/agents/decomp-anything.md) 怎样用原始函数与引用反馈来改源码，最后看 [objdiff](开源项目调研/matching/objdiff.md) 怎样定位机器指令的差异。[Mizuchi](开源项目调研/agents/mizuchi.md) 展示了把这些环节接成 Agent 重试循环的方式。
@@ -267,7 +269,9 @@ xcrun llvm-dwarfdump --debug-info=0x9643 --show-children "$sample"
 
 <a id="integration"></a>
 
-## 回到本项目：可以复用哪些成果，哪些要自己实现
+## 调研阶段的选型建议
+
+下表和流程图记录初期设想。要核对已落地的路线，可对照[单库执行图](ARCHITECTURE.md#单库执行图)和 [Stripe 续跑差异](results/issue-2-m4/stripe-followup/liborion_cpp_stripe/differences.json)。
 
 **建议先用 `liborion_cpp_stripe.so` 做贯穿试验。** 它已有可核对的函数范围、字段和编译器线索，能同时检验函数导出、头文件恢复和最终链接。对照组要同时包含纯计算函数、带 RIP 相对引用的函数、含位域的类型，以及无法可靠确定边界的区间。先有逐项对照结果，再估算批量恢复的覆盖率。[现有 ELF Atlas](elf-inspector/README.md) · [本项目的 1 比 1 定义](agent.md)
 

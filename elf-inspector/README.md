@@ -1,16 +1,20 @@
 # ELF Atlas
 
+ELF Atlas 负责浏览和查询二进制字段。[so2src 还原工作台](../web/README.md)在 8780 端口复用 [AtlasHandler 与 Library](serve.py)，并通过 `/atlas/` 提供查看器页面。生成源码时，[执行器](../web/executor.py)直接调用 [`inspect_file`](native_fields.py) 分页取证，无需启动独立的 Atlas 服务。Atlas 支持查看多种架构，当前[自动还原流程](../ARCHITECTURE.md#单库执行图)面向 Linux x86-64 共享库。
+
+除另有说明外，以下命令都在仓库的 `elf-inspector/` 目录执行。
+
 ## 在 Mac 上使用
 
 在当前 Mac 打开[本机字段浏览](http://127.0.0.1:8765/native.html)，可直接选择预登记目录里的 ELF，也可以一次选入多个本地文件。打开[原工作台](http://127.0.0.1:8765/)可使用目录导入、符号筛选、源码树和覆盖统计。浏览器静态模式的入口是 `dist/index.html`。
 
-从本仓库目录运行以下命令即可安装或更新当前用户的登录服务。脚本创建项目虚拟环境，安装锁定版本的依赖，并通过 launchd 启动服务。
+如需独立运行，以下命令会安装或更新当前用户的登录服务。脚本创建虚拟环境，安装锁定版本的依赖，并通过 launchd 启动服务。这里使用仓库自带的示例目录，也可将 `--library-dir` 换成自己的 ELF 目录。
 
 ```sh
-python3 deploy_macos.py --library-dir ../935553.probe.files/vast/lib
+python3.12 deploy_macos.py --library-dir ../web/static/sample
 ```
 
-此次部署预登记了该目录中的 52 个 ELF 文件。服务监听回环地址 `127.0.0.1:8765`，随当前用户登录启动。服务配置保存在 `~/Library/LaunchAgents/local.elf-atlas.inspector.plist`，日志位于 `~/Library/Logs/elf-atlas/`。前台开发可使用另一个端口。
+独立服务监听回环地址 `127.0.0.1:8765`，随当前用户登录启动。服务配置保存在 `~/Library/LaunchAgents/local.elf-atlas.inspector.plist`，日志位于 `~/Library/Logs/elf-atlas/`。前台开发可使用另一个端口。
 
 ```sh
 .venv/bin/python serve.py --port 8766 --library-dir /path/to/libs
@@ -35,7 +39,13 @@ launchctl print "gui/$(id -u)/local.elf-atlas.inspector"
 
 ## Agent 接口
 
-从项目目录运行。省略 `--table` 会输出每个输入文件的目录，每个文件一行 JSON。传入目录中的表 ID 或唯一表名可获取字段页。地址等 64 位字段的解析值按字符串输出，保留精度。
+省略 `--table` 会输出每个输入文件的目录，每个文件一行 JSON。传入目录中的表 ID 或唯一表名可获取字段页。地址等 64 位字段的解析值按字符串输出，保留精度。已安装工作台依赖时，可用 `../web/.venv/bin/python` 代替下方解释器，直接查询仓库示例。
+
+```sh
+.venv/bin/python native_fields.py ../web/static/sample/original.so --table .text --offset 0 --limit 1
+```
+
+首条指令位于虚拟地址 `0x1280`，文件偏移 640，编码为 `89 f8`。下面的批量与 DWARF 示例需要本机的 `935553.probe.files/` 样本目录。
 
 ```sh
 .venv/bin/python native_fields.py ../935553.probe.files/vast/lib/*.so
@@ -64,7 +74,7 @@ mkdir -p "$HOME/.local/share/elf-atlas/bin"
 install -m755 binutils/readelf "$HOME/.local/share/elf-atlas/bin/readelf"
 ```
 
-以下命令从项目目录运行，示例地址和 DIE 偏移属于当前样本。
+以下命令中的地址和 DIE 偏移属于本机样本。最后两条回归命令使用仓库内的测试数据。
 
 ```sh
 sample=../935553.probe.files/vast/lib/liborion_cpp.so
@@ -97,4 +107,4 @@ node --test tests/elf.test.cjs
 
 高级解析器内置 MIT 许可的 [ELF Viewer v0.3.0](https://github.com/kariya-mitsuru/elf-viewer/tree/v0.3.0)。完整许可证和版本信息位于 `dist/vendor/elf-viewer/`。字节与结构联动的交互参考了 [elfcat](https://github.com/rbakbashev/elfcat)。
 
-在项目根目录运行 `node --test tests/elf.test.cjs` 可复验示例的头表、重定位和符号条目，以及无节头、大小端和截断输入的回归用例。
+上面的 `node --test tests/elf.test.cjs` 可复验示例的头表、重定位和符号条目，以及无节头、大小端和截断输入的回归用例。此次使用 Node.js 26.15.0，macOS 可用 `brew install node` 安装，用 `node --version` 核对版本。
