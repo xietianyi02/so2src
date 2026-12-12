@@ -1,0 +1,24 @@
+{
+  "name": "libmock_cpp_data_provider.so",
+  "inputSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C++",
+    "DT_NEEDED"
+  ],
+  "workerStatus": "partial",
+  "status": "partial",
+  "matchedBytes": 0,
+  "originalBytes": 24000,
+  "reason": "部分静态初始化定义已复建 · ValueError · Tree-sitter c++ 第 8 行第 40 列 ERROR · (reinterpret_cast<PoolCall *>(this)->*init_pool)(\"data_p_mock_mem_pool\", count, size, 64, false, false, false, false, Config{false, 1}, false, nullptr);",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 7,
+    "verifiedDependencies": 24,
+    "sha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb"
+  },
+  "independentExact": false,
+  "seconds": 7.586
+}

@@ -1,0 +1,3 @@
+{"sandbox": "macOS Seatbelt", "network": false, "verifiedInputs": 7, "verifiedDependencies": 24, "sha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d"}
+Can't read /proc/cpuinfo: No such file or directory
+Can't read /proc/cpuinfo: No such file or directory

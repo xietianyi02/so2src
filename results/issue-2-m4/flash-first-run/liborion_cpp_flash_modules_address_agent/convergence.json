@@ -1,0 +1,160 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 108,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 2,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 108,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 3,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 12089,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 4,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 12089,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 5,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 12089,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 6,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 12089,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 7,
+      "originalFunctions": 11,
+      "objectExact": 10,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 8,
+      "originalFunctions": 11,
+      "objectExact": 10,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 9,
+      "originalFunctions": 11,
+      "objectExact": 10,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 10,
+      "originalFunctions": 11,
+      "objectExact": 10,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    }
+  ],
+  "terminal": {
+    "name": "liborion_cpp_flash_modules_address_agent.so",
+    "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+    "status": "partial",
+    "matchedBytes": 0,
+    "originalBytes": 12784,
+    "independentExact": false,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 44,
+      "sha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c"
+    },
+    "reason": "最佳第 7 轮 · 5 / 2793 条同址同编码，2788 条待匹配",
+    "recipe": "generic",
+    "archiveDirectory": "flash-first-run/liborion_cpp_flash_modules_address_agent",
+    "matchedInstructions": 0,
+    "originalInstructions": 2793,
+    "sourceFunctions": 11,
+    "objectExact": 10,
+    "selectedAttempt": 7,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": false,
+        ".data": false,
+        ".data.rel.ro": false,
+        ".eh_frame": false,
+        ".eh_frame_hdr": false,
+        ".fini_array": false,
+        ".got": false,
+        ".got.plt": false,
+        ".init_array": false,
+        ".jcr": false,
+        ".rodata": false,
+        ".tm_clone_table": false,
+        "trace_infos_orion_cpp_flash_modules_address_agent": false
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": false,
+      "originalRelocations": 145,
+      "candidateRelocations": 145,
+      "compatible": false
+    },
+    "bindingDifferences": {
+      "_ZNSolsEm": {
+        "original": [
+          "plt"
+        ],
+        "candidate": [
+          "got"
+        ]
+      }
+    },
+    "remaining": [
+      {
+        "name": "_GLOBAL__sub_I_flash_modules_address_agent.cpp",
+        "originalBytes": 11901,
+        "candidateBytes": 11902,
+        "matchedObjectBytes": 11789
+      }
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "blind": true,
+  "frozenAt": "2026-12-11T18:10:49.749325+00:00",
+  "cases": [
+    {
+      "path": "inputs/libnotes.so",
+      "sha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+      "group": "holdout",
+      "tags": [
+        "C++",
+        "multi-TU",
+        "vtable",
+        "bitfields",
+        "hidden call",
+        "global constructor",
+        "string pool"
+      ]
+    }
+  ]
+}

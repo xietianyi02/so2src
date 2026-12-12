@@ -2,8 +2,11 @@
 
 from bisect import bisect_left
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from dataclasses import dataclass
 from functools import cached_property
+from hashlib import sha256
+import json
 
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
@@ -31,6 +34,16 @@ class Image:
         self.raw = {}
         self.spans = defaultdict(list)
         self.functions = defaultdict(list)
+        self.definitions = []
+        self.zero_objects = defaultdict(list)
+        self.readonly_objects = defaultdict(list)
+        self.literal_pools = {}
+        self.dso_handle = None
+        self.hidden_handle_import = False
+        self.object_counts = Counter()
+        self.project_symbols = {}
+        self.boundaries = {}
+        self.section_bytes = {}
         self.relocations = defaultdict(dict)
         self.linked = elf["e_type"] == "ET_DYN"
         if (
@@ -58,15 +71,63 @@ class Image:
                             entry["r_addend"],
                         )
                     )
+        table = elf.get_section_by_name(".symtab") or elf.get_section_by_name(".dynsym")
+        symbols = list(table.iter_symbols()) if table else []
+        for sym in symbols:
+            index = sym["st_shndx"]
+            if sym.name == "__dso_handle" and sym["st_other"]["visibility"] == "STV_HIDDEN":
+                if not self.linked and index == "SHN_UNDEF":
+                    self.hidden_handle_import = True
+                if self.linked and isinstance(index, int) and sym["st_info"]["type"] == "STT_OBJECT":
+                    address = sym["st_value"]
+                    slot = self.relocations[None].get(address)
+                    if (self.sections[index].name in (".data", ".data.rel.ro") and slot
+                            and slot.kind == 8 and slot.addend == address):
+                        self.dso_handle = address
+            if not isinstance(index, int) or sym["st_info"]["type"] != "STT_OBJECT" or not sym.name:
+                continue
+            self.object_counts[sym.name] += 1
+            sec = self.sections[index]
+            if sec["sh_type"] == "SHT_PROGBITS" and sec["sh_flags"] & 7 == 2 and sym["st_size"]:
+                self.readonly_objects[index].append(
+                    (sym["st_value"] - sec["sh_addr"], sym["st_size"], sym.name)
+                )
+                if (not self.linked and sym.name == "so2src_literals" and sym["st_value"] == 0
+                        and sec["sh_size"] == sym["st_size"] and not self.relocations[index]
+                        and sym["st_other"]["visibility"] == "STV_HIDDEN"):
+                    self.literal_pools[index] = self.data(index)
+        for index, section in enumerate(self.sections):
+            # GNU linker boundary symbols exist for C-identifier section names.
+            # Only prove a data range when every byte can be compared before link.
+            if (not section.name.isascii() or not section.name.isidentifier()
+                    or section["sh_flags"] & 6 != 2 or section["sh_type"] != "SHT_PROGBITS"):
+                continue
+            sites = self.relocations[None if self.linked else index]
+            if section["sh_size"]:
+                self.section_bytes[index] = self.section_identity(section, sites)
+        for sym in symbols:
+            index = sym["st_shndx"]
+            if self.linked and self.section_bytes.get(index):
+                sec = self.sections[index]
+                for prefix, offset in (("__start_", 0), ("__stop_", sec["sh_size"])):
+                    if sym.name == prefix + sec.name and sym["st_value"] == sec["sh_addr"] + offset:
+                        self.boundaries[sym.name] = (sym["st_value"], ("section-boundary", sym.name, self.section_bytes[index]))
+            if sym["st_info"]["type"] != "STT_OBJECT" or not isinstance(sym["st_shndx"],int) or not sym.name:
+                continue
+            sec = self.sections[sym["st_shndx"]]
+            if sec["sh_type"] == "SHT_NOBITS" and sec["sh_flags"] & 7 == 3 and sym["st_size"]:
+                start = sym["st_value"] - (sec["sh_addr"] if self.linked else 0)
+                self.zero_objects[sym["st_shndx"]].append((start,sym["st_size"],sym.name))
         if self.linked:
             for u in units:
                 self.spans[None].append((u["address"], u["size"], u["name"]))
         else:
             if elf["e_type"] != "ET_REL":
                 raise ValueError("候选必须是未链接的 ET_REL 目标文件")
-            table = elf.get_section_by_name(".symtab")
-            for sym in table.iter_symbols() if table else ():
+            for sym in symbols:
                 sec, addr, size = sym["st_shndx"], sym["st_value"], sym["st_size"]
+                if isinstance(sec, int) and sym["st_info"]["bind"] in ("STB_GLOBAL", "STB_WEAK") and sym.name:
+                    self.definitions.append((sym.name, sec, addr, sym["st_info"]["bind"]))
                 if (
                     isinstance(sec, int)
                     and size
@@ -74,6 +135,88 @@ class Image:
                 ):
                     self.spans[sec].append((addr, size, sym.name))
                     self.functions[sym.name].append((sec, addr, size))
+
+    def section_identity(self, section, sites):
+        base = section["sh_addr"]
+        raw = bytearray(section.data())
+        targets = []
+        end = 0
+        for site in sorted(s for s in sites if base <= s < base + len(raw)):
+            rel, off = sites[site], site - base
+            if not rel or off < end or off + 8 > len(raw):
+                return None
+            if self.linked and rel.kind == 8:
+                index, target = self.locate(rel.addend)
+            elif not self.linked and rel.kind == 1 and isinstance(rel.section, int):
+                index, target = rel.section, rel.value + rel.addend
+            else:
+                return None
+            identity = self.data_reference(index, target)
+            if not identity:
+                return None
+            end = off + 8
+            raw[off:end] = bytes(8)
+            targets.append((off, identity))
+        return sha256(sha256(raw).digest() + json.dumps(targets).encode()).hexdigest()
+
+    def data_reference(self, index, off):
+        """Identify a whole named array before treating merged rodata as strings."""
+        if index is None:
+            return None
+        if index in self.literal_pools:
+            return self.pool_string(index, off)
+        spans = [s for s in self.readonly_objects[index] if s[0] <= off < s[0] + s[1]]
+        if spans:
+            start, size, name = spans[0]
+            if len(spans) != 1 or self.object_counts[name] != 1 or start < 0 or start + size > self.sections[index]["sh_size"]:
+                return None
+            base = self.sections[index]["sh_addr"] + start
+            if any(base <= r < base + size for r in self.relocations[None if self.linked else index]):
+                return None
+            return ("readonly-object", name, size, off - start, sha256(self.data(index)[start:start+size]).hexdigest())
+        identity = self.constant(index, off, 1)
+        return identity if identity and identity[0] == "string" else None
+
+    def pool_string(self, index, off):
+        # Compiling a struct of char arrays drops SHF_STRINGS. Require a
+        # whole null-delimited field, and compare every byte with the ELF.
+        raw = self.literal_pools[index]
+        if 0 <= off < len(raw) and (off == 0 or raw[off - 1] == 0):
+            end = raw.find(b"\0", off)
+            if end >= off:
+                return ("string", raw[off:end + 1].hex())
+        return None
+
+    def string_table(self, section, slot):
+        """An address-only reference must prove every entry in the string array."""
+        sec = self.sections[section]
+        start = sec["sh_addr"]
+        end = start + sec["sh_size"]
+        sites = self.relocations[None if self.linked else section]
+
+        def entry(site):
+            if site < start or site + 8 > end:
+                return None
+            r = sites.get(site)
+            if not r:
+                return None
+            if self.linked and r.kind == 8:
+                index, pos = self.locate(r.addend)
+            elif not self.linked and r.kind == 1 and isinstance(r.section, int):
+                index, pos = r.section, r.value + r.addend
+            else:
+                return None
+            identity = self.data_reference(index, pos)
+            return identity if identity and identity[0] == "string" else None
+
+        if slot % 8 or entry(slot - 8):
+            return None
+        values = []
+        while value := entry(slot + 8 * len(values)):
+            values.append(value)
+        if not values or any(slot <= p < slot + len(values) * 8 and p % 8 for p in sites):
+            return None
+        return ("string-table", len(values), sha256(json.dumps(values).encode()).hexdigest())
 
     def data(self, section):
         if section not in self.raw:
@@ -125,14 +268,20 @@ class Image:
         if not isinstance(section, int):
             return None
         sec = self.sections[section]
+        if sec["sh_type"] == "SHT_NOBITS":
+            identities = [(name,size,off-start) for start,size,name in self.zero_objects[section]
+                          if start <= off < start+size and off+width <= start+size and self.object_counts[name] == 1]
+            return ("zero-object", *identities[0]) if len(identities) == 1 else None
         if off < 0 or off >= sec["sh_size"] or sec["sh_type"] != "SHT_PROGBITS":
             return None
         if sec["sh_flags"] & 5:
             # Pointers in .data.rel.ro have loader relocations; their file bytes
             # alone do not identify the pointed-to functions.
-            if not sec.name.startswith(".data.rel.ro") or width != 8:
+            if not sec.name.startswith(".data.rel.ro") or width not in (0, 8):
                 return None
             slot = off + sec["sh_addr"] if self.linked else off
+            if width == 0:
+                return self.string_table(section, slot)
             rel = self.relocations[None if self.linked else section].get(slot)
             if not rel:
                 return None
@@ -140,10 +289,13 @@ class Image:
             if self.linked and rel.kind == 8:
                 target = self.function(None, rel.addend)
             elif not self.linked and rel.kind == 1:
-                target = self.function(rel.section, rel.value + rel.addend)
+                owner, section, pos = self.resolve(rel, rel.addend)
+                target = owner.function(section, pos) if owner else None
             return ("pointer", target) if target else None
         raw = self.data(section)
-        if sec["sh_flags"] & 32 and sec["sh_entsize"] == 1:
+        if section in self.literal_pools and width in (0, 1):
+            return self.pool_string(section, off)
+        if sec["sh_flags"] & 32 and (sec["sh_entsize"] == 1 or self.linked and sec["sh_entsize"] == 0 and sec.name == ".rodata"):
             end = raw.find(b"\0", off)
             if end >= off:
                 return ("string", raw[off : end + 1].hex())
@@ -151,32 +303,54 @@ class Image:
             return ("constant", raw[off : off + width].hex())
         return None
 
-    def original_target(self, row):
+    def original_target(self, row, name=None):
         va = row.target
+        if name == "__dso_handle" and self.dso_handle is not None and va == self.dso_handle:
+            return ("crt", name, 0)
+        boundary = self.boundaries.get(name)
+        if boundary and boundary[0] == va:
+            return boundary[1]
         if va in self.plt:
             return self.plt[va]
         rel = self.relocations[None].get(va)
         if rel and rel.kind in (6, 7) and rel.name:
             return ("got", rel.name, 0)
+        if rel and rel.kind == 18 and rel.name:
+            return ("tls-offset", rel.name, rel.addend)
         fn = self.function(None, va)
         if fn:
             return fn
         section, off = self.locate(va)
         return self.constant(section, off, MemorySizeExt.size(row.insn.memory_size))
 
-    def object_target(self, rel, bias, row):
+    def resolve(self, rel, addend):
+        if rel.section != "SHN_UNDEF":
+            return self, rel.section, rel.value + addend
+        definition = self.project_symbols.get(rel.name)
+        if not definition:
+            return None, None, None
+        owner, section, value = definition
+        return owner, section, value + addend
+
+    def object_target(self, rel, bias, row, expected):
         addend = rel.addend + bias
+        if rel.kind == 22 and rel.name:
+            return ("tls-offset", rel.name, addend)
         if rel.kind in GOT:
             return ("got", rel.name, addend) if rel.name else None
         if rel.kind not in (PC32, PLT32):
             return None
-        if rel.section == "SHN_UNDEF":
-            return ("plt", rel.name, addend) if rel.kind == PLT32 and rel.name else None
-        pos = rel.value + addend
-        fn = self.function(rel.section, pos)
-        return fn or self.constant(
-            rel.section, pos, MemorySizeExt.size(row.insn.memory_size)
-        )
+        if rel.kind == PLT32 and expected and expected[0] == "plt":
+            return ("plt", rel.name, addend)
+        if (rel.kind == PC32 and rel.section == "SHN_UNDEF" and rel.name == "__dso_handle"
+                and self.hidden_handle_import and not addend and rel.name not in self.project_symbols):
+            return ("crt", rel.name, 0)
+        if rel.section == "SHN_UNDEF" and not addend and rel.name in self.boundaries:
+            return self.boundaries[rel.name][1]
+        owner, section, pos = self.resolve(rel, addend)
+        if owner:
+            return owner.function(section, pos) or owner.constant(section, pos, MemorySizeExt.size(row.insn.memory_size))
+        return None
 
 
 def compare_body(original, obj, unit, span, *, assembly=True):
@@ -220,8 +394,8 @@ def compare_body(original, obj, unit, span, *, assembly=True):
                 )
                 expected = actual = None
                 if proven:
-                    expected = original.original_target(a)
-                    actual = obj.object_target(rel, b.insn.next_ip - pos, b)
+                    expected = original.original_target(a, rel.name)
+                    actual = obj.object_target(rel, b.insn.next_ip - pos, b, expected)
                     equal = expected is not None and actual == expected
                 result["relocations"].append(
                     dict(
@@ -347,25 +521,47 @@ def inspect_objects(original, object_path, units, *, selected=None, linked=None,
     objects = [(object_path.parent / u["object"], set(u["addresses"])) for u in plan] or [(object_path, None)]
     rows, symbols = {}, {}
     counts = Counter(u["name"] for u in units)
-    with original.open("rb") as a:
-        left = Image(ELFFile(a), units)
-        for path, addresses in objects:
+    with ExitStack() as streams:
+        left = Image(ELFFile(streams.enter_context(original.open("rb"))), units)
+        images = [(Image(ELFFile(streams.enter_context(path.open("rb")))), addresses) for path, addresses in objects]
+        definitions = defaultdict(list)
+        for obj, _ in images:
+            for name, section, value, binding in obj.definitions:
+                definitions[name].append((binding, (obj, section, value)))
+        resolved = {}
+        for name, entries in definitions.items():
+            choices = [value for bind, value in entries if bind == "STB_GLOBAL"] or [value for _, value in entries]
+            if len(choices) == 1:
+                resolved[name] = choices[0]
+        contributors = defaultdict(list)
+        for obj, _ in images:
+            for index, section in enumerate(obj.sections):
+                if section.name.isidentifier() and section["sh_flags"] & 6 == 2:
+                    contributors[section.name].append(obj.section_bytes.get(index))
+        boundaries = {}
+        for name, values in contributors.items():
+            if len(values) == 1 and values[0] is not None:
+                for symbol in ("__start_" + name, "__stop_" + name):
+                    if symbol not in definitions:
+                        boundaries[symbol] = (None, ("section-boundary", symbol, values[0]))
+        for obj, addresses in images:
+            obj.project_symbols = resolved
+            obj.boundaries = boundaries
+        for obj, addresses in images:
             group = [u for u in units if addresses is None or u["address"] in addresses]
-            with path.open("rb") as b:
-                obj = Image(ELFFile(b))
-                selected_names = None if selected is None else {
-                    u["name"] for u in group if u.get("key", u["name"]) in selected}
-                reports = object_reports(left, obj, group, selected_names)
-                pairs = linked_symbols(obj, linked, linked_units) if linked else {}
-                for u in group:
-                    name = u["name"]
-                    key = u.get("key", name)
-                    if counts[name] > 1 and key == name:
-                        continue
-                    if name in reports:
-                        rows[key] = reports[name]
-                    if name in pairs:
-                        symbols[key] = pairs[name]
+            selected_names = None if selected is None else {
+                u["name"] for u in group if u.get("key", u["name"]) in selected}
+            reports = object_reports(left, obj, group, selected_names)
+            pairs = linked_symbols(obj, linked, linked_units) if linked else {}
+            for u in group:
+                name = u["name"]
+                key = u.get("key", name)
+                if counts[name] > 1 and key == name:
+                    continue
+                if name in reports:
+                    rows[key] = reports[name]
+                if name in pairs:
+                    symbols[key] = pairs[name]
     return rows, symbols
 
 

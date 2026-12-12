@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "groups": {
+    "development": {
+      "libraries": 4,
+      "passed": 1,
+      "passRate": 0.25,
+      "matchedBytes": 603,
+      "originalBytes": 55019,
+      "byteCoverage": 0.01095985023355568,
+      "seconds": 27.845
+    }
+  },
+  "tags": {
+    "development": {
+      "C": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 11,
+        "originalBytes": 11,
+        "byteCoverage": 1.0,
+        "seconds": 0.644
+      },
+      "C++": {
+        "libraries": 3,
+        "passed": 0,
+        "passRate": 0.0,
+        "matchedBytes": 592,
+        "originalBytes": 55008,
+        "byteCoverage": 0.010762070971495055,
+        "seconds": 27.201
+      },
+      "DT_NEEDED": {
+        "libraries": 3,
+        "passed": 0,
+        "passRate": 0.0,
+        "matchedBytes": 592,
+        "originalBytes": 55008,
+        "byteCoverage": 0.010762070971495055,
+        "seconds": 27.201
+      },
+      "global initializer": {
+        "libraries": 1,
+        "passed": 0,
+        "passRate": 0.0,
+        "matchedBytes": 592,
+        "originalBytes": 18224,
+        "byteCoverage": 0.0324846356453029,
+        "seconds": 12.733
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "libmock_cpp_data_provider.so",
+      "inputSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C++",
+        "DT_NEEDED"
+      ],
+      "workerStatus": "partial",
+      "status": "partial",
+      "matchedBytes": 0,
+      "originalBytes": 24000,
+      "reason": "部分静态初始化定义已复建 · ValueError · Tree-sitter c++ 第 8 行第 40 列 ERROR · (reinterpret_cast<PoolCall *>(this)->*init_pool)(\"data_p_mock_mem_pool\", count, size, 64, false, false, false, false, Config{false, 1}, false, nullptr);",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 24,
+        "sha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb"
+      },
+      "independentExact": false,
+      "seconds": 7.586,
+      "directory": "libmock_cpp_data_provider.so-5003a0102a4c"
+    },
+    {
+      "name": "liborion_cpp_flash_modules_address_agent.so",
+      "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C++",
+        "DT_NEEDED"
+      ],
+      "workerStatus": "partial",
+      "status": "partial",
+      "matchedBytes": 0,
+      "originalBytes": 12784,
+      "reason": "部分静态初始化定义已复建 · ValueError · _ZN1P4VMsg9RpcServerD2Ev 缺少完整函数定义",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 24,
+        "sha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d"
+      },
+      "independentExact": false,
+      "seconds": 6.882,
+      "directory": "liborion_cpp_flash_modules_address_agent.so-e4c00d51e6ae"
+    },
+    {
+      "name": "original.so",
+      "inputSha256": "d8ddae32a26465682900670e57e84a8cc26a1fa4b38a5a4029b3eee6cc07323f",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 11,
+      "originalBytes": 11,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 5,
+        "verifiedDependencies": 301,
+        "sha256": "0b39c03a7f3dda98ade07fee1a09814d08a28ef498c71bfc75bd8affd6239715"
+      },
+      "independentExact": true,
+      "seconds": 0.644,
+      "directory": "original.so-d8ddae32a264"
+    },
+    {
+      "name": "liborion_cpp_stripe.so",
+      "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C++",
+        "DT_NEEDED",
+        "global initializer"
+      ],
+      "workerStatus": "partial",
+      "status": "partial",
+      "matchedBytes": 592,
+      "originalBytes": 18224,
+      "reason": "最佳第 8 轮 · 207 / 4012 条同址同编码，3805 条待匹配",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 37,
+        "sha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b"
+      },
+      "independentExact": false,
+      "seconds": 12.733,
+      "directory": "liborion_cpp_stripe.so-0cc8fecbd399"
+    }
+  ],
+  "regressions": []
+}

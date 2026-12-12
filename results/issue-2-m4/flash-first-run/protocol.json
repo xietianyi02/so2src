@@ -1,0 +1,35 @@
+{
+  "started": "2026-12-12T02:22:01.561325+00:00",
+  "suiteSha256": null,
+  "catalogSha256": null,
+  "inputs": [
+    "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f"
+  ],
+  "modules": {
+    "executor.py": "d31c6bf266ea5438de585d72ce41d730aa86e0f97f7cd384e10af9243f714df2",
+    "toolchains.py": "72bbda8913afb97471f9d87292f95c4b162ed65c2d8b69d83403f5b0786748db",
+    "source_safety.py": "d6bbc6d93bd863f29a4895f6d2a288da0b1d4f62a79d857d99883144e16907ed",
+    "leaf_probe.py": "8bb966e76a3f9033ee2473b1871c76546989a15e5b6a82f6110be7c5334455d0",
+    "model_agent.py": "a1b6c924cef2fb127435227f047b7548cd751786a701cea90735ab5783292bd0",
+    "diagnostics.py": "f378ad24a0c52ebed0322e38df253f11fde852697cb26a48f2b1cd3de27c2ac5",
+    "elf_verify.py": "faa74e51c9eeb502a9d48d7fad2aff114f2efcf08897c831acaef8eb67db5a42",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "obj_verify.py": "34aa25786a12ce6dc287e7c05a3a6031dc4cbd082c69f9a19d9ac34f70730ccf",
+    "function_repair.py": "d6ad4a1707c8f960c68fde7a0bb2ad4d6201b19395a971031b7d529fce49a0f6",
+    "source_batches.py": "657b7cf4d2ef1734208e0dae2c4bc42bd0ba1bdd951dd25342b85957c5d5b638",
+    "project_layout.py": "1eb9629a23a5d53f5f1ebc31cd262e467de43b6f31ce31a5877d0ce3b0a0c5d9",
+    "function_discovery.py": "f9215782f232cce5811da08c4de4dbf4a1418699da869ddf51b443c6a95a8df9",
+    "dwarf_header_gen.py": "5ebf4a13402ba8d25a5f3f8b7d4c1c48a08499ff1a8258178cbcf3c081d9c18e",
+    "blink_toolchain.py": "ece6d1a3566d76e40ef92f9251a2f1f8d0be957c5cf50e21794573f128822277",
+    "init_evidence.py": "9736e691ef28cbb5f165a1e5f9d9976e71c3b2ee6286fb2db5701d14f23b4015",
+    "layout_align.py": "afd21bf2a797b51b4e3ddce99517896253b6f2b9f39e95ec76218ed6d4fddae3",
+    "provider_types.py": "47ccb9278149cd8a130b707497d2e730141e964d6379ab3478a696f92d233c19",
+    "batch_dependencies.py": "3ce64e451e810b2455c25543ff04ffbb3a943207514b9f4bb6d29e6736a5d000",
+    "run_store.py": "8018f324e770468629da909fa9d1e09e2b6cfb17345af6285eec3ac91598f965",
+    "workbench.py": "e6b33e34f11521e4d1fb8f747225d5c92e128cf6f01c806417e068c35ad9ca34",
+    "rebuild.py": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "independent_verify.py": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "harness.py": "ea420f55c37f78730a5ae31eeda834cd79b7f61de22ed401a246c3cda3a21292",
+    "requirements.txt": "cb320e1ffa491138765935f1fd2e0618182d55c811b948b86f04a1be467c006c"
+  }
+}

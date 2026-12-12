@@ -40,7 +40,20 @@ def normalize_name(word):
     return word.removeprefix("__").removesuffix("__")
 
 
-def check_attribute(node):
+def declares_function(declarator):
+    kind = None
+    node = declarator
+    while node:
+        if node.type in ("function_declarator", "pointer_declarator", "array_declarator", "reference_declarator"):
+            kind = node.type
+        if node.type == "parenthesized_declarator":
+            node = next(iter(node.named_children), None)
+        else:
+            node = node.child_by_field_name("declarator")
+    return kind == "function_declarator"
+
+
+def check_attribute(node, sections):
     if node.type == "attribute":
         attributes = [(node.child_by_field_name("name"), node)]
     else:
@@ -56,9 +69,9 @@ def check_attribute(node):
             parent = node.parent
             while parent and parent.type not in ("declaration", "function_definition"):
                 parent = parent.parent
-            if (not args or len(args.named_children) != 1 or args.named_children[0].text.decode() not in DATA_SECTIONS
+            if (not args or len(args.named_children) != 1 or args.named_children[0].text.decode() not in sections
                     or not parent or parent.type != "declaration"
-                    or any(n.type == "function_declarator" for n in walk(parent))):
+                    or any(declares_function(d) for d in parent.children_by_field_name("declarator"))):
                 raise ValueError("section 属性必须指向已知的非执行数据节")
             data_names.append(ident)
     return data_names
@@ -100,15 +113,16 @@ class MacroCheck(Preprocessor):
         raise ValueError(f"宏展开第 {line} 行 · {msg}")
 
 
-def check_expansion(expanded, language):
+def check_expansion(expanded, language, **policy):
     words = tokens(expanded)
     if FORBIDDEN.intersection(words) or "##" in words:
         raise ValueError("宏在候选源码中展开了汇编或受限操作")
     if "#" in words or any(normalize_name(w) in {"naked", "section"} for w in words):
-        safe_source(expanded, declarations=True, language=language)
+        safe_source(expanded, declarations=True, language=language, **policy)
 
 
-def safe_source(text, *, declarations=False, language="c", controlled_headers=()):
+def safe_source(text, *, declarations=False, language="c", controlled_headers=(), data_sections=None):
+    sections = DATA_SECTIONS if data_sections is None else {f'"{s}"' for s in data_sections if re.fullmatch(r"[.a-zA-Z0-9_-]+", s)}
     text = text.strip()
     if text.startswith("```"):
         match = re.fullmatch(r"```(?:c|cpp|c\+\+)?\s*\n(.*?)\n```", text, re.S | re.I)
@@ -120,6 +134,9 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
     if "\x00" in text or re.search(r"\?\?[=/\x27()!<>-]", text):
         raise ValueError("候选包含不允许的字符或三字符组")
     logical = re.sub(r"\\[ \t]*\n", "", text.replace("\r\n", "\n").replace("\r", "\n")) + "\n"
+    words = tokens(logical)
+    if any(a in ASM and b == "(" for a,b in zip(words, words[1:])):
+        raise ValueError('不允许汇编或 asm 名称标签。外部导入可将 ELF 修饰名用作 extern "C" 标识符。')
     root = parse(logical, language)
     lexical = bytearray(logical.encode())
     has_function = False
@@ -147,7 +164,7 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
             if value and any(normalize_name(w) in {"naked", "section"} for w in tokens(value.text.decode())):
                 raise ValueError("宏替换体不能指定 naked 或段放置")
         elif node.type in ("attribute", "attribute_specifier"):
-            for ident in check_attribute(node):
+            for ident in check_attribute(node, sections):
                 lexical[ident.start_byte:ident.end_byte] = b" " * (ident.end_byte - ident.start_byte)
         elif node.type in ("comment", "string_literal", "char_literal", "raw_string_literal"):
             lexical[node.start_byte:node.end_byte] = b" " * (node.end_byte - node.start_byte)
@@ -175,13 +192,13 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
         preprocessor.parse(logical)
         output = StringIO()
         preprocessor.write(output)
-        check_expansion(output.getvalue(), language)
+        check_expansion(output.getvalue(), language, controlled_headers=controlled_headers, data_sections=data_sections)
     if not declarations and not has_function:
         raise ValueError("没有取得完整的函数定义")
     return text.strip() + "\n"
 
 
-def check_expanded(path, language, sources=("candidate.c",)):
+def check_expanded(path, language, sources=("candidate.c",), **policy):
     """Inspect tokens attributed to the candidate by its actual target preprocessor."""
     text = path.read_text(encoding="utf-8")
     owned = seen = False
@@ -200,4 +217,4 @@ def check_expanded(path, language, sources=("candidate.c",)):
         raise ValueError("目标预处理输出缺少候选源码位置")
     if owned:
         parts.append(text[start:])
-    check_expansion("".join(parts), language)
+    check_expansion("".join(parts), language, **policy)

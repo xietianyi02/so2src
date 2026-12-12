@@ -1,0 +1,75 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 16,
+      "objectExact": 12,
+      "matchedWorkerBytes": 972,
+      "bindingDifferences": 0,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 2,
+      "originalFunctions": 16,
+      "objectExact": 16,
+      "matchedWorkerBytes": 1249,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libstream_io.so",
+    "inputSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+    "status": "passed",
+    "matchedBytes": 1249,
+    "originalBytes": 1249,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 5,
+      "verifiedDependencies": 45,
+      "sha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "medium/libstream_io",
+    "matchedInstructions": 287,
+    "originalInstructions": 287,
+    "sourceFunctions": 16,
+    "objectExact": 16,
+    "selectedAttempt": 2,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": true,
+        ".data": true,
+        ".data.rel.ro": true,
+        ".eh_frame": true,
+        ".eh_frame_hdr": true,
+        ".fini_array": true,
+        ".got": true,
+        ".got.plt": true,
+        ".init_array": true,
+        ".note.gnu.build-id": true,
+        ".note.gnu.property": true,
+        ".rodata": true
+      },
+      "buildIdEqual": false,
+      "originalBuildIds": [
+        "fa7fb52b342a561f7da27c8d6573df0fefd34cb8"
+      ],
+      "candidateBuildIds": [
+        "3909807a991dd462f91bddf7646fd8c868d438af"
+      ],
+      "relocationsEqual": true,
+      "originalRelocations": 22,
+      "candidateRelocations": 22,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": []
+  }
+}

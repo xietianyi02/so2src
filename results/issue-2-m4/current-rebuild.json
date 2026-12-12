@@ -1,0 +1,65 @@
+[
+  {
+    "package": "complex-cpp/libnotes/source.zip",
+    "sourceZipSha256": "89c1de3fc20a34bb985250b0eeaa9344da082409b22c016a0a073c2e11a594ca",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "9befabea0e44f7d1f4dab69711b16e36f169fed072b2f16ca1268148f74d50ac",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "holdout/libquartz_word/source.zip",
+    "sourceZipSha256": "29a00e7f196161a3a9fb204f7a5e720bb0657b01b5745dbbef1511edb55e6d3a",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "holdout/libsealed_leaf/source.zip",
+    "sourceZipSha256": "c50dd3b592513b386a71585ea933c6abedba6f75bfe326af04b4031139882f4c",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "medium/libstream_io/source.zip",
+    "sourceZipSha256": "65ac2b88f88163fbcd7a59789f0b4b35809730a695d9db50645541263aff61b6",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "multi-tu/libbranch/source.zip",
+    "sourceZipSha256": "d9ab7e78cfc06c88afb6507301999854fed9b3edd19cc8b967d4f0261cac1bc2",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "multi-tu/libpair/source.zip",
+    "sourceZipSha256": "c97075e1c73afafd39b6262212b9e7eb4a4f5c31f1ea02a39eb6856116019716",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "holdout/libmeter_client/source.zip",
+    "sourceZipSha256": "86aa4dda5c728d429b4932ef256e411cac0be5fdc46aa927d7a912a9e138e026",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323",
+    "independentExact": true,
+    "network": false
+  }
+]

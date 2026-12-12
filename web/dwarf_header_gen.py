@@ -1,6 +1,8 @@
 """Generate C/C++ record layouts from concrete, little-endian DWARF layout evidence."""
 
+from hashlib import sha256
 from math import gcd
+from elftools.dwarf.dwarf_expr import DWARFExprParser
 import re
 
 
@@ -9,8 +11,29 @@ def attribute(die, name, default=None):
     return value.value if value else default
 
 
-def identifier(value):
-    return re.sub(r"[^A-Za-z0-9_]", "_", value.decode(errors="replace"))
+def spelling(die, default=""):
+    return attribute(die, "name", default.encode()).decode(errors="replace")
+
+
+def scope(die):
+    names = []
+    parent = die.get_parent()
+    while parent and parent.tag not in ("DW_TAG_compile_unit", "DW_TAG_type_unit"):
+        if parent.tag != "DW_TAG_namespace" or not re.fullmatch(r"[A-Za-z_]\w*", spelling(parent), re.ASCII):
+            return None
+        names.append(spelling(parent))
+        parent = parent.get_parent()
+    return names[::-1]
+
+
+def wrapped(names, text):
+    return "\n".join([*(f"namespace {n} {{" for n in names), text, *("}" for _ in names)])
+
+
+def tag_name(die):
+    return "union" if die.tag == "DW_TAG_union_type" else "struct"
+
+
 
 
 RECORDS = {"DW_TAG_structure_type", "DW_TAG_union_type", "DW_TAG_class_type"}
@@ -18,11 +41,96 @@ QUALIFIERS = {"DW_TAG_typedef", "DW_TAG_const_type", "DW_TAG_volatile_type", "DW
 
 
 class LayoutTypes:
-    def __init__(self, prefix):
+    def __init__(self, prefix, external=None):
+        self.external = external or {}
         self.prefix = prefix
         self.definitions = {}
         self.types = {}
         self.active = set()
+        self.forwards = {}
+        self.names = {}
+        self.claimed = {}
+
+    def name(self, die):
+        if die.offset not in self.names:
+            names = scope(die)
+            name = spelling(die, self.prefix + format(die.offset, "x"))
+            if names is None or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
+                return None
+            qualified = "::".join([*names, name])
+            if not attribute(die, "declaration"):
+                if qualified in self.claimed and self.claimed[qualified] != die.offset:
+                    name += "_" + format(die.offset, "x")
+                self.claimed[qualified] = die.offset
+            self.names[die.offset] = (names, name)
+        return self.names[die.offset]
+
+    def publish(self, die, text):
+        names, name = self.name(die)
+        key = "::".join([*names, name])
+        guard = "SO2SRC_TYPE_" + sha256(key.encode()).hexdigest()[:24]
+        self.definitions[die.offset] = f"#ifndef {guard}\n#define {guard}\n" + wrapped(names, text) + "\n#endif"
+
+    def signature_type(self, die):
+        if die.tag in RECORDS:
+            label = self.name(die)
+            if not label:
+                return None
+            names, name = label
+            tag = tag_name(die)
+            self.forwards[tuple([*names, name])] = wrapped(names, f"{tag} {name};")
+            return tag + " " + "::".join([*names, name])
+        if die.tag in QUALIFIERS or die.tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
+            target = die.get_DIE_from_attribute("DW_AT_type") if "DW_AT_type" in die.attributes else None
+            base = self.signature_type(target) if target else "void"
+            if base is None:
+                return None
+            suffix = {"DW_TAG_pointer_type": " *", "DW_TAG_reference_type": " &", "DW_TAG_rvalue_reference_type": " &&",
+                      "DW_TAG_const_type": " const", "DW_TAG_volatile_type": " volatile"}.get(die.tag, "")
+            return base + suffix
+        spec = self.resolve(die)
+        return spec[0] if spec and not spec[1] else None
+
+    def method(self, die, owner):
+        name = spelling(die)
+        if not re.fullmatch(r"~?[A-Za-z_]\w*", name, re.ASCII):
+            return None
+        params = []
+        quals = ""
+        instance = False
+        for param in die.iter_children():
+            if param.tag == "DW_TAG_unspecified_parameters":
+                params.append("...")
+            if param.tag != "DW_TAG_formal_parameter" or "DW_AT_type" not in param.attributes:
+                continue
+            typ = param.get_DIE_from_attribute("DW_AT_type")
+            if attribute(param, "artificial"):
+                instance = True
+                if "DW_AT_type" in typ.attributes:
+                    pointee = typ.get_DIE_from_attribute("DW_AT_type")
+                    if pointee.tag == "DW_TAG_const_type":
+                        quals = " const"
+                continue
+            spelling_ = self.signature_type(typ)
+            if not spelling_:
+                return None
+            params.append(spelling_)
+        result = ""
+        if name not in (owner, "~"+owner):
+            ret = self.signature_type(die.get_DIE_from_attribute("DW_AT_type")) if "DW_AT_type" in die.attributes else "void"
+            if not ret:
+                return None
+            result = ret + " "
+        virtual = attribute(die, "virtuality", 0)
+        prefix = "virtual " if virtual else "" if instance or name in (owner, "~"+owner) else "static "
+        line = f"    {prefix}{result}{name}({', '.join(params)}){quals}" + (" = 0;" if virtual == 2 else ";")
+        slot = None
+        loc = attribute(die, "vtable_elem_location")
+        if isinstance(loc, (list, bytes)):
+            ops = DWARFExprParser(die.cu.structs).parse_expr(loc)
+            if len(ops) == 1 and ops[0].op_name == "DW_OP_constu":
+                slot = ops[0].args[0]
+        return line, slot
 
     def resolve(self, die):
         if die.offset in self.active or die.offset in self.types:
@@ -47,7 +155,8 @@ class LayoutTypes:
             return self.target(die)
         if tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
             width = size or die.cu["address_size"]
-            return "void *", "", width, width
+            typ = self.signature_type(die)
+            return (typ, "", width, width) if typ else None
         if tag == "DW_TAG_base_type":
             encoding = attribute(die, "encoding")
             # Types below specify exactly the target x86-64 storage and signedness.
@@ -59,9 +168,26 @@ class LayoutTypes:
                     spelling = ("signed " if encoding in (5, 6) else "unsigned ") + spelling
             else:
                 spelling = None
+            native = attribute(die, "name", b"").decode(errors="replace")
+            if native and all(w in {"char", "short", "int", "long", "signed", "unsigned", "float", "double",
+                                    "bool", "_Bool", "__int128", "wchar_t", "char16_t", "char32_t"} for w in native.split()):
+                spelling = native
             return (spelling, "", size, size) if spelling else None
         if tag == "DW_TAG_enumeration_type":
-            return self.target(die)
+            base, label = self.target(die), self.name(die)
+            if not label or not base:
+                return None
+            names, name = label
+            enum = "enum class" if attribute(die, "enum_class") else "enum"
+            values = []
+            for e in die.iter_children():
+                if e.tag == "DW_TAG_enumerator":
+                    member = attribute(e, "name", b"").decode(errors="replace")
+                    if not re.fullmatch(r"[A-Za-z_]\w*", member, re.ASCII):
+                        return None
+                    values.append(f'{member} = {attribute(e, "const_value")}')
+            self.publish(die, f"{enum} {name} : {base[0]} {{" + ", ".join(values) + "};")
+            return "enum " + "::".join([*names, name]), "", base[2], base[3]
         if tag == "DW_TAG_array_type":
             base = self.target(die)
             if not base:
@@ -82,6 +208,10 @@ class LayoutTypes:
                 dims.append(f"[{count}]")
                 width *= count
             return (spelling, "".join(dims)+suffix, width, align) if dims else None
+        if tag in RECORDS and attribute(die, "declaration"):
+            names = scope(die)
+            if names is not None:
+                return self.external.get("::".join([*names, attribute(die, "name", b"").decode(errors="replace")]))
         if tag in RECORDS and isinstance(size, int) and size > 0:
             return self.record(die, size)
         return None
@@ -89,8 +219,33 @@ class LayoutTypes:
     def record(self, die, size):
         union = die.tag == "DW_TAG_union_type"
         tag = "union" if union else "struct"
-        name = self.prefix + identifier(attribute(die, "name", b"anon")) + "_" + format(die.offset, "x")
+        label = self.name(die)
+        if not label:
+            return None
+        names, name = label
+        bases, methods, slots = [], [], []
+        children = list(die.iter_children())
+        natural = any(c.tag == "DW_TAG_inheritance" or attribute(c, "virtuality") for c in children)
+        for child in children:
+            if child.tag == "DW_TAG_inheritance":
+                base = self.target(child)
+                if not base:
+                    return None
+                access = {1:"public", 2:"protected", 3:"private"}.get(attribute(child, "accessibility"), "public")
+                bases.append(access + (" virtual " if attribute(child, "virtuality") else " ") + base[0].split(" ", 1)[-1])
+            if child.tag == "DW_TAG_subprogram" and not attribute(child, "artificial"):
+                method = self.method(child, name)
+                if not method and attribute(child, "virtuality"):
+                    return None
+                if method and method[0] not in methods:
+                    methods.append(method[0])
+                    if method[1] is not None:
+                        slots.append((len(methods)-1, method[1], method[0]))
+        for (index, _, _), (_, _, method) in zip(slots, sorted(slots, key=lambda v: v[1])):
+            methods[index] = method
         fields, checks, seen = [], [], set()
+        cpp = attribute(die.cu.get_top_DIE(), "language") in {0x04,0x11,0x19,0x1a,0x21,0x2a,0x2b}
+        check_type = name if cpp else "so2src_layout_" + sha256("::".join([*names,name]).encode()).hexdigest()[:16]
         cursor = 0  # bit position within this packed representation
         alignment = 1
 
@@ -98,18 +253,18 @@ class LayoutTypes:
             nonlocal cursor
             if cursor % 8 and stop > cursor:
                 count = min(8-cursor%8, stop-cursor)
-                fields.append(f"    unsigned char : {count};")
+                fields.append(f"    unsigned char pad_bit_{cursor} : {count};")
                 cursor += count
             count, bits = divmod(stop-cursor, 8)
             if count:
                 fields.append(f"    unsigned char pad_{cursor}[{count}];")
             if bits:
-                fields.append(f"    unsigned char : {bits};")
+                fields.append(f"    unsigned char pad_bit_{stop-bits} : {bits};")
             cursor = stop
 
         for member in die.iter_children():
-            if member.tag == "DW_TAG_inheritance":
-                return None
+            if attribute(member, "artificial"):
+                continue
             if member.tag != "DW_TAG_member" or attribute(member, "declaration"):
                 continue
             base = self.target(member)
@@ -135,9 +290,11 @@ class LayoutTypes:
             stop = start + (width*8 if bits is None else bits)
             if (start != 0 if union else start < cursor) or stop > 8*size:
                 return None
-            if not union:
+            if not union and not natural:
                 padding(start)
-            member_name = "m_" + identifier(attribute(member, "name", f"anon_{start}".encode()))
+            member_name = spelling(member, f"anon_{start}")
+            if not re.fullmatch(r"[A-Za-z_]\w*", member_name, re.ASCII):
+                return None
             if member_name in seen:
                 return None
             seen.add(member_name)
@@ -145,32 +302,59 @@ class LayoutTypes:
                 fields.append(f"    {typ} {member_name} : {bits};")
             else:
                 fields.append(f"    {typ} {member_name}{suffix};")
-                checks.append(f'SO2SRC_ASSERT(__builtin_offsetof({tag} {name}, {member_name}) == {start//8}, "member offset");')
+                checks.append(f'SO2SRC_ASSERT(__builtin_offsetof({check_type}, {member_name}) == {start//8}, "member offset");')
             alignment = max(alignment, gcd(align, start//8) if bits is None else align)
             cursor = max(cursor, stop)
-        if not fields:
+        if not fields and not natural and size > 1:
             return None
         if union and cursor < size*8:
             fields.append(f"    unsigned char storage[{size}];")
-        elif not union:
+        elif not union and not natural:
             padding(size*8)
         alignment = attribute(die, "alignment", gcd(alignment, size))
         if not isinstance(alignment, int) or alignment < 1 or alignment & (alignment-1) or size % alignment:
             return None
+        attributes = "" if natural else f" __attribute__((packed, aligned({alignment})))"
+        inheritance = " : " + ", ".join(bases) if bases else ""
+        if natural:
+            def inherited_nonstandard(record, seen):
+                if record.offset in seen or attribute(record, "containing_type") is not None:
+                    return True
+                children = list(record.iter_children())
+                bases = [b for b in children if b.tag == "DW_TAG_inheritance"]
+                return (any(attribute(c,"virtuality") for c in children)
+                        or any(inherited_nonstandard(b.get_DIE_from_attribute("DW_AT_type"), seen | {record.offset})
+                               for b in bases))
+            if inherited_nonstandard(die, set()):
+                checks = []
+            else:
+                checks = [line.replace("SO2SRC_ASSERT(", f"SO2SRC_ASSERT(!__is_standard_layout({tag} {name}) || ")
+                          for line in checks]
         checks.insert(0, f'SO2SRC_ASSERT(sizeof({tag} {name}) == {size}, "record size");')
-        self.definitions[die.offset] = "\n".join([f"{tag} __attribute__((packed, aligned({alignment}))) {name} {{",
-                                                  *fields, "};", *checks])
-        return f"{tag} {name}", "", size, alignment
+        aliases = [f"typedef {tag} {name} {check_type};"] if not cpp and len(checks) > 1 else []
+        nested = {}
+        if cpp:
+            for child in children:
+                child_name = spelling(child)
+                if child.tag in RECORDS and re.fullmatch(r"[A-Za-z_]\w*", child_name, re.ASCII) and child_name != name:
+                    nested[child_name] = f"    {tag_name(child)} {child_name};"
+        self.publish(die, "\n".join([f"{tag}{attributes} {name}{inheritance} {{", *nested.values(), *fields, *methods, "};", *aliases, *checks]))
+        return tag + " " + "::".join([*names, name]), "", size, alignment
 
 
-def header(cu, prefix="so2src_"):
-    layouts = LayoutTypes(prefix)
+def header(cu, prefix="so2src_", external=None, exported=None):
+    layouts = LayoutTypes(prefix, external)
     unsupported = []
     for die in cu.iter_DIEs() if cu else ():
-        if die.tag in RECORDS and attribute(die, "byte_size") and not layouts.resolve(die):
+        if die.tag in RECORDS | {"DW_TAG_enumeration_type"} and attribute(die, "byte_size") and not layouts.resolve(die):
             unsupported.append(hex(die.offset))
+    if exported is not None:
+        for offset, spec in layouts.types.items():
+            if spec and offset in layouts.definitions:
+                names, name = layouts.names[offset]
+                exported["::".join([*names, name])] = spec
     lines = ["#pragma once"]
     if layouts.definitions:
         lines.extend(["#ifdef __cplusplus", "#define SO2SRC_ASSERT static_assert", "#else",
-                      "#define SO2SRC_ASSERT _Static_assert", "#endif", *layouts.definitions.values(), "#undef SO2SRC_ASSERT"])
+                      "#define SO2SRC_ASSERT _Static_assert", "#endif", *layouts.forwards.values(), *layouts.definitions.values(), "#undef SO2SRC_ASSERT"])
     return "\n".join(lines) + "\n", unsupported

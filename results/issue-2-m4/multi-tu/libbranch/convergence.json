@@ -1,0 +1,51 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 3,
+      "objectExact": 3,
+      "matchedWorkerBytes": 38,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libbranch.so",
+    "inputSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+    "status": "passed",
+    "matchedBytes": 38,
+    "originalBytes": 38,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 301,
+      "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "multi-tu/libbranch",
+    "matchedInstructions": 21,
+    "originalInstructions": 21,
+    "sourceFunctions": 3,
+    "objectExact": 3,
+    "selectedAttempt": 1,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".relro_padding": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 0,
+      "candidateRelocations": 0,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": []
+  }
+}

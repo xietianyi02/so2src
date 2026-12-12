@@ -139,6 +139,31 @@ __attribute__((visibility("hidden"))) unsigned flip(unsigned x) { return __built
         self.assertEqual(replay["sha256"], independent_verify.sha256(src / "candidate.so"))
 
     @unittest.skipUnless(shutil.which("x86_64-linux-gnu-gcc"), "需要 x86-64 Linux GCC")
+    def test_sysroot_profile_routes_by_producer_and_locks_target_headers(self):
+        import rebuild
+        cc = shutil.which("x86_64-linux-gnu-gcc")
+        system = subprocess.check_output([cc, "-print-sysroot"], text=True).strip() or "/"
+        catalog = self.root / "profiles.json"
+        catalog.write_text(json.dumps({"profiles": {"target": {
+            "kind": "sysroot", "cc": cc, "sysroot": system, "match": ["sysroot test GCC"]
+        }}}))
+        with patch.dict(os.environ, SO2SRC_TOOLCHAINS=str(catalog), SO2SRC_SYSROOT=system):
+            profile = toolchains.select(dict(sha256="", comments=["sysroot test GCC"], producers=[]))
+        self.assertEqual(profile["route"], "elf-fingerprint")
+        folder = self.root / "src"
+        folder.mkdir()
+        (folder / "candidate.c").write_text("#include <string.h>\nunsigned length(const char *p){return strlen(p);}")
+        runner = Runner.__new__(Runner)
+        logs = runner.build_files(folder, "length.so", "-O2", profile=profile, needed=["libc.so.6"])
+        self.assertEqual(logs[-1]["code"], 0, logs)
+        env = runner.package_inputs({}, folder)
+        manifest = json.loads((folder / "build-manifest.json").read_text())
+        self.assertTrue(any(n.endswith("/string.h") for n in manifest["dependencies"]["sysroot"]))
+        receipt = rebuild.rebuild(folder, self.root / "clean", env)
+        self.assertEqual(receipt["sha256"], independent_verify.sha256(folder / "candidate.so"))
+        self.assertFalse(receipt["network"])
+
+    @unittest.skipUnless(shutil.which("x86_64-linux-gnu-gcc"), "需要 x86-64 Linux GCC")
     def test_gcc_elf_routed_built_and_replayed_from_source(self):
         from executor import KUNA
 

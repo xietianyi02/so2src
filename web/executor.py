@@ -25,13 +25,17 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 import toolchains
+import batch_dependencies
+import blink_toolchain
+import init_evidence
+import layout_align
+import provider_types
 
 from elf_verify import (
     compare,
     compare_with_functions,
     digest,
     inspect,
-    runtime_units,
     dynamic_contract,
     load_data_checks,
 )
@@ -145,12 +149,28 @@ def tool_versions():
     return versions
 
 
+def compact_comparison(row, table):
+    summary = {k: v for k, v in row.items() if k not in ("assembly", "evidence", "object")}
+    obj = row.get("object", {})
+    summary["object"] = {k: v for k, v in obj.items() if k != "assembly"}
+    summary["fullComparisonTable"] = table
+    summary["assemblyColumns"] = ["offset", "original", "candidate"]
+    summary["instructionColumns"] = ["encoding", "instruction", "stackDelta"]
+
+    def fields(ins):
+        return [ins.get(k) for k in summary["instructionColumns"]] if ins else None
+
+    summary["assembly"] = [
+        [pair["offset"], fields(pair.get("original")), fields(pair.get("candidate"))]
+        for pair in obj.get("assembly") or row.get("assembly", [])
+    ]
+    return summary
+
+
 class Runner:
     recipe_name = "generic"
     limit = LIMIT
     source_files = ("candidate.c", "build.sh")
-    package_extras = ()
-    recipe_versions = {}
 
     def __init__(self, workspace):
         self.ws = workspace
@@ -163,6 +183,7 @@ class Runner:
         self.store.recover_jobs()
         with closing(sqlite3.connect(self.root / "checkpoints.sqlite")) as db:
             SqliteSaver(db).setup()
+        self.relink_lock = threading.Lock()
         self.workers = max(1, int(os.environ.get("SO2SRC_WORKERS", "2")))
 
     def start(self):
@@ -253,6 +274,7 @@ class Runner:
             while True:
                 job = self.store.next_job()
                 if not job:
+                    self.relink_batches()
                     if until_empty:
                         return
                     self.wake.wait(2)
@@ -291,6 +313,68 @@ class Runner:
                         key, "failed", f"执行器异常 · {type(exc).__name__}: {exc}"
                     )
 
+    def relink_batches(self):
+        # Worker threads share the process lock. A batch is eligible only after its
+        # initial jobs finish; dependency receipts make repeat calls crash-recoverable.
+        with self.relink_lock:
+            jobs = self.store.summaries()
+            active = {j["batch"] for j in jobs if j["state"] in ("queued", "running")}
+            for job in jobs:
+                if job["batch"] in active:
+                    continue
+                work = self.root / job["id"]
+                receipt, report = work/"dependency-provenance.json", work/"report.json"
+                if not receipt.exists() or not report.exists():
+                    continue
+                published = read_json(report)
+                inputs = published.get("dependencyInputs", {})
+                batch_inputs = {k:r for k,r in inputs.items() if "provider" in r}
+                if not batch_inputs:
+                    continue
+                hashes = {}
+                for name, entry in batch_inputs.items():
+                    provider = self.root/entry["provider"]/"clean"
+                    verdict, candidate = provider/"independent.json", provider/"candidate.so"
+                    if verdict.exists() and candidate.exists() and read_json(verdict)["exact"]:
+                        hashes[name] = read_json(verdict)["rebuiltSha256"]
+                if hashes.keys() != batch_inputs.keys() or hashes == published.get("relinkAttempt"):
+                    continue
+                if all(e["origin"] == "rebuilt" and e["sha256"] == hashes[n] for n,e in batch_inputs.items()):
+                    continue
+                prior_turn = published.get("selectedAttempt")
+                prior = work / f"attempt-{prior_turn}"
+                if not (prior/"candidate.so").exists():
+                    continue
+                turn = max(int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")) + 1
+                out = work / f"attempt-{turn}"
+                profile = read_json(prior/"toolchain.json")
+                state = dict(job=job["id"], lib=job["lib"], turn=turn, best=turn, profile=profile,
+                             language=profile.get("language", "c"))
+                try:
+                    index = read_json(work/"index.json")
+                    linked = self.dependencies(state, index["dependencies"])
+                    out.mkdir()
+                    for n in [*self.export_files(prior), "units.json"]:
+                        (out/n).parent.mkdir(exist_ok=True, parents=True)
+                        shutil.copyfile(prior/n, out/n)
+                    logs = self.build_files(out,index["soname"],"-O2",state["language"],linked=linked,
+                        flags=profile["selectedFlags"],profile=profile,libraries=self.library_dir(out),
+                        needed=index["dependencies"], project=index["translationUnits"])
+                    if logs[-1]["code"]:
+                        raise ValueError(logs[-1]["stderr"][-400:])
+                    checked, _ = self.verify(state)
+                    if checked["status"] != "matched":
+                        raise ValueError(checked["reason"])
+                    checked, details = self.clean(state)
+                    self.store.event(job["id"], "dependency-relink", turn, checked["reason"], details)
+                    changes, _ = self.publish(dict(state, **checked))
+                    self.store.finish(job["id"], changes["status"], changes["reason"])
+                except (ValueError, KeyError, OSError) as error:
+                    reason = "批内重链失败 · " + str(error)
+                    published.update(relinkAttempt=hashes, status="partial", reason=reason)
+                    write_json(report, published)
+                    self.store.finish(job["id"], "partial", reason)
+
     def input(self, s):
         work = self.folder(s)
         work.mkdir(exist_ok=True)
@@ -308,10 +392,37 @@ class Runner:
         work = self.folder(s)
         original = work / "original.so"
         info = inspect(original)
+        ledger = init_evidence.collect(original, info["units"])
+        for tu in info["translationUnits"]:
+            for address in tu["addresses"]:
+                function = ledger["initializers"].get(hex(address))
+                if not function:
+                    continue
+                for run in init_evidence.factory_runs(function):
+                    header = f"init_{address:x}_{run[0]['start']}.hpp"
+                    api_name, api, definitions = init_evidence.factory_headers(run)
+                    extra = tu.setdefault("extraHeaders", {})
+                    extra["include/"+header] = definitions
+                    if "include/"+api_name not in extra:
+                        extra["include/"+api_name] = api
+                        tu["headerText"] = tu["headerText"].replace("#pragma once\n",
+                            f'#pragma once\n#include "{api_name}"\n',1)
+                    function.setdefault("sourceIncludes", []).append(dict(header=header, rows=[run[0]["start"],run[-1]["end"]],
+                            first=function["events"][run[0]["start"]]["pc"], last=function["events"][run[-1]["end"]-1]["pc"],
+                            count=len(run), function=run[0]["function"]))
+        write_json(work / "init-evidence.json", ledger)
         profile = toolchains.select(info)
         if info["dependencies"]:
             linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
-            project_layout.dependency_types(info["translationUnits"], [work / "dependencies" / n for n in linked])
+            origins = self.store.providers(s["job"])
+            debug_inputs = [self.ws.library.paths[origins[n]["lib"]] if n in origins else work/"dependencies"/n
+                            for n in linked]
+            project_layout.dependency_types(info["translationUnits"], debug_inputs, original)
+        roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,
+                 *(Path(p) for p in getattr(self.ws, "debug_directories", ()))]
+        external = provider_types.collect(original, roots)
+        if external:
+            write_json(work/"provider-types.json", external)
         write_json(work / "index.json", info)
         profile["allowUndefined"] = bool(dynamic_contract(original)["imports"])
         by_address = {a: tu for tu in info["translationUnits"] for a in tu["addresses"]}
@@ -331,7 +442,7 @@ class Runner:
                         "--addr",
                         "--json",
                         "--omit",
-                        "aliases,ranges,line_mappings,variables,types",
+                        "aliases,ranges,line_mappings",
                         "--max-fn-seconds",
                         "6",
                         "--max-fn-memory",
@@ -343,10 +454,12 @@ class Runner:
                 if kuna
                 else {"code": 127, "stderr": "Kuna 未安装，使用 Capstone 反汇编"}
             )
+            clues = {}
             try:
                 if log["code"]:
                     raise ValueError(log["stderr"] or f"工具退出 {log['code']}")
                 fn = json.loads(log["stdout"])["functions"][0]
+                clues = {k: fn[k] for k in ("types", "variables") if k in fn}
                 if fn["address"] != u["address"] or fn.get("error"):
                     raise ValueError("反编译结果缺失或地址不符")
                 recovered.append(
@@ -354,7 +467,8 @@ class Runner:
                         name=u["name"], key=u.get("key", u["name"]),
                         address=hex(u["address"]),
                         asm=u["asm"],
-                        code=safe_source(fn["code"], language=owner["language"]),
+                        code=safe_source(fn["code"], language=owner["language"], **project_layout.source_policy(info["translationUnits"])),
+                        **clues,
                         hidden=u.get("hidden", False), local=u.get("local", False),
                     )
                 )
@@ -366,7 +480,7 @@ class Runner:
                             name=u["name"], key=u.get("key", u["name"]),
                             address=hex(u["address"]),
                             asm=u["asm"],
-                            code="",
+                            code="", **clues,
                             hidden=u.get("hidden", False), local=u.get("local", False),
                         )
                     )
@@ -433,6 +547,9 @@ class Runner:
 
     def generate_source(self, work, units, previous, feedback, profile, interface=None):
 
+        index_file = work / "index.json"
+        checked = partial(safe_source, **project_layout.source_policy(
+            read_json(index_file).get("translationUnits", []) if index_file.exists() else []))
         elf = work / "original.so"
         tables = inspect_file(elf)["tables"]
         catalog = {
@@ -443,6 +560,15 @@ class Runner:
             if t["id"].startswith("s")
         }
         excerpts = {}
+        if interface is not None and isinstance(feedback, dict):
+            comparison = feedback.get("comparison")
+            if comparison and len(json.dumps(comparison, ensure_ascii=False)) > 160000:
+                # A linked ledger and an object ledger repeat most of the
+                # same instructions. Keep every object row in a compact form
+                # and make the complete diagnostics addressable via Atlas.
+                key = "repair-comparison"
+                excerpts[key] = json.dumps(comparison, ensure_ascii=False, separators=(",", ":"))
+                feedback = dict(feedback, comparison=compact_comparison(comparison, key))
         if len(previous) > 16000:
             excerpts["previous-source"] = previous
             previous = previous[:8000]
@@ -464,9 +590,10 @@ class Runner:
                 or type(offset) is not int
                 or offset < 0
                 or type(limit) is not int
-                or not 1 <= limit <= 12
+                or limit < 1
             ):
                 raise ValueError("请求的表、偏移或记录数无效")
+            limit = min(limit, 12)
             if table in excerpts:
                 end = offset + limit * 512
                 return dict(
@@ -487,6 +614,25 @@ class Runner:
             previous=previous,
             feedback=feedback,
         )
+        if (work / "init-evidence.json").exists():
+            data = read_json(work / "init-evidence.json")
+            if data["initializers"]:
+                context["instructionTargets"] = {u["address"]: data.get("references",{}).get(u["address"],[])
+                                                  for u in units if u["address"] not in data["initializers"]}
+            starts = [u["address"] for u in units if u["address"] in data["initializers"]]
+            if starts:
+                includes = []
+                for address in starts:
+                    fn = data["initializers"][address]
+                    for inc in reversed(fn.get("sourceIncludes", ())):
+                        lo, hi = inc["rows"]
+                        fn["events"][lo:hi] = []
+                        includes.append(inc)
+                context["initializationLedger"] = init_evidence.compact(data, starts)
+                if includes:
+                    context["staticDefinitionHeaders"] = includes
+        if (work/"provider-types.json").is_file():
+            context["providerTypeEvidence"] = read_json(work/"provider-types.json")
         if "translationUnit" in profile:
             context["translationUnit"] = profile["translationUnit"]
         if interface is not None:
@@ -494,12 +640,17 @@ class Runner:
         groups = []
         group = []
         size = 0
+        def compiler_init(name):
+            return name.startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
         for unit in units:
             unit = dict(unit)
             for field in ("asm", "code"):
                 key = unit["address"] + "-" + field
                 if key in excerpts:
-                    unit[field] = excerpts[key][:8000]
+                    # Generated rows have an independent structured ledger. Other
+                    # functions need their complete control flow to recover the body.
+                    snippet = 8000 if compiler_init(unit["name"]) else 80000
+                    unit[field] = excerpts[key][:snippet]
                     unit[field + "Table"] = key
             cost = len(unit["asm"]) + len(unit["code"])
             if group and (size + cost > source_batches.MAX_CHARACTERS or len(group) >= source_batches.MAX_FUNCTIONS):
@@ -510,20 +661,38 @@ class Runner:
         if group:
             groups.append(group)
         needs_symbol_map = profile.get("translationUnit") and any(u["name"].startswith("_Z") for u in units)
-        if len(groups) > 1 or (needs_symbol_map and interface is None):
-            return source_batches.assemble(groups, context, lookup, model_agent.generate, safe_source)
-        proposal, call = model_agent.generate(dict(context, functions=groups[0]), lookup)
-        return safe_source(proposal, language=profile.get("language", "c")), dict(call, batches=1)
+        compiler_generated = any(u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init")) for u in units)
+        if compiler_generated and context.get("staticDefinitionHeaders") and interface is None:
+            initializers = [u for group in groups for u in group if compiler_init(u["name"])]
+            bodies = [[u for u in group if not compiler_init(u["name"])] for group in groups]
+            # C++ emits the startup symbol when compiling these non-local definitions.
+            # Keep all calls, object writes and shared definitions in the interface.
+            return source_batches.assemble([g for g in bodies if g], dict(context, globalInitializers=initializers),
+                                           lookup, model_agent.generate, checked)
+        if not compiler_generated and (len(groups) > 1 or (needs_symbol_map and interface is None)):
+            return source_batches.assemble(groups, context, lookup, model_agent.generate, checked)
+        request = dict(context, functions=[u for group in groups for u in group])
+        for attempt in range(3):
+            proposal, call = model_agent.generate(request, lookup)
+            try:
+                valid = checked(proposal, language=profile.get("language", "c"),
+                                declarations=all(compiler_init(u["name"]) for u in units))
+                return valid, dict(call, batches=1)
+            except ValueError as exc:
+                if attempt == 2:
+                    raise
+                request = dict(request, previous=proposal, validationError=str(exc))
 
     def generate_project(self, work, units, previous, feedback, profile, plan):
         parts = project_layout.parts(previous, plan) if previous else [""] * len(plan)
-        dependencies = "".join(text for tu in plan for text in tu.get("extraHeaders", {}).values())
+        dependencies = "".join(text for tu in plan for n,text in tu.get("extraHeaders", {}).items() if Path(n).name.startswith(("dep_", "so2src_factory_")))
         drafts, calls = [], []
         index = {int(u["address"], 16): u for u in units}
         for tu, prior in zip(plan, parts, strict=True):
             own = [index[a] for a in tu["addresses"] if a in index]
             context = dict(file=tu["source"], typeDeclarations=tu["headerText"] + dependencies,
-                           otherFunctions=[dict(name=u["name"], signature=u["code"].partition("{")[0][:300])
+                           otherFunctions=[dict(name=u["name"], signature=u["code"].partition("{")[0][:300],
+                                                hidden=u.get("hidden", False), local=u.get("local", False))
                                            for u in units if int(u["address"], 16) not in tu["addresses"]])
             body, call = self.generate_source(work, own, prior, feedback,
                                               dict(profile, language=tu["language"], translationUnit=context))
@@ -549,11 +718,12 @@ class Runner:
             project_layout.draft(self.attempt(s)).decode() if s.get("turn") else ""
         )
         layout = read_json(work / "index.json").get("translationUnits", [])
+        checked = partial(safe_source, **project_layout.source_policy(layout))
         def validate(text):
             if len(layout) <= 1:
-                return safe_source(text, language=language)
+                return checked(text, language=language, declarations=bool(layout and layout[0].get("initializersOnly")))
             return project_layout.SEPARATOR.join(
-                safe_source(part, language=tu["language"]) for part, tu in
+                checked(part, language=tu["language"], declarations=tu.get("initializersOnly", False)) for part, tu in
                 zip(project_layout.parts(text, layout), layout, strict=True))
         by_address = {int(u["address"], 16): u for u in units}
         groups = [[by_address[a] for a in tu["addresses"] if a in by_address] for tu in layout] or [units]
@@ -638,7 +808,7 @@ class Runner:
                     reason=str(exc),
                 ), dict(agent="OpenAI Codex", error=str(exc))
             try:
-                proposal = safe_source(generated, language=language) if span else validate(generated)
+                proposal = checked(generated, language=language) if span else validate(generated)
                 if span and interface is not None:
                     shared = source_batches.shared_declarations(interface, language, ())
                     proposal = source_batches.definition(proposal, plan["name"], language, shared)
@@ -669,7 +839,7 @@ class Runner:
         if previous and (span or plan.get("action") == "resolve-imports"):
             names = read_json(self.attempt(s) / "units.json")
         if span and not source_map and previous == baseline and requested[0]["code"]:
-            native = safe_source(requested[0]["code"], language=language)
+            native = checked(requested[0]["code"], language=language)
             raw = previous.encode()
             baseline = (raw[: span[0]] + native.encode() + raw[span[1] :]).decode()
             agent = "函数诊断 · 比较反编译定义"
@@ -761,9 +931,30 @@ class Runner:
         with self.ws.library.lock:
             entries = {e["id"]: e["name"] for e in self.ws.library.entries}
             paths = dict(self.ws.library.paths)
+        providers = self.store.providers(s["job"]) if s.get("job") else {}
+        provenance = {}
         for name in needed:
             if not re.fullmatch(r"[\w.+-]+", name) or name in (".", ".."):
                 raise ValueError("无效的动态库名称")
+            if name in providers:
+                provider = providers[name]
+                folder.mkdir(exist_ok=True)
+                clean = self.root / provider["id"] / "clean"
+                rebuilt, verdict = clean/"candidate.so", clean/"independent.json"
+                if provider["state"] not in ("running", "queued") and rebuilt.is_file() and verdict.is_file() and read_json(verdict)["exact"]:
+                    staged = folder/(name + ".new")
+                    shutil.copyfile(rebuilt, staged)
+                    if digest(staged) != read_json(verdict)["rebuiltSha256"]:
+                        staged.unlink()
+                        raise ValueError("批内依赖与独立复验记录摘要不符 " + name)
+                    staged.replace(folder/name)
+                    origin = "rebuilt"
+                else:
+                    batch_dependencies.stub(paths[provider["lib"]], folder/name, name)
+                    origin = "stub"
+                provenance[name] = dict(origin=origin, provider=provider["id"], sha256=digest(folder/name))
+                linked.append(name)
+                continue
             # OCI and native compilers own their default sysroot. Only use an external
             # library from the workspace or a directory explicitly selected for this run.
             path = self.library_dir() / name
@@ -776,14 +967,18 @@ class Runner:
                     raise ValueError("工作区同名依赖不唯一，请用 SO2SRC_LIBDIR 指定 " + name)
                 if matches:
                     path = matches.pop()
-                elif s.get("profile", toolchains.HOST)["kind"] != "host" or not path.is_file():
+                elif s.get("profile", toolchains.HOST)["kind"] not in ("host", "blink") or not path.is_file():
+                    provenance[name] = dict(origin="toolchain-sysroot")
                     continue
             folder.mkdir(exist_ok=True)
             if not (folder / name).exists():
                 tmp = folder / (name + ".new")
                 shutil.copyfile(path, tmp)
                 tmp.replace(folder / name)
+            provenance[name] = dict(origin="original" if path in paths.values() else "sysroot",
+                                    sha256=digest(folder/name))
             linked.append(name)
+        write_json(work/"dependency-provenance.json", provenance)
         return linked
 
     def build_files(
@@ -798,13 +993,14 @@ class Runner:
         flags=None,
         libraries=None,
         needed=None,
-        *, stage="full", project=(),
+        *, stage="full", project=(), target_object=None,
     ):
         profile = profile or toolchains.HOST
         oci = profile["kind"] == "oci"
         flags = flags if flags is not None else [opt]
         libraries = libraries or self.library_dir(directory)
-        system = profile["kind"] in ("oci", "native")
+        historical = profile["kind"] == "blink"
+        system = profile["kind"] in ("oci", "native", "sysroot", "blink")
         compiler = (
             shlex.quote(profile.get("cc", "gcc")) if system else '"${CLANG:-clang}"'
         )
@@ -814,6 +1010,9 @@ class Runner:
             else '"${ZIG:-zig}" ld.lld'
         )
         driver = system and profile.get("linkDriver", "ld" not in profile)
+        if profile["kind"] == "sysroot":
+            compiler += ' --sysroot="${SO2SRC_SYSROOT:?}"'
+            linker += ' --sysroot="${SO2SRC_SYSROOT:?}"'
         target = [] if system else ["--target=x86_64-unknown-linux-gnu", "-nostdlibinc"]
         ccflags = [
             *target,
@@ -826,25 +1025,52 @@ class Runner:
             *(["-fno-omit-frame-pointer"] if frame_pointer else []),
         ]
         units = project or [dict(source="candidate.c", object="candidate.o", language=language, flags=[])]
+        layout = profile.get("layout", {})
+        layout_align.materialize(directory, layout)
+        auxiliary = layout_align.auxiliary_files(directory)
         if project:
             if not (directory / "project.json").exists():
                 project_layout.materialize(directory, project_layout.draft(directory).decode(), project)
-            write(directory / "CMakeLists.txt", project_layout.cmake(project))
+            write(directory / "CMakeLists.txt", project_layout.cmake(project, auxiliary))
         compile_lines, preprocess_lines = [], []
         for tu in units:
             obj, src = tu["object"], tu["source"]
             local_flags = tu["flags"] if not profile.get("flagsKnown") else []
+            local_flags = [*local_flags, *layout.get("unitFlags", {}).get(obj, ())]
+            if layout.get("pool"):
+                local_flags += ["-include", "layout-pool.h"]
+                if tu == units[0]:
+                    local_flags += ["-DSO2SRC_DEFINE_LITERALS"]
             args = [*ccflags, *local_flags, *(["-Iinclude"] if project else []), "-x", tu["language"]]
-            command = [*args, "-c", src, "-o", obj]
-            if profile["kind"] == "native":
+            helper = layout_align.helper_name(obj,tu["language"]) if project and historical else None
+            helper_line = ""
+            effective = [*ccflags, *local_flags]
+            if "-fplt" in local_flags:
+                effective = [f for f in effective if f != "-fno-plt"]
+            if historical:
+                args = [*blink_toolchain.compile_flags(effective,tu["language"]),
+                        *(["-Iinclude"] if project else []), "-x", tu["language"]]
+                compiler = "guest_cc " + shlex.quote(tu["language"]) + " " + shlex.quote(profile["cc"])
+                if helper in layout.get("helpers",{}):
+                    safe_source((directory/helper).read_text(),language=tu["language"],**project_layout.source_policy(project))
+                    mode = layout.get("helperMode",{}).get(helper,"-fno-plt")
+                    helper_flags = [f for f in args if f not in ("-fno-plt","-fplt")]
+                    if mode == "-fno-plt":
+                        helper_flags.append(mode)
+                    helper_line = compiler+" "+shlex.join([*helper_flags,"-emit-llvm-bc",helper,"-o",obj+".bc"])+"\n"
+                    args.extend(["-mlink-builtin-bitcode",obj+".bc"])
+            command = [*args, "-emit-obj" if historical else "-c", src, "-o", obj]
+            if historical:
+                command.extend(["-dependency-file", str(Path(obj).with_suffix(".d")), "-MT", obj, "-sys-header-deps"])
+            if profile["kind"] in ("native", "sysroot"):
                 command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
-            compile_lines.append(compiler + " " + shlex.join(command))
-            preprocess_lines.append(compiler + " " + shlex.join([*args, "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
+            compile_lines.append(helper_line + compiler + " " + shlex.join(command))
+            preprocess_lines.append(compiler + " " + shlex.join([*(args[:-2] if helper_line else args), "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
         ld = ["-shared"]
         if not profile.get("allowUndefined"):
             ld.append("-Wl,--no-undefined" if driver else "--no-undefined")
         ld.extend(profile.get("ldflags", []))
-        if profile["kind"] == "native":
+        if profile["kind"] in ("native", "sysroot"):
             ld.append("-Wl,-t" if driver else "-t")
         if soname:
             ld += (
@@ -852,7 +1078,7 @@ class Runner:
                 if driver
                 else ["-soname", soname]
             )
-        ld.extend(tu["object"] for tu in units)
+        ld.extend(layout.get("objects", [tu["object"] for tu in units]))
         deps = list(needed if system and needed is not None else linked)
         if deps:
             ld += ["-Wl,--no-as-needed" if driver else "--no-as-needed"]
@@ -868,6 +1094,13 @@ class Runner:
                     'unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH\n')
         compile_line = "\n".join(compile_lines) + "\n"
         link_line = linker + " " + " ".join([shlex.join(ld), *args, "-o candidate.so"]) + "\n"
+        if historical:
+            preamble += blink_toolchain.shell(profile)
+            crt = profile["crt"]
+            start = ['"$tools"/'+shlex.quote(crt[n]) for n in blink_toolchain.start_objects(layout) if n in crt]
+            end = ['"$tools"/'+shlex.quote(crt[n]) for n in ("crtendS.o","crtn.o") if n in crt]
+            link_line = ("guest " + shlex.quote(profile["ld"]) + " --no-threads " +
+                         " ".join([*start, shlex.join(ld), *args, *end, "-o - > candidate.so"]) + "\n")
         script_body = compile_line + link_line
         if project:
             actions = [f'  {tu["object"]}) {line} ;;' for tu, line in zip(units, compile_lines, strict=True)]
@@ -880,39 +1113,50 @@ class Runner:
         write_json(directory / "linked.json", list(linked))
         write_json(directory / "toolchain.json", dict(profile, selectedFlags=flags))
         env = dict(ZIG=str(ZIG), SO2SRC_LIBDIR=str(libraries))
+        if profile["kind"] == "sysroot":
+            env["SO2SRC_SYSROOT"] = profile["sysroot"]
+        if historical:
+            env.update(SO2SRC_BLINK_ROOT=profile["root"], SO2SRC_SYSROOT=profile["sysroot"])
         if profile["kind"] == "host":
             env["CLANG"] = toolchains.host_clang()
 
+        active = [i for i, tu in enumerate(units) if target_object is None or tu["object"] == target_object]
+        if target_object and (stage != "object" or len(active) != 1):
+            raise ValueError("未知的局部试编目标")
+        policy = project_layout.source_policy(project)
+
         def run_script(name, phase):
             if oci:
-                return package.container_build(profile, directory, libraries, linked, stage=phase)
-            return execute(["/bin/sh", "-x", name], directory, env=env)
+                return package.container_build(profile, directory, libraries, linked, stage=phase, target_object=target_object)
+            return execute(["/bin/sh", "-x", name, *([target_object] if target_object and phase == "object" else [])], directory, env=env)
 
         if stage != "link":
             try:
                 preprocess = False
-                for tu in units:
-                    headers = [Path(tu["header"]).name] if project else []
+                for i in active:
+                    tu = units[i]
                     source = safe_source((directory / tu["source"]).read_text(), language=tu["language"],
-                                         controlled_headers=headers)
+                                         declarations=tu.get("initializersOnly", False), **policy)
                     preprocess |= "#" in source
                 if preprocess:
-                    write(directory / "probe.sh", preamble + "\n".join(preprocess_lines) + "\n")
+                    write(directory / "probe.sh", preamble + "\n".join(preprocess_lines[i] for i in active) + "\n")
                     log = run_script("probe.sh", "preprocess")
                     if log["code"]:
                         return [log]
-                    for tu in units:
-                        owned = {tu["source"]}
+                    for i in active:
+                        tu = units[i]
+                        owned = {tu["source"], *("include/"+name for name in policy["controlled_headers"])}
+                        owned.update(auxiliary)
                         if project:
                             owned.add(tu["header"])
                             owned.update(name for group in project for name in group.get("extraHeaders", ()))
-                        check_expanded(directory / Path(tu["object"]).with_suffix(".i"), tu["language"], owned)
+                        check_expanded(directory / Path(tu["object"]).with_suffix(".i"), tu["language"], owned, **policy)
             except ValueError as exc:
                 return [dict(command="source_safety", code=1, stdout="", stderr=str(exc))]
         if stage in ("object", "link"):
             write(directory / script, preamble + (compile_line if stage == "object" else link_line))
-        log = run_script(script, stage)
-        if stage != "object" and profile["kind"] == "native" and not log["code"]:
+        log = run_script("build.sh" if target_object else script, stage)
+        if stage != "object" and profile["kind"] in ("native", "sysroot") and not log["code"]:
             files = package.native_inputs(
                 directory, profile, log["stdout"], language, libraries, linked
             )
@@ -920,6 +1164,9 @@ class Runner:
                 directory / "toolchain.json",
                 dict(profile, selectedFlags=flags, nativeInputs=files),
             )
+        if stage != "object" and historical and not log["code"]:
+            write_json(directory/"toolchain.json", dict(profile, selectedFlags=flags,
+                       lockedInputs=blink_toolchain.lock_headers(profile,directory,units)))
         return [log]
 
     def sweep_flags(self, out, profile, flags, build, units, project=()):
@@ -998,6 +1245,7 @@ class Runner:
                 generated.extend(["project.json", "CMakeLists.txt"])
                 project_layout.materialize(out, full_source.decode(), project)
                 generated.extend(tu["object"] for tu in project)
+                generated.extend(str(Path(tu["object"]).with_suffix(".d")) for tu in project)
             for name in generated:
                 if (folder / name).is_file():
                     (out / name).parent.mkdir(parents=True, exist_ok=True)
@@ -1032,7 +1280,7 @@ class Runner:
         pinned = out / "repair-build.json"
         if pinned.exists():
             configuration = read_json(pinned)
-            profile = dict(profile, ldflags=configuration["ldflags"])
+            profile = dict(profile, ldflags=configuration["ldflags"], layout=configuration.get("layout", {}))
             flags = configuration["flags"]
         if not profile.get("flagsKnown") and not pinned.exists():
             return self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),
@@ -1044,9 +1292,9 @@ class Runner:
         opt = s.get("opt", "-O2")
         profile = s.get("profile", toolchains.HOST)
         index = read_json(self.folder(s) / "index.json")
-        linked = self.dependencies(s, index["dependencies"]) if self.recipe_name == "generic" else []
+        linked = self.dependencies(s, index["dependencies"])
         missing = [n for n in index["dependencies"] if n not in linked]
-        if self.recipe_name == "generic" and profile["kind"] == "host" and missing:
+        if profile["kind"] == "host" and missing:
             message = "缺少目标动态依赖 · " + ", ".join(missing)
             return dict(
                 built=False, status="partial", halt=True, reason=message
@@ -1057,7 +1305,7 @@ class Runner:
         changes = dict(
             built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason
         )
-        if not ok and self.recipe_name == "generic":
+        if not ok:
             if (out / "repair-build.json").is_file():
                 # Trials used this exact source and configuration. A failed
                 # rebuild must not trigger a whole-TU rewrite of frozen bodies.
@@ -1101,21 +1349,9 @@ class Runner:
             ok=ok,
             optimization=opt,
             trials=trials,
-            toolchain=(
-                read_json(out / "toolchain.json") if self.recipe_name == "generic" else None
-            ),
-            tools=(
-                self.recipe_versions
-                if self.recipe_name != "generic"
-                else (
-                    {
-                        "compiler": profile.get("compiler", profile.get("cc", "gcc")),
-                        "linker": profile.get("ld", "driver"),
-                    }
-                    if profile["kind"] in ("native", "oci")
-                    else tool_versions()
-                )
-            ),
+            toolchain=read_json(out / "toolchain.json"),
+            tools=(dict(compiler=profile.get("compiler", profile.get("cc","gcc")), linker=profile.get("ld","driver"))
+                   if profile["kind"] in ("native", "sysroot", "oci", "blink") else tool_versions()),
         )
 
     def verify(self, s):
@@ -1124,7 +1360,7 @@ class Runner:
         index = read_json(work / "index.json")
         report = compare_with_functions(
             work / "original.so", out / "candidate.so", index["units"], out / "instructions.jsonl",
-            out / "candidate.o" if self.recipe_name == "generic" else None,
+            out / "candidate.o",
         )
         original_abi = dynamic_contract(work / "original.so")
         candidate_abi = dynamic_contract(out / "candidate.so")
@@ -1149,8 +1385,7 @@ class Runner:
             and report["dataChecks"]["compatible"]
         )
         from function_repair import FUNCTION_ROUNDS, rank, store_verdict
-        if self.recipe_name == "generic":
-            store_verdict(out, index["units"], s.get("language", "c"), report)
+        store_verdict(out, index["units"], s.get("language", "c"), report)
         if report["executableMappingsEqual"] and not report["boundariesConfirmed"]:
             report["boundaryAudit"] = independent_verify(
                 work / "original.so", out / "candidate.so", out / "independent-instructions.jsonl"
@@ -1159,13 +1394,16 @@ class Runner:
         report["score"] = score
         write_json(out / "verify.json", report)
         previous_score = s.get("score", [])
-        if not isinstance(previous_score, list):
+        if not isinstance(previous_score, list) or (previous_score and len(previous_score) != len(score)):
             previous_score = []
             if s.get("best"):
                 best_path = self.attempt(s, s["best"]) / "verify.json"
                 if best_path.is_file():
                     historical = read_json(best_path)
                     if "functionSummary" in historical:
+                        if "bindingDifferences" not in historical and (best_path.parent / "candidate.so").is_file():
+                            historical["bindingDifferences"] = layout_align.binding_differences(
+                                work / "original.so", best_path.parent / "candidate.so")
                         previous_score = rank(historical, historical["exact"] and historical["sourceUnitsComplete"]
                                               and historical["dataChecks"]["compatible"])
         better = score > previous_score or (score == previous_score and report["executableMappingsEqual"])
@@ -1178,7 +1416,7 @@ class Runner:
         changes = dict(
             status="matched" if match else "partial", reason=reason, feedback=feedback
         )
-        if not match and self.recipe_name == "generic":
+        if not match:
             selected = set(read_json(out / "units.json"))
             source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
             active = [u for u in source_rows if not u.get("object_exact")
@@ -1202,9 +1440,10 @@ class Runner:
         return changes, report
 
     def export_files(self, out):
-        plan = package.project_units(out) if self.recipe_name == "generic" else []
+        plan = package.project_units(out)
         if plan:
-            return ["build.sh", "CMakeLists.txt", "project.json", *project_layout.inputs(plan)]
+            return ["build.sh", "CMakeLists.txt", "project.json", *project_layout.inputs(plan),
+                    *layout_align.auxiliary_files(out)]
         return self.source_files
 
     def package_inputs(self, s, out):
@@ -1216,7 +1455,7 @@ class Runner:
         ]
         env = dict(os.environ, ZIG=str(ZIG))
         env.setdefault("SO2SRC_SYSROOT", str(ROOT.parent / "935553.probe.files"))
-        versions = self.recipe_versions
+        versions = {}
         linked = (
             read_json(out / "linked.json") if (out / "linked.json").exists() else []
         )
@@ -1226,8 +1465,12 @@ class Runner:
             if (out / "toolchain.json").exists()
             else {}
         )
-        if profile.get("kind") == "native":
-            kind, versions = "native", {
+        if profile.get("kind") == "blink":
+            kind, versions = "blink", {k:profile[k] for k in ("compiler","linker")}
+        elif profile.get("kind") in ("native", "sysroot"):
+            if profile["kind"] == "sysroot":
+                env["SO2SRC_SYSROOT"] = profile["sysroot"]
+            kind, versions = profile["kind"], {
                 "compiler": profile["compiler"],
                 "linker": profile["ld"],
             }
@@ -1282,10 +1525,63 @@ class Runner:
             ),
         ), dict(commands=[log], comparison=result, independent=audit, ok=ok)
 
+    def initializer_candidate(self, state):
+        """Measure proven static definitions if a complete C++ TU could not be compiled."""
+        work = self.folder(state)
+        if not (work/"index.json").exists() or not (work/"init-evidence.json").exists():
+            return None
+        index = read_json(work/"index.json")
+        ledger = read_json(work/"init-evidence.json")["initializers"]
+        plan, snippets, names = [], [], []
+        for tu in index["translationUnits"]:
+            bodies = []
+            for address in tu["addresses"]:
+                initializer = ledger.get(hex(address), {})
+                for inc in initializer.get("sourceIncludes", []):
+                    bodies.append(f'#include "{inc["header"]}"')
+                if initializer.get("sourceIncludes"):
+                    names.append(initializer["name"])
+            if bodies:
+                plan.append(dict(tu, initializersOnly=True))
+                snippets.append("\n".join(bodies)+"\n")
+        if not plan:
+            return None
+        turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
+        out = self.attempt(state,turn)
+        out.mkdir()
+        project_layout.materialize(out,project_layout.SEPARATOR.join(snippets),plan)
+        profile = state["profile"]
+        flags = list(profile.get("cflags", ()))
+        if not any(f.startswith("-O") for f in flags):
+            flags.append("-O2")
+        if profile.get("compilerHints",{}).get("gotCalls") and "-fplt" not in flags and "-fno-plt" not in flags:
+            flags.append("-fno-plt")
+        linked = self.dependencies(state,index["dependencies"])
+        logs = self.build_files(out,index["soname"],"-O2","c++",linked=linked,profile=profile,
+                                flags=flags,needed=index["dependencies"],project=plan)
+        if logs[-1]["code"]:
+            self.store.event(state["job"],"initializer-candidate",turn,"初始化定义试编失败",dict(commands=logs))
+            return None
+        write_json(out/"units.json",names)
+        trial = dict(state,turn=turn,best=turn,language="c++")
+        measured, report = self.verify(trial)
+        result, audit = self.clean(trial)
+        self.store.event(state["job"],"initializer-candidate",turn,"已独立复建可证明的静态初始化定义",
+                         dict(commands=logs, independent=audit["independent"], matchedBytes=report["matchedBytes"],
+                              originalStatus=state["status"], originalReason=state["reason"]))
+        if measured["status"] == "matched" and result["status"] == "passed":
+            return dict(trial, **result)
+        return dict(trial, status="partial", partialInitialization=True,
+                    reason="部分静态初始化定义已复建 · "+state["reason"])
+
     def publish(self, s):
         work = self.folder(s)
         work.mkdir(exist_ok=True)
         turn = s.get("best") or s.get("turn")
+        if s["status"] != "passed" and s.get("profile") and (not turn or not (self.attempt(s,turn)/"candidate.so").exists()):
+            partial = self.initializer_candidate(s)
+            if partial:
+                s, turn = partial, partial["turn"]
         state = s["status"] if s["status"] in {"blocked", "passed"} else "partial"
         if state == "passed" and not (work / "clean/independent.json").is_file():
             # A checkpoint created before independent replay may resume at publish.
@@ -1297,17 +1593,24 @@ class Runner:
             reason=s["reason"],
             selectedAttempt=turn,
             job=s["job"],
-            events=self.store.detail(s["job"])["events"][:-1],
+            events=[e for e in self.store.detail(s["job"])["events"] if e["stage"] != "publish" or e["finished"]],
         )
         if turn and (self.attempt(s, turn) / "verify.json").exists():
             report["comparison"] = read_json(self.attempt(s, turn) / "verify.json")
-            if state == "partial" and not s["reason"].startswith(
+            if state == "partial" and not s.get("partialInitialization") and not s["reason"].startswith(
                 ("隔离源码复建失败", "映射字节相同")
             ):
                 v = report["comparison"]
                 report["reason"] = (
                     f"最佳第 {turn} 轮 · {v['instructions']} / {v['originalInstructions']} 条同址同编码，{v['unmatchedOriginal']} 条待匹配"
                 )
+        receipt = work / "dependency-provenance.json"
+        if receipt.exists():
+            report["dependencyInputs"] = read_json(receipt)
+            provisional = any(r["origin"] == "stub" for r in report["dependencyInputs"].values())
+            if provisional and state == "passed":
+                state = report["status"] = "partial"
+                report["reason"] = "源码复建通过，等待使用批内真实重建依赖复验"
         write_json(work / "report.json", report)
         files = ["report.json"]
         if turn and any(
@@ -1339,10 +1642,10 @@ class Runner:
                 if not manifest_error:
                     z.write(path / "build-manifest.json", "build-manifest.json")
                     z.write(ROOT / "rebuild.py", "rebuild.py")
-                for extra in self.package_extras:
-                    z.write(extra, extra.name)
                 for filename, base in (
                     ("types.json", work),
+                    ("init-evidence.json", work),
+                    ("provider-types.json", work),
                     ("instructions.jsonl", self.attempt(s, turn)),
                 ):
                     if (base / filename).exists():

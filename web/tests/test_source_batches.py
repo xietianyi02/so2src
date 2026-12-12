@@ -13,7 +13,6 @@ sys.path.insert(0, str(WEB))
 from executor import Runner, ZIG, safe_source
 import harness
 import independent_verify
-from recovery.flash import recipe
 import source_batches
 import toolchains
 from elf_verify import inspect
@@ -93,6 +92,27 @@ class SourceBatches(unittest.TestCase):
         self.assertEqual([source_batches.declarator_name(n) for n in
                           source_batches.descendants(tree, "function_definition")], ["a","b","c"])
 
+    def test_compiler_emits_both_itanium_structor_variants(self):
+        from elftools.elf.elffile import ELFFile
+        from toolchains import host_clang
+        names = ["_ZN4LampC1Ev", "_ZN4LampC2Ev", "_ZN4LampD1Ev", "_ZN4LampD2Ev"]
+        units = [dict(name=n, address=hex(i), code="", asm="") for i, n in enumerate(names)]
+        def generate(request, lookup):
+            if request["phase"] == "interface":
+                return "struct Lamp { Lamp(); ~Lamp(); };", {}
+            self.assertEqual(set(request["compilerEmittable"]), set(names))
+            sources = ["Lamp::Lamp() {}", "/* compiler-emitted */", "Lamp::~Lamp() {}", "/* compiler-emitted */"]
+            return [dict(symbol=n, source=body) for n,body in zip(names,sources)], {}
+        source, call = source_batches.assemble([units], {"toolchain":{"language":"c++"}}, None, generate, safe_source)
+        self.assertEqual(call["compilerEmitted"], [names[1],names[3]])
+        with TemporaryDirectory() as temp:
+            obj = Path(temp) / "lamp.o"
+            subprocess.run([host_clang(), "--target=x86_64-linux-gnu", "-O2", "-x", "c++", "-c", "-", "-o", obj],
+                           text=True, input=source, check=True)
+            with obj.open("rb") as stream:
+                symbols = ELFFile(stream).get_section_by_name(".symtab")
+                self.assertTrue(all(symbols.get_symbol_by_name(n) for n in names))
+
     def test_blind_suite_rejects_sample_specific_compiler_flags(self):
         with TemporaryDirectory() as tmp:
             manifest = WEB / "evals/medium.json"
@@ -103,24 +123,11 @@ class SourceBatches(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "预置构建记录"):
                     harness.cases_for(Namespace(input=None, suite=manifest))
 
-    def test_flash_only_via_explicit_regression(self):
-        case = dict(path="input.so", sha256=recipe.FINGERPRINT, group="holdout", tags=[])
-        with TemporaryDirectory() as tmp, patch("harness.sha256", return_value=recipe.FINGERPRINT):
+    def test_suite_rejects_specialized_recipes(self):
+        with TemporaryDirectory() as tmp:
+            fixture = WEB / "evals/inputs/libquartz_word.so"
+            case = dict(path=str(fixture), sha256=harness.sha256(fixture), group="development", tags=[], recipe="custom")
             suite = Path(tmp) / "cases.json"
-            def read():
-                suite.write_text(json.dumps(dict(schema=1, cases=[case])))
-                return harness.cases_for(Namespace(input=None, suite=suite))
-            with self.assertRaises(ValueError):
-                read()
-            case.update(group="development", recipe="flash")
-            with self.assertRaises(ValueError):
-                read()
-            case.update(group="specialized")
-            self.assertEqual(read()[0]["recipe"], "flash")
-        # The same hash must reach generic toolchain discovery on a normal submission.
-        runner = Runner.__new__(Runner)
-        with TemporaryDirectory() as tmp, patch.object(runner, "folder", return_value=Path(tmp)), \
-             patch("executor.inspect", return_value={"sha256":recipe.FINGERPRINT}), \
-             patch("executor.toolchains.select", side_effect=ValueError("generic selection")):
-            with self.assertRaisesRegex(ValueError, "generic selection"):
-                runner.evidence({})
+            suite.write_text(json.dumps(dict(schema=1,cases=[case])))
+            with self.assertRaisesRegex(ValueError,"通用"):
+                harness.cases_for(Namespace(input=None,suite=suite))

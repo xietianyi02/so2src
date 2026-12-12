@@ -23,6 +23,9 @@ class RunStore:
                 CREATE TABLE IF NOT EXISTS events(
                     seq INTEGER PRIMARY KEY, job TEXT, stage TEXT, turn INTEGER, started TEXT,
                     finished TEXT, payload TEXT, UNIQUE(job, stage, turn));
+                CREATE TABLE IF NOT EXISTS job_dependencies(
+                    consumer TEXT, soname TEXT, provider TEXT, cyclic INTEGER,
+                    PRIMARY KEY(consumer,soname));
                 CREATE INDEX IF NOT EXISTS events_by_job ON events(job, seq);
             """)
 
@@ -31,7 +34,7 @@ class RunStore:
         db.row_factory = sqlite3.Row
         return db
 
-    def enqueue(self, db, batch, names):
+    def enqueue(self, db, batch, names, edges=()):
         libs = db.execute(
             "SELECT lib FROM members WHERE batch=? ORDER BY rowid", (batch,)
         ).fetchall()
@@ -53,6 +56,16 @@ class RunStore:
                 for (lib,) in libs
             ],
         )
+
+        jobs = dict(db.execute("SELECT lib,id FROM jobs WHERE batch=?", (batch,)))
+        db.executemany("INSERT OR IGNORE INTO job_dependencies VALUES(?,?,?,?)",
+                       [(jobs[c], name, jobs[p], cyclic) for c, name, p, cyclic in edges])
+
+    def providers(self, consumer):
+        with closing(self.connect()) as db:
+            return {r["soname"]: dict(r) for r in db.execute(
+                """SELECT d.soname,d.cyclic,j.id,j.lib,j.state FROM job_dependencies AS d
+                   JOIN jobs AS j ON j.id=d.provider WHERE d.consumer=?""", (consumer,))}
 
     def summaries(self):
         with closing(self.connect()) as db:
@@ -85,7 +98,10 @@ class RunStore:
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                "SELECT * FROM jobs WHERE state='queued' ORDER BY rowid LIMIT 1"
+                """SELECT j.* FROM jobs AS j WHERE j.state='queued' AND NOT EXISTS (
+                    SELECT 1 FROM job_dependencies d JOIN jobs p ON p.id=d.provider
+                    WHERE d.consumer=j.id AND d.cyclic=0 AND p.state IN ('running','queued'))
+                   ORDER BY j.rowid LIMIT 1"""
             ).fetchone()
             if row:
                 db.execute(

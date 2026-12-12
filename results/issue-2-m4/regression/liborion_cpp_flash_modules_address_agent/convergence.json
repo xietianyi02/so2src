@@ -1,0 +1,247 @@
+{
+  "attempts": [],
+  "terminal": {
+    "name": "liborion_cpp_flash_modules_address_agent.so",
+    "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+    "status": "partial",
+    "matchedBytes": 0,
+    "originalBytes": 12784,
+    "independentExact": false,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 24,
+      "sha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d"
+    },
+    "reason": "部分静态初始化定义已复建 · ValueError · _ZN1P4VMsg9RpcServerD2Ev 缺少完整函数定义",
+    "recipe": "generic",
+    "archiveDirectory": "regression/liborion_cpp_flash_modules_address_agent",
+    "matchedInstructions": 0,
+    "originalInstructions": 2793,
+    "sourceFunctions": 11,
+    "objectExact": 0,
+    "selectedAttempt": 2,
+    "abiEqual": false,
+    "dataChecks": {
+      "sections": {
+        ".bss": false,
+        ".data": false,
+        ".data.rel.ro": false,
+        ".eh_frame": false,
+        ".eh_frame_hdr": false,
+        ".fini_array": false,
+        ".got": false,
+        ".got.plt": false,
+        ".init_array": false,
+        ".jcr": false,
+        ".rodata": false,
+        ".tm_clone_table": false,
+        "trace_infos_orion_cpp_flash_modules_address_agent": false
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": false,
+      "originalRelocations": 145,
+      "candidateRelocations": 12,
+      "compatible": false
+    },
+    "bindingDifferences": {
+      "_ZN1P12PanicGlobals7get_msgEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P4GUIDC1EPKc": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P5Trace19register_traceinfosEPNS0_18TraceInfoInSectionES2_": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P5Trace25register_traceinfos_afterEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P9FiberSync5Event3setEb": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P9FiberSync5Event4initEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN1P9FiberSync5Event4waitEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZN25FlashModulesAddressServer15register_serverEhN1P8ModuleIdENS0_12FiberGroupIdEb": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNK18AssignModuleParams10RootReader13get_module_idEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNK18AssignModuleParams10RootReader18get_module_addressEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNK6Layout8LAddress18use_sharded_offsetEv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNSolsEi": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNSolsEm": {
+        "original": [
+          "plt"
+        ],
+        "candidate": []
+      },
+      "_ZNSt8ios_base4InitC1Ev": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZNSt8ios_base4InitD1Ev": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "_ZdlPv": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "__cxa_atexit": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "abort": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      },
+      "strlen": {
+        "original": [
+          "got"
+        ],
+        "candidate": []
+      }
+    },
+    "remaining": [
+      {
+        "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+        "originalBytes": 25,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+        "originalBytes": 11,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent4initEhN1P8ModuleIdENS0_12FiberGroupIdE",
+        "originalBytes": 89,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent12get_a_moduleEv",
+        "originalBytes": 30,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent12get_f_moduleEv",
+        "originalBytes": 30,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent12get_s_moduleEv",
+        "originalBytes": 30,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent16try_get_s_moduleEPN1P4VMsg13ModuleAddressE",
+        "originalBytes": 47,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgent13assign_moduleEPN18AssignModuleParams10RootReaderEPN1P6VProto5Empty11RootBuilderE",
+        "originalBytes": 194,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN1P4VMsg9RpcServerD2Ev",
+        "originalBytes": 6,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_ZN24FlashModulesAddressAgentD0Ev",
+        "originalBytes": 11,
+        "candidateBytes": 0,
+        "matchedObjectBytes": null
+      },
+      {
+        "name": "_GLOBAL__sub_I_flash_modules_address_agent.cpp",
+        "originalBytes": 11901,
+        "candidateBytes": 10879,
+        "matchedObjectBytes": 105
+      }
+    ]
+  }
+}

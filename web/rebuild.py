@@ -14,34 +14,24 @@ import tarfile
 from tempfile import TemporaryFile
 import sys
 
-FLASH_LIBS = (
-    "libdl.so.2",
-    "libstdc++.so.6",
-    "libm.so.6",
-    "libgcc_s.so.1",
-    "libpthread.so.0",
-    "libc.so.6",
-    "libz.so.1",
-)
-
-
 def digest(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def roots(kind, env, linked=()):
-    if kind == "flash":
-        home = (
-            Path.home()
-            / "Library/Application Support/so2src-workbench/tools/clang10-linux"
-        )
-        return {
-            "toolchain": Path(env.get("SO2SRC_LLVM10", home)).resolve(),
-            "sysroot": Path(env["SO2SRC_SYSROOT"]).resolve(),
-        }
-    if kind in ("native", "oci"):
-        result = {"native": Path("/")} if kind == "native" else {}
+def roots(kind, env, linked=(), profile=None):
+    if kind not in ("generic", "native", "sysroot", "oci", "blink"):
+        raise ValueError("未知的复建工具链类型")
+    if kind == "blink":
+        paths = {"toolchain": Path(env.get("SO2SRC_BLINK_ROOT", profile["root"])).resolve(),
+                 "sysroot": Path(env.get("SO2SRC_SYSROOT", profile["sysroot"])).resolve()}
+        if linked:
+            paths["libraries"] = Path(env["SO2SRC_LIBDIR"]).resolve()
+        return paths
+    if kind in ("native", "sysroot", "oci"):
+        result = {} if kind == "oci" else {"native": Path("/")}
+        if kind == "sysroot":
+            result["sysroot"] = Path(env.get("SO2SRC_SYSROOT", profile["sysroot"])).resolve()
         if not linked:
             return result
         return result | {"libraries": Path(env["SO2SRC_LIBDIR"]).resolve()}
@@ -130,29 +120,6 @@ def native_inputs(folder, profile, trace, language, libraries, linked):
 
 
 def lock_inputs(kind, paths, linked=(), profile=None):
-    if kind == "flash":
-        root = paths["toolchain"]
-        files = [
-            "blink",
-            "conda/bin/clang-10",
-            "conda/bin/ld.lld",
-            "conda/lib/libLLVM-10.so",
-            "conda/lib/libclang-cpp.so.10",
-            "conda/lib/libstdc++.so.6",
-        ]
-        for sub in ("crt", "host/x86_64-conda-linux-gnu/sysroot/lib64"):
-            files.extend(
-                str(p.relative_to(root))
-                for p in sorted((root / sub).rglob("*"))
-                if p.is_file()
-            )
-        return {
-            "toolchain": {f: digest(root / f) for f in files},
-            "sysroot": {
-                "usr/lib64/" + n: digest(paths["sysroot"] / "usr/lib64" / n)
-                for n in FLASH_LIBS
-            },
-        }
     if any(Path(n).name != n or n in (".", "..") for n in linked):
         raise ValueError("无效的动态依赖名")
     libraries = (
@@ -160,13 +127,30 @@ def lock_inputs(kind, paths, linked=(), profile=None):
         if linked
         else {}
     )
-    if kind == "native":
+    if kind == "blink":
+        result = dict(libraries)
+        for key in ("toolchain", "sysroot"):
+            names = profile["lockedInputs"][key]
+            if any(Path(n).is_absolute() or ".." in Path(n).parts for n in names):
+                raise ValueError("工具链资源路径无效")
+            result[key] = {n: digest(paths[key]/n) for n in names}
+        return result
+    if kind in ("native", "sysroot"):
         names = profile["nativeInputs"]
         if not all(
             not Path(n).is_absolute() and ".." not in Path(n).parts for n in names
         ):
             raise ValueError("无效的工具链依赖名")
-        return dict(libraries, native={n: digest(paths["native"] / n) for n in names})
+        result = dict(libraries, native={})
+        if kind == "sysroot":
+            result["sysroot"] = {}
+        for name in names:
+            scope = "native"
+            if kind == "sysroot" and (Path("/") / name).is_relative_to(profile["sysroot"]):
+                name = str((Path("/") / name).relative_to(profile["sysroot"]))
+                scope = "sysroot"
+            result[scope][name] = digest(paths[scope] / name)
+        return result
     if kind == "oci":
         return libraries
     return {
@@ -181,7 +165,7 @@ def lock_inputs(kind, paths, linked=(), profile=None):
     }
 
 
-def container_build(profile, directory, libraries, linked, *, stage="full"):
+def container_build(profile, directory, libraries, linked, *, stage="full", target_object=None):
     """Stream only declared inputs. Works with a remote daemon or a Linux VM."""
     image = profile["imageId"]
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
@@ -215,7 +199,15 @@ def container_build(profile, directory, libraries, linked, *, stage="full"):
     sources = [path for u in units for path in (u["header"], u["source"], *u.get("extraHeaders", ()))] or ["candidate.c"]
     if not all(valid_input(name) for name in sources) or not all(re.fullmatch(r"(?:candidate|unit_[0-9]+)\.o", n) for n in objects):
         raise ValueError("无效的工程路径")
+    if target_object:
+        if target_object not in objects or stage not in ("preprocess", "object"):
+            raise ValueError("无效的局部试编目标")
+        objects = [target_object]
+        if stage == "object":
+            script = "build.sh"
+    action = " " + target_object if target_object and stage == "object" else ""
     inputs = [*(objects if stage == "link" else sources), script]
+    inputs.extend(n for n in ("symbol-order.txt", "section-order.ld", "layout-pool.h") if (directory/n).is_file())
     outputs = {"preprocess": [str(Path(n).with_suffix(".i")) for n in objects],
                "object": objects, "link": [*objects, "candidate.so"], "full": [*objects, "candidate.so"]}[stage]
     command += [
@@ -223,7 +215,7 @@ def container_build(profile, directory, libraries, linked, *, stage="full"):
         "/bin/sh",
         image,
         "-ec",
-        f"tar -xf - && sh -x {script} >&2 && tar -cf - {' '.join(outputs)}",
+        f"tar -xf - && sh -x {script}{action} >&2 && tar -cf - {' '.join(outputs)}",
     ]
     with TemporaryFile() as sources, TemporaryFile() as products, TemporaryFile() as errors:
         with tarfile.open(fileobj=sources, mode="w", dereference=True) as archive:
@@ -290,7 +282,7 @@ def linux_command(sandbox, paths, read_files):
 
 
 def manifest(source, names, kind, versions, env, linked=(), profile=None):
-    paths = roots(kind, env, linked)
+    paths = roots(kind, env, linked, profile)
     return dict(
         schema=1,
         kind=kind,
@@ -301,10 +293,10 @@ def manifest(source, names, kind, versions, env, linked=(), profile=None):
         profile=profile or {},
         provision=(
             [
-                "sh install_toolchain.sh",
+                "provision the recorded Blink and Linux LLVM toolchain",
                 "set SO2SRC_SYSROOT to the matching Linux sysroot",
             ]
-            if kind == "flash"
+            if kind == "blink"
             else (
                 [
                     f"docker pull {profile['image']}",
@@ -315,7 +307,7 @@ def manifest(source, names, kind, versions, env, linked=(), profile=None):
                     [
                         "install the recorded native compiler, binutils and target sysroot"
                     ]
-                    if kind == "native"
+                    if kind in ("native", "sysroot")
                     else [
                         "install the recorded Clang build and Linux bubblewrap or macOS Command Line Tools",
                         "python3.12 -m pip install ziglang==0.14.1",
@@ -343,7 +335,7 @@ def rebuild(source, output, env):
     if any(output.iterdir()):
         raise ValueError("复建目录必须为空")
     linked = spec.get("linked", [])
-    paths = roots(spec["kind"], env, linked)
+    paths = roots(spec["kind"], env, linked, spec.get("profile"))
     read_files = set()
     actual = lock_inputs(spec["kind"], paths, linked, spec.get("profile"))
     if actual != spec["dependencies"]:
@@ -388,11 +380,13 @@ def rebuild(source, output, env):
             verifiedDependencies=sum(map(len, actual.values())),
             sha256=digest(output / "candidate.so"),
         )
-    if spec["kind"] == "flash":
+    if spec["kind"] == "blink":
         child_env.update(
-            SO2SRC_SYSROOT=str(paths["sysroot"]), SO2SRC_LLVM10=str(paths["toolchain"])
+            SO2SRC_SYSROOT=str(paths["sysroot"]), SO2SRC_BLINK_ROOT=str(paths["toolchain"]), SO2SRC_LIBDIR=str(paths.get("libraries", paths["sysroot"]/"usr/lib64"))
         )
     else:
+        if spec["kind"] == "sysroot":
+            child_env["SO2SRC_SYSROOT"] = str(paths["sysroot"])
         if spec["kind"] == "generic":
             child_env.update(CLANG=str(paths["clang"]), ZIG=str(paths["zig"]))
         if linked:

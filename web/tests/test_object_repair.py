@@ -76,6 +76,32 @@ class ObjectRepairRegression(unittest.TestCase):
             self.assertFalse(obj["object_exact"])
             self.assertTrue(any(not r["equal"] for r in obj["relocations"]))
 
+    def test_readonly_pointer_array_checks_every_string(self):
+        source = ('static const char *const names[] = {"first","second","last"};'
+                  'const char *const *lookup(void) {return names;}')
+        original = self.build("array", source, ["-fdata-sections"])
+        self.assertTrue(self.compare(original, original)["units"][0]["object_exact"])
+        for n, changed in enumerate([source.replace('"last"', '"lost"'), source.replace(',"last"', '')]):
+            wrong = self.build("wrong" + str(n), changed, ["-fdata-sections"])
+            self.assertFalse(self.compare(original, wrong)["units"][0]["object_exact"])
+
+    def test_hidden_dso_handle_requires_a_real_crt_self_reference(self):
+        source = ('extern void *__dso_handle __attribute__((visibility("hidden")));'
+                  'void *handle(void) {return &__dso_handle;}')
+        for label, init in (("self", "&__dso_handle"), ("null", "0")):
+            root = self.root / label
+            root.mkdir()
+            for name, text in [('candidate', source), ('crt', 'void *__dso_handle '
+                               '__attribute__((visibility("hidden"))) = ' + init + ';')]:
+                subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-O2", "-fPIC",
+                                "-x", "c", "-c", "-", "-o", name + ".o"],
+                               input=text, text=True, cwd=root, check=True)
+            output = root / "candidate.so"
+            subprocess.run([toolchains.ZIG, "ld.lld", "-shared", "crt.o", "candidate.o", "-o", output],
+                           cwd=root, check=True)
+            result = self.compare(output, output)["units"][0]
+            self.assertEqual(result["object_exact"], label == "self", result.get("object"))
+
     def test_got_and_internal_function_targets(self):
         source = (
             "extern int counter; int read_slot(void) {return counter;}"
@@ -150,6 +176,21 @@ class ObjectRepairRegression(unittest.TestCase):
                 dict(exact=False, sizeGap=0, matched=2, unmatchedBytes=4),
             )
         )
+
+    def test_large_repair_keeps_all_instruction_pairs_and_relocations(self):
+        from executor import compact_comparison
+
+        ins = dict(instruction="mov eax,3", encoding="b803000000", stackDelta=0, address="0x20")
+        pairs = [dict(offset=hex(i), original=ins, candidate=ins if i else None) for i in range(2000)]
+        obj = dict(assembly=pairs, relocations=[dict(offset="0x4", symbol="target")])
+        row = dict(name="test", evidence=pairs, assembly=pairs, object=obj)
+        compact = compact_comparison(row, "repair-comparison")
+        self.assertLess(len(json.dumps(compact)), len(json.dumps(row)) // 3)
+        self.assertEqual(len(compact["assembly"]), len(pairs))
+        self.assertEqual(compact["assembly"][0], ["0x0", ["b803000000", "mov eax,3", 0], None])
+        self.assertEqual(compact["object"]["relocations"], obj["relocations"])
+        self.assertEqual(compact["fullComparisonTable"], "repair-comparison")
+        self.assertEqual(row["object"]["assembly"], pairs)
 
     def test_frozen_bodies_and_unicode_byte_spans_survive_batch_splice(self):
         src = "/* 单元 */\nint a(void){return 1;}\nint b(void){return 2;}\n"

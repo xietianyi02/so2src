@@ -1,6 +1,6 @@
 # ELF 留出评测与源码包复建
 
-`holdout.json` 固定了本轮开发前生成的三个 Linux x86-64 ELF、输入指纹和主样本。主样本是新编译的三函数整数 C 库，另外两项覆盖隐藏全部函数符号及 C++ 动态调用。该组输入使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 提供的 LLD 19.1.7 生成。工作流只导入 ELF。在开发和调试本轮规则时使用 `regression.json`，其中的 Flash 专用回归在清单中显式选择配方，单独统计。首次运行采用当时的 Qwen 后端。现行工作台用 ChatGPT 登录的 Codex 重跑同一 ELF，并在 source 事件的 modelCall 字段中记录模型与采用结果。首次运行的源码包、输入与执行器摘要和逐地址账本保存在仓库的 results/holdout-01。以后使用这三个样本进行回归，新一轮盲测需要预先指定新输入。[首轮协议](../../results/holdout-01/protocol.json) · [首轮结果](../../results/holdout-01/summary.json)
+`holdout.json` 固定了本轮开发前生成的三个 Linux x86-64 ELF、输入指纹和主样本。主样本是新编译的三函数整数 C 库，另外两项覆盖隐藏全部函数符号及 C++ 动态调用。该组输入使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 提供的 LLD 19.1.7 生成。工作流只导入 ELF。在开发和调试本轮规则时使用 `regression.json`，其中的 C++ 宿主样本也通过通用工作流运行。首次运行采用当时的 Qwen 后端。现行工作台用 ChatGPT 登录的 Codex 重跑同一 ELF，并在 source 事件的 modelCall 字段中记录模型与采用结果。首次运行的源码包、输入与执行器摘要和逐地址账本保存在仓库的 results/holdout-01。以后使用这三个样本进行回归，新一轮盲测需要预先指定新输入。[首轮协议](../../results/holdout-01/protocol.json) · [首轮结果](../../results/holdout-01/summary.json)
 
 ## 执行固定评测
 
@@ -15,11 +15,11 @@ cat "$eval_dir/summary.json"
 web/.venv/bin/python -B -m unittest discover -s web/tests -v
 ```
 
-首次运行可省略 `--baseline`，此时任一库未通过都会使命令返回 1，所有结果照常保存。指定基线时，输入集合必须一致，状态降低、同地址匹配字节减少或执行失败均返回非零。开发集需要本机发行包，使用 `--suite web/evals/regression.json`。输入按 SHA-256 校验；已知专用模板的指纹不能登记为留出组。分组覆盖率的分母包含阻塞库的全部执行映射字节。一个输入的多个场景标签可以重叠。
+首次运行可省略 `--baseline`，此时任一库未通过都会使命令返回 1，所有结果照常保存。指定基线时，输入集合必须一致，状态降低、同地址匹配字节减少或执行失败均返回非零。开发集需要本机发行包，使用 `--suite web/evals/regression.json`。输入按 SHA-256 校验，留出组还会检查是否存在针对输入指纹的工具链预设。分组覆盖率的分母包含阻塞库的全部执行映射字节。一个输入的多个场景标签可以重叠。
 
 ## 独立重编和解码
 
-通用构建使用 macOS、对应版本的 Xcode Command Line Tools、Apple Clang 21.0.0 和 Zig 0.14.1。工作台用 pyelftools 0.32 和 Capstone 5.0.7 做第一遍 ELF 验收。独立验证器用 Python 的 struct 解析 ELF64 程序头、节头和符号。它在每个可执行 PT_LOAD 中按可执行节分别运行 iced-x86 1.21.0，逐地址对照指令长度及完整编码。两个验证器各自解析节间填充和 ELF 标明的数据范围，并逐字节核对。未知编码会保留“映射字节相同、指令边界待确认”的结果。旧报告使用 diStorm3 3.5.2。特殊 C++ 构建还需要锁定的 Linux 工具链和发行包 sysroot，包括编译器运行时用到的 libz.so.1。[Flash 工具安装](../recovery/flash/README.md)
+通用构建使用 macOS、对应版本的 Xcode Command Line Tools、Apple Clang 21.0.0 和 Zig 0.14.1。工作台用 pyelftools 0.32 和 Capstone 5.0.7 做第一遍 ELF 验收。独立验证器用 Python 的 struct 解析 ELF64 程序头、节头和符号。它在每个可执行 PT_LOAD 中按可执行节分别运行 iced-x86 1.21.0，逐地址对照指令长度及完整编码。两个验证器各自解析节间填充和 ELF 标明的数据范围，并逐字节核对。未知编码会保留“映射字节相同、指令边界待确认”的结果。旧报告使用 diStorm3 3.5.2。历史编译器按 ELF producer 和链接器版本选择，运行库及实际使用的头文件随编译输入锁定。[历史工具链安装](../TOOLCHAINS.md)
 
 复验需要 Python 3.12、源码包、匹配的系统工具链和目标原库。ARM64 上 PyPI 为 iced-x86 1.21.0 提供源码发行包，首次安装需要 Rust 和 Cargo，可用 rustup 的 minimal 配置安装。x86-64 Linux 可使用预编译 wheel。macOS 的 sandbox-exec 使用 Seatbelt 在构建子进程中关闭网络，限制文件读取并将写入限制在新目录。重建前检查源码、构建脚本和工具依赖的 SHA-256。通过验证后才从外部将重建 ELF 与原库交给解码器。Python 环境可重新创建，编译器仍使用同一版本的系统 CLT。
 
@@ -34,7 +34,7 @@ project=results/holdout-01/libquartz_word.so-c8da05759689/src
   --ledger "$replay_dir/instructions.jsonl"
 ```
 
-完整评测也可指定 `SO2SRC_REPLAY_PYTHON` 和 `SO2SRC_REPLAY_ZIG` 指向独立安装的解释器与 Zig。通用依赖修复从 `SO2SRC_LIBDIR` 定位 ELF 声明的库，默认使用目标 sysroot 的 usr/lib64。若依赖或声明缺失，具体符号、当前函数及可编译部分保存在报告中。C++ 专用工具可通过 `SO2SRC_LLVM10` 和 `SO2SRC_SYSROOT` 指定。工具下载与工作台安装步骤见模块说明。[工作台部署](../README.md)
+完整评测也可指定 `SO2SRC_REPLAY_PYTHON` 和 `SO2SRC_REPLAY_ZIG` 指向独立安装的解释器与 Zig。通用依赖修复从 `SO2SRC_LIBDIR` 定位 ELF 声明的库，默认使用目标 sysroot 的 usr/lib64。若依赖或声明缺失，具体符号、当前函数及可编译部分保存在报告中。历史工具链与目标系统根目录可通过 `SO2SRC_BLINK_ROOT` 和 `SO2SRC_SYSROOT` 指定。工具下载与工作台安装步骤见模块说明。[工作台部署](../README.md)
 
 ## 跨编译器回归
 
@@ -162,7 +162,7 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -p test_section_verifi
 
 通用工作流按编译单元生成 `src/*.c` 或 `src/*.cpp`、`include/`、`project.json`、`build.sh` 和 `CMakeLists.txt`。清单中每项记录源文件、语言、编译单元选项、对应的原函数地址、划分依据和目标文件。构建脚本按清单顺序链接各个目标文件。CMake 使用同一套编译命令，支持并行编译和按源文件增量重建。逐函数修复和参数探针读取各单元自己的 ET_REL，两个文件中的同名局部符号通过所属单元和原地址区分。
 
-有 DWARF 时，pyelftools 0.32 读取编译单元、子程序地址范围及 producer 中可识别的编译选项。生成头文件覆盖定长标量、指针、数组、嵌套记录、联合体和位置确定的位域，并用编译期断言检查记录大小及可取地址成员的偏移。已解析直接依赖的 DWARF 类型使用单独的头文件。缺少常量布局或含基类继承的记录会在清单的 `unsupportedTypes` 中列出 DIE 偏移。
+有 DWARF 时，pyelftools 0.32 读取编译单元、子程序地址范围及 producer 中可识别的编译选项。生成头文件覆盖定长标量、指针、数组、嵌套记录、联合体和位置确定的位域，并用编译期断言检查记录大小及可取地址成员的偏移。已解析直接依赖的 DWARF 类型使用单独的头文件。缺少可证明的布局或方法签名的记录会在清单的 `unsupportedTypes` 中列出 DIE 偏移。
 
 缺少 DWARF 时，工作流结合 `STT_FILE` 所属局部函数、直接调用、地址顺序、构造函数符号和展开信息推断文件边界。缺少符号大小及展开表的隐藏函数，由 iced-x86 1.21.0 从已知入口跟踪可达的直接调用及控制流。推断出的 `tu_00.c` 等文件名表示可复建的划分。间接跳转目标或缺乏入口证据的代码仍可能无法识别。
 
@@ -195,4 +195,57 @@ ZIG=$(web/.venv/bin/python -c 'import ziglang; from pathlib import Path; print(P
   web/.venv/bin/cmake --build "$run/cmake" --parallel
 web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libpair.so \
   "$run/cmake/candidate.so" --ledger "$run/cmake.jsonl"
+```
+
+## 多特性 C++ 与布局回归
+
+`complex-cpp.json` 使用固定的双编译单元 ELF，覆盖命名空间、虚表、继承、位域、跨文件隐藏函数和三个静态对象构造。只有 ELF 进入工作流。源码交付包、清洁重编结果和独立解码结果均由 harness 产生。
+
+```sh
+run=$(mktemp -d)
+web/.venv/bin/python -B web/harness.py --suite web/evals/complex-cpp.json --output "$run/complex"
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_layout_batch.py -v
+web/.venv/bin/python -B web/harness.py --suite web/evals/regression.json --output "$run/real"
+```
+
+`layout_align.py` 利用符号表、.init_array 和实际动态重定位提出编译或重链试验，保留通过匹配评分和冻结检查的候选。LLD 使用符号排序文件，支持 section ordering 的 GNU ld 使用输入节排序文件。字符串池试验只使用已出现在源码中、在原库 SHF_STRINGS 只读节内连续排列的字面量。源文件里的声明及 TU 编译选项控制导入调用方式。不同代际的编译器支持的属性与排序选项有所不同，结果以实际构建和指令验证为准。
+
+`provider-types.json` 记录从输入的未定义 RTTI 与提供方的动态导出建立的关联，以及具体 DWARF 定义。缺失或有多个提供方时保留候选名称。该步骤使用 pyelftools 0.32 和 LLVM dwarfdump，本机版本为 Apple LLVM 21.0.0，可通过 Xcode Command Line Tools 安装。
+
+
+本轮验收索引列出各样本的输入摘要、禁网复建回执及独立终审。宿主库目录另存初始化账本、逐指令差分和使用同一通用源码草稿复编的布局试验。总验收状态由 `complete` 字段给出。[M4 实跑记录](../../results/issue-2-m4/verification.json)
+
+### 离线复验归档
+
+在仓库根目录运行以下命令可复验七份固定样本。复验器使用 Python 3.12 标准库、仓库当前的 `rebuild.py` 和 `independent_verify.py`。它不调用模型，适合检查工具链变化和复建退化。输入来自已生成的源码包，结果不能计作新一轮盲测。
+
+```sh
+web/.venv/bin/python -B web/evals/replay.py results/issue-2-m4 \
+  --suite holdout --suite medium --suite multi-tu --suite complex-cpp
+```
+
+仅重放可信归档。命令核对包摘要，按依赖摘要优先构建提供方，使 `libmeter_client.so` 使用新编译的依赖。如果重建摘要或独立验收结果和归档不符，命令会报错。省略 `--suite` 会依次重放所有归档，包括宿主样本的中间版本。输出中的 `independentExact` 直接反映逐指令终审，只要有一份未通过，退出码就是 1。
+
+### 重放宿主库交付包
+
+索引中的 `archiveDirectory` 指向各次运行的归档目录。`protocol.json` 记录该轮执行器和输入的摘要。断点续跑另有 `resume.json`。原始批次结果单独保留在 `regression`，从模型初稿或较后轮次继续试编的记录保留了起点、各轮 `.o` 进度、最终指令账本和依赖来源。离线重放也覆盖部分匹配的候选。`archive-replay.json` 中每个包的 `independentExact` 表示重建库与原库的指令是否一致。
+
+`convergence.json` 中的 `matchedWorkerBytes` 来自工作进程的阶段性比较。最终通过要求 `terminal.status` 为 `passed`，且 `independent.json` 的 `exact` 为真。完整指令记录可用 `gzip -dc instructions.jsonl.gz` 查看。`current-rebuild.json` 另列七个固定样本在当前版本 `web/rebuild.py` 与 `web/independent_verify.py` 下的本地复建结果及两个脚本的摘要。
+
+以下命令使用 [Blink 安装说明](../TOOLCHAINS.md) 中的工具目录与本机发行包。在仓库根目录执行。每次解压到新目录，独立验证器在复建结束后才读取原库。
+
+```sh
+export SO2SRC_BLINK_ROOT="$HOME/Library/Application Support/so2src-workbench/tools/clang10-linux"
+export SO2SRC_SYSROOT="$PWD/935553.probe.files"
+export SO2SRC_LIBDIR="$SO2SRC_SYSROOT/usr/lib64"
+for sample in flash_modules_address_agent stripe; do
+  work=$(mktemp -d)
+  lib="liborion_cpp_$sample"
+  bundle=$sample
+  if [ "$sample" = stripe ]; then bundle=stripe-followup; fi
+  unzip -q "results/issue-2-m4/$bundle/$lib/source.zip" -d "$work/src" || exit 1
+  web/.venv/bin/python -I "$work/src/rebuild.py" --source "$work/src" --out "$work/build" || exit 1
+  web/.venv/bin/python -I web/independent_verify.py "$SO2SRC_SYSROOT/vast/lib/$lib.so" \
+    "$work/build/candidate.so" --ledger "$work/instructions.jsonl"
+done
 ```

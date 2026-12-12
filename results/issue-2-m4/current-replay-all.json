@@ -1,0 +1,164 @@
+[
+  {
+    "package": "holdout/libquartz_word/source.zip",
+    "sourceZipSha256": "29a00e7f196161a3a9fb204f7a5e720bb0657b01b5745dbbef1511edb55e6d3a",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "holdout/libsealed_leaf/source.zip",
+    "sourceZipSha256": "c50dd3b592513b386a71585ea933c6abedba6f75bfe326af04b4031139882f4c",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "holdout/libmeter_client/source.zip",
+    "sourceZipSha256": "86aa4dda5c728d429b4932ef256e411cac0be5fdc46aa927d7a912a9e138e026",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "medium/libstream_io/source.zip",
+    "sourceZipSha256": "65ac2b88f88163fbcd7a59789f0b4b35809730a695d9db50645541263aff61b6",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "multi-tu/libpair/source.zip",
+    "sourceZipSha256": "c97075e1c73afafd39b6262212b9e7eb4a4f5c31f1ea02a39eb6856116019716",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "multi-tu/libbranch/source.zip",
+    "sourceZipSha256": "d9ab7e78cfc06c88afb6507301999854fed9b3edd19cc8b967d4f0261cac1bc2",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "complex-cpp/libnotes/source.zip",
+    "sourceZipSha256": "89c1de3fc20a34bb985250b0eeaa9344da082409b22c016a0a073c2e11a594ca",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "9befabea0e44f7d1f4dab69711b16e36f169fed072b2f16ca1268148f74d50ac",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "regression/libmock_cpp_data_provider/source.zip",
+    "sourceZipSha256": "32f0ab3c4698fc3677cf4e93e3ac7a9826f98a1221b3b70fb3ff023356f91841",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "regression/liborion_cpp_flash_modules_address_agent/source.zip",
+    "sourceZipSha256": "3c47c432dfc4160d5774555536a1c29ef855f9a85780058b39e508d8cf811741",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "regression/original/source.zip",
+    "sourceZipSha256": "23cf15150ad3c3ae6a3bdc751ba18ba59993d46e7916b75ee0650f52af769dbb",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "0b39c03a7f3dda98ade07fee1a09814d08a28ef498c71bfc75bd8affd6239715",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "regression/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "flash-first-run/liborion_cpp_flash_modules_address_agent/source.zip",
+    "sourceZipSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "flash_modules_address_agent/liborion_cpp_flash_modules_address_agent/source.zip",
+    "sourceZipSha256": "ee516414bbba9cc8377b5d3c16fe164850bdd61ecd81acd14c921cd2040831e5",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+    "independentExact": true,
+    "network": false
+  },
+  {
+    "package": "stripe-bindings/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "3e1480cc8fdd4e38615f092c7ac69fffc6ade296e8a1fa692901e24d4543f939",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "bc9787200f872c30605ea8a10669bf4c0d5ccf6e9647be8a062511a5125b257a",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "stripe/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "cf0ee1f2fd1db815f0ea68e9eab9ff73940454fc0e9178fbf8e2cf5486984e0a",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "5310a6f48426b1106fdfdc55994569d8339037a5d95b4cf0e1db88105848c3f4",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "stripe-function-repair/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "013c8e9a2fb30bbeefa962b461228006a1932f7d187163dd333609c6267806d8",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "cf55c3999b626d90237988046c0f33fcab09e899860430d565526758baad3609",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "stripe-merged/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "4895c4bc126769f6ad4a8c6a0e7bad2b7bf54c87f2557e63f8559bff5b8ce2d6",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "45fdcb08c5847a2e45efe1803feca5a5f2c229e3842717304017e0f8764be3b3",
+    "independentExact": false,
+    "network": false
+  },
+  {
+    "package": "stripe-followup/liborion_cpp_stripe/source.zip",
+    "sourceZipSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
+    "rebuildScriptSha256": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "verifierSha256": "52325648a96cbad7fe49c785cb3bce5c4c448eb545eb6fa30533d44f002a0f2b",
+    "rebuildSha256": "a1b3d960df2654f6c6df9185a2f14bce0e93c0b17c3555b0737298670c9c60fe",
+    "independentExact": false,
+    "network": false
+  }
+]

@@ -1,0 +1,62 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 2,
+      "objectExact": 1,
+      "matchedWorkerBytes": 59,
+      "bindingDifferences": 0,
+      "instructionsExact": false,
+      "loadDataCompatible": true
+    },
+    {
+      "turn": 2,
+      "originalFunctions": 2,
+      "objectExact": 2,
+      "matchedWorkerBytes": 64,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libpair.so",
+    "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+    "status": "passed",
+    "matchedBytes": 64,
+    "originalBytes": 64,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 301,
+      "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "multi-tu/libpair",
+    "matchedInstructions": 25,
+    "originalInstructions": 25,
+    "sourceFunctions": 2,
+    "objectExact": 2,
+    "selectedAttempt": 2,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".eh_frame": true,
+        ".got.plt": true,
+        ".relro_padding": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 1,
+      "candidateRelocations": 1,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": []
+  }
+}

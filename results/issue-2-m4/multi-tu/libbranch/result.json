@@ -1,0 +1,27 @@
+{
+  "name": "libbranch.so",
+  "inputSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C",
+    "stripped",
+    "no unwind",
+    "recursive function discovery",
+    "inferred translation units"
+  ],
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 38,
+  "originalBytes": 38,
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 7,
+    "verifiedDependencies": 301,
+    "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+  },
+  "independentExact": true,
+  "seconds": 0.446
+}

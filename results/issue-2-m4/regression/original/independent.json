@@ -1,0 +1,15 @@
+{
+  "exact": true,
+  "decoder": "iced-x86 1.21.0",
+  "originalSha256": "d8ddae32a26465682900670e57e84a8cc26a1fa4b38a5a4029b3eee6cc07323f",
+  "rebuiltSha256": "0b39c03a7f3dda98ade07fee1a09814d08a28ef498c71bfc75bd8affd6239715",
+  "originalInstructions": 4,
+  "rebuiltInstructions": 4,
+  "matchedInstructions": 4,
+  "originalBytes": 11,
+  "matchedBytes": 11,
+  "undecoded": 0,
+  "executableMappingsEqual": true,
+  "sectionBoundariesEqual": true,
+  "boundariesConfirmed": true
+}

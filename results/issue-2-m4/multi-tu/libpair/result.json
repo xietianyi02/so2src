@@ -1,0 +1,26 @@
+{
+  "name": "libpair.so",
+  "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C",
+    "C++",
+    "cross-TU call",
+    "DWARF"
+  ],
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 64,
+  "originalBytes": 64,
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 7,
+    "verifiedDependencies": 301,
+    "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+  },
+  "independentExact": true,
+  "seconds": 0.436
+}

@@ -1,0 +1,24 @@
+{
+  "name": "liborion_cpp_flash_modules_address_agent.so",
+  "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C++",
+    "DT_NEEDED"
+  ],
+  "workerStatus": "partial",
+  "status": "partial",
+  "matchedBytes": 0,
+  "originalBytes": 12784,
+  "reason": "部分静态初始化定义已复建 · ValueError · _ZN1P4VMsg9RpcServerD2Ev 缺少完整函数定义",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 7,
+    "verifiedDependencies": 24,
+    "sha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d"
+  },
+  "independentExact": false,
+  "seconds": 6.882
+}

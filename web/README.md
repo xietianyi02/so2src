@@ -12,7 +12,7 @@ web/.venv/bin/python -B web/harness.py --input web/evals/inputs/libquartz_word.s
 
 通用工程中的 `project.json` 记录编译单元、函数地址和链接顺序。每个 `src/` 源文件有独立目标文件，导出的工程可用 `build.sh` 或 CMake 构建。[多文件工程与复验命令](evals/README.md#m3-多文件源码工程)
 
-安装工作台依赖后，常规测试命令会在装有 Kuna 且已登录 ChatGPT 的主机上运行固定 ELF 回归集。每次运行记录输入与执行器摘要，可按留出组、开发样本和专用样本分别比较通过率、执行段字节覆盖率和耗时。[首次留出评测](../results/holdout-01/summary.json) · [工具与复验命令](evals/README.md)
+安装工作台依赖后，常规测试命令会在装有 Kuna 且已登录 ChatGPT 的主机上运行固定 ELF 回归集。每次运行记录输入与执行器摘要，可按留出组和开发样本分别比较通过率、执行段字节覆盖率和耗时。[首次留出评测](../results/holdout-01/summary.json) · [工具与复验命令](evals/README.md)
 
 ## 运行时在页面中查看什么
 
@@ -26,11 +26,11 @@ web/.venv/bin/python -B web/harness.py --input web/evals/inputs/libquartz_word.s
 
 “构建与验收”按轮展示整库同址同编码指令数，以及可配对、可解码的源码函数内同偏移同编码指令数。展开函数的“指令证据”可以查看两侧的地址、编码、条件跳转和后继指令。通用工作流保留编译器输出的 candidate.o，按对象重定位和原库目标身份核对函数。下一轮并行修复待匹配定义，向模型提供完整的双栏指令、分支后继及各函数此前失败的假设。已证实的对象函数存入 source-map.json 的 frozen 字段。全部函数收敛后，工作流试编函数排序、可见性与链接参数，并核对已冻结函数。[medium-01 函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
 
-## Flash 专用 C++ 回归
+## C++ 库与批内依赖
 
-评测清单 `evals/regression.json` 为 liborion_cpp_flash_modules_address_agent.so（215,176 B）显式声明 `recipe: flash`。专用入口校验输入摘要，并读取完整 DWARF、函数、字符串及重定位证据。通用路径使用 Kuna 取证和 OpenAI Codex 生成候选。已知基类声明来自同一发布包的宿主库 DWARF。项目 ZIP 带当前源码、类型、数据、配置、锁定的工具安装脚本和逐地址记录。[本次整库运行](http://127.0.0.1:8780/#job/11d482d1d4d1418f8c5a4d520ecb4686) · [工具链与复建说明](recovery/flash/README.md)
+批次根据 ELF 的 SONAME 和 DT_NEEDED 选择先运行的库。发布报告的 `dependencyInputs` 逐项记录链接输入的来源和摘要。批内循环可先使用由导出符号及版本定义生成的链接桩。使用链接桩的任务保留临时状态，取得真实重建依赖后重新编译、链接并做独立复验。
 
-本库的执行映射为 `[0x34b0, 0x66a0)`，包括 11 个有长度的源码函数或编译器生成函数、6 个 CRT 例程、PLT 和填充。点击每一轮的「仅看差异」可从两侧解码边界的并集查看地址、原库和重编编码、两侧的汇编。点击「完整逐指令对照」可按地址定位和翻页。源码和构建配置的改动保存在「Agent 尝试」。
+C++ 工程的 `init-evidence.json` 保存静态初始化函数的调用、参数、写入以及连续 RELATIVE 重定位表。含历史编译器标记的库可以匹配本地 Blink/Linux 工具链。完整命令和目录设置见工具说明。[Linux 工具链](TOOLCHAINS.md)
 
 ## 旧版小库运行记录
 
@@ -63,7 +63,7 @@ flowchart LR
 
 每个库对应一个 LangGraph `thread_id`。macOS 工作区默认为 `~/Library/Application Support/so2src-workbench/`，Linux 使用 `$XDG_DATA_HOME/so2src-workbench` 或 `~/.local/share/so2src-workbench`。批次、队列与事件存入 `workspace.sqlite`，图检查点存入 `runs/checkpoints.sqlite`，输入快照和各轮产物在 `runs/<job-id>/`。启动时继续处理在途作业，同一批次重复点开始只登记一份任务。当前节点在进程异常退出时可能重做，事件和输出按库、阶段、轮次更新。服务仅监听本机。通用源码生成使用当前用户的 ChatGPT 登录，通过 Codex 向 OpenAI 提交选中函数的符号、反汇编、反编译文本及修复反馈。编译、链接和指令比对都在本机执行。
 
-执行器支持 Linux x86-64 ET_DYN。取证使用 .text 内的函数符号和 .eh_frame 展开记录，保留隐藏函数的范围与来源，整库验收独立遍历两侧所有可执行 PT_LOAD。首次构建和编译错误处理受 SO2SRC_MAX_TURNS 限制。进入指令修复后，每个函数另有 SO2SRC_FUNCTION_ROUNDS 轮预算，默认 8 轮。显式 Flash 回归最多 4 轮。缺少类型证据的其他 C++ 库、未知架构和无符号输入仍可能产出部分结果。未匹配范围、外部依赖和构建失败可在报告中追溯。
+执行器支持 Linux x86-64 ET_DYN。取证使用 .text 内的函数符号和 .eh_frame 展开记录，保留隐藏函数的范围与来源，整库验收独立遍历两侧所有可执行 PT_LOAD。首次构建和编译错误处理受 SO2SRC_MAX_TURNS 限制。进入指令修复后，每个函数另有 SO2SRC_FUNCTION_ROUNDS 轮预算，默认 8 轮。缺少类型证据的其他 C++ 库、未知架构和无符号输入仍可能产出部分结果。未匹配范围、外部依赖和构建失败可在报告中追溯。
 
 通过条件包括源码与运行时范围覆盖、全部可执行映射字节相同、代码范围的解码确认、导入导出和依赖版本对应、重定位目标与加数一致、常量和运行时数据匹配，以及空目录清洁重建后得到相同产物。已分配节的原始布局与摘要、整文件 SHA-256 分别展示。接受动态依赖时比对原库和候选的动态契约。本 C++ 构建实际链接 6 个发行版动态库。通用路径按原库 DT_NEEDED 顺序链接，原有的未定义导入纳入动态契约校验。编译错误与差异会反馈给生成器，模型可分页查询 ELF Atlas。缺失函数会阻止整库通过。
 

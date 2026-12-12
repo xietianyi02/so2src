@@ -1,0 +1,24 @@
+{
+  "name": "liborion_cpp_flash_modules_address_agent.so",
+  "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C++",
+    "checkpoint replay"
+  ],
+  "workerStatus": "passed",
+  "status": "passed",
+  "matchedBytes": 12784,
+  "originalBytes": 12784,
+  "reason": "隔离源码复建通过",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 11,
+    "verifiedDependencies": 44,
+    "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
+  },
+  "independentExact": true,
+  "seconds": 9.368
+}

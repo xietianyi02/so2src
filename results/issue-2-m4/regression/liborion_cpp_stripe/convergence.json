@@ -1,0 +1,218 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 122,
+      "bindingDifferences": 4,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 2,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 3,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 4,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 5,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 6,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 7,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 422,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 8,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 592,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 9,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 592,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 10,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 592,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 11,
+      "originalFunctions": 11,
+      "objectExact": 5,
+      "matchedWorkerBytes": 592,
+      "bindingDifferences": 3,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    }
+  ],
+  "terminal": {
+    "name": "liborion_cpp_stripe.so",
+    "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+    "status": "partial",
+    "matchedBytes": 592,
+    "originalBytes": 18224,
+    "independentExact": false,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 37,
+      "sha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b"
+    },
+    "reason": "最佳第 8 轮 · 207 / 4012 条同址同编码，3805 条待匹配",
+    "recipe": "generic",
+    "archiveDirectory": "regression/liborion_cpp_stripe",
+    "matchedInstructions": 207,
+    "originalInstructions": 4012,
+    "sourceFunctions": 11,
+    "objectExact": 5,
+    "selectedAttempt": 8,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": false,
+        ".data": false,
+        ".data.rel.ro": false,
+        ".eh_frame": false,
+        ".eh_frame_hdr": false,
+        ".fini_array": false,
+        ".gcc_except_table": false,
+        ".got": false,
+        ".got.plt": false,
+        ".init_array": false,
+        ".jcr": false,
+        ".rodata": false,
+        ".tm_clone_table": false,
+        "trace_infos_orion_cpp_stripe": false
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": false,
+      "originalRelocations": 173,
+      "candidateRelocations": 171,
+      "compatible": false
+    },
+    "bindingDifferences": {
+      "_ZNSolsEm": {
+        "original": [
+          "plt"
+        ],
+        "candidate": [
+          "got"
+        ]
+      },
+      "_ZTHN1P5Trace7Emitter12_record_dataE": {
+        "original": [
+          "got",
+          "plt"
+        ],
+        "candidate": [
+          "got"
+        ]
+      },
+      "_ZTHN1P5Trace7Emitter7_recordE": {
+        "original": [
+          "got",
+          "plt"
+        ],
+        "candidate": [
+          "got"
+        ]
+      }
+    },
+    "remaining": [
+      {
+        "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+        "originalBytes": 25,
+        "candidateBytes": 25,
+        "matchedObjectBytes": 11
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+        "originalBytes": 3570,
+        "candidateBytes": 3407,
+        "matchedObjectBytes": 13
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+        "originalBytes": 1808,
+        "candidateBytes": 1685,
+        "matchedObjectBytes": 18
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+        "originalBytes": 199,
+        "candidateBytes": 199,
+        "matchedObjectBytes": 189
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+        "originalBytes": 150,
+        "candidateBytes": 148,
+        "matchedObjectBytes": 20
+      },
+      {
+        "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+        "originalBytes": 11634,
+        "candidateBytes": 11549,
+        "matchedObjectBytes": 11085
+      }
+    ]
+  }
+}

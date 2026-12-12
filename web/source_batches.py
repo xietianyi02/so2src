@@ -1,5 +1,9 @@
 """Assemble independently generated definitions around a single translation-unit interface."""
 
+import re
+import shutil
+import subprocess
+
 from tree_sitter import Language, Parser
 import tree_sitter_c
 import tree_sitter_cpp
@@ -78,7 +82,13 @@ def definition(fragment, symbol, language, shared):
     node = kept[0]
     # Preserve extern "C" and namespace wrappers in C++.
     inner = node
-    while inner.type in ("linkage_specification", "namespace_definition", "declaration_list"):
+    while inner.type in ("linkage_specification", "namespace_definition", "declaration_list", "template_declaration"):
+        if inner.type == "template_declaration":
+            children = [c for c in inner.named_children if c.type not in ("template_parameter_list","comment","requires_clause")]
+            if len(children) != 1:
+                break
+            inner = children[0]
+            continue
         if inner.type == "declaration_list":
             children = [n for n in inner.named_children if n.type != "comment"]
             if len(children) != 1:
@@ -89,10 +99,28 @@ def definition(fragment, symbol, language, shared):
             if inner is None:
                 break
     if inner is None or inner.type != "function_definition":
-        raise ValueError(symbol + " 缺少完整函数定义")
+        raise ValueError(symbol + " 缺少完整函数定义 · " + (inner.type if inner else node.type) + " · " + node.text.decode()[:160])
     if language == "c" and declarator_name(inner) != symbol:
         raise ValueError(symbol + " 的函数名与 ELF 不符")
     return node.text.decode()
+
+
+def special_members(names):
+    candidates = [n for n in names if n.startswith("_ZN") and re.search(r"[CD][012]E", n)]
+    demangler = shutil.which("c++filt")
+    if not candidates or not demangler:
+        return set()
+    try:
+        result = subprocess.run([demangler, "-n"], input="\n".join(candidates)+"\n",
+                                text=True, capture_output=True, timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    members = set()
+    for name, signature in zip(candidates, result.stdout.splitlines()):
+        match = re.search(r"(?:^|::)([A-Za-z_]\w*)(?:<.*>)?::~?([A-Za-z_]\w*)\(", signature)
+        if match and match[1] == match[2]:
+            members.add(name)
+    return members
 
 
 def assemble(groups, context, lookup, generate, check_source):
@@ -103,6 +131,7 @@ def assemble(groups, context, lookup, generate, check_source):
         for group in groups for u in group
     ]
     symbols = [u["name"] for u in catalog]
+    implicit = special_members(symbols) if language == "c++" else set()
     # Feed validation errors back to the same stage. Keep accepted batches intact.
     calls = []
     def ask(request, validate):
@@ -114,15 +143,20 @@ def assemble(groups, context, lookup, generate, check_source):
             except ValueError as exc:
                 if attempt:
                     raise
-                request = dict(request, validationError=str(exc))
+                request = dict(request, validationError=str(exc), previous=answer)
 
     def accept_header(answer):
         header = check_source(answer, declarations=True, language=language)
+        if context.get("globalInitializers"):
+            shared = {tuple(tokens(n)) for n in parse(header, language).named_children if n.type != "comment"}
+            return header, shared
         return header, shared_declarations(header, language, symbols)
 
     header, shared = ask(dict(context, phase="interface", functions=catalog), accept_header)
     interface_calls = len(calls)
     definitions = {}
+    body_context = {k:v for k,v in context.items() if k not in
+                    ("globalInitializers", "initializationLedger", "staticDefinitionHeaders")}
     for group in groups:
         names = {u["name"] for u in group}
         def accept_bodies(answer):
@@ -133,23 +167,30 @@ def assemble(groups, context, lookup, generate, check_source):
                 name = row["symbol"]
                 if name not in names or name in batch:
                     raise ValueError("未知或重复的批次符号：" + name)
-                batch[name] = definition(check_source(row["source"], language=language), name, language, shared)
+                if name in implicit and row["source"].strip() == "/* compiler-emitted */":
+                    batch[name] = None
+                else:
+                    batch[name] = definition(check_source(row["source"], language=language), name, language, shared)
             if batch.keys() != names:
                 raise ValueError("本批缺少函数：" + ", ".join(sorted(names - batch.keys())))
             return batch
 
-        definitions.update(ask(dict(context, phase="definitions", interface=header, functions=group),
+        definitions.update(ask(dict(body_context, phase="definitions", interface=header, functions=group,
+                                    compilerEmittable=sorted(implicit & names)),
                                accept_bodies))
     parts = [header.rstrip()]
     offset = len(parts[0].encode())
     spans = {}
     for name in symbols:
         part = definitions[name]
+        if part is None:
+            continue
         start = offset + 2
         offset = start + len(part.encode())
         spans[name] = [start, offset]
         parts.append(part)
     return "\n\n".join(parts) + "\n", dict(
         calls[0], batches=len(groups), interfaceCalls=interface_calls, modelCalls=len(calls),
+        compilerEmitted=[name for name in symbols if definitions[name] is None],
         sourceMap=dict(sharedBytes=len(parts[0].encode()), functions=spans),
         evidenceQueries=[q for c in calls for q in c.get("evidenceQueries", [])])

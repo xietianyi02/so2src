@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "groups": {
+    "single": {
+      "libraries": 1,
+      "passed": 0,
+      "passRate": 0.0,
+      "matchedBytes": 0,
+      "originalBytes": 12784,
+      "byteCoverage": 0.0,
+      "seconds": 8.984
+    }
+  },
+  "tags": {
+    "single": {}
+  },
+  "cases": [
+    {
+      "name": "liborion_cpp_flash_modules_address_agent.so",
+      "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "group": "single",
+      "recipe": "generic",
+      "tags": [],
+      "workerStatus": "partial",
+      "status": "partial",
+      "matchedBytes": 0,
+      "originalBytes": 12784,
+      "reason": "最佳第 7 轮 · 5 / 2793 条同址同编码，2788 条待匹配",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 44,
+        "sha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c"
+      },
+      "independentExact": false,
+      "seconds": 8.984,
+      "directory": "liborion_cpp_flash_modules_address_agent.so-e4c00d51e6ae"
+    }
+  ],
+  "regressions": []
+}

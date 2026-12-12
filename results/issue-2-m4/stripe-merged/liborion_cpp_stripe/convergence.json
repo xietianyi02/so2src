@@ -1,0 +1,86 @@
+{
+  "attempts": [
+    {
+      "turn": 13,
+      "originalFunctions": 11,
+      "objectExact": 8,
+      "matchedWorkerBytes": 13,
+      "bindingDifferences": 0,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 14,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 13,
+      "bindingDifferences": 0,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    }
+  ],
+  "terminal": {
+    "name": "liborion_cpp_stripe.so",
+    "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+    "status": "partial",
+    "matchedBytes": 0,
+    "originalBytes": 18224,
+    "independentExact": false,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 8,
+      "verifiedDependencies": 37,
+      "sha256": "45fdcb08c5847a2e45efe1803feca5a5f2c229e3842717304017e0f8764be3b3"
+    },
+    "reason": "最佳第 14 轮 · 9 / 4012 条同址同编码，4003 条待匹配",
+    "recipe": "generic",
+    "archiveDirectory": "stripe-merged/liborion_cpp_stripe",
+    "matchedInstructions": 0,
+    "originalInstructions": 4012,
+    "sourceFunctions": 11,
+    "objectExact": 9,
+    "selectedAttempt": 14,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": false,
+        ".data": false,
+        ".data.rel.ro": false,
+        ".eh_frame": false,
+        ".eh_frame_hdr": false,
+        ".fini_array": false,
+        ".gcc_except_table": false,
+        ".got": false,
+        ".got.plt": false,
+        ".init_array": false,
+        ".jcr": false,
+        ".rodata": false,
+        ".tm_clone_table": false,
+        "trace_infos_orion_cpp_stripe": false
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": false,
+      "originalRelocations": 173,
+      "candidateRelocations": 173,
+      "compatible": false
+    },
+    "bindingDifferences": {},
+    "remaining": [
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+        "originalBytes": 3570,
+        "candidateBytes": 3356,
+        "matchedObjectBytes": 13
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+        "originalBytes": 1808,
+        "candidateBytes": 1732,
+        "matchedObjectBytes": 36
+      }
+    ]
+  }
+}

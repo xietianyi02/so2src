@@ -1,0 +1,108 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 108,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 2,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 108,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 3,
+      "originalFunctions": 11,
+      "objectExact": 9,
+      "matchedWorkerBytes": 12004,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 4,
+      "originalFunctions": 11,
+      "objectExact": 10,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 1,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 5,
+      "originalFunctions": 11,
+      "objectExact": 11,
+      "matchedWorkerBytes": 11,
+      "bindingDifferences": 0,
+      "instructionsExact": false,
+      "loadDataCompatible": false
+    },
+    {
+      "turn": 6,
+      "originalFunctions": 11,
+      "objectExact": 11,
+      "matchedWorkerBytes": 12784,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "liborion_cpp_flash_modules_address_agent.so",
+    "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+    "status": "passed",
+    "matchedBytes": 12784,
+    "originalBytes": 12784,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 11,
+      "verifiedDependencies": 44,
+      "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "flash_modules_address_agent/liborion_cpp_flash_modules_address_agent",
+    "matchedInstructions": 2793,
+    "originalInstructions": 2793,
+    "sourceFunctions": 11,
+    "objectExact": 11,
+    "selectedAttempt": 6,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": true,
+        ".data": true,
+        ".data.rel.ro": true,
+        ".eh_frame": true,
+        ".eh_frame_hdr": true,
+        ".fini_array": true,
+        ".got": true,
+        ".got.plt": true,
+        ".init_array": true,
+        ".jcr": true,
+        ".rodata": true,
+        ".tm_clone_table": true,
+        "trace_infos_orion_cpp_flash_modules_address_agent": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 145,
+      "candidateRelocations": 145,
+      "compatible": true
+    },
+    "bindingDifferences": {},
+    "remaining": []
+  }
+}

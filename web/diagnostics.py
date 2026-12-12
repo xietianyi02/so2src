@@ -51,7 +51,7 @@ def function_span(run, path, language, name, profile=None):
         matches = [node for node in source_batches.descendants(tree, "function_definition")
                    if source_batches.declarator_name(node) == name]
         return (matches[0].start_byte, matches[0].end_byte) if len(matches) == 1 else None
-    if profile and profile.get("kind") in ("native", "oci"):
+    if profile and profile.get("kind") in ("native", "sysroot", "oci"):
         # Multi-batch C++ uses its saved ELF-symbol source map. A single-batch
         # target-specific C++ unit without one is repaired as a whole.
         return None

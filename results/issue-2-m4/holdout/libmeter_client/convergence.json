@@ -1,0 +1,53 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 1,
+      "objectExact": 1,
+      "matchedWorkerBytes": 48,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libmeter_client.so",
+    "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+    "status": "passed",
+    "matchedBytes": 48,
+    "originalBytes": 48,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 5,
+      "verifiedDependencies": 302,
+      "sha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "holdout/libmeter_client",
+    "matchedInstructions": 11,
+    "originalInstructions": 11,
+    "sourceFunctions": 1,
+    "objectExact": 1,
+    "selectedAttempt": 1,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".eh_frame": true,
+        ".got.plt": true,
+        ".relro_padding": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 1,
+      "candidateRelocations": 1,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": []
+  }
+}

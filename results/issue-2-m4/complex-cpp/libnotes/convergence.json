@@ -1,0 +1,65 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 5,
+      "objectExact": 4,
+      "matchedWorkerBytes": 192,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libnotes.so",
+    "inputSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+    "status": "passed",
+    "matchedBytes": 192,
+    "originalBytes": 192,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 301,
+      "sha256": "9befabea0e44f7d1f4dab69711b16e36f169fed072b2f16ca1268148f74d50ac"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "complex-cpp/libnotes",
+    "matchedInstructions": 59,
+    "originalInstructions": 59,
+    "sourceFunctions": 5,
+    "objectExact": 4,
+    "selectedAttempt": 1,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".bss": true,
+        ".data.rel.ro": true,
+        ".eh_frame": true,
+        ".got": true,
+        ".got.plt": true,
+        ".init_array": true,
+        ".relro_padding": true,
+        ".rodata": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 14,
+      "candidateRelocations": 14,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": [
+      {
+        "name": "_GLOBAL__sub_I_index.cpp",
+        "originalBytes": 74,
+        "candidateBytes": 74,
+        "matchedObjectBytes": 53
+      }
+    ]
+  }
+}

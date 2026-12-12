@@ -1,0 +1,20 @@
+{"sandbox": "macOS Seatbelt", "network": false, "verifiedInputs": 8, "verifiedDependencies": 37, "sha256": "cf55c3999b626d90237988046c0f33fcab09e899860430d565526758baad3609"}
+Can't read /proc/cpuinfo: No such file or directory
+Can't read /proc/cpuinfo: No such file or directory
+src/src/phys/raid/stripes_updater.cpp:407:17: warning: taking address of packed member 'right' of class or structure 'P::RBTreeNode' may result in an unaligned pointer value
+        link = &node->right; moved = node->right; parent->left = moved;
+                ^~~~~~~~~~~
+src/src/phys/raid/stripes_updater.cpp:410:17: warning: taking address of packed member 'left' of class or structure 'P::RBTreeNode' may result in an unaligned pointer value
+        link = &node->left; moved = node->left; parent->right = moved;
+                ^~~~~~~~~~
+src/src/phys/raid/stripes_updater.cpp:407:17: warning: taking address of packed member 'right' of class or structure 'P::RBTreeNode' may result in an unaligned pointer value
+        link = &node->right; moved = node->right; parent->left = moved;
+                ^~~~~~~~~~~
+src/src/phys/raid/stripes_updater.cpp:295:60: note: in instantiation of member function 'P::RBTree<&IO::StripesSpaceUpdater::stripe_cmp>::reverse_rotate' requested here
+            if (onLeft != (parent->left == fresh)) { tree->reverse_rotate(fresh); parent = fresh; }
+                                                           ^
+src/src/phys/raid/stripes_updater.cpp:410:17: warning: taking address of packed member 'left' of class or structure 'P::RBTreeNode' may result in an unaligned pointer value
+        link = &node->left; moved = node->left; parent->right = moved;
+                ^~~~~~~~~~
+4 warnings generated.
+Can't read /proc/cpuinfo: No such file or directory

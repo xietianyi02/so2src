@@ -1,0 +1,161 @@
+test_duplicate_submission_is_idempotent (test_executor.ExecutorRegression.test_duplicate_submission_is_idempotent) ... ok
+test_mismatch_does_not_hide_later_instruction_rows (test_executor.ExecutorRegression.test_mismatch_does_not_hide_later_instruction_rows) ... ok
+test_model_standard_integer_header (test_executor.ExecutorRegression.test_model_standard_integer_header) ... ok
+test_nonallocated_comment_has_separate_file_verdict (test_executor.ExecutorRegression.test_nonallocated_comment_has_separate_file_verdict) ... ok
+test_one_immediate_byte_is_a_failure (test_executor.ExecutorRegression.test_one_immediate_byte_is_a_failure) ... ok
+test_real_cxx_index_includes_named_startup (test_executor.ExecutorRegression.test_real_cxx_index_includes_named_startup) ... ok
+test_unwind_address_alone_does_not_pair_a_changed_anonymous_body (test_executor.ExecutorRegression.test_unwind_address_alone_does_not_pair_a_changed_anonymous_body) ... ok
+test_displacement_does_not_hide_a_changed_register (test_function_diff.FunctionDiffRegression.test_displacement_does_not_hide_a_changed_register) ... ok
+test_medium_branches_and_moved_bodies_from_objdump (test_function_diff.FunctionDiffRegression.test_medium_branches_and_moved_bodies_from_objdump) ... ok
+test_missing_or_truncated_instructions (test_function_diff.FunctionDiffRegression.test_missing_or_truncated_instructions) ... ok
+test_moved_bytes_do_not_prove_an_external_reference (test_function_diff.FunctionDiffRegression.test_moved_bytes_do_not_prove_an_external_reference) ... ok
+test_blind_suite_rejects_changed_input (test_harness.HarnessRegression.test_blind_suite_rejects_changed_input) ... ok
+test_codex_rejects_api_key_login_before_inference (test_harness.HarnessRegression.test_codex_rejects_api_key_login_before_inference) ... ok
+test_coverage_keeps_blocked_inputs_in_denominator (test_harness.HarnessRegression.test_coverage_keeps_blocked_inputs_in_denominator) ... ok
+test_cxx_repair_compiles_missing_namespace_declaration (test_harness.HarnessRegression.test_cxx_repair_compiles_missing_namespace_declaration) ... ok
+test_dynamic_dependency_is_used_and_hash_pinned (test_harness.HarnessRegression.test_dynamic_dependency_is_used_and_hash_pinned) ... ok
+test_end_to_end_corpus_against_first_blind_run (test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run) ... ok
+test_independent_oracle_rejects_changed_byte_and_unknown_opcode (test_harness.HarnessRegression.test_independent_oracle_rejects_changed_byte_and_unknown_opcode) ... ok
+test_isolated_build_rejects_hidden_inputs_and_source_tampering (test_harness.HarnessRegression.test_isolated_build_rejects_hidden_inputs_and_source_tampering) ... ok
+test_compiler_generated_binding_helper_preserves_per_symbol_relocations (test_layout_batch.LayoutAndBatch.test_compiler_generated_binding_helper_preserves_per_symbol_relocations) ... ok
+test_compiler_initializer_repair_preserves_indexed_bodies (test_layout_batch.LayoutAndBatch.test_compiler_initializer_repair_preserves_indexed_bodies) ... ok
+test_cyclic_sources_are_replayed_against_rebuilt_dependencies (test_layout_batch.LayoutAndBatch.test_cyclic_sources_are_replayed_against_rebuilt_dependencies) ... ok
+test_derived_order_and_pool_package_rebuild (test_layout_batch.LayoutAndBatch.test_derived_order_and_pool_package_rebuild) ... ok
+test_linux_frontend_preserves_objects_marked_used_after_system_headers (test_layout_batch.LayoutAndBatch.test_linux_frontend_preserves_objects_marked_used_after_system_headers) ... ok
+test_missing_inline_virtual_destructor_is_emitted_by_the_compiler (test_layout_batch.LayoutAndBatch.test_missing_inline_virtual_destructor_is_emitted_by_the_compiler) ... ok
+test_overloaded_cpp_operator_preserves_individual_import_binding (test_layout_batch.LayoutAndBatch.test_overloaded_cpp_operator_preserves_individual_import_binding) ... bindings_unit_00.cpp:5:60: warning: 'so2src_import_ZN7example6StreamlsEm' has C-linkage specified, but returns user-defined type 'example::Stream &' which is incompatible with C [-Wreturn-type-c-linkage]
+    5 | extern "C" __attribute__((always_inline)) example::Stream& so2src_import_ZN7example6StreamlsEm(example::Stream& self, unsigned long value) { return self << value; }
+      |                                                            ^
+1 warning generated.
+main.cpp:4:37: warning: 'so2src_import_ZN7example6StreamlsEm' has C-linkage specified, but returns user-defined type 'example::Stream &' which is incompatible with C [-Wreturn-type-c-linkage]
+    4 |         extern "C" example::Stream& so2src_import_ZN7example6StreamlsEm(example::Stream& self, unsigned long value);
+      |                                     ^
+1 warning generated.
+ok
+test_reverse_batch_scheduling_by_soname (test_layout_batch.LayoutAndBatch.test_reverse_batch_scheduling_by_soname) ... ok
+test_tail_constructor_in_ledger (test_layout_batch.LayoutAndBatch.test_tail_constructor_in_ledger) ... ok
+test_tls_import_model_and_initialization_follow_dynamic_relocations (test_layout_batch.LayoutAndBatch.test_tls_import_model_and_initialization_follow_dynamic_relocations) ... ok
+test_unused_factory_return_requires_a_matching_call_and_two_result_stores (test_layout_batch.LayoutAndBatch.test_unused_factory_return_requires_a_matching_call_and_two_result_stores) ... ok
+test_versioned_stub_and_cyclic_edges (test_layout_batch.LayoutAndBatch.test_versioned_stub_and_cyclic_edges) ... ok
+test_cpp_is_detected_from_elf_without_a_catalog (test_leaf_probe.LeafProbing.test_cpp_is_detected_from_elf_without_a_catalog) ... ok
+test_inferred_flags_clean_replay_and_three_link_limit (test_leaf_probe.LeafProbing.test_inferred_flags_clean_replay_and_three_link_limit) ... /opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crti.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtbeginS.o
+unit_00.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib/../lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/libc.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib64/libc_nonshared.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtendS.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crtn.o
+ok
+test_probe_keeps_types_prototypes_and_callees (test_leaf_probe.LeafProbing.test_probe_keeps_types_prototypes_and_callees) ... ok
+test_stack_vector_and_cet_hints_come_from_real_instructions (test_leaf_probe.LeafProbing.test_stack_vector_and_cet_hints_come_from_real_instructions) ... ok
+test_all_exact_objects_trigger_verified_layout_repair (test_object_repair.ObjectRepairRegression.test_all_exact_objects_trigger_verified_layout_repair) ... ok
+test_all_rows_and_branch_successors_reach_diff (test_object_repair.ObjectRepairRegression.test_all_rows_and_branch_successors_reach_diff) ... ok
+test_batch_repair_freezes_rolls_back_and_reuses_hypotheses (test_object_repair.ObjectRepairRegression.test_batch_repair_freezes_rolls_back_and_reuses_hypotheses) ... ok
+test_frozen_bodies_and_unicode_byte_spans_survive_batch_splice (test_object_repair.ObjectRepairRegression.test_frozen_bodies_and_unicode_byte_spans_survive_batch_splice) ... ok
+test_function_progress_precedes_mapping_score (test_object_repair.ObjectRepairRegression.test_function_progress_precedes_mapping_score) ... ok
+test_got_and_internal_function_targets (test_object_repair.ObjectRepairRegression.test_got_and_internal_function_targets) ... ok
+test_import_identity_and_constant_content (test_object_repair.ObjectRepairRegression.test_import_identity_and_constant_content) ... ok
+test_moved_stripped_fde_pairs_from_object_section (test_object_repair.ObjectRepairRegression.test_moved_stripped_fde_pairs_from_object_section) ... ok
+test_cross_object_direct_reference_identity (test_project_layout.ProjectLayout.test_cross_object_direct_reference_identity) ... ok
+test_crt_callbacks_and_nop_gap_without_unwind (test_project_layout.ProjectLayout.test_crt_callbacks_and_nop_gap_without_unwind) ... ok
+test_dependency_dwarf_is_compiled_and_locked (test_project_layout.ProjectLayout.test_dependency_dwarf_is_compiled_and_locked) ... ok
+test_each_cu_uses_its_recorded_optimization (test_project_layout.ProjectLayout.test_each_cu_uses_its_recorded_optimization) ... ok
+test_input_paths (test_project_layout.ProjectLayout.test_input_paths) ... ok
+test_linker_boundaries_require_matching_registration_contents (test_project_layout.ProjectLayout.test_linker_boundaries_require_matching_registration_contents) ... ok
+test_local_names_cross_unit_relocation_and_clean_rebuild (test_project_layout.ProjectLayout.test_local_names_cross_unit_relocation_and_clean_rebuild) ... ok
+test_local_repair_compiles_only_edited_unit (test_project_layout.ProjectLayout.test_local_repair_compiles_only_edited_unit) ... ok
+test_no_dwarf_file_ownership_follows_calls_to_local_definitions (test_project_layout.ProjectLayout.test_no_dwarf_file_ownership_follows_calls_to_local_definitions) ... ok
+test_original_cpp_names_vptr_and_cross_tu_signature (test_project_layout.ProjectLayout.test_original_cpp_names_vptr_and_cross_tu_signature) ... ok
+test_registered_headers_and_allocated_section (test_project_layout.ProjectLayout.test_registered_headers_and_allocated_section) ... ok
+test_stripped_no_unwind_direct_call_and_distinct_roots (test_project_layout.ProjectLayout.test_stripped_no_unwind_direct_call_and_distinct_roots) ... ok
+test_unknown_global_after_local_anchor_keeps_separate_unit (test_project_layout.ProjectLayout.test_unknown_global_after_local_anchor_keeps_separate_unit) ... ok
+test_adjacent_executable_sections_must_agree_on_their_boundary (test_section_verification.SectionVerification.test_adjacent_executable_sections_must_agree_on_their_boundary) ... ok
+test_legal_padding_must_match_every_byte (test_section_verification.SectionVerification.test_legal_padding_must_match_every_byte) ... ok
+test_medium_reflexivity_and_complete_ledger (test_section_verification.SectionVerification.test_medium_reflexivity_and_complete_ledger) ... ok
+test_non_executable_allocated_section_inside_rx_counts_as_data (test_section_verification.SectionVerification.test_non_executable_allocated_section_inside_rx_counts_as_data) ... ok
+test_only_complete_linker_padding_can_match_itself (test_section_verification.SectionVerification.test_only_complete_linker_padding_can_match_itself) ... ok
+test_overlapping_or_mislocated_sections_fail_even_on_self_comparison (test_section_verification.SectionVerification.test_overlapping_or_mislocated_sections_fail_even_on_self_comparison) ... ok
+test_padding_extent_must_match (test_section_verification.SectionVerification.test_padding_extent_must_match) ... ok
+test_sectionless_input_uses_the_entire_executable_segment (test_section_verification.SectionVerification.test_sectionless_input_uses_the_entire_executable_segment) ... ok
+test_segment_with_no_corresponding_executable_sections_uses_linear_decode (test_section_verification.SectionVerification.test_segment_with_no_corresponding_executable_sections_uses_linear_decode) ... ok
+test_unsectioned_edge_cannot_impersonate_an_adjacent_executable_section (test_section_verification.SectionVerification.test_unsectioned_edge_cannot_impersonate_an_adjacent_executable_section) ... ok
+test_batch_retry_preserves_address_order_and_complete_symbol_set (test_source_batches.SourceBatches.test_batch_retry_preserves_address_order_and_complete_symbol_set) ... ok
+test_blind_suite_rejects_sample_specific_compiler_flags (test_source_batches.SourceBatches.test_blind_suite_rejects_sample_specific_compiler_flags) ... ok
+test_compiler_emits_both_itanium_structor_variants (test_source_batches.SourceBatches.test_compiler_emits_both_itanium_structor_variants) ... ok
+test_conflicts_and_missing_functions_rejected (test_source_batches.SourceBatches.test_conflicts_and_missing_functions_rejected) ... ok
+test_development_cross_call_survives_source_rebuild (test_source_batches.SourceBatches.test_development_cross_call_survives_source_rebuild) ... ok
+test_suite_rejects_specialized_recipes (test_source_batches.SourceBatches.test_suite_rejects_specialized_recipes) ... ok
+test_benign_token_paste (test_source_safety.SourceSafety.test_benign_token_paste) ... ok
+test_controlled_project_headers_must_be_explicit (test_source_safety.SourceSafety.test_controlled_project_headers_must_be_explicit) ... ok
+test_gnu_and_standard_attributes (test_source_safety.SourceSafety.test_gnu_and_standard_attributes) ... ok
+test_include_provenance_and_directive_whitelist (test_source_safety.SourceSafety.test_include_provenance_and_directive_whitelist) ... ok
+test_literals_comments_and_non_attribute_names (test_source_safety.SourceSafety.test_literals_comments_and_non_attribute_names) ... ok
+test_parse_errors_and_missing_definitions (test_source_safety.SourceSafety.test_parse_errors_and_missing_definitions) ... ok
+test_preprocessor_and_continuations (test_source_safety.SourceSafety.test_preprocessor_and_continuations) ... ok
+test_system_headers_and_intrinsics (test_source_safety.SourceSafety.test_system_headers_and_intrinsics) ... ok
+test_target_preprocessor_rechecks_macros_imported_from_headers (test_source_safety.SourceSafety.test_target_preprocessor_rechecks_macros_imported_from_headers) ... ok
+test_unsafe_source_is_rejected_before_compilation (test_source_safety.SourceSafety.test_unsafe_source_is_rejected_before_compilation) ... ok
+test_agent_reads_relocation_from_atlas (test_toolchains.ToolchainRegression.test_agent_reads_relocation_from_atlas) ... ok
+test_code_and_explicit_data_share_executable_mapping (test_toolchains.ToolchainRegression.test_code_and_explicit_data_share_executable_mapping) ... ok
+test_explicit_build_record_requires_matching_compiler (test_toolchains.ToolchainRegression.test_explicit_build_record_requires_matching_compiler) ... ok
+test_fixed_flags_are_not_swept (test_toolchains.ToolchainRegression.test_fixed_flags_are_not_swept) ... ok
+test_gcc_elf_routed_built_and_replayed_from_source (test_toolchains.ToolchainRegression.test_gcc_elf_routed_built_and_replayed_from_source) ... ok
+test_independent_decoder_recognizes_control_flow_protection (test_toolchains.ToolchainRegression.test_independent_decoder_recognizes_control_flow_protection) ... ok
+test_native_driver_replays_libc_link_in_empty_directory (test_toolchains.ToolchainRegression.test_native_driver_replays_libc_link_in_empty_directory) ... /opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crti.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtbeginS.o
+candidate.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib/../lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/libc.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib64/libc_nonshared.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtendS.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crtn.o
+ok
+test_parallel_claim_and_checkpoint_recovery (test_toolchains.ToolchainRegression.test_parallel_claim_and_checkpoint_recovery) ... ok
+test_pinned_oci_toolchain_on_new_elf (test_toolchains.ToolchainRegression.test_pinned_oci_toolchain_on_new_elf) ... ok
+test_source_supports_standard_headers_intrinsics_and_abi_attributes (test_toolchains.ToolchainRegression.test_source_supports_standard_headers_intrinsics_and_abi_attributes) ... ok
+test_stripped_leaf_is_discovered_from_unwind_evidence (test_toolchains.ToolchainRegression.test_stripped_leaf_is_discovered_from_unwind_evidence) ... ok
+test_sysroot_profile_routes_by_producer_and_locks_target_headers (test_toolchains.ToolchainRegression.test_sysroot_profile_routes_by_producer_and_locks_target_headers) ... /opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crti.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtbeginS.o
+candidate.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/lib/../lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/libc.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/lib64/libc.so.6
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/usr/lib64/libc_nonshared.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/../../../../x86_64-unknown-linux-gnu/lib/../lib64/libgcc_s.so.1
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/libgcc.a
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/bin/../lib/gcc/x86_64-unknown-linux-gnu/15.2.0/crtendS.o
+/opt/homebrew/Cellar/x86_64-unknown-linux-gnu/15.2.0/toolchain/x86_64-unknown-linux-gnu/sysroot/usr/lib/../lib64/crtn.o
+ok
+
+----------------------------------------------------------------------
+Ran 94 tests in 58.858s
+
+OK

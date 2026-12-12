@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "groups": {
+    "holdout": {
+      "libraries": 1,
+      "passed": 1,
+      "passRate": 1.0,
+      "matchedBytes": 192,
+      "originalBytes": 192,
+      "byteCoverage": 1.0,
+      "seconds": 30.98
+    }
+  },
+  "tags": {
+    "holdout": {
+      "C++": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "bitfields": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "global constructor": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "hidden call": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "multi-TU": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "string pool": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      },
+      "vtable": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "byteCoverage": 1.0,
+        "seconds": 30.98
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "libnotes.so",
+      "inputSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+      "group": "holdout",
+      "recipe": "generic",
+      "tags": [
+        "C++",
+        "multi-TU",
+        "vtable",
+        "bitfields",
+        "hidden call",
+        "global constructor",
+        "string pool"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 192,
+      "originalBytes": 192,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 301,
+        "sha256": "9befabea0e44f7d1f4dab69711b16e36f169fed072b2f16ca1268148f74d50ac"
+      },
+      "independentExact": true,
+      "seconds": 30.98,
+      "directory": "libnotes.so-687857aec4bd"
+    }
+  ],
+  "regressions": []
+}

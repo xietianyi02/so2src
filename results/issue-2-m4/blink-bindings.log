@@ -1,0 +1,5 @@
+Can't read /proc/cpuinfo: No such file or directory
+Can't read /proc/cpuinfo: No such file or directory
+Can't read /proc/cpuinfo: No such file or directory
+defaultdict(<class 'set'>, {'__gmon_start__': {'got', 'plt'}, '_ITM_deregisterTMCloneTable': {'got'}, '_ITM_registerTMCloneTable': {'got'}, '__cxa_finalize': {'got', 'plt'}, '_Jv_RegisterClasses': {'got'}, 'absolute': {'got'}, 'lazy': {'plt'}})
+{'sandbox': 'macOS Seatbelt', 'network': False, 'verifiedInputs': 6, 'verifiedDependencies': 18, 'sha256': '6f58371da6b7c5411a330ecdcfeefca31bbca2ce41c0c879f3bbe8ace3d8dbb7'}

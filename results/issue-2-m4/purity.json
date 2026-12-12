@@ -1,0 +1,19 @@
+{
+  "baseCommit": "631c16c4744ac4f7f9ca5ed3e8bdbaf06d6d4580",
+  "retiredPath": "web/recovery/flash",
+  "directoryAbsent": true,
+  "gitStatus": [
+    "D  web/recovery/flash/README.md",
+    "D  web/recovery/flash/build.sh",
+    "D  web/recovery/flash/flash_modules_address_agent.cpp",
+    "D  web/recovery/flash/host-dwarf.json",
+    "D  web/recovery/flash/install_toolchain.sh",
+    "D  web/recovery/flash/plt.py",
+    "D  web/recovery/flash/recipe.py",
+    "D  web/recovery/flash/runner.py",
+    "D  web/recovery/flash/types.hpp"
+  ],
+  "checkedSourceAndScriptFiles": 94,
+  "businessSha256Matches": [],
+  "legacyRuntimeBranches": []
+}

@@ -1,0 +1,368 @@
+{
+  "original": {
+    "sha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+    "executableSegments": [
+      {
+        "virtualAddress": "0x3fc0",
+        "fileSize": 18224
+      }
+    ],
+    "sections": {
+      ".gcc_except_table": {
+        "start": "0x23e0",
+        "bytes": 168
+      },
+      ".rodata": {
+        "start": "0x2490",
+        "bytes": 2240
+      },
+      ".eh_frame_hdr": {
+        "start": "0x2d50",
+        "bytes": 100
+      },
+      ".eh_frame": {
+        "start": "0x2db8",
+        "bytes": 516
+      },
+      ".text": {
+        "start": "0x3fc0",
+        "bytes": 18034
+      },
+      ".init": {
+        "start": "0x8634",
+        "bytes": 26
+      },
+      ".plt": {
+        "start": "0x8660",
+        "bytes": 144
+      },
+      ".data.rel.ro": {
+        "start": "0x96f8",
+        "bytes": 792
+      }
+    },
+    "functionOrder": [
+      {
+        "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+        "start": "0x40b0",
+        "size": 25,
+        "unwindSize": 25
+      },
+      {
+        "name": "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+        "start": "0x40d0",
+        "size": 11,
+        "unwindSize": 11
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater4initEPNS_10IOServicesEPNS_8FIOAgentEPN1P20DynamicPoolAllocatorEPN6EStore13DeleteMetricsE",
+        "start": "0x40e0",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater5clearEv",
+        "start": "0x4150",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater7destroyEv",
+        "start": "0x41c0",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+        "start": "0x4230",
+        "size": 3570,
+        "unwindSize": 3570
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+        "start": "0x5030",
+        "size": 1808,
+        "unwindSize": 1808
+      },
+      {
+        "name": "__clang_call_terminate",
+        "start": "0x5740",
+        "size": 11,
+        "unwindSize": 11
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+        "start": "0x5750",
+        "size": 199,
+        "unwindSize": 199
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+        "start": "0x5820",
+        "size": 150,
+        "unwindSize": 150
+      },
+      {
+        "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+        "start": "0x58c0",
+        "size": 11634,
+        "unwindSize": 11634
+      }
+    ],
+    "remaining": {
+      "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl": {
+        "instructions": 773,
+        "size": 3570,
+        "calls": 99,
+        "callCounts": {
+          "indirect/unknown": 2,
+          "_ZN1P5Trace7Emitter20after_emitter_chosenEv": 3,
+          "_ZN1P5Trace7Emitter12record_startEPNS0_9TraceInfoENS0_8SeverityE": 3,
+          "strnlen": 1,
+          "_ZTHN1P5Trace7Emitter12_record_dataE": 35,
+          "_ZN6EStore13DeleteMetrics28inc_raid_space_updates_bytesEl": 1,
+          "_ZN1P9FiberSync6RWLock9lock_readEb": 1,
+          "_ZN1P18UntypedDynamicPool12alloc_bufferEv": 1,
+          "_ZN1P18UntypedDynamicPool4freeEPv": 1,
+          "memcpy": 1,
+          "_ZN1P19get_clock_time_nanoEv": 3,
+          "_ZTHN1P5Trace7Emitter7_recordE": 11,
+          "_ZN1P5Trace7DBuffer5writeEPvtS2_t": 7,
+          "_ZN1P5Trace7Emitter6unlockEv": 6,
+          "_ZN1P12PanicGlobals7get_msgEv": 4,
+          "_ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_l": 2,
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": 2,
+          "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_": 2,
+          "_ZN1P9FiberSync6RWLock6unlockEb": 2,
+          "_ZN1P5Trace7Emitter21choose_global_emitterEv": 3,
+          "_ZN1P5Trace7Emitter4lockEv": 3,
+          "_ZN1P5Trace7Emitter27trace_emit_truncated_stringEPKcm": 1,
+          "abort": 1,
+          "__clang_call_terminate": 2,
+          "_Unwind_Resume": 1
+        },
+        "rdtscp": []
+      },
+      "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb": {
+        "instructions": 378,
+        "size": 1808,
+        "calls": 47,
+        "callCounts": {
+          "indirect/unknown": 3,
+          "_ZN1P5Trace7Emitter20after_emitter_chosenEv": 2,
+          "_ZN1P5Trace7Emitter12record_startEPNS0_9TraceInfoENS0_8SeverityE": 2,
+          "_ZTHN1P5Trace7Emitter12_record_dataE": 15,
+          "_ZN1P19get_clock_time_nanoEv": 2,
+          "_ZTHN1P5Trace7Emitter7_recordE": 7,
+          "_ZN1P5Trace7DBuffer5writeEPvtS2_t": 4,
+          "_ZN1P11TimerQueues5sleepENS_13SleepIntervalE": 1,
+          "_ZN1P5Trace7Emitter21choose_global_emitterEv": 2,
+          "_ZN1P5Trace7Emitter4lockEv": 2,
+          "_ZN1P5Trace7Emitter6unlockEv": 2,
+          "_ZN6EStore13DeleteMetrics35sample_stripes_updater_send_updatesEm": 1,
+          "_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc": 1,
+          "_ZNSolsEi": 1,
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": 1,
+          "abort": 1
+        },
+        "rdtscp": [
+          {
+            "offset": "0x21",
+            "nextInstruction": "mov eax,eax"
+          },
+          {
+            "offset": "0x9e",
+            "nextInstruction": "mov eax,eax"
+          },
+          {
+            "offset": "0x379",
+            "nextInstruction": "mov eax,eax"
+          }
+        ]
+      }
+    }
+  },
+  "candidate": {
+    "sha256": "45fdcb08c5847a2e45efe1803feca5a5f2c229e3842717304017e0f8764be3b3",
+    "executableSegments": [
+      {
+        "virtualAddress": "0x3fb0",
+        "fileSize": 17936
+      }
+    ],
+    "sections": {
+      ".gcc_except_table": {
+        "start": "0x23e0",
+        "bytes": 180
+      },
+      ".rodata": {
+        "start": "0x24a0",
+        "bytes": 2240
+      },
+      ".eh_frame_hdr": {
+        "start": "0x2d60",
+        "bytes": 92
+      },
+      ".eh_frame": {
+        "start": "0x2dc0",
+        "bytes": 492
+      },
+      ".text": {
+        "start": "0x3fb0",
+        "bytes": 17746
+      },
+      ".init": {
+        "start": "0x8504",
+        "bytes": 26
+      },
+      ".plt": {
+        "start": "0x8530",
+        "bytes": 144
+      },
+      ".data.rel.ro": {
+        "start": "0x95d0",
+        "bytes": 800
+      }
+    },
+    "functionOrder": [
+      {
+        "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+        "start": "0x40a0",
+        "size": 25,
+        "unwindSize": 25
+      },
+      {
+        "name": "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+        "start": "0x40c0",
+        "size": 11,
+        "unwindSize": 11
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater4initEPNS_10IOServicesEPNS_8FIOAgentEPN1P20DynamicPoolAllocatorEPN6EStore13DeleteMetricsE",
+        "start": "0x40d0",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater5clearEv",
+        "start": "0x4140",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater7destroyEv",
+        "start": "0x41b0",
+        "size": 111,
+        "unwindSize": 111
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+        "start": "0x4220",
+        "size": 3356,
+        "unwindSize": 3356
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+        "start": "0x4f40",
+        "size": 199,
+        "unwindSize": 199
+      },
+      {
+        "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+        "start": "0x5010",
+        "size": 1732,
+        "unwindSize": 1732
+      },
+      {
+        "name": "__clang_call_terminate",
+        "start": "0x56e0",
+        "size": 11,
+        "unwindSize": null
+      },
+      {
+        "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+        "start": "0x56f0",
+        "size": 150,
+        "unwindSize": 150
+      },
+      {
+        "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+        "start": "0x5790",
+        "size": 11634,
+        "unwindSize": 11634
+      }
+    ],
+    "remaining": {
+      "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl": {
+        "instructions": 766,
+        "size": 3356,
+        "calls": 96,
+        "callCounts": {
+          "indirect/unknown": 2,
+          "_ZN1P5Trace7Emitter21choose_global_emitterEv": 3,
+          "_ZN1P5Trace7Emitter20after_emitter_chosenEv": 3,
+          "_ZN1P5Trace7Emitter4lockEv": 3,
+          "_ZN1P5Trace7Emitter12record_startEPNS0_9TraceInfoENS0_8SeverityE": 3,
+          "strnlen": 1,
+          "_ZTHN1P5Trace7Emitter12_record_dataE": 35,
+          "_ZN6EStore13DeleteMetrics28inc_raid_space_updates_bytesEl": 1,
+          "_ZN1P9FiberSync6RWLock9lock_readEb": 1,
+          "_ZN1P18UntypedDynamicPool12alloc_bufferEv": 1,
+          "_ZN1P18UntypedDynamicPool4freeEPv": 1,
+          "_ZN1P19get_clock_time_nanoEv": 3,
+          "_ZTHN1P5Trace7Emitter7_recordE": 11,
+          "_ZN1P5Trace7DBuffer5writeEPvtS2_t": 7,
+          "_ZN1P5Trace7Emitter27trace_emit_truncated_stringEPKcm": 1,
+          "_ZN1P5Trace7Emitter6unlockEv": 3,
+          "_ZN1P12PanicGlobals7get_msgEv": 4,
+          "_ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_l": 2,
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": 2,
+          "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_": 2,
+          "memcpy": 1,
+          "_ZN1P9FiberSync6RWLock6unlockEb": 2,
+          "abort": 1,
+          "__clang_call_terminate": 2,
+          "_Unwind_Resume": 1
+        },
+        "rdtscp": []
+      },
+      "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb": {
+        "instructions": 360,
+        "size": 1732,
+        "calls": 44,
+        "callCounts": {
+          "indirect/unknown": 3,
+          "_ZN1P5Trace7Emitter20after_emitter_chosenEv": 2,
+          "_ZN1P5Trace7Emitter12record_startEPNS0_9TraceInfoENS0_8SeverityE": 2,
+          "_ZTHN1P5Trace7Emitter12_record_dataE": 13,
+          "_ZN1P19get_clock_time_nanoEv": 2,
+          "_ZTHN1P5Trace7Emitter7_recordE": 6,
+          "_ZN1P5Trace7DBuffer5writeEPvtS2_t": 4,
+          "_ZN1P11TimerQueues5sleepENS_13SleepIntervalE": 1,
+          "_ZN1P5Trace7Emitter21choose_global_emitterEv": 2,
+          "_ZN1P5Trace7Emitter4lockEv": 2,
+          "_ZN1P5Trace7Emitter6unlockEv": 2,
+          "_ZN6EStore13DeleteMetrics35sample_stripes_updater_send_updatesEm": 1,
+          "_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc": 1,
+          "_ZNSolsEi": 1,
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": 1,
+          "abort": 1
+        },
+        "rdtscp": [
+          {
+            "offset": "0x21",
+            "nextInstruction": "shl rdx,20h"
+          },
+          {
+            "offset": "0x9c",
+            "nextInstruction": "shl rdx,20h"
+          },
+          {
+            "offset": "0x32d",
+            "nextInstruction": "shl rdx,20h"
+          }
+        ]
+      }
+    }
+  }
+}

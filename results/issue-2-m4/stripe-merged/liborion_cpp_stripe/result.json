@@ -1,0 +1,24 @@
+{
+  "name": "liborion_cpp_stripe.so",
+  "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+  "group": "development",
+  "recipe": "generic",
+  "tags": [
+    "C++",
+    "checkpoint replay"
+  ],
+  "workerStatus": "partial",
+  "status": "partial",
+  "matchedBytes": 0,
+  "originalBytes": 18224,
+  "reason": "最佳第 14 轮 · 9 / 4012 条同址同编码，4003 条待匹配",
+  "rebuild": {
+    "sandbox": "macOS Seatbelt",
+    "network": false,
+    "verifiedInputs": 8,
+    "verifiedDependencies": 37,
+    "sha256": "45fdcb08c5847a2e45efe1803feca5a5f2c229e3842717304017e0f8764be3b3"
+  },
+  "independentExact": false,
+  "seconds": 12.818
+}

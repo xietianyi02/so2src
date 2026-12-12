@@ -5,17 +5,18 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import difflib
-import json
 import os
+import shutil
 
 from elftools.elf.elffile import ELFFile
 
+import layout_align
 import obj_verify
 import model_agent
 import source_batches
 import project_layout
 from rebuild import project_units
-from elf_verify import compare_with_functions, digest
+from elf_verify import compare_with_functions
 from executor import read_json, safe_source, write_json
 
 FUNCTION_ROUNDS = max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8)))
@@ -37,8 +38,11 @@ def rank(report, match=False):
             if u.get("object_exact")
             or u["classification"] in ("same-address", "moved", "pc-relative-only")
         ),
+        -len(report.get("bindingDifferences", {})),
         sum(u.get("matchedAtOffset", 0) for u in units),
         report["matchedBytes"],
+        sum(report.get("dataChecks", {}).get("sections", {}).values())
+        + int(report.get("dataChecks", {}).get("relocationsEqual", False)),
     ]
 
 
@@ -62,38 +66,104 @@ def improves(before, after):
     return new != old and all(x <= y for x, y in zip(new, old))
 
 
+def cpp_body_symbols(out, tu, snippet):
+    """Index C++ implementations by body, including every instantiated specialization."""
+    profile = read_json(out / "toolchain.json") if (out / "toolchain.json").is_file() else {}
+    # An automatic include is present in the materialized file but absent
+    # from the draft. Both parsers use byte offsets, including for UTF-8.
+    path = out / tu["source"]
+    prefix = path.stat().st_size - len(snippet.encode())
+    nodes = layout_align.clang_tree(out, tu, profile)
+    if not nodes:
+        return None
+    symbols = {}
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(node.get("inner", ()))
+        if node.get("kind") not in (
+            "FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"
+        ) or node.get("isImplicit"):
+            continue
+        name = node.get("mangledName")
+        if not name:
+            continue
+        for child in node.get("inner", ()):
+            if child.get("kind") not in ("CompoundStmt", "CXXTryStmt"):
+                continue
+            bounds = child.get("range", {})
+            lo, hi = bounds.get("begin", {}), bounds.get("end", {})
+            if any("offset" not in pos or "includedFrom" in pos for pos in (lo, hi)):
+                continue
+            span = lo["offset"] - prefix, hi["offset"] + hi.get("tokLen", 0) - prefix
+            symbols.setdefault(span, set()).add(name)
+    return symbols
+
+
 def source_map(out, units, language):
     path = out / "source-map.json"
     source = project_layout.draft(out)
     fingerprint = sha256(source).hexdigest()
-    if path.is_file():
-        saved = read_json(path)
-        if saved["sha256"] == fingerprint:
-            return saved
     plan = project_units(out)
+    cpp = any(tu["language"] == "c++" for tu in plan)
+    saved = read_json(path) if path.is_file() else {}
+    valid = saved.get("sha256") == fingerprint
+    if valid and (not cpp or saved.get("cppRangeVersion") == 1):
+        return saved
     snippets = project_layout.parts(source.decode(), plan) if plan else [source.decode()]
-    spans, regions, duplicate = {}, {}, set()
+    spans, regions, duplicate, pinned = {}, {}, set(), set()
+    complete = True
     offset = 0
     for i, snippet in enumerate(snippets):
         tu = plan[i] if plan else dict(language=language, addresses=[u.get("address") for u in units])
-        names = {u["name"]: u.get("key", u["name"]) for u in units if u.get("address") in tu["addresses"]}
+        names = {}
+        for unit in units:
+            if unit.get("address") in tu["addresses"]:
+                names.setdefault(unit["name"], []).append(unit.get("key", unit["name"]))
         tree = source_batches.parse(snippet, tu["language"])
+        symbols = None
+        if plan and tu["language"] == "c++":
+            symbols = cpp_body_symbols(out, tu, snippet)
+            # Before the first build, target-specific includes may be absent.
+            # Retry with the resolved toolchain on the next verification.
+            complete &= symbols is not None
         header_end = len(snippet.encode())
         for node in source_batches.descendants(tree, "function_definition"):
-            header_end = min(header_end, node.start_byte)
+            definition = node
+            while definition.parent.type == "template_declaration":
+                definition = definition.parent
+            header_end = min(header_end, definition.start_byte)
             name = source_batches.declarator_name(node)
-            if name in names:
-                name = names[name]
-                if name in spans:
-                    duplicate.add(name)
-                spans[name] = [offset+node.start_byte, offset+node.end_byte]
-        for name in names.values():
-            regions[name] = [offset, offset+header_end]
+            body = node.child_by_field_name("body")
+            if symbols is not None and body:
+                matches = symbols.get((body.start_byte, body.end_byte), set())
+                # Even when only one specialization is requested, editing a
+                # shared primary template would also change its other users.
+                if len(matches) != 1:
+                    continue
+                name = next(iter(matches))
+            if len(names.get(name, ())) != 1:
+                continue
+            key = names[name][0]
+            if key in spans:
+                duplicate.add(key)
+            spans[key] = [offset + definition.start_byte, offset + definition.end_byte]
+            if node.parent.type != "translation_unit":
+                pinned.add(key)
+        for keys in names.values():
+            for key in keys:
+                regions[key] = [offset, offset + header_end]
         offset += len(snippet.encode()) + len(project_layout.SEPARATOR.encode())
     for name in duplicate:
         spans.pop(name)
-    return dict(sha256=fingerprint, functions=spans, interfaces=regions,
-                sharedBytes=min((a for a, b in spans.values()), default=len(source)))
+    result = dict(sha256=fingerprint, functions=spans, interfaces=regions,
+                  sharedBytes=min((a for a, b in spans.values()), default=len(source)))
+    if cpp:
+        result["pinned"] = sorted(pinned - duplicate)
+        if complete:
+            result["cppRangeVersion"] = 1
+    if valid and "frozen" in saved:
+        result["frozen"] = saved["frozen"]
+    return result
 
 
 
@@ -131,6 +201,120 @@ def splice(raw, mapping, replacements, order=None):
     return source, updated
 
 
+
+def initializer_difference(row):
+    # Show the first instruction-shape change even when earlier RIP targets
+    # have moved. The independent byte comparison remains authoritative.
+    import re
+
+    window = []
+    assembly = row.get("object", {}).get("assembly", [])
+    for index, pair in enumerate(assembly):
+
+        def instruction(side):
+            return (pair.get(side) or {}).get("instruction", "")
+
+        if re.sub(r"\[[^]]+\]", "[mem]", instruction("original")) != re.sub(
+            r"\[[^]]+\]", "[mem]", instruction("candidate")
+        ):
+            window = [
+                [
+                    p["offset"],
+                    (p.get("original") or {}).get("instruction"),
+                    (p.get("candidate") or {}).get("instruction"),
+                ]
+                for p in assembly[max(0, index - 6) : index + 18]
+            ]
+            break
+    return dict(quality=quality(row), firstInstructionDifferences=window)
+
+
+def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before, history):
+    """Localize compiler-emitted startup to non-local definitions before the first indexed body."""
+    import init_evidence
+    from elf_verify import inspect
+
+    index = project.index(unit)
+    parts = project_layout.parts(raw.decode(), project)
+    offset = sum(len(part.encode()) + len(project_layout.SEPARATOR.encode()) for part in parts[:index])
+    stop = offset + len(parts[index].encode())
+    spans = [lo for lo, _ in mapped["functions"].values() if offset <= lo < stop]
+    if not spans:
+        return
+    stop = min(spans)
+    if offset == stop:
+        return
+    original = read_json(work / "init-evidence.json")
+    path = prior / "candidate.so"
+    candidate = init_evidence.collect(path, inspect(path)["units"])
+
+    def effects(ledger):
+        found = next(((k, v) for k, v in ledger["initializers"].items() if v["name"] == symbol), None)
+        if not found:
+            return {}
+        address, fn = found
+        runs = init_evidence.factory_runs(fn)
+        # The immutable source headers already contain the calls and both stores.
+        # Preserve their position and endpoints in this comparison as a single row.
+        reduced = list(fn["events"])
+        for run in reversed(runs):
+            a, b = run[0], run[-1]
+            reduced[a["start"] : b["end"]] = [
+                dict(
+                    pc=fn["events"][a["start"]]["pc"],
+                    write={
+                        "factoryRun": a["function"],
+                        "first": a["symbol"],
+                        "last": b["symbol"],
+                        "count": len(run),
+                    },
+                    value=None,
+                )
+            ]
+        return init_evidence.compact(
+            dict(initializers={address: dict(fn, events=reduced)}, relativeTables=[]), [address]
+        )
+
+    old = raw[offset:stop]
+    request = dict(
+        phase="initializer-preamble",
+        symbol=symbol,
+        previous=old.decode(),
+        expected=effects(original),
+        observed=effects(candidate),
+        comparison=before,
+        rejectedAttempts=history,
+        file=unit["source"],
+        requiredHeaders=list(unit.get("extraHeaders", {})),
+        typeDeclarations=unit["headerText"],
+    )
+    text, call = model_agent.generate(request)
+    replacement = (
+        safe_source(
+            text, declarations=True, language=unit["language"], **project_layout.source_policy(project)
+        )
+        .encode()
+        .rstrip()
+        + b"\n\n"
+    )
+    source = raw[:offset] + replacement + raw[stop:]
+    delta = len(replacement) - len(old)
+
+    def shift(pos):
+        if offset < pos < stop:
+            return offset + len(replacement.rstrip())
+        return pos + delta if pos >= stop else pos
+
+    mapped = dict(
+        mapped,
+        sha256=sha256(source).hexdigest(),
+        sharedBytes=shift(mapped["sharedBytes"]),
+        functions={k: [shift(a), shift(b)] for k, (a, b) in mapped["functions"].items()},
+        interfaces={k: [shift(a), shift(b)] for k, (a, b) in mapped.get("interfaces", {}).items()},
+    )
+    return source, mapped, call
+
+
 def store_verdict(out, units, language, report):
     mapping = source_map(out, units, language)
     mapping["frozen"] = [u["key"] for u in report["units"] if u.get("object_exact")]
@@ -138,6 +322,9 @@ def store_verdict(out, units, language, report):
 
 
 def layout_variants(raw, mapping, config, units, original, candidate, profile):
+    project = project_units(candidate.parent)
+    for label, source, options in layout_align.trials(raw, config, original, candidate, profile, project):
+        yield label, source, mapping, options
     by_address = {u.get("key", u["name"]): u["address"] for u in units}
     slots = sorted(mapping["functions"], key=lambda n: mapping["functions"][n][0])
     # Reorder only within each compiled file.
@@ -145,7 +332,9 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile):
     cursor = 0
     for part in raw.split(project_layout.SEPARATOR.encode()):
         local = [n for n in slots if cursor <= mapping["functions"][n][0] < cursor+len(part)]
-        order.extend(sorted(local, key=lambda n: by_address[n]))
+        fixed = set(mapping.get("pinned", ()))
+        movable = iter(sorted((n for n in local if n not in fixed), key=lambda n: by_address[n]))
+        order.extend(n if n in fixed else next(movable) for n in local)
         cursor += len(part) + len(project_layout.SEPARATOR.encode())
     ordered, remapped = splice(raw, mapping, {}, order)
     if slots != order:
@@ -191,7 +380,7 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile):
             )
     if style:
         flag = "--hash-style=" + ("both" if "," in style else style)
-        if profile["kind"] in ("native", "oci") and profile.get(
+        if profile["kind"] in ("native", "sysroot", "oci") and profile.get(
             "linkDriver", "ld" not in profile
         ):
             flag = "-Wl," + flag
@@ -216,7 +405,7 @@ def repair_round(runner, state):
     raw = project_layout.draft(prior)
     profile = state["profile"]
     built = read_json(prior / "toolchain.json")
-    config = dict(flags=built["selectedFlags"], ldflags=built.get("ldflags", []))
+    config = dict(flags=built["selectedFlags"], ldflags=built.get("ldflags", []), layout=built.get("layout", {}))
     original = work / "original.so"
     libraries = runner.library_dir(prior)
     linked = read_json(prior / "linked.json")
@@ -239,13 +428,24 @@ def repair_round(runner, state):
                 language,
                 state.get("framePointer", False),
                 linked,
-                dict(profile, ldflags=options["ldflags"]),
+                dict(profile, ldflags=options["ldflags"], layout=options.get("layout", {})),
                 options["flags"],
                 libraries,
                 info["dependencies"],
             )
             if target is not None:
-                logs = runner.build_files(*args, stage="object", project=project)
+                target_object = None
+                owner = owners.get(int(rows[target]["address"], 16))
+                if owner and len(project) > 1:
+                    target_object = owner["object"]
+                    for tu in project:
+                        obj = tu["object"]
+                        if obj != target_object:
+                            shutil.copyfile(prior / obj, folder / obj)
+                            depfile = Path(obj).with_suffix(".d")
+                            if (prior / depfile).is_file():
+                                shutil.copyfile(prior / depfile, folder / depfile)
+                logs = runner.build_files(*args, stage="object", project=project, target_object=target_object)
                 if logs[-1]["code"]:
                     return None, logs[-1]["stderr"][-1800:]
                 objects = obj_verify.probe(original, folder / "candidate.o", units, frozen | {target})
@@ -267,6 +467,9 @@ def repair_round(runner, state):
                 units,
                 object_path=folder / "candidate.o",
             )
+            if report["exact"]:
+                from elf_verify import load_data_checks
+                report["dataChecks"] = load_data_checks(original, folder / "candidate.so")
             return report, ""
 
     def acceptable(report, names):
@@ -326,7 +529,7 @@ def repair_round(runner, state):
             summary = None
             try:
                 fragment = source_batches.definition(
-                    safe_source(fragment, language=lang), evidence[name]["name"], lang, set()
+                    safe_source(fragment, language=lang, **project_layout.source_policy(project)), evidence[name]["name"], lang, set()
                 ).encode()
                 fingerprint = sha256(fragment).hexdigest()
                 if fingerprint in known:
@@ -363,6 +566,17 @@ def repair_round(runner, state):
 
     source, mapped, options = raw, mapping, config
     calls, accepted = {}, {}
+    binding_selected = False
+    if state["diagnosis"]["action"] == "repair-functions" and project:
+        for hypothesis, trial, settings in layout_align.trials(
+                raw, config, original, prior / "candidate.so", profile, project, before_body_repair=True):
+            if any(prefix + hypothesis in tried_layout for prefix in ("对象试编 ", "绑定试编 ")):
+                continue
+            tried_layout.append("对象试编 " + hypothesis)
+            report, _ = measure(trial,settings)
+            if acceptable(report,[]) and rank(report,report["exact"]) > rank(previous,previous["exact"]):
+                source,options,binding_selected = trial,settings,True
+                break
     if state["diagnosis"]["action"] == "repair-layout":
         for hypothesis, trial, trial_map, settings in layout_variants(
             raw, mapping, config, units, original, prior / "candidate.so", profile
@@ -385,7 +599,7 @@ def repair_round(runner, state):
                 layoutTrials=tried_layout,
                 reason="布局候选已复编，剩余差异见逐地址账本",
             ), dict(layoutTrials=tried_layout)
-    else:
+    elif not binding_selected:
         if os.environ.get("SO2SRC_SOURCE_MODE") == "evidence":
             return dict(status="partial", halt=True, reason="已用尽离线源码证据"), {}
         names = [
@@ -393,25 +607,34 @@ def repair_round(runner, state):
             for n in selected
             if n in mapping["functions"] and n in evidence and n not in frozen
         ]
-        if not names:
+        startup = [n for n in selected if n in evidence and n not in frozen and
+                   evidence[n]["name"].startswith("_GLOBAL__sub_I_") and
+                   int(rows[n]["address"],16) in owners and (work / "init-evidence.json").is_file()]
+        if not names and not startup:
             return (
                 dict(
                     status="partial", halt=True, reason="待修定义没有可验证的源码范围"
                 ),
                 {},
             )
-        try:
-            with ThreadPoolExecutor(max_workers=min(4, len(names))) as pool:
-                for name, (best, failures, call) in zip(
-                    names, pool.map(repair, names), strict=True
-                ):
-                    rounds[name] = rounds.get(name, 0) + 1
-                    history.setdefault(name, []).extend(failures)
-                    calls[name] = call
-                    if best:
-                        accepted[name] = best
-        except model_agent.CodexUnavailable as exc:
-            return dict(status="partial", halt=True, reason=str(exc)), dict(calls=calls)
+        unavailable = {}
+        with ThreadPoolExecutor(max_workers=max(1, min(4, len(names)))) as pool:
+            futures = {name: pool.submit(repair, name) for name in names}
+            for name, future in futures.items():
+                rounds[name] = rounds.get(name, 0) + 1
+                try:
+                    best, failures, call = future.result()
+                except model_agent.CodexUnavailable as exc:
+                    # A failed request must not discard other measured edits.
+                    unavailable[name] = str(exc)
+                    calls[name] = dict(error=str(exc))
+                    continue
+                history.setdefault(name, []).extend(failures)
+                calls[name] = call
+                if best:
+                    accepted[name] = best
+        if unavailable and len(unavailable) == len(names) and not startup:
+            return dict(status="partial", halt=True, reason=next(iter(unavailable.values()))), dict(calls=calls)
         edits = {n: v[0] for n, v in accepted.items()}
         source, mapped = splice(raw, mapping, edits)
         if len(edits) > 1:
@@ -452,6 +675,41 @@ def repair_round(runner, state):
                         )
                 source, mapped = splice(raw, mapping, merged)
 
+        if not accepted and startup:
+            name = startup[0]
+            unit = owners[int(rows[name]["address"], 16)]
+            rounds[name] = rounds.get(name, 0) + 1
+            try:
+                candidate = initializer_preamble(
+                    work,
+                    prior,
+                    project,
+                    unit,
+                    raw,
+                    mapping,
+                    evidence[name]["name"],
+                    initializer_difference(rows[name]),
+                    history.get(name, []),
+                )
+                if candidate:
+                    trial, offsets, calls[name] = candidate
+                    report, error = measure(trial, config, target=name)
+                    if acceptable(report, [name]):
+                        source, mapped = trial, offsets
+                        accepted[name] = (None, "按原库初始化账本修复静态对象定义和顺序")
+                    else:
+                        history.setdefault(name, []).append(
+                            dict(
+                                attempt=turn,
+                                stage="initializer",
+                                code_sha256=sha256(trial).hexdigest(),
+                                resulting_diff_summary=error or "未改善",
+                            )
+                        )
+            except (ValueError, model_agent.CodexUnavailable) as exc:
+                history.setdefault(name, []).append(
+                    dict(attempt=turn, stage="initializer", error=str(exc), code_sha256=None)
+                )
     project_layout.materialize(out, source.decode(), project)
     write_json(out / "source-map.json", mapped)
     write_json(out / "units.json", read_json(prior / "units.json"))

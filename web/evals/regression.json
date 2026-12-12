@@ -13,12 +13,11 @@
     {
       "path": "../../935553.probe.files/vast/lib/liborion_cpp_flash_modules_address_agent.so",
       "sha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
-      "group": "specialized",
+      "group": "development",
       "tags": [
         "C++",
         "DT_NEEDED"
-      ],
-      "recipe": "flash"
+      ]
     },
     {
       "path": "../static/sample/original.so",
@@ -26,6 +25,16 @@
       "group": "development",
       "tags": [
         "C"
+      ]
+    },
+    {
+      "path": "../../935553.probe.files/vast/lib/liborion_cpp_stripe.so",
+      "sha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "group": "development",
+      "tags": [
+        "C++",
+        "DT_NEEDED",
+        "global initializer"
       ]
     }
   ]

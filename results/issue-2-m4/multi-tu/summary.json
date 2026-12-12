@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "groups": {
+    "development": {
+      "libraries": 2,
+      "passed": 2,
+      "passRate": 1.0,
+      "matchedBytes": 102,
+      "originalBytes": 102,
+      "byteCoverage": 1.0,
+      "seconds": 0.882
+    }
+  },
+  "tags": {
+    "development": {
+      "C": {
+        "libraries": 2,
+        "passed": 2,
+        "passRate": 1.0,
+        "matchedBytes": 102,
+        "originalBytes": 102,
+        "byteCoverage": 1.0,
+        "seconds": 0.882
+      },
+      "C++": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 64,
+        "originalBytes": 64,
+        "byteCoverage": 1.0,
+        "seconds": 0.436
+      },
+      "DWARF": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 64,
+        "originalBytes": 64,
+        "byteCoverage": 1.0,
+        "seconds": 0.436
+      },
+      "cross-TU call": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 64,
+        "originalBytes": 64,
+        "byteCoverage": 1.0,
+        "seconds": 0.436
+      },
+      "inferred translation units": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 38,
+        "originalBytes": 38,
+        "byteCoverage": 1.0,
+        "seconds": 0.446
+      },
+      "no unwind": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 38,
+        "originalBytes": 38,
+        "byteCoverage": 1.0,
+        "seconds": 0.446
+      },
+      "recursive function discovery": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 38,
+        "originalBytes": 38,
+        "byteCoverage": 1.0,
+        "seconds": 0.446
+      },
+      "stripped": {
+        "libraries": 1,
+        "passed": 1,
+        "passRate": 1.0,
+        "matchedBytes": 38,
+        "originalBytes": 38,
+        "byteCoverage": 1.0,
+        "seconds": 0.446
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "libpair.so",
+      "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C",
+        "C++",
+        "cross-TU call",
+        "DWARF"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 64,
+      "originalBytes": 64,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 301,
+        "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+      },
+      "independentExact": true,
+      "seconds": 0.436,
+      "directory": "libpair.so-72443b3331c6"
+    },
+    {
+      "name": "libbranch.so",
+      "inputSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+      "group": "development",
+      "recipe": "generic",
+      "tags": [
+        "C",
+        "stripped",
+        "no unwind",
+        "recursive function discovery",
+        "inferred translation units"
+      ],
+      "workerStatus": "passed",
+      "status": "passed",
+      "matchedBytes": 38,
+      "originalBytes": 38,
+      "reason": "隔离源码复建通过",
+      "rebuild": {
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 7,
+        "verifiedDependencies": 301,
+        "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+      },
+      "independentExact": true,
+      "seconds": 0.446,
+      "directory": "libbranch.so-f801ad2d4d79"
+    }
+  ],
+  "regressions": []
+}

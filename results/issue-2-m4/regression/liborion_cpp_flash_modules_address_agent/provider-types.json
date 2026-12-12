@@ -1,0 +1,403 @@
+[
+  {
+    "rtti": "_ZTI25FlashModulesAddressServer",
+    "derived": {
+      "name": "FlashModulesAddressAgent",
+      "size": 80,
+      "bases": [
+        {
+          "type": "FlashModulesAddressServer",
+          "offset": 0
+        }
+      ],
+      "fields": [
+        {
+          "name": "_a_module_set_event",
+          "type": "P::FiberSync::Event",
+          "offset": 32
+        },
+        {
+          "name": "_a_module",
+          "type": "P::VMsg::ModuleAddress",
+          "offset": 40
+        },
+        {
+          "name": "_f_module_set_event",
+          "type": "P::FiberSync::Event",
+          "offset": 48
+        },
+        {
+          "name": "_f_module",
+          "type": "P::VMsg::ModuleAddress",
+          "offset": 56
+        },
+        {
+          "name": "_s_module_set_event",
+          "type": "P::FiberSync::Event",
+          "offset": 64
+        },
+        {
+          "name": "_s_module",
+          "type": "P::VMsg::ModuleAddress",
+          "offset": 72
+        }
+      ],
+      "methods": [
+        {
+          "name": "init",
+          "linkage": "_ZN24FlashModulesAddressAgent4initEhN1P8ModuleIdENS0_12FiberGroupIdE",
+          "returns": "void",
+          "virtual": 0,
+          "slotExpression": null,
+          "parameters": [
+            "FlashModulesAddressAgent *",
+            "P::SiloId",
+            "P::ModuleId",
+            "P::FiberGroupId"
+          ]
+        },
+        {
+          "name": "get_a_module",
+          "linkage": "_ZN24FlashModulesAddressAgent12get_a_moduleEv",
+          "returns": "P::VMsg::ModuleAddress",
+          "virtual": 0,
+          "slotExpression": null,
+          "parameters": [
+            "FlashModulesAddressAgent *"
+          ]
+        },
+        {
+          "name": "get_f_module",
+          "linkage": "_ZN24FlashModulesAddressAgent12get_f_moduleEv",
+          "returns": "P::VMsg::ModuleAddress",
+          "virtual": 0,
+          "slotExpression": null,
+          "parameters": [
+            "FlashModulesAddressAgent *"
+          ]
+        },
+        {
+          "name": "get_s_module",
+          "linkage": "_ZN24FlashModulesAddressAgent12get_s_moduleEv",
+          "returns": "P::VMsg::ModuleAddress",
+          "virtual": 0,
+          "slotExpression": null,
+          "parameters": [
+            "FlashModulesAddressAgent *"
+          ]
+        },
+        {
+          "name": "try_get_s_module",
+          "linkage": "_ZN24FlashModulesAddressAgent16try_get_s_moduleEPN1P4VMsg13ModuleAddressE",
+          "returns": "bool",
+          "virtual": 0,
+          "slotExpression": null,
+          "parameters": [
+            "FlashModulesAddressAgent *",
+            "P::VMsg::ModuleAddress *"
+          ]
+        },
+        {
+          "name": "assign_module",
+          "linkage": "_ZN24FlashModulesAddressAgent13assign_moduleEPN18AssignModuleParams10RootReaderEPN1P6VProto5Empty11RootBuilderE",
+          "returns": "void",
+          "virtual": 1,
+          "slotExpression": [
+            16,
+            6
+          ],
+          "parameters": [
+            "FlashModulesAddressAgent *",
+            "AssignModuleParams::RootReader *",
+            "P::VProto::Empty::RootBuilder *"
+          ]
+        },
+        {
+          "name": "~FlashModulesAddressAgent",
+          "linkage": "",
+          "returns": "void",
+          "virtual": 1,
+          "slotExpression": [
+            16,
+            0
+          ],
+          "parameters": [
+            "FlashModulesAddressAgent *"
+          ]
+        }
+      ]
+    },
+    "providers": [
+      "liborion_cpp.so"
+    ],
+    "definitions": [
+      {
+        "name": "FlashModulesAddressServer",
+        "size": 32,
+        "bases": [
+          {
+            "type": "P::VMsg::RpcServer",
+            "offset": 0
+          }
+        ],
+        "fields": [
+          {
+            "name": "_default_fiber_group",
+            "type": "P::FiberGroupId",
+            "offset": 16
+          },
+          {
+            "name": "_n_active_requests",
+            "type": "uint64_t",
+            "offset": 24
+          }
+        ],
+        "methods": [
+          {
+            "name": "register_server",
+            "linkage": "_ZN25FlashModulesAddressServer15register_serverEhN1P8ModuleIdENS0_12FiberGroupIdEb",
+            "returns": "void",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "FlashModulesAddressServer *",
+              "P::SiloId",
+              "P::ModuleId",
+              "P::FiberGroupId",
+              "bool"
+            ]
+          },
+          {
+            "name": "has_op",
+            "linkage": "_ZN25FlashModulesAddressServer6has_opEh",
+            "returns": "bool",
+            "virtual": 1,
+            "slotExpression": [
+              16,
+              3
+            ],
+            "parameters": [
+              "FlashModulesAddressServer *",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "get_server_id",
+            "linkage": "_ZN25FlashModulesAddressServer13get_server_idEv",
+            "returns": "P::VMsg::RpcServerId",
+            "virtual": 1,
+            "slotExpression": [
+              16,
+              2
+            ],
+            "parameters": [
+              "FlashModulesAddressServer *"
+            ]
+          },
+          {
+            "name": "get_op_fiber_group",
+            "linkage": "_ZN25FlashModulesAddressServer18get_op_fiber_groupEh",
+            "returns": "P::FiberGroupId",
+            "virtual": 1,
+            "slotExpression": [
+              16,
+              4
+            ],
+            "parameters": [
+              "FlashModulesAddressServer *",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "op_to_str",
+            "linkage": "_ZN25FlashModulesAddressServer9op_to_strEh",
+            "returns": "char const *",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "op_to_str_safe",
+            "linkage": "_ZN25FlashModulesAddressServer14op_to_str_safeEh",
+            "returns": "char const *",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "run_op",
+            "linkage": "_ZN25FlashModulesAddressServer6run_opEhPvjS0_Pj",
+            "returns": "void",
+            "virtual": 1,
+            "slotExpression": [
+              16,
+              5
+            ],
+            "parameters": [
+              "FlashModulesAddressServer *",
+              "uint8_t",
+              "void *",
+              "uint32_t",
+              "void *",
+              "uint32_t *"
+            ]
+          },
+          {
+            "name": "assign_module",
+            "linkage": "_ZN25FlashModulesAddressServer13assign_moduleEPN18AssignModuleParams10RootReaderEPN1P6VProto5Empty11RootBuilderE",
+            "returns": "void",
+            "virtual": 2,
+            "slotExpression": [
+              16,
+              6
+            ],
+            "parameters": [
+              "FlashModulesAddressServer *",
+              "AssignModuleParams::RootReader *",
+              "P::VProto::Empty::RootBuilder *"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "P::VMsg::RpcServer",
+        "size": 16,
+        "bases": [],
+        "fields": [
+          {
+            "name": "_vptr$RpcServer",
+            "type": "__vtbl_ptr_type *",
+            "offset": 0
+          },
+          {
+            "name": "_should_serve_op_func",
+            "type": "P::VMsg::should_serve_op_func_t",
+            "offset": 8
+          }
+        ],
+        "methods": [
+          {
+            "name": "~RpcServer",
+            "linkage": "",
+            "returns": "void",
+            "virtual": 1,
+            "slotExpression": [
+              16,
+              0
+            ],
+            "parameters": [
+              "P::VMsg::RpcServer *"
+            ]
+          },
+          {
+            "name": "get_server_id",
+            "linkage": "_ZN1P4VMsg9RpcServer13get_server_idEv",
+            "returns": "P::VMsg::RpcServerId",
+            "virtual": 2,
+            "slotExpression": [
+              16,
+              2
+            ],
+            "parameters": [
+              "P::VMsg::RpcServer *"
+            ]
+          },
+          {
+            "name": "has_op",
+            "linkage": "_ZN1P4VMsg9RpcServer6has_opEh",
+            "returns": "bool",
+            "virtual": 2,
+            "slotExpression": [
+              16,
+              3
+            ],
+            "parameters": [
+              "P::VMsg::RpcServer *",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "get_op_fiber_group",
+            "linkage": "_ZN1P4VMsg9RpcServer18get_op_fiber_groupEh",
+            "returns": "P::FiberGroupId",
+            "virtual": 2,
+            "slotExpression": [
+              16,
+              4
+            ],
+            "parameters": [
+              "P::VMsg::RpcServer *",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "run_op",
+            "linkage": "_ZN1P4VMsg9RpcServer6run_opEhPvjS2_Pj",
+            "returns": "void",
+            "virtual": 2,
+            "slotExpression": [
+              16,
+              5
+            ],
+            "parameters": [
+              "P::VMsg::RpcServer *",
+              "uint8_t",
+              "void *",
+              "uint32_t",
+              "void *",
+              "uint32_t *"
+            ]
+          },
+          {
+            "name": "should_serve_op",
+            "linkage": "_ZN1P4VMsg9RpcServer15should_serve_opEh",
+            "returns": "bool",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "P::VMsg::RpcServer *",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "set_should_serve_op_callback",
+            "linkage": "_ZN1P4VMsg9RpcServer28set_should_serve_op_callbackEPFbPvhE",
+            "returns": "void",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "P::VMsg::RpcServer *",
+              "P::VMsg::should_serve_op_func_t"
+            ]
+          },
+          {
+            "name": "op_to_str",
+            "linkage": "_ZN1P4VMsg9RpcServer9op_to_strENS0_11RpcServerIdEh",
+            "returns": "char const *",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "P::VMsg::RpcServerId",
+              "uint8_t"
+            ]
+          },
+          {
+            "name": "op_to_str_safe",
+            "linkage": "_ZN1P4VMsg9RpcServer14op_to_str_safeENS0_11RpcServerIdEh",
+            "returns": "char const *",
+            "virtual": 0,
+            "slotExpression": null,
+            "parameters": [
+              "P::VMsg::RpcServerId",
+              "uint8_t"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

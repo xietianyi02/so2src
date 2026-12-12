@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 import ziglang
+import blink_toolchain
 
 ZIG = Path(ziglang.__file__).with_name("zig")
 HOST = {"name": "host-clang-lld", "kind": "host"}
@@ -115,6 +116,8 @@ def select(info):
             key, profile = matches[0]
             profile = dict(profile, name=key)
             route = "elf-fingerprint"
+        elif historical := blink_toolchain.discover(info, default_data()):
+            profile, route = historical, historical["route"]
         elif gcc := native_gcc(evidence, info):
             profile, route = gcc, gcc["route"]
         else:
@@ -141,7 +144,7 @@ def select(info):
     if language not in ("c", "c++"):
         raise ValueError("工具链语言必须为 c 或 c++")
     profile = dict(profile, route=route)
-    if language == "c++" and profile["kind"] in ("native", "oci"):
+    if language == "c++" and profile["kind"] in ("native", "sysroot", "oci"):
         cc = profile.get("cc", "gcc")
         driver = profile.get("cxx") or re.sub(r"gcc(?=(-[0-9.]+)?$)", "g++", cc)
         if profile["kind"] == "oci" or shutil.which(driver):
@@ -159,13 +162,18 @@ def select(info):
         if expected_id and expected_id != ident:
             raise ValueError("OCI 镜像与原始构建记录不一致")
         profile.update(imageId=ident)
-    elif profile["kind"] == "native":
+    elif profile["kind"] in ("native", "sysroot"):
         cc = shutil.which(profile["cc"])
         if not cc:
             raise ValueError("找不到登记的编译器 " + profile["cc"])
         triple = version([cc, "-dumpmachine"])
         if not re.match(r"x86_64-(?:[\w]+-)?linux-(?:gnu|musl)$", triple):
             raise ValueError("原生工具链需要以 x86-64 Linux 为目标")
+        if profile["kind"] == "sysroot":
+            root = os.environ.get("SO2SRC_SYSROOT") or profile.get("sysroot") or version([cc, "-print-sysroot"])
+            if not root or not Path(root).is_absolute() or not Path(root).is_dir():
+                raise ValueError("sysroot 工具链需要已安装的目标系统根目录")
+            profile["sysroot"] = str(Path(root).resolve())
         driver = profile.get("linkDriver", "ld" not in profile)
         ld = profile.get("ld") or (
             cc if driver else version([cc, "-print-prog-name=ld"])
@@ -176,6 +184,8 @@ def select(info):
             compiler=version([cc, "--version"]),
             linkDriver=driver,
         )
+    elif profile["kind"] == "blink":
+        pass
     elif profile["kind"] == "host":
         for key in ("compiler", "linker"):
             expected = record.get(key)
@@ -197,7 +207,7 @@ def select(info):
     if info.get("hasUnwindSection") is False and any(u.get("origin") == "control-flow" for u in info.get("units", ())):
         common.extend(["-fno-asynchronous-unwind-tables", "-fno-unwind-tables"])
     flags = record.get("cflags", profile.get("cflags", common))
-    link = record.get("ldflags", profile.get("ldflags", []))
+    link = record.get("ldflags", profile.get("ldflags", info.get("observedLinkOptions", []) if profile["kind"] == "blink" else []))
     if not all(
         isinstance(v, list) and all(isinstance(f, str) for f in v)
         for v in (flags, link)

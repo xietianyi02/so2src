@@ -168,7 +168,9 @@ def inspect(path):
         # Trace sized roots for calls to hidden functions. Zero-sized CRT helpers
         # are already produced by the toolchain and indexed by runtime_units().
         cfg_roots = {a: v for a, v in unsized.items() if not elf.get_section_by_name(".init") or not v[1]}
-        discover(elf, text, functions, cfg_roots)
+        crt = [(u["address"], u["address"] + u["size"]) for u in runtime_units(path)
+               if u["name"] in ("frame_dummy", "__do_global_dtors_aux", "register_tm_clones", "deregister_tm_clones")]
+        discover(elf, text, functions, cfg_roots, crt)
         comments = elf.get_section_by_name(".comment")
         switches = elf.get_section_by_name(".GCC.command.line")
         versions = elf.get_section_by_name(".gnu.version_r")
@@ -197,8 +199,13 @@ def inspect(path):
                 f"{i.address:#x}  {i.mnemonic} {i.op_str}"
                 for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(raw, unit["address"])
             )
+        plan = project_layout.infer(elf, dwarf, units, "c++" if cxx else "c")
+        if plan:
+            plan[0]["dataSections"] = sorted({s.name for s in elf.iter_sections() if s["sh_flags"] & 6 == 2})
+        from layout_align import dynamic_options
         return dict(
-            translationUnits=project_layout.infer(elf, dwarf, units, "c++" if cxx else "c"),
+            observedLinkOptions=dynamic_options(elf),
+            translationUnits=plan,
             soname=name,
             usesCRT=elf.get_section_by_name(".init") is not None,
             hasUnwindSection=elf.get_section_by_name(".eh_frame") is not None,
@@ -582,7 +589,10 @@ def compare_units(original, candidate, units, object_symbols=None):
 
 
 def compare_with_functions(original, candidate, source_units, ledger=None, object_path=None):
+    from layout_align import binding_differences
+
     report = compare(original, candidate, ledger)
+    report["bindingDifferences"] = binding_differences(original, candidate)
     objects, symbols = {}, {}
     if object_path and (object_path.is_file() or (object_path.name == "candidate.o" and (object_path.parent / "project.json").exists())):
         import obj_verify
@@ -653,6 +663,12 @@ def dynamic_contract(path):
             for lib, auxiliaries in need.iter_versions():
                 for aux in auxiliaries:
                     ids[aux["vna_other"]] = lib.name + "@" + aux.name
+        definitions = elf.get_section_by_name(".gnu.version_d")
+        version_names, version_parents = {}, {}
+        for ver, aux in definitions.iter_versions() if definitions else ():
+            name, *parents = [a.name for a in aux]
+            version_names[ver["vd_ndx"]] = name
+            version_parents[name] = parents
         imports = []
         exports = []
         if syms:
@@ -661,6 +677,8 @@ def dynamic_contract(path):
                     continue
                 k = versions.get_symbol(i)["ndx"] if versions else None
                 vs = ids.get(k & 0x7FFF if isinstance(k, int) else k, "")
+                if s["st_shndx"] != "SHN_UNDEF" and isinstance(k,int) and k & 0x7fff in version_names:
+                    vs = ("@" if k & 0x8000 else "@@") + version_names[k & 0x7fff]
                 row = "|".join(
                     (s.name, s["st_info"]["bind"], s["st_other"]["visibility"], vs)
                 )
@@ -670,6 +688,7 @@ def dynamic_contract(path):
             soname=[t.soname for t in dyn.iter_tags("DT_SONAME")] if dyn else [],
             imports=sorted(imports),
             exports=sorted(exports),
+            versionDefinitions=version_parents,
         )
 
 

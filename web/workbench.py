@@ -37,6 +37,9 @@ def metadata(path):
         return dict(arch=elf.get_machine_arch(), bits=elf.elfclass, kind=elf["e_type"])
 
 
+import batch_dependencies
+
+
 class Workspace:
     def __init__(self, directory, data):
         self.label = "/".join(directory.resolve().parts[-2:])
@@ -182,7 +185,10 @@ class Workspace:
         return batch
 
     def enqueue(self, db, key):
-        self.store.enqueue(db, key, {l["id"]: l["name"] for l in self.library.entries})
+        names = {item["id"]: item["name"] for item in self.library.entries}
+        members = [r[0] for r in db.execute("SELECT lib FROM members WHERE batch=?", (key,))]
+        inputs = {lib: (self.library.paths[lib], names[lib]) for lib in members}
+        self.store.enqueue(db, key, names, batch_dependencies.edges(inputs))
 
 
 class Handler(AtlasHandler):

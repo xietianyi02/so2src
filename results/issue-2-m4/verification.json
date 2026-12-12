@@ -1,0 +1,2018 @@
+{
+  "baseCommit": "631c16c",
+  "unitTests": {
+    "total": 94,
+    "passed": 94,
+    "failed": 0,
+    "skipped": 0
+  },
+  "testScope": "final-unit.log 是较早的全量实跑。local-unit.log 是新增回归后的本地复跑，未包含需要新一轮外部模型调用的 test_end_to_end_corpus_against_first_blind_run。",
+  "offlineSubset": {
+    "total": 114,
+    "passed": 114,
+    "failed": 0,
+    "skipped": 0
+  },
+  "stageA": {
+    "total": 79,
+    "passed": 79,
+    "failed": 0,
+    "skipped": 0
+  },
+  "provenance": {
+    "regression": "原四库批次从断点恢复，保留当时结果。",
+    "flash-first-run": "单库在线还原，未使用后续新增的布局修复。",
+    "flash_modules_address_agent": "复用单库第一轮模型初稿，重新生成 DWARF 头，通用 Runner 本地自动逐轮修复、清洁复建，随后 harness 再次重编和独立终审。",
+    "stripe-bindings": "从四库批次选出的第八轮源码继续本地试编，修正弱符号的绑定并分离函数节。",
+    "stripe": "基于第十一轮的通用候选，按初始化证据恢复聚合位域动态写入与条件选择。",
+    "stripe-function-repair": "由第十一轮候选另行启用 C++ 成员范围定位与一轮函数修复。",
+    "stripe-merged": "以函数修复分支为起点，使用最新的初始化修复再次进行通用试编。",
+    "stripe-followup": "由第十四轮通用候选继续修复两个未匹配函数，沿用上一轮模型被拒绝的编辑记录。"
+  },
+  "suites": {
+    "holdout": [
+      {
+        "name": "libquartz_word.so",
+        "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+        "status": "passed",
+        "matchedBytes": 39,
+        "originalBytes": 39,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 5,
+          "verifiedDependencies": 301,
+          "sha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "holdout/libquartz_word",
+        "matchedInstructions": 11,
+        "originalInstructions": 11,
+        "sourceFunctions": 3,
+        "objectExact": 3,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 0,
+          "candidateRelocations": 0,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      },
+      {
+        "name": "libsealed_leaf.so",
+        "inputSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+        "status": "passed",
+        "matchedBytes": 7,
+        "originalBytes": 7,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 5,
+          "verifiedDependencies": 301,
+          "sha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "holdout/libsealed_leaf",
+        "matchedInstructions": 3,
+        "originalInstructions": 3,
+        "sourceFunctions": 1,
+        "objectExact": 1,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 0,
+          "candidateRelocations": 0,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      },
+      {
+        "name": "libmeter_client.so",
+        "inputSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+        "status": "passed",
+        "matchedBytes": 48,
+        "originalBytes": 48,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 5,
+          "verifiedDependencies": 302,
+          "sha256": "9acdd63e4e525d9c8593daf6c8e6ac78726a1e6683fda4d2acba4003e1129323"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "holdout/libmeter_client",
+        "matchedInstructions": 11,
+        "originalInstructions": 11,
+        "sourceFunctions": 1,
+        "objectExact": 1,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".got.plt": true,
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 1,
+          "candidateRelocations": 1,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      }
+    ],
+    "medium": [
+      {
+        "name": "libstream_io.so",
+        "inputSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+        "status": "passed",
+        "matchedBytes": 1249,
+        "originalBytes": 1249,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 5,
+          "verifiedDependencies": 45,
+          "sha256": "b2599cb93eb8a98cc863e5a61d5fde39de7a8166f59a6f721c7c530ac6baccda"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "medium/libstream_io",
+        "matchedInstructions": 287,
+        "originalInstructions": 287,
+        "sourceFunctions": 16,
+        "objectExact": 16,
+        "selectedAttempt": 2,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": true,
+            ".data": true,
+            ".data.rel.ro": true,
+            ".eh_frame": true,
+            ".eh_frame_hdr": true,
+            ".fini_array": true,
+            ".got": true,
+            ".got.plt": true,
+            ".init_array": true,
+            ".note.gnu.build-id": true,
+            ".note.gnu.property": true,
+            ".rodata": true
+          },
+          "buildIdEqual": false,
+          "originalBuildIds": [
+            "fa7fb52b342a561f7da27c8d6573df0fefd34cb8"
+          ],
+          "candidateBuildIds": [
+            "3909807a991dd462f91bddf7646fd8c868d438af"
+          ],
+          "relocationsEqual": true,
+          "originalRelocations": 22,
+          "candidateRelocations": 22,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      }
+    ],
+    "multi-tu": [
+      {
+        "name": "libpair.so",
+        "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+        "status": "passed",
+        "matchedBytes": 64,
+        "originalBytes": 64,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 301,
+          "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "multi-tu/libpair",
+        "matchedInstructions": 25,
+        "originalInstructions": 25,
+        "sourceFunctions": 2,
+        "objectExact": 2,
+        "selectedAttempt": 2,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".got.plt": true,
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 1,
+          "candidateRelocations": 1,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      },
+      {
+        "name": "libbranch.so",
+        "inputSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+        "status": "passed",
+        "matchedBytes": 38,
+        "originalBytes": 38,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 301,
+          "sha256": "1c1e99909a39b0bfc7fbabf33007ff42d6d87d5174c94790af18da1c3e909a5c"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "multi-tu/libbranch",
+        "matchedInstructions": 21,
+        "originalInstructions": 21,
+        "sourceFunctions": 3,
+        "objectExact": 3,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 0,
+          "candidateRelocations": 0,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": []
+      }
+    ],
+    "complex-cpp": [
+      {
+        "name": "libnotes.so",
+        "inputSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+        "status": "passed",
+        "matchedBytes": 192,
+        "originalBytes": 192,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 301,
+          "sha256": "9befabea0e44f7d1f4dab69711b16e36f169fed072b2f16ca1268148f74d50ac"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "complex-cpp/libnotes",
+        "matchedInstructions": 59,
+        "originalInstructions": 59,
+        "sourceFunctions": 5,
+        "objectExact": 4,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": true,
+            ".data.rel.ro": true,
+            ".eh_frame": true,
+            ".got": true,
+            ".got.plt": true,
+            ".init_array": true,
+            ".relro_padding": true,
+            ".rodata": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 14,
+          "candidateRelocations": 14,
+          "compatible": true
+        },
+        "bindingDifferences": null,
+        "remaining": [
+          {
+            "name": "_GLOBAL__sub_I_index.cpp",
+            "originalBytes": 74,
+            "candidateBytes": 74,
+            "matchedObjectBytes": 53
+          }
+        ]
+      }
+    ],
+    "regression": [
+      {
+        "name": "libmock_cpp_data_provider.so",
+        "inputSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 24000,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 24,
+          "sha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb"
+        },
+        "reason": "部分静态初始化定义已复建 · ValueError · Tree-sitter c++ 第 8 行第 40 列 ERROR · (reinterpret_cast<PoolCall *>(this)->*init_pool)(\"data_p_mock_mem_pool\", count, size, 64, false, false, false, false, Config{false, 1}, false, nullptr);",
+        "recipe": "generic",
+        "archiveDirectory": "regression/libmock_cpp_data_provider",
+        "matchedInstructions": 0,
+        "originalInstructions": 5580,
+        "sourceFunctions": 45,
+        "objectExact": 0,
+        "selectedAttempt": 2,
+        "abiEqual": false,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_mock_cpp_data_provider": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 235,
+          "candidateRelocations": 12,
+          "compatible": false
+        },
+        "bindingDifferences": {
+          "_Unwind_Resume": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZN1P12PanicGlobals7get_msgEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P19get_clock_time_nanoEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P24name_marker_cmp_infinityEPKNS_10NameMarkerES2_": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P4GUIDC1EPKc": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P4Pool4initEPKcjmmbbbbNS_9IndexPool23AllocFailureTraceConfigEbPh": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P4Pool7destroyEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P4PoolD1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool16address_to_indexEPv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool16index_to_addressEj": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool4freeEPv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool4initEPKcjjmb": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool5allocEj": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPool7destroyEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5IPoolD1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace19register_traceinfosEPNS0_18TraceInfoInSectionES2_": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace25register_traceinfos_afterEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7DBuffer5writeEPvtS2_t": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter11NULL_STRINGE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter12record_startEPNS0_9TraceInfoENS0_8SeverityE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter20after_emitter_chosenEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter21choose_global_emitterEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter27trace_emit_truncated_stringEPKcm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter4lockEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace7Emitter6unlockEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P8BuffPool37block_overhead_size_without_alignmentEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN2DR3CBT12FlashBlockId17init_from_addressEN6Layout12AddressTokenE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN6EStore10QuotaTokenC1EPKNS0_7ElementEh": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN6EStore20ElementCacheVerifierC1Ejm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN7Globals16error_injectionsE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN7Globals21internal_error_injectEN1P22ErrorInjectionLocationE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNK6Layout8LAddress18use_sharded_offsetEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNKSt5ctypeIcE13_M_widen_initEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNKSt8__detail20_Prime_rehash_policy11_M_next_bktEm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNKSt8__detail20_Prime_rehash_policy14_M_need_rehashEmmm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSo3putEc": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSo5flushEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSo9_M_insertImEERSoT_": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEi": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEj": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEl": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSt8ios_base4InitC1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSt8ios_base4InitD1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSt9basic_iosIcSt11char_traitsIcEE5clearESt12_Ios_Iostate": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZSt16__ostream_insertIcSt11char_traitsIcEERSt13basic_ostreamIT_T0_ES6_PKS3_l": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZSt16__throw_bad_castv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZSt17__throw_bad_allocv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZSt4cout": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZSt9terminatev": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZTHN1P5Trace7Emitter12_record_dataE": {
+            "original": [
+              "got",
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZTHN1P5Trace7Emitter7_recordE": {
+            "original": [
+              "got",
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZTVN1P11PoolMetricsE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZTVN1P4PoolE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZTVN1P5IPoolE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZTVN1P9IndexPoolE": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZdlPv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_Znwm": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "__cxa_atexit": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "__cxa_begin_catch": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "__cxa_end_catch": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "__cxa_rethrow": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "close": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "ftruncate": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "getenv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "memcpy": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "memset": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "mmap": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "munmap": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "open": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "pread": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "pwrite": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "snprintf": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "strlen": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "strnlen": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "sysconf": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "unlink": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          }
+        },
+        "remaining": [
+          {
+            "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+            "originalBytes": 25,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+            "originalBytes": 11,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider4initEPNS0_9CBTWBRepoEN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEPNS_14DModuleShardMdEPNS4_9FiberSync8LockPoolINSA_6RWLockEN6Layout8LAddressEXadL_Z18MurmurHash3_x86_32EEEEPN2IO18SpaceUpdatesSenderE",
+            "originalBytes": 32,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider5clearEv",
+            "originalBytes": 75,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider7destroyEv",
+            "originalBytes": 28,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider16fetch_root_blockEN1P7InvalidINS2_5TypedINS0_11root_id_tagEmLm18446744073709551615EEEmLm18446744073709551615EEEPv",
+            "originalBytes": 218,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider21is_nvram_block_mappedENS0_9NVBlockIdE",
+            "originalBytes": 30,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider17fetch_nvram_blockENS0_9NVBlockIdEPv",
+            "originalBytes": 84,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider21is_flash_block_mappedENS0_12FlashBlockIdE",
+            "originalBytes": 34,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider17fetch_flash_blockENS0_12FlashBlockIdEPvN2IO17DegradedRetryTypeE",
+            "originalBytes": 91,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider17write_flash_blockEPvNS_10DrHashTypeEPNS0_7TreeKeyEPNS0_12FlashBlockIdEPNS0_17CBTreeDataMetricsEPKct",
+            "originalBytes": 158,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+            "originalBytes": 119,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider21reserve_serials_for_wEj",
+            "originalBytes": 19,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider32append_to_shard_md_serials_for_wEPN1P5IListE",
+            "originalBytes": 93,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider17find_write_bufferEN1P12TypedShardIdINS0_20mega_wb_id_shard_tagEEEb",
+            "originalBytes": 8,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider23unreserve_serials_for_wEj",
+            "originalBytes": 6,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider21clear_md_blocks_cacheEPN2IO12BuffersGuardE",
+            "originalBytes": 6,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT12DataProvider42send_space_update_for_released_flash_blockENS0_12FlashBlockIdEPN2IO18SpaceUpdatesSenderENS3_15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsE",
+            "originalBytes": 6,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "originalBytes": 17,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev",
+            "originalBytes": 225,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+            "originalBytes": 237,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6MockMD4openEN1P19TypedNewMegaShardIdINS2_17mega_id_shard_tagEEE",
+            "originalBytes": 1132,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6MockMD7destroyEv",
+            "originalBytes": 920,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6FileMD4readEPvm",
+            "originalBytes": 311,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT18FileBasedAllocator12is_allocatedEj",
+            "originalBytes": 207,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+            "originalBytes": 180,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6FileMD5writeEPKvm",
+            "originalBytes": 305,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5Trace7Emitter5traceIJEEEvNS0_7ChannelENS0_8SeverityEPNS0_9TraceInfoEDpT_",
+            "originalBytes": 603,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZNK1P10NameExtent5traceEPKcNS_5Trace8SeverityE",
+            "originalBytes": 100,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5Trace7Emitter5traceIJPKcS4_bbS4_bbEEEvNS0_7ChannelENS0_8SeverityEPNS0_9TraceInfoEDpT_",
+            "originalBytes": 698,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5Trace7Emitter16trace_emit_paramEPKc",
+            "originalBytes": 286,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5Trace7Emitter10trace_emitIbJbPKcbbEEEvT_DpT0_",
+            "originalBytes": 254,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5Trace7Emitter10trace_emitIPKcJbbEEEvT_DpT0_",
+            "originalBytes": 213,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "originalBytes": 334,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT6FileMD4mmapEv",
+            "originalBytes": 199,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+            "originalBytes": 457,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT17MemBasedAllocator4initEPKcbPvjj",
+            "originalBytes": 301,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "__clang_call_terminate",
+            "originalBytes": 11,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT15AllocationGuardIjE9allocatedEjPKct",
+            "originalBytes": 555,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT15AllocationGuardIjE20assert_not_allocatedEj",
+            "originalBytes": 233,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZNSt10_HashtableIjjSaIjENSt8__detail9_IdentityESt8equal_toIjESt4hashIjENS1_18_Mod_range_hashingENS1_20_Default_ranged_hashENS1_20_Prime_rehash_policyENS1_17_Hashtable_traitsILb0ELb1ELb1EEEE21_M_insert_unique_nodeEmmPNS1_10_Hash_nodeIjLb0EEE",
+            "originalBytes": 439,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZNSt8_Rb_treeIjjSt9_IdentityIjESt4lessIjESaIjEE8_M_eraseEPSt13_Rb_tree_nodeIjE",
+            "originalBytes": 71,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "originalBytes": 222,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN2DR3CBT15AllocationGuardIjE5freedEjPKct",
+            "originalBytes": 629,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_GLOBAL__sub_I_data_provider_mock.cpp",
+            "originalBytes": 12641,
+            "candidateBytes": 10879,
+            "matchedObjectBytes": 67
+          }
+        ]
+      },
+      {
+        "name": "liborion_cpp_flash_modules_address_agent.so",
+        "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 12784,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 24,
+          "sha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d"
+        },
+        "reason": "部分静态初始化定义已复建 · ValueError · _ZN1P4VMsg9RpcServerD2Ev 缺少完整函数定义",
+        "recipe": "generic",
+        "archiveDirectory": "regression/liborion_cpp_flash_modules_address_agent",
+        "matchedInstructions": 0,
+        "originalInstructions": 2793,
+        "sourceFunctions": 11,
+        "objectExact": 0,
+        "selectedAttempt": 2,
+        "abiEqual": false,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_flash_modules_address_agent": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 145,
+          "candidateRelocations": 12,
+          "compatible": false
+        },
+        "bindingDifferences": {
+          "_ZN1P12PanicGlobals7get_msgEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P4GUIDC1EPKc": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace19register_traceinfosEPNS0_18TraceInfoInSectionES2_": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5Trace25register_traceinfos_afterEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P5panicEPSt19basic_ostringstreamIcSt11char_traitsIcESaIcEEtPKcS7_bNS_13PanicMsgTitleEb": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P9FiberSync5Event3setEb": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P9FiberSync5Event4initEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN1P9FiberSync5Event4waitEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZN25FlashModulesAddressServer15register_serverEhN1P8ModuleIdENS0_12FiberGroupIdEb": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNK18AssignModuleParams10RootReader13get_module_idEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNK18AssignModuleParams10RootReader18get_module_addressEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNK6Layout8LAddress18use_sharded_offsetEv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEi": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSolsEm": {
+            "original": [
+              "plt"
+            ],
+            "candidate": []
+          },
+          "_ZNSt8ios_base4InitC1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZNSt8ios_base4InitD1Ev": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZStlsISt11char_traitsIcEERSt13basic_ostreamIcT_ES5_PKc": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "_ZdlPv": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "__cxa_atexit": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "abort": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          },
+          "strlen": {
+            "original": [
+              "got"
+            ],
+            "candidate": []
+          }
+        },
+        "remaining": [
+          {
+            "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+            "originalBytes": 25,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+            "originalBytes": 11,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent4initEhN1P8ModuleIdENS0_12FiberGroupIdE",
+            "originalBytes": 89,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent12get_a_moduleEv",
+            "originalBytes": 30,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent12get_f_moduleEv",
+            "originalBytes": 30,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent12get_s_moduleEv",
+            "originalBytes": 30,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent16try_get_s_moduleEPN1P4VMsg13ModuleAddressE",
+            "originalBytes": 47,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgent13assign_moduleEPN18AssignModuleParams10RootReaderEPN1P6VProto5Empty11RootBuilderE",
+            "originalBytes": 194,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN1P4VMsg9RpcServerD2Ev",
+            "originalBytes": 6,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_ZN24FlashModulesAddressAgentD0Ev",
+            "originalBytes": 11,
+            "candidateBytes": 0,
+            "matchedObjectBytes": null
+          },
+          {
+            "name": "_GLOBAL__sub_I_flash_modules_address_agent.cpp",
+            "originalBytes": 11901,
+            "candidateBytes": 10879,
+            "matchedObjectBytes": 105
+          }
+        ]
+      },
+      {
+        "name": "original.so",
+        "inputSha256": "d8ddae32a26465682900670e57e84a8cc26a1fa4b38a5a4029b3eee6cc07323f",
+        "status": "passed",
+        "matchedBytes": 11,
+        "originalBytes": 11,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 5,
+          "verifiedDependencies": 301,
+          "sha256": "0b39c03a7f3dda98ade07fee1a09814d08a28ef498c71bfc75bd8affd6239715"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "regression/original",
+        "matchedInstructions": 4,
+        "originalInstructions": 4,
+        "sourceFunctions": 1,
+        "objectExact": 1,
+        "selectedAttempt": 1,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".eh_frame": true,
+            ".relro_padding": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 0,
+          "candidateRelocations": 0,
+          "compatible": true
+        },
+        "bindingDifferences": {},
+        "remaining": []
+      },
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 592,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 37,
+          "sha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b"
+        },
+        "reason": "最佳第 8 轮 · 207 / 4012 条同址同编码，3805 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "regression/liborion_cpp_stripe",
+        "matchedInstructions": 207,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 5,
+        "selectedAttempt": 8,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 171,
+          "compatible": false
+        },
+        "bindingDifferences": {
+          "_ZNSolsEm": {
+            "original": [
+              "plt"
+            ],
+            "candidate": [
+              "got"
+            ]
+          },
+          "_ZTHN1P5Trace7Emitter12_record_dataE": {
+            "original": [
+              "got",
+              "plt"
+            ],
+            "candidate": [
+              "got"
+            ]
+          },
+          "_ZTHN1P5Trace7Emitter7_recordE": {
+            "original": [
+              "got",
+              "plt"
+            ],
+            "candidate": [
+              "got"
+            ]
+          }
+        },
+        "remaining": [
+          {
+            "name": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+            "originalBytes": 25,
+            "candidateBytes": 25,
+            "matchedObjectBytes": 11
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3407,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1685,
+            "matchedObjectBytes": 18
+          },
+          {
+            "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+            "originalBytes": 199,
+            "candidateBytes": 199,
+            "matchedObjectBytes": 189
+          },
+          {
+            "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+            "originalBytes": 150,
+            "candidateBytes": 148,
+            "matchedObjectBytes": 20
+          },
+          {
+            "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+            "originalBytes": 11634,
+            "candidateBytes": 11549,
+            "matchedObjectBytes": 11085
+          }
+        ]
+      }
+    ],
+    "flash-first-run": [
+      {
+        "name": "liborion_cpp_flash_modules_address_agent.so",
+        "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 12784,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 7,
+          "verifiedDependencies": 44,
+          "sha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c"
+        },
+        "reason": "最佳第 7 轮 · 5 / 2793 条同址同编码，2788 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "flash-first-run/liborion_cpp_flash_modules_address_agent",
+        "matchedInstructions": 0,
+        "originalInstructions": 2793,
+        "sourceFunctions": 11,
+        "objectExact": 10,
+        "selectedAttempt": 7,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_flash_modules_address_agent": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 145,
+          "candidateRelocations": 145,
+          "compatible": false
+        },
+        "bindingDifferences": {
+          "_ZNSolsEm": {
+            "original": [
+              "plt"
+            ],
+            "candidate": [
+              "got"
+            ]
+          }
+        },
+        "remaining": [
+          {
+            "name": "_GLOBAL__sub_I_flash_modules_address_agent.cpp",
+            "originalBytes": 11901,
+            "candidateBytes": 11902,
+            "matchedObjectBytes": 11789
+          }
+        ]
+      }
+    ],
+    "flash_modules_address_agent": [
+      {
+        "name": "liborion_cpp_flash_modules_address_agent.so",
+        "inputSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+        "status": "passed",
+        "matchedBytes": 12784,
+        "originalBytes": 12784,
+        "independentExact": true,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 11,
+          "verifiedDependencies": 44,
+          "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
+        },
+        "reason": "隔离源码复建通过",
+        "recipe": "generic",
+        "archiveDirectory": "flash_modules_address_agent/liborion_cpp_flash_modules_address_agent",
+        "matchedInstructions": 2793,
+        "originalInstructions": 2793,
+        "sourceFunctions": 11,
+        "objectExact": 11,
+        "selectedAttempt": 6,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": true,
+            ".data": true,
+            ".data.rel.ro": true,
+            ".eh_frame": true,
+            ".eh_frame_hdr": true,
+            ".fini_array": true,
+            ".got": true,
+            ".got.plt": true,
+            ".init_array": true,
+            ".jcr": true,
+            ".rodata": true,
+            ".tm_clone_table": true,
+            "trace_infos_orion_cpp_flash_modules_address_agent": true
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": true,
+          "originalRelocations": 145,
+          "candidateRelocations": 145,
+          "compatible": true
+        },
+        "bindingDifferences": {},
+        "remaining": []
+      }
+    ],
+    "stripe-bindings": [
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 8,
+          "verifiedDependencies": 37,
+          "sha256": "bc9787200f872c30605ea8a10669bf4c0d5ccf6e9647be8a062511a5125b257a"
+        },
+        "reason": "最佳第 11 轮 · 23 / 4012 条同址同编码，3989 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "stripe-bindings/liborion_cpp_stripe",
+        "matchedInstructions": 0,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 7,
+        "selectedAttempt": 11,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 173,
+          "compatible": false
+        },
+        "bindingDifferences": {},
+        "remaining": [
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3356,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1695,
+            "matchedObjectBytes": 18
+          },
+          {
+            "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+            "originalBytes": 150,
+            "candidateBytes": 148,
+            "matchedObjectBytes": 20
+          },
+          {
+            "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+            "originalBytes": 11634,
+            "candidateBytes": 11591,
+            "matchedObjectBytes": 11265
+          }
+        ]
+      }
+    ],
+    "stripe": [
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 8,
+          "verifiedDependencies": 37,
+          "sha256": "5310a6f48426b1106fdfdc55994569d8339037a5d95b4cf0e1db88105848c3f4"
+        },
+        "reason": "最佳第 12 轮 · 7 / 4012 条同址同编码，4005 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "stripe/liborion_cpp_stripe",
+        "matchedInstructions": 0,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 8,
+        "selectedAttempt": 12,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 173,
+          "compatible": false
+        },
+        "bindingDifferences": {},
+        "remaining": [
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3356,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1695,
+            "matchedObjectBytes": 18
+          },
+          {
+            "name": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE13replace_childEPS3_S7_",
+            "originalBytes": 150,
+            "candidateBytes": 148,
+            "matchedObjectBytes": 20
+          }
+        ]
+      }
+    ],
+    "stripe-function-repair": [
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 8,
+          "verifiedDependencies": 37,
+          "sha256": "cf55c3999b626d90237988046c0f33fcab09e899860430d565526758baad3609"
+        },
+        "reason": "最佳第 13 轮 · 9 / 4012 条同址同编码，4003 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "stripe-function-repair/liborion_cpp_stripe",
+        "matchedInstructions": 0,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 8,
+        "selectedAttempt": 13,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 173,
+          "compatible": false
+        },
+        "bindingDifferences": {},
+        "remaining": [
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3356,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1732,
+            "matchedObjectBytes": 36
+          },
+          {
+            "name": "_GLOBAL__sub_I_stripes_updater.cpp",
+            "originalBytes": 11634,
+            "candidateBytes": 11634,
+            "matchedObjectBytes": 11574
+          }
+        ]
+      }
+    ],
+    "stripe-merged": [
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 8,
+          "verifiedDependencies": 37,
+          "sha256": "45fdcb08c5847a2e45efe1803feca5a5f2c229e3842717304017e0f8764be3b3"
+        },
+        "reason": "最佳第 14 轮 · 9 / 4012 条同址同编码，4003 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "stripe-merged/liborion_cpp_stripe",
+        "matchedInstructions": 0,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 9,
+        "selectedAttempt": 14,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 173,
+          "compatible": false
+        },
+        "bindingDifferences": {},
+        "remaining": [
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3356,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1732,
+            "matchedObjectBytes": 36
+          }
+        ]
+      }
+    ],
+    "stripe-followup": [
+      {
+        "name": "liborion_cpp_stripe.so",
+        "inputSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "status": "partial",
+        "matchedBytes": 0,
+        "originalBytes": 18224,
+        "independentExact": false,
+        "rebuild": {
+          "sandbox": "macOS Seatbelt",
+          "network": false,
+          "verifiedInputs": 8,
+          "verifiedDependencies": 37,
+          "sha256": "a1b3d960df2654f6c6df9185a2f14bce0e93c0b17c3555b0737298670c9c60fe"
+        },
+        "reason": "最佳第 15 轮 · 43 / 4012 条同址同编码，3969 条待匹配",
+        "recipe": "generic",
+        "archiveDirectory": "stripe-followup/liborion_cpp_stripe",
+        "matchedInstructions": 0,
+        "originalInstructions": 4012,
+        "sourceFunctions": 11,
+        "objectExact": 9,
+        "selectedAttempt": 15,
+        "abiEqual": true,
+        "dataChecks": {
+          "sections": {
+            ".bss": false,
+            ".data": false,
+            ".data.rel.ro": false,
+            ".eh_frame": false,
+            ".eh_frame_hdr": false,
+            ".fini_array": false,
+            ".gcc_except_table": false,
+            ".got": false,
+            ".got.plt": false,
+            ".init_array": false,
+            ".jcr": false,
+            ".rodata": false,
+            ".tm_clone_table": false,
+            "trace_infos_orion_cpp_stripe": false
+          },
+          "buildIdEqual": true,
+          "originalBuildIds": [],
+          "candidateBuildIds": [],
+          "relocationsEqual": false,
+          "originalRelocations": 173,
+          "candidateRelocations": 173,
+          "compatible": false
+        },
+        "bindingDifferences": {},
+        "remaining": [
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater13update_stripeEN6Layout8StripeIdEl",
+            "originalBytes": 3570,
+            "candidateBytes": 3356,
+            "matchedObjectBytes": 13
+          },
+          {
+            "name": "_ZN2IO19StripesSpaceUpdater12send_updatesENS_16SpaceUpdateTokenElPb",
+            "originalBytes": 1808,
+            "candidateBytes": 1799,
+            "matchedObjectBytes": 108
+          }
+        ]
+      }
+    ]
+  },
+  "blindAndMultiPassed": true,
+  "complete": false
+}

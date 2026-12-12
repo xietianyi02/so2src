@@ -17,8 +17,6 @@ from elf_verify import dynamic_contract
 from executor import Runner, ZIG, write_json
 from independent_verify import mappings, sha256
 from workbench import Workspace
-from recovery.flash import recipe as flash
-from recovery.flash.runner import FlashRunner
 
 
 def cases_for(args):
@@ -45,21 +43,16 @@ def cases_for(args):
         fingerprint = sha256(path)
         if fingerprint != entry["sha256"] or fingerprint in seen:
             raise ValueError("输入指纹不符或重复 " + str(path))
-        recipe = entry.get("recipe")
-        if recipe is not None and (
-            recipe != "flash" or entry["group"] != "specialized" or fingerprint != flash.FINGERPRINT
-        ):
-            raise ValueError("专用配方只接受显式登记的专用回归输入")
+        if entry.get("recipe") not in (None, "generic"):
+            raise ValueError("评测只支持通用还原路径")
         if (suite.get("blind") and entry["group"] != "holdout") or (entry["group"] == "holdout" and fingerprint in known_inputs):
             raise ValueError("盲测只接受无预置构建记录的留出样本")
-        if entry["group"] == "holdout" and fingerprint == flash.FINGERPRINT:
-            raise ValueError("已知专用规则输入不能进入留出组")
         seen.add(fingerprint)
         cases.append(dict(entry, path=path))
     return cases
 
 
-def run_case(case, output, workspace, runner):
+def run_case(case, output, workspace, runner, completed_job=None):
     started = monotonic()
     path = case["path"]
     output.mkdir()
@@ -87,15 +80,19 @@ def run_case(case, output, workspace, runner):
             item = workspace.import_file(path.name, stream, path.stat().st_size)
         if item["id"] != "input-" + case["sha256"]:
             raise ValueError("导入时输入指纹变化")
-        batch = workspace.create_batch(
-            dict(name=path.name, start=True, libs=[item["id"]])
-        )
-        runner.work(until_empty=True)
-        job = next(j for j in workspace.store.summaries() if j["batch"] == batch["id"])
+        if completed_job is None:
+            batch = workspace.create_batch(dict(name=path.name, start=True, libs=[item["id"]]))
+            runner.work(until_empty=True)
+            job = next(j for j in workspace.store.summaries() if j["batch"] == batch["id"])
+        else:
+            job = completed_job
         result.update(
             workerStatus=job["state"], status=job["state"], reason=job["reason"]
         )
         run = runner.root / job["id"]
+        for ledger in ("init-evidence.json", "dependency-provenance.json", "provider-types.json"):
+            if (run/ledger).exists():
+                shutil.copyfile(run/ledger, output/ledger)
         if (run / "report.json").exists():
             shutil.copyfile(run / "report.json", output / "report.json")
             turn = json.loads((run / "report.json").read_text()).get("selectedAttempt")
@@ -126,7 +123,7 @@ def run_case(case, output, workspace, runner):
                     ZIG=os.environ.get("SO2SRC_REPLAY_ZIG", str(ZIG)),
                 )
                 for k in (
-                    "SO2SRC_LLVM10",
+                    "SO2SRC_BLINK_ROOT",
                     "SO2SRC_SYSROOT",
                     "SO2SRC_LIBDIR",
                     "DOCKER_HOST",
@@ -269,8 +266,17 @@ def main():
         "project_layout.py",
         "function_discovery.py",
         "dwarf_header_gen.py",
-        "recovery/flash/recipe.py",
-        "recovery/flash/runner.py",
+        "blink_toolchain.py",
+        "init_evidence.py",
+        "initializer_alignment.py",
+        "layout_align.py",
+        "link_gc.py",
+        "weak_binding.py",
+        "alias_types.py",
+        "provider_types.py",
+        "batch_dependencies.py",
+        "run_store.py",
+        "workbench.py",
         "rebuild.py",
         "independent_verify.py",
         "harness.py",
@@ -296,22 +302,28 @@ def main():
         library = root / "library"
         library.mkdir()
         workspace = Workspace(library, root / "data")
+        workspace.debug_directories = {case["path"].parent for case in cases}
         for case in cases:
             with case["path"].open("rb") as stream:
                 workspace.import_file(
                     case["path"].name, stream, case["path"].stat().st_size
                 )
-        for case in cases:
-            runner_class = FlashRunner if case.get("recipe") == "flash" else Runner
-            runner = runner_class(workspace)
-            try:
+        runner = Runner(workspace)
+        try:
+            jobs = {}
+            if len(cases) > 1:
+                batch = workspace.create_batch(dict(name=args.suite.stem, start=True,
+                    libs=["input-"+case["sha256"] for case in cases]))
+                runner.work(until_empty=True)
+                jobs = {j["lib"]:j for j in workspace.store.summaries() if j["batch"] == batch["id"]}
+            for case in cases:
                 directory = case["path"].name + "-" + case["sha256"][:12]
                 print("运行", case["path"].name, flush=True)
-                row = run_case(case, dest / directory, workspace, runner)
+                row = run_case(case, dest / directory, workspace, runner, jobs.get("input-"+case["sha256"]))
                 rows.append(dict(row, directory=directory))
                 print(row["status"], row.get("reason", ""), flush=True)
-            finally:
-                runner.lock.close()
+        finally:
+            runner.lock.close()
     groups = {
         g: aggregate([r for r in rows if r["group"] == g])
         for g in sorted({r["group"] for r in rows})

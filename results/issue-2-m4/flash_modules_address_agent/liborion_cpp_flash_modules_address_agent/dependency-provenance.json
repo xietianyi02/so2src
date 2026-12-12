@@ -1,0 +1,26 @@
+{
+  "libdl.so.2": {
+    "origin": "sysroot",
+    "sha256": "bc46c72626d57207bbeac8cdf27e9a7707fb72db57ebe1948aefd788f0fdda1c"
+  },
+  "libstdc++.so.6": {
+    "origin": "sysroot",
+    "sha256": "96a194736910635516c40193128d2df2d7b3c3753456cde40d8b9d4d12684752"
+  },
+  "libm.so.6": {
+    "origin": "sysroot",
+    "sha256": "2ff6a53615516bf6c6e9ae1df288221ecb73bbc5a61e4cbb38a777da3afb0b59"
+  },
+  "libgcc_s.so.1": {
+    "origin": "sysroot",
+    "sha256": "8f148d8b7ed050f93064fafca6df434706844cf8346d5feed8ecce8c67f39c68"
+  },
+  "libpthread.so.0": {
+    "origin": "sysroot",
+    "sha256": "878b0b9d65c7154837e674de16b913959a72824dbfeebb047407c7880a07d3c4"
+  },
+  "libc.so.6": {
+    "origin": "sysroot",
+    "sha256": "773ec4fc22434301be2d7a7df87b08a9dae4badc8062a5fa178046ede56b4be8"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "attempts": [
+    {
+      "turn": 1,
+      "originalFunctions": 3,
+      "objectExact": 3,
+      "matchedWorkerBytes": 39,
+      "bindingDifferences": 0,
+      "instructionsExact": true,
+      "loadDataCompatible": true
+    }
+  ],
+  "terminal": {
+    "name": "libquartz_word.so",
+    "inputSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+    "status": "passed",
+    "matchedBytes": 39,
+    "originalBytes": 39,
+    "independentExact": true,
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 5,
+      "verifiedDependencies": 301,
+      "sha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4"
+    },
+    "reason": "隔离源码复建通过",
+    "recipe": "generic",
+    "archiveDirectory": "holdout/libquartz_word",
+    "matchedInstructions": 11,
+    "originalInstructions": 11,
+    "sourceFunctions": 3,
+    "objectExact": 3,
+    "selectedAttempt": 1,
+    "abiEqual": true,
+    "dataChecks": {
+      "sections": {
+        ".eh_frame": true,
+        ".relro_padding": true
+      },
+      "buildIdEqual": true,
+      "originalBuildIds": [],
+      "candidateBuildIds": [],
+      "relocationsEqual": true,
+      "originalRelocations": 0,
+      "candidateRelocations": 0,
+      "compatible": true
+    },
+    "bindingDifferences": null,
+    "remaining": []
+  }
+}

@@ -1,15 +1,15 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import re
 import shutil
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 from elf_verify import compare_with_functions, inspect
-from executor import Runner, ZIG
+from executor import Runner, ZIG, execute, write_json
 from function_repair import source_map
 from independent_verify import verify
 import project_layout
@@ -50,9 +50,9 @@ int right(struct Data *p) { return step(p->count) + left(p); }
         info = inspect(self.original)
         plan = info["translationUnits"]
         self.assertEqual([tu["source"] for tu in plan], ["src/left.c", "src/right.c"])
-        self.assertIn("m_hi : 5", plan[0]["headerText"])
-        self.assertIn("m_a[2]", plan[0]["headerText"])
-        body = project_layout.SEPARATOR.join(files.values())
+        self.assertIn("hi : 5", plan[0]["headerText"])
+        self.assertIn("a[2]", plan[0]["headerText"])
+        body = project_layout.SEPARATOR.join(src.split("\n", 1)[1] for src in files.values())
         folder = self.root / "attempt"
         folder.mkdir()
         (folder / "candidate.c").write_text(body)
@@ -130,7 +130,8 @@ unsigned {name}(unsigned x) {{return helper(x)+1;}}
         plan = inspect(self.original)["translationUnits"]
         project_layout.dependency_types(plan, [dependency])
         dep_header, = plan[0]["extraHeaders"].values()
-        name = re.search(r"(so2src_dep0_Pair_[0-9a-f]+) \{", dep_header)[1]
+        self.assertIn(" Pair {", dep_header)
+        name = "Pair"
         folder = self.root / "attempt"
         folder.mkdir()
         project_layout.materialize(folder, f"int size_of_pair(void){{return sizeof(struct {name});}}", plan)
@@ -140,6 +141,186 @@ unsigned {name}(unsigned x) {{return helper(x)+1;}}
         env = runner.package_inputs({}, folder)
         rebuild.rebuild(folder, self.root / "fresh", env)
         self.assertTrue(verify(self.original, self.root / "fresh/candidate.so", self.root / "ledger")["exact"])
+
+    def test_cross_object_direct_reference_identity(self):
+        files = {"front.c": """
+__attribute__((visibility("hidden"))) extern int helper(int);
+__attribute__((visibility("hidden"))) extern const int origin[];
+int lookup(int x){return helper(x) + origin[1];}
+""", "back.c": """
+__attribute__((visibility("hidden"))) const int origin[] = {13, 23};
+__attribute__((visibility("hidden"),noinline)) int helper(int x){return x*7;}
+"""}
+        self.original_from(files, ["-g", "-O2"])
+        info = inspect(self.original)
+        project = info["translationUnits"]
+        folder = self.root / "attempt"
+        folder.mkdir()
+        runner = Runner.__new__(Runner)
+        for target, exact in [(23, True), (24, False)]:
+            parts = [files[Path(tu["source"]).name].replace("13, 23", f"13, {target}") for tu in project]
+            project_layout.materialize(folder, project_layout.SEPARATOR.join(parts), project)
+            logs = runner.build_files(folder, "", "-O2", project=project)
+            self.assertEqual(logs[-1]["code"], 0, logs)
+            result = compare_with_functions(self.original, folder/"candidate.so", info["units"], object_path=folder/"candidate.o")
+            fn = next(u for u in result["units"] if u["name"] == "lookup")
+            self.assertEqual(fn["object_exact"], exact, fn["object"])
+            self.assertEqual({r["symbol"] for r in fn["object"]["relocations"]}, {"helper", "origin"})
+
+    def test_original_cpp_names_vptr_and_cross_tu_signature(self):
+        common = """namespace frontend {
+enum class Mode : unsigned short { low=2, high=9 };
+struct Pair { int v; Mode mode; };
+struct Base { int x; virtual int measure(Pair *) const; };
+struct Derived : Base { unsigned flags; int measure(Pair *) const override; };
+}
+"""
+        a = """namespace frontend {
+int Base::measure(Pair *p) const { return x+p->v; }
+int Derived::measure(Pair *p) const { return x+flags+p->v; }
+int sample(Pair *p) {return p->v; }
+}
+"""
+        b = """namespace frontend {
+int sample(Pair *);
+int combined(Pair *p, Derived *d){return sample(p)+d->measure(p);}
+}
+"""
+        self.original_from({"types.cpp": common+a, "consumer.cpp": common+b}, ["-g","-fstandalone-debug","-O2"])
+        info = inspect(self.original)
+        project = info["translationUnits"]
+        h = project[0]["headerText"]
+        self.assertIn("namespace frontend", h)
+        self.assertIn("enum class Mode", h)
+        self.assertIn("virtual int measure", h)
+        self.assertNotIn("__builtin_offsetof(struct Derived", h)
+        folder = self.root / "generated"
+        folder.mkdir()
+        sources = {"types.cpp": a, "consumer.cpp": b}
+        project_layout.materialize(folder, project_layout.SEPARATOR.join(sources[Path(u["source"]).name] for u in project), project)
+        logs = Runner.__new__(Runner).build_files(folder, "", "-O2", profile=dict(toolchains.HOST, allowUndefined=True), project=project)
+        self.assertEqual(logs[-1]["code"], 0, logs)
+        symbols = subprocess.check_output(["x86_64-linux-gnu-nm", "-D", folder/"candidate.so"],text=True)
+        self.assertIn("_ZN8frontend6sampleEPNS_4PairE", symbols)
+        self.assertIn("_ZTVN8frontend7DerivedE", symbols)
+        self.assertTrue(verify(self.original, folder/"candidate.so", self.root/"ledger")["exact"])
+
+    def test_unknown_global_after_local_anchor_keeps_separate_unit(self):
+        self.original_from({"first.c": "static __attribute__((noinline)) int bump(int a){return a+9;} int f(int a){return bump(a)+2;}",
+                            "next.c": "int g(int a){return a+10;}"}, ["-O2"])
+        info = inspect(self.original)
+        fn = {u["name"]:u["address"] for u in info["units"]}
+        owner = next(t for t in info["translationUnits"] if fn["bump"] in t["addresses"])
+        self.assertIn(fn["f"], owner["addresses"])
+        self.assertNotIn(fn["g"], owner["addresses"])
+
+    def test_crt_callbacks_and_nop_gap_without_unwind(self):
+        cc = shutil.which("x86_64-linux-gnu-gcc")
+        assembly = """.text
+.type odd,@function
+odd:
+jmp 1f
+.p2align 2
+1: ret
+.size odd,.-odd
+.type callback,@function
+callback: mov $7,%eax
+ret
+.size callback,.-callback
+.globl exported
+.type exported,@function
+exported: call odd
+ret
+.size exported,.-exported
+.section .init_array,"aw",@init_array
+.quad odd
+.data
+.globl callback_slot
+callback_slot: .quad callback
+.section .note.GNU-stack,"",@progbits
+"""
+        subprocess.run([cc, "-x", "assembler", "-", "-shared", "-o", self.original], input=assembly, text=True, check=True)
+        before = inspect(self.original)
+        expected = {(u["address"],u["size"]) for u in before["units"] if u["name"] in ("odd","callback")}
+        self.assertEqual(len(expected), 2)
+        subprocess.run(["x86_64-linux-gnu-strip", "--strip-all", self.original], check=True)
+        after = inspect(self.original)
+        found = {(u["address"],u["size"]) for u in after["units"] if u.get("origin") == "control-flow"}
+        self.assertEqual(found, expected)
+
+    def test_local_repair_compiles_only_edited_unit(self):
+        files = {"ok.c":"int good(int x){return x+1;}", "change.c":"int bad(int x){return x+8;}"}
+        self.original_from(files, ["-g","-O2"])
+        info = inspect(self.original)
+        project = info["translationUnits"]
+        runner = Runner.__new__(Runner)
+        runner.root = self.root
+        state = dict(job="run", turn=1, language="c", profile=toolchains.HOST, opt="-O2")
+        work, prior = runner.folder(state), runner.attempt(state)
+        prior.mkdir(parents=True)
+        shutil.copyfile(self.original, work/"original.so")
+        write_json(work/"index.json", info)
+        write_json(work/"evidence.json", [dict(u, address=hex(u["address"]), code="") for u in info["units"]])
+        write_json(prior/"units.json", [u["name"] for u in info["units"]])
+        project_layout.materialize(prior, project_layout.SEPARATOR.join(files.values()).replace("x+8","x+3"), project)
+        self.assertEqual(runner.build_files(prior, "", "-O2", project=project)[-1]["code"], 0)
+        changes, _ = runner.verify(state)
+        state.update(changes)
+        captured = []
+        def trace(*args, **kwargs):
+            log = execute(*args, **kwargs)
+            captured.append(log["stderr"])
+            return log
+        with patch("executor.execute", side_effect=trace), patch.object(runner, "generate_source",
+                 return_value=(files["change.c"], {"hypothesis":"constant", "model":"fixture"})):
+            change, _ = runner.source(state)
+        self.assertEqual(change["status"], "running")
+        commands = "\n".join(captured)
+        self.assertIn("-c src/change.c", commands)
+        self.assertNotIn("-c src/ok.c", commands)
+        self.assertNotIn("-E src/ok.c", commands)
+
+    def test_registered_headers_and_allocated_section(self):
+        source = """__attribute__((section("trace_infos_test"))) int counter = 4;
+int read_counter(void){return counter;}
+"""
+        self.original_from({"counter.c":source}, ["-O2","-g"])
+        plan = inspect(self.original)["translationUnits"]
+        plan[0]["extraHeaders"] = {"include/common.h":"#pragma once\n"}
+        hdr = Path(plan[0]["header"]).name
+        draft = f'#include "{hdr}"\n#include "common.h"\n' + source
+        folder = self.root / "attempt"
+        folder.mkdir()
+        project_layout.materialize(folder, draft, plan)
+        self.assertEqual((folder/plan[0]["source"]).read_text(), draft)
+        self.assertEqual(project_layout.draft(folder).decode(), draft)
+        logs = Runner.__new__(Runner).build_files(folder, "", "-O2", project=plan)
+        self.assertEqual(logs[-1]["code"], 0, logs)
+        from source_safety import safe_source
+        with self.assertRaises(ValueError):
+            safe_source('int f(void) __attribute__((section("trace_infos_test"))); int f(void){return 1;}', **project_layout.source_policy(plan))
+        with self.assertRaises(ValueError):
+            safe_source(source.replace("trace_infos_test",".text"), **project_layout.source_policy(plan))
+
+    def test_linker_boundaries_require_matching_registration_contents(self):
+        import obj_verify
+        source = """
+        static const unsigned config[] = {1, 2, 33, 44};
+        struct entry { const char *label; unsigned value; const unsigned *config; };
+        __attribute__((used, section("registry"))) static struct entry row = {"test", 42, config};
+        __attribute__((visibility("hidden"))) extern struct entry __start_registry[], __stop_registry[];
+        struct entry *begin(void) { return __start_registry; }
+        struct entry *end(void) { return __stop_registry; }
+        """
+        self.original_from({"table.c": source}, ["-O2"])
+        units = inspect(self.original)["units"]
+        for value, expected in [(source, True), (source.replace('"test"', '"next"'), False),
+                                (source.replace("42", "43"), False), (source.replace("44", "45"), False)]:
+            obj = self.root / "table.o"
+            subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-fPIC", "-O2",
+                            "-x", "c", "-c", "-", "-o", obj], input=value, text=True, check=True)
+            result = obj_verify.probe(self.original, obj, units, {"begin", "end"})
+            self.assertEqual([result[n]["object_exact"] for n in ("begin","end")], [expected]*2)
 
     def test_input_paths(self):
         for name in ("/src/one.c", "src/../one.c", "../src/one.c", "src//one.c", "include/a.so"):
