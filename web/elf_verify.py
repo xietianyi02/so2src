@@ -203,8 +203,10 @@ def inspect(path):
         if plan:
             plan[0]["dataSections"] = sorted({s.name for s in elf.iter_sections() if s["sh_flags"] & 6 == 2})
         from layout_align import dynamic_options
+        from toolchains.fingerprint import observe
         return dict(
             observedLinkOptions=dynamic_options(elf),
+            elfFingerprint=observe(elf),
             translationUnits=plan,
             soname=name,
             usesCRT=elf.get_section_by_name(".init") is not None,
@@ -323,6 +325,18 @@ def data_ranges(path):
             for s in sections
             if s["sh_flags"] & 2 and not s["sh_flags"] & 4 and s["sh_size"]
         ]
+        # GNU gold can map the ELF header and the complete PHDR table in RX.
+        # Require a contiguous, section-backed layout. Header bytes still compare exactly.
+        end = 64 + elf["e_phnum"] * 56
+        alloc = [s for s in sections if s["sh_flags"] & 2 and s["sh_size"]]
+        if (elf["e_ehsize"] == elf["e_phoff"] == 64 and elf["e_phentsize"] == 56
+                and not elf["e_entry"] and alloc and min(s["sh_addr"] for s in alloc) == end
+                and min((s["sh_offset"] for s in alloc if s["sh_type"] != "SHT_NOBITS"), default=None) == end
+                and any(seg["p_type"] == "PT_LOAD" and seg["p_flags"] == 5
+                        and seg["p_offset"] == seg["p_vaddr"] == 0
+                        and any(s["sh_flags"] & 4 and seg.section_in_segment(s) for s in alloc)
+                        for seg in elf.iter_segments())):
+            data.append((0, end))
         for table in sections:
             if isinstance(table, SymbolTableSection):
                 for sym in table.iter_symbols():

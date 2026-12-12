@@ -1,0 +1,188 @@
+{
+  "input": "libpair.so",
+  "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+  "modules": {
+    "executor.py": "ca466c6b2f88591f6f9437bf783666c37b0c8ecc3f45f1f370fdff07e03735dc",
+    "run_metrics.py": "a7e17a055bc90c2c0db4bf361468f633573281b0f617d35b1a5c80239923f4d8",
+    "model_context.py": "c6b7e38d5b2c54e230d6805dc169602e2abedb24146d2a5ecb9c52ae198e1a30",
+    "function_evidence.py": "cfbd3bb5edd72581d7ec764253de35f81fd5d53ad6c848becd207420b0f1dc0c",
+    "clang_frontend.py": "8b02ee08f5868fe0363dcc574e4c4ac3508b61b9eb5aff7bbf159668631091d9",
+    "stage_runtime.py": "ccf926ec259cad55a5fd4f39915dd1931ec90e8607198596d7b3cb2bb77cc386",
+    "target_paths.py": "7f9bd6beb7c806f037f4f903b4dc9cfcf5072c9c4b0420a8bf881aac47d603d9",
+    "source_safety.py": "706c47b95984ec41e4e8657750655f411706bb46c30bd73fd49e29da01780e7c",
+    "leaf_probe.py": "8bb966e76a3f9033ee2473b1871c76546989a15e5b6a82f6110be7c5334455d0",
+    "model_agent.py": "7678ce9421cddc05d70a2f23fd1eda61f892655726356f3a15fd142fb1db868b",
+    "diagnostics.py": "f378ad24a0c52ebed0322e38df253f11fde852697cb26a48f2b1cd3de27c2ac5",
+    "elf_verify.py": "06deb9046f892fb2fa8fcf355cb29f6b15ee586daee19a7c88a3c1c21500c82a",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "block_diff.py": "3810fc6c5773201fa9eacb715257fa116d303e943d2982d54e68e078ff66c3f8",
+    "local_search.py": "17ef458a2bf3d2f62f81265ad286e56a617ebdf6f56bea19a126d524b778de6c",
+    "obj_verify.py": "22cb76724b82a2f6de05ebdce73d48419c1076ada7810142d88f6da760e2b250",
+    "function_repair.py": "01f22f52ce02ba196c3ff6aebb7be3c5fa1949b80385000dd7c5ab943ed78a7f",
+    "source_batches.py": "a369272b1bef3b6e90d6b385a15eb567497db9ac2e328a40704ba661e4cd6d16",
+    "project_layout.py": "1eb9629a23a5d53f5f1ebc31cd262e467de43b6f31ce31a5877d0ce3b0a0c5d9",
+    "function_discovery.py": "f9215782f232cce5811da08c4de4dbf4a1418699da869ddf51b443c6a95a8df9",
+    "dwarf_header_gen.py": "26a0dbf4df5948b0454d7f7f3c52e9d689cf0a98d00a869c3868730678c74719",
+    "blink_toolchain.py": "910baba8566b00e8dc8da2ab0417ff7b5da6b53e7da72ffa31ccbfc9c2d7b9d4",
+    "init_evidence.py": "b624eee6490bbcf0376ccb367f89cb881702c3884ba4710f6509a3aa8f358630",
+    "initializer_alignment.py": "f82766a2ce7bc1c1634d67737f8274330ac2e797521e97b09b7cc1e730fc3012",
+    "layout_align.py": "3e192e8e23b10c20f33b561ea99307fe73f41b097ba19d5314181826504c3fbb",
+    "link_gc.py": "99cec0660417445b455ca1f684e17d3bdd35623c8d1855eb392aa4a1cf59fa2f",
+    "weak_binding.py": "2bc15cec65e20fa001d6086b0349ece07b60b331756b4653f33d0ba9f33294aa",
+    "alias_types.py": "3d838d0e833ce886bb527ed8f6221200ef7033b8e9ce9fa9c65a49ea8b589821",
+    "provider_types.py": "e0d35a984f3e4ba55d2d1a26aafd762fc4d922fbc07223786914fffbe34ce1c0",
+    "batch_dependencies.py": "3ce64e451e810b2455c25543ff04ffbb3a943207514b9f4bb6d29e6736a5d000",
+    "run_store.py": "8018f324e770468629da909fa9d1e09e2b6cfb17345af6285eec3ac91598f965",
+    "workbench.py": "e463cc6955f2e779b06dc55da06d368647bb52f17ab83a51ac757e9d83bc521a",
+    "rebuild.py": "22a8bdd602e878cc5a4fc6240280e57bb4284cf391baf4b1c85d34bf1e198cbd",
+    "independent_verify.py": "c69d6e4871cfeaab16fa32c2b9f55ba0b3b0846aeaed488b03073378575eedb2",
+    "harness.py": "bbc7722e80b5ecd67509e5f5a9ed081ad4bdfe7ebb88aa5c4476a5e4206d3ce3",
+    "requirements.txt": "bb574db90ca5cb4f05bb3004248db0c4140209f1af9d6e8987ccca3712e6795f",
+    "forensics/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "forensics/constraints.py": "d9b2a6bdd7bc1a9048104e8877f3680de30455b41e1411e2570beb1c24383b6d",
+    "forensics/ir.py": "f5fa6d1b7e3ba37b0635804feea95d597183e968f4999cc7c98a3b087443ff12",
+    "forensics/stages.py": "eedd6f38bab3ae4d202e5ff4684b96f032dbfe2e3cdbb99490cdb3d51c022166",
+    "toolchains/__init__.py": "fc1fca3de0236b82c6358f028e422f4ea3d230d5accb2607ab77536dab6c8f62",
+    "toolchains/build.py": "7234a02d6c6ea22534ffed772d135294896cc29cd542ab8a77f5909c7fc57d99",
+    "toolchains/fingerprint.py": "66c7d43c29bc366b0ffc9995343f5211ed522197b9bcb645f875f8bf322bf47d",
+    "permuter/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "permuter/stages.py": "fb10159f116c7f9b6b86f69cbd871058eae9553740b476b3a15774400ecf6933",
+    "verifier/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verifier/stages.py": "f9c0a4107e299b44b9c26dff0f5c19e56ee29587989d2c4a471d05f3017f1efb",
+    "synthesis/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "synthesis/providers.py": "5f74ac58c8c448a62b2886b230f1be211fc9ae912609b5d7c0b498cc3a80d39b",
+    "synthesis/stages.py": "c7d620b973e849a856d272a3c5c8c0a819cfe4b6326100bbd78f485a4caaff0d"
+  },
+  "withoutSearch": {
+    "started": "2026-12-12T09:38:14.898798+00:00",
+    "sourceMode": "evidence",
+    "localTrialsPerFunction": 0,
+    "wallSeconds": 3.236,
+    "status": "partial",
+    "metrics": {
+      "schema": 1,
+      "toolFirst": true,
+      "modelCalls": 0,
+      "totalTokens": 0,
+      "reportedTokens": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "unknownUsageCalls": 0,
+      "elapsedSeconds": 2.627,
+      "compileTrials": 50,
+      "linkOnlyTrials": 3,
+      "reusedFrontendErrors": 0,
+      "frozenRegressions": 0,
+      "frozenRegressionTrials": 0,
+      "localTrials": 0,
+      "localAccepted": 0
+    },
+    "independent": {
+      "exact": false,
+      "decoder": "iced-x86 1.21.0",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "rebuiltSha256": "9c649aa1faa8b2d4c5f5e4d8fd1a8940da1edb2c546e97e52ee571fa4e7da4e5",
+      "originalInstructions": 25,
+      "rebuiltInstructions": 25,
+      "matchedInstructions": 23,
+      "originalBytes": 64,
+      "matchedBytes": 59,
+      "undecoded": 0,
+      "executableMappingsEqual": false,
+      "sectionBoundariesEqual": true,
+      "boundariesConfirmed": false,
+      "relativeMappings": [
+        {
+          "originalBase": "0x1320",
+          "rebuiltBase": "0x1320",
+          "delta": 0,
+          "sections": [
+            {
+              "original": "0x1320",
+              "rebuilt": "0x1320",
+              "delta": 0,
+              "originalBytes": 28,
+              "rebuiltBytes": 28,
+              "equalBytesAtOffset": 24
+            },
+            {
+              "original": "0x1340",
+              "rebuilt": "0x1340",
+              "delta": 0,
+              "originalBytes": 32,
+              "rebuiltBytes": 32,
+              "equalBytesAtOffset": 32
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "withSearch": {
+    "started": "2026-12-12T09:38:18.713850+00:00",
+    "sourceMode": "evidence",
+    "localTrialsPerFunction": 4,
+    "wallSeconds": 3.687,
+    "status": "passed",
+    "metrics": {
+      "schema": 1,
+      "toolFirst": true,
+      "modelCalls": 0,
+      "totalTokens": 0,
+      "reportedTokens": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "unknownUsageCalls": 0,
+      "elapsedSeconds": 3.298,
+      "compileTrials": 52,
+      "linkOnlyTrials": 4,
+      "reusedFrontendErrors": 0,
+      "frozenRegressions": 0,
+      "frozenRegressionTrials": 0,
+      "localTrials": 1,
+      "localAccepted": 1
+    },
+    "independent": {
+      "exact": true,
+      "decoder": "iced-x86 1.21.0",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+      "originalInstructions": 25,
+      "rebuiltInstructions": 25,
+      "matchedInstructions": 25,
+      "originalBytes": 64,
+      "matchedBytes": 64,
+      "undecoded": 0,
+      "executableMappingsEqual": true,
+      "sectionBoundariesEqual": true,
+      "boundariesConfirmed": true,
+      "relativeMappings": [
+        {
+          "originalBase": "0x1320",
+          "rebuiltBase": "0x1320",
+          "delta": 0,
+          "sections": [
+            {
+              "original": "0x1320",
+              "rebuilt": "0x1320",
+              "delta": 0,
+              "originalBytes": 28,
+              "rebuiltBytes": 28,
+              "equalBytesAtOffset": 28
+            },
+            {
+              "original": "0x1340",
+              "rebuilt": "0x1340",
+              "delta": 0,
+              "originalBytes": 32,
+              "rebuiltBytes": 32,
+              "equalBytesAtOffset": 32
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

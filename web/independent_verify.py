@@ -92,6 +92,21 @@ def section_ranges(path):
                             and sec[3] <= value < value + length <= sec[3] + sec[5]
                         ):
                             result.add((value, value + length))
+        # Independently verify an RX-mapped ELF64 header and program table.
+        # No arbitrary unsectioned prefix or gap can be classified as metadata.
+        entry, phoff = struct.unpack_from("<QQ", header, 24)
+        ehsize, phsize, phnum = struct.unpack_from("<HHH", header, 52)
+        end = 64 + phnum * 56
+        if (not entry and phoff == ehsize == 64 and phsize == 56 and end <= path.stat().st_size
+                and allocated and min(s[0] for s in allocated) == end
+                and min((s[2] for s in allocated if s[3] != 8), default=None) == end):
+            stream.seek(64)
+            for _ in range(phnum):
+                kind, flags, off, va, _, size, _, _ = struct.unpack("<II6Q", stream.read(56))
+                if (kind == 1 and flags == 5 and off == va == 0
+                        and any(x == pos and y <= size and exe and typ != 8
+                                for x, y, pos, typ, exe in allocated)):
+                    result.add((0,end))
     return sorted(allocated), sorted(result)
 
 
@@ -165,55 +180,93 @@ def rows(data, base, ranges=()):
             cursor += size
 
 
-def verify(original, rebuilt, ledger):
+def _plans(maps, offsets, sections):
+    return {base: section_plan(base, len(raw), offsets[base], sections)
+            for base, (_, _, raw) in maps.items()}
+
+
+def _stream(maps, plans, data):
+    for base in sorted(maps):
+        yield from mapped_rows(maps[base][2], base, data, plans[base])
+
+
+def _relative(a, b, left, right):
+    # Diagnostic only. Pair mappings and executable sections by ordinal when
+    # counts agree. Never let a shifted byte contribute to the absolute verdict.
+    result = []
+    if len(a) != len(b):
+        return result
+    for x, y in zip(sorted(a), sorted(b)):
+        pair = dict(originalBase=hex(x), rebuiltBase=hex(y), delta=y-x, sections=[])
+        result.append(pair)
+        if left[x] is None or right[y] is None:
+            continue
+        old = [(lo, hi) for lo, hi, k in left[x] if k == "instruction"]
+        new = [(lo, hi) for lo, hi, k in right[y] if k == "instruction"]
+        if len(old) != len(new):
+            continue
+        for (lo, hi), (start, end) in zip(old, new):
+            l = a[x][2][lo-x:hi-x]
+            r = b[y][2][start-y:end-y]
+            pair["sections"].append(dict(original=hex(lo), rebuilt=hex(start), delta=start-lo,
+                                         originalBytes=len(l), rebuiltBytes=len(r),
+                                         equalBytesAtOffset=sum(i == j for i, j in zip(l, r))))
+    return result
+
+
+def verify(original, rebuilt, ledger, *, legacy_pairing=False):
     a, aoffset = _read_mappings(original)
     b, boffset = _read_mappings(rebuilt)
     asects, adata = section_ranges(original)
     bsects, bdata = section_ranges(rebuilt)
-    geometry_equal = a.keys() == b.keys()
-    bytes_equal = bool(a) and a.keys() == b.keys()
+    left, right = _plans(a, aoffset, asects), _plans(b, boffset, bsects)
+    geometry_equal = left == right and None not in left.values()
+    bytes_equal = bool(a) and a == b
     matched = original_count = rebuilt_count = matched_bytes = unknown = 0
+    if legacy_pairing:
+        # Only used to authenticate pre-M5 archive receipts.
+        def legacy(maps, offsets, sections, data):
+            for base in sorted(a.keys() | b.keys()):
+                raw = maps.get(base, (None, 0, b""))[2]
+                plan = section_plan(base, len(raw), offsets.get(base, 0), sections)
+                for row in mapped_rows(raw, base, data, plan):
+                    yield (base, row[0]), *row[1:]
+        old = legacy(a, aoffset, asects, adata)
+        new = legacy(b, boffset, bsects, bdata)
+    else:
+        old, new = _stream(a, left, adata), _stream(b, right, bdata)
     with ledger.open("w") as output:
-        for base in sorted(a.keys() | b.keys()):
-            lflags, lmem, left = a.get(base, (None, 0, b""))
-            rflags, rmem, right = b.get(base, (None, 0, b""))
-            bytes_equal &= (lflags, lmem, left) == (rflags, rmem, right)
-            lp = section_plan(base, len(left), aoffset.get(base, 0), asects)
-            rp = section_plan(base, len(right), boffset.get(base, 0), bsects)
-            geometry_equal &= lp is not None and lp == rp
-            old = iter(mapped_rows(left, base, adata, lp))
-            new = iter(mapped_rows(right, base, bdata, rp))
-            x, y = next(old, None), next(new, None)
-            while x is not None or y is not None:
-                pc = min(row[0] for row in (x, y) if row is not None)
-                l = x if x and x[0] == pc else None
-                r = y if y and y[0] == pc else None
-                equal = bool(l and r and l[4] == r[4] and l[3] is not False
-                             and r[3] is not False and l[1] == r[1])
-                kind = (l or r)[4]
-                original_count += bool(l and l[4] == "instruction" and l[3])
-                rebuilt_count += bool(r and r[4] == "instruction" and r[3])
-                unknown += bool(l and l[3] is False) + bool(r and r[3] is False)
-                matched += equal and kind == "instruction"
-                matched_bytes += len(l[1]) if equal else 0
-                output.write(
-                    json.dumps(
-                        dict(
-                            address=hex(pc),
-                            original=l[1].hex() if l else None,
-                            rebuilt=r[1].hex() if r else None,
-                            instruction=l[2] if l else None,
-                            rebuiltInstruction=r[2] if r else None,
-                            equal=equal,
-                            kind=kind,
-                        )
+        x, y = next(old, None), next(new, None)
+        while x is not None or y is not None:
+            pc = min(row[0] for row in (x, y) if row is not None)
+            l = x if x and x[0] == pc else None
+            r = y if y and y[0] == pc else None
+            equal = bool(l and r and l[4] == r[4] and l[3] is not False
+                         and r[3] is not False and l[1] == r[1])
+            kind = (l or r)[4]
+            original_count += bool(l and l[4] == "instruction" and l[3])
+            rebuilt_count += bool(r and r[4] == "instruction" and r[3])
+            unknown += bool(l and l[3] is False) + bool(r and r[3] is False)
+            matched += equal and kind == "instruction"
+            matched_bytes += len(l[1]) if equal else 0
+            output.write(
+                json.dumps(
+                    dict(
+                        address=hex(pc[1] if legacy_pairing else pc),
+                        original=l[1].hex() if l else None,
+                        rebuilt=r[1].hex() if r else None,
+                        instruction=l[2] if l else None,
+                        rebuiltInstruction=r[2] if r else None,
+                        equal=equal,
+                        kind=kind,
                     )
-                    + "\n"
                 )
-                if l:
-                    x = next(old, None)
-                if r:
-                    y = next(new, None)
+                + "\n"
+            )
+            if l:
+                x = next(old, None)
+            if r:
+                y = next(new, None)
     size = sum(len(v[2]) for v in a.values())
     exact = bytes_equal and geometry_equal and not unknown and matched_bytes == size and bool(original_count)
     return dict(
@@ -230,6 +283,7 @@ def verify(original, rebuilt, ledger):
         executableMappingsEqual=bytes_equal,
         sectionBoundariesEqual=geometry_equal,
         boundariesConfirmed=exact,
+        **({} if legacy_pairing else {"relativeMappings": _relative(a, b, left, right)}),
     )
 
 

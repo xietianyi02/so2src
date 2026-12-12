@@ -18,7 +18,7 @@
 | [medium](medium.json) | 剥离符号的 MiniZip，含回调、分支和 libc 调用 | [1 / 1](../../results/issue-2-m4/medium/summary.json) |
 | [multi-tu](multi-tu.json) | C/C++ 混编与缺少符号表、展开表的多文件工程 | [2 / 2](../../results/issue-2-m4/multi-tu/summary.json) |
 | [complex-cpp](complex-cpp.json) | 虚表、继承、位域、静态构造和跨文件调用 | [1 / 1](../../results/issue-2-m4/complex-cpp/summary.json) |
-| [regression](regression.json) | 工作台示例和三个 C++ 宿主库，需本机发行包 `935553.probe.files/` | [1 / 4](../../results/issue-2-m4/regression/summary.json) |
+| [regression](regression.json) | 工作台示例和三个 C++ 宿主库，用 `root=library` 从工作台输入目录读取，逐项核对 SHA-256 | [1 / 4](../../results/issue-2-m4/regression/summary.json) |
 
 已揭晓的样本用于回归。新一轮盲测要在开发前封存新 ELF 和 SHA-256。最早的 [holdout 协议](../../results/holdout-01/protocol.json) 使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 中的 LLD 19.1.7 生成输入，当时使用 Qwen 还原，[首次结果](../../results/holdout-01/summary.json) 为 1 / 3。
 
@@ -36,6 +36,33 @@ cat "$eval_dir/summary.json"
 
 套件按 SHA-256 核对输入，拒绝重复指纹和专用配方。留出组还会拒绝 `SO2SRC_TOOLCHAINS` 中为该指纹预设的构建记录。**要求本次全部通过时，省略 `--baseline`**。带基线时按输入摘要配对，输入集合不一致、状态降级（从高到低为 `passed`、`partial`、`blocked`、`failed`）、独立匹配字节减少或出现 `failed` 都会返回非零。旧基线中已有的 `partial` 或 `blocked` 若无退化，可返回 0。
 
+### 开销与开关对照
+
+每库 `report.json`、`result.json` 及工作台 API 的 `metrics` 汇总全部轮次，包括未被采用的候选。CLI 保留每库 `activity.jsonl`、`model-calls.jsonl` 和 `metrics.json`。顶层 `summary.json` 同时给出按组、按标签和去重后的整批总量。`metricDeltas` 按输入 SHA-256 配对，差值为本轮减基线，缺测写 `null`。必须同时比较通过数、匹配字节和退化。
+
+| 字段 | 计量口径 |
+| --- | --- |
+| `modelCalls` | 每次发起 `codex exec` 或 HTTP 模型请求计一次，包括 Atlas 翻页、返回错误、超时和重试。登录、版本检查和命中源码检查点不计。启动与回执用请求 ID 去重。 |
+| `totalTokens` | 汇总 `turn.completed.usage` 的输入加输出，HTTP 读取 `usage.prompt_tokens` 与 `usage.completion_tokens`。缓存输入 `cachedInputTokens` 已含于 `inputTokens`。有请求在途或回执缺用量时总量为 `null`，`reportedTokens` 仅列已知值，`unknownUsageCalls` 列缺测次数。该口径不推算价格或额度。 |
+| `compileTrials` | 每次实际发起目标文件或完整工程试编计一次，包含失败、参数探针、局部和合并候选。一次脚本可涉及多个翻译单元。仅链接单列 `linkOnlyTrials`，诊断复用单列 `reusedFrontendErrors`。预处理、语法索引、清洁复建和包外复验不计试编。 |
+| `elapsedSeconds` | 从首次执行到发布快照或失败的墙钟秒数，含重启等待和必要的批内重链。多库汇总为各库之和。`wallSeconds` 单独覆盖 CLI 运行批次和包外复验。 |
+| `frozenRegressions` | 每个被拒候选中原本 `object_exact` 的函数丢失或失配各计一次。一个候选破坏两个函数计两次，`frozenRegressionTrials` 计一个。编译失败且无法比较时不算退化。 |
+| `localTrials`、`localAccepted` | 本地变体进入测量的数量与经合并保留下来的数量。候选通过仍需整库复验。 |
+
+在仓库根目录运行以下离线对照。三个 C++ 库需要本机发行包。控制组保留相同的验收器、前端和计量。两轮之间保持输入、执行模块、模型设置与预算一致，核对两份 `protocol.json`。各组都使用新工作区，不共享源码检查点。
+
+```sh
+run=$(mktemp -d)
+env -u SO2SRC_TOOLCHAINS SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=0 \
+  web/.venv/bin/python -B web/harness.py --suite web/evals/regression.json --output "$run/control"
+env -u SO2SRC_TOOLCHAINS SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=1 \
+  web/.venv/bin/python -B web/harness.py --suite web/evals/regression.json --output "$run/tool-first" \
+  --baseline "$run/control/summary.json"
+cat "$run/tool-first/summary.json"
+```
+
+首轮有部分完成时退出码为 1，仍会生成可用的基线。离线结果只反映本地步骤。要衡量在线模型用量差异，需在已获授权的同一环境下将两处 `SO2SRC_SOURCE_MODE=evidence` 都改为 `-u SO2SRC_SOURCE_MODE`，两轮均会发送还原证据及消耗额度。无用量的 M4 归档只可用来比较质量。
+
 ### 怎样读结果
 
 - `protocol.json` 记录套件、工具链配置文件（如有）、输入和执行模块的摘要。`summary.json` 按组和标签汇总，每个 `cases[].directory` 指向一个库的结果目录。标签可重叠。多库套件先跑完工作队列再逐项计时，`seconds` 不含先前的批次执行时间。
@@ -47,6 +74,8 @@ cat "$eval_dir/summary.json"
 完整测试命令 `web/.venv/bin/python -B -m unittest discover -s web/tests -v` 在装有 Kuna 的 macOS 上包含调用在线模型的端到端回归。仅检查解码边界可用[本地测试](#节边界与填充的验收规则)。
 
 ## 独立重编和解码
+
+GNU gold 可能将 ELF64 文件头和程序头表一起装入地址为零的 RX 段。两套解析器分别检查表项尺寸和连续范围、段映射、入口及相邻的已分配节。只有确认边界后才按元数据记录这段前缀，头部仍逐字节比对。任意未识别的空隙仍按原规则解码。见[实际 gold 链接与头部变更反例](../tests/test_m5_completion.py)。
 
 下例重放首轮 `libquartz_word.so`，使用 macOS、对应版本的 Xcode Command Line Tools、Apple Clang 21.0.0 和 Zig 0.14.1。工作台用 pyelftools 0.32 和 Capstone 5.0.7 做第一遍 ELF 验收。独立验证器用 Python 的 `struct` 解析 ELF64 程序头、节头和符号。它在每个可执行 `PT_LOAD` 中按可执行节分别运行 iced-x86 1.21.0，逐地址对照指令长度及完整编码。两个验证器各自解析节间填充和 ELF 标明的数据范围，并逐字节核对。存在未解码的编码时，即使映射字节相同也不能通过。旧报告使用 diStorm3 3.5.2。[其他工具链安装](../TOOLCHAINS.md)
 
@@ -269,13 +298,13 @@ web/.venv/bin/python -B web/evals/replay.py results/issue-2-m4 \
 
 `convergence.json` 中的 `matchedWorkerBytes` 来自工作进程的阶段性比较。最终通过要求 `terminal.status` 为 `passed`，且 `independent.json` 的 `exact` 为真。完整指令记录可用 `gzip -dc instructions.jsonl.gz` 查看。
 
-以 [Stripe 第 15 轮](../../results/issue-2-m4/stripe-followup/liborion_cpp_stripe/differences.json) 为例，目标文件已有 9 / 11 个函数匹配。原库可执行映射起址为 `0x3fc0`，重建库为 `0x3fb0`。独立验证器先按映射起址配对，再按同一映射内的虚拟地址和完整编码比较，故[独立验收](../../results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json) 的匹配字节为 0 / 18,224。下列循环的 Flash 复验预期返回 0，Stripe 复验预期返回 1。
+以 [Stripe 第 15 轮](../../results/issue-2-m4/stripe-followup/liborion_cpp_stripe/differences.json) 为例，目标文件已有 9 / 11 个函数匹配。原库可执行映射起址为 `0x3fc0`，重建库为 `0x3fb0`。[M4 旧账本](../../results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json)按映射起址配对，匹配字节为 0 / 18,224。当前独立验证器对双方分别解码后按 VA 归并，[同一重建件](../../results/issue-3-m5/stripe-independent.json)为 43 条指令、108 / 18,224 字节。段数相同时 `relativeMappings` 按顺序对照映射，节数也相同时列出节内相同偏移的字节数，均只作诊断。重放旧包时另核对旧版回执，仍要求新终审的 `exact` 与归档相符。下列循环的 Flash 复验预期返回 0，Stripe 复验预期返回 1。
 
 以下命令使用 [Blink 安装说明](../TOOLCHAINS.md) 中的工具目录与本机发行包。在仓库根目录执行。每次解压到新目录，独立验证器在复建结束后才读取原库。
 
 ```sh
 export SO2SRC_BLINK_ROOT="$HOME/Library/Application Support/so2src-workbench/tools/clang10-linux"
-export SO2SRC_SYSROOT="$PWD/935553.probe.files"
+export SO2SRC_SYSROOT="$(PYTHONPATH=web web/.venv/bin/python -B -c 'import target_paths; print(target_paths.sysroot())')"
 export SO2SRC_LIBDIR="$SO2SRC_SYSROOT/usr/lib64"
 for sample in flash_modules_address_agent stripe; do
   work=$(mktemp -d)

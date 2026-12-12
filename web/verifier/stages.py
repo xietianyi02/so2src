@@ -1,0 +1,336 @@
+"""Verify, replay in isolation and publish the strongest candidate."""
+
+import json
+import os
+import target_paths
+import shutil
+import sys
+from zipfile import ZIP_DEFLATED, ZipFile
+
+import layout_align
+import project_layout
+import rebuild as package
+import run_metrics
+import toolchains
+from elf_verify import (
+    compare,
+    compare_with_functions,
+    digest,
+    dynamic_contract,
+    load_data_checks,
+)
+from independent_verify import verify as independent_verify
+from stage_runtime import ROOT, ZIG, execute, read_json, write_json
+
+
+class VerificationStages:
+    def verify(self, s):
+        out = self.attempt(s)
+        work = self.folder(s)
+        index = read_json(work / "index.json")
+        report = compare_with_functions(
+            work / "original.so", out / "candidate.so", index["units"], out / "instructions.jsonl",
+            out / "candidate.o",
+        )
+        original_abi = dynamic_contract(work / "original.so")
+        candidate_abi = dynamic_contract(out / "candidate.so")
+        report["abiEqual"] = original_abi == candidate_abi
+        report["abiDifferences"] = {
+            k: dict(original=original_abi[k], candidate=candidate_abi[k])
+            for k in original_abi
+            if original_abi[k] != candidate_abi[k]
+        }
+        report["sourceUnitsComplete"] = (
+            set(read_json(out / "units.json")) == {u.get("key", u["name"]) for u in index["units"]}
+            and report["abiEqual"]
+            and all(u["encodingEqual"] for u in report["units"])
+        )
+        report["ledgerTurn"] = s["turn"]
+        report["dataChecks"] = load_data_checks(
+            work / "original.so", out / "candidate.so"
+        )
+        match = (
+            report["exact"]
+            and report["sourceUnitsComplete"]
+            and report["dataChecks"]["compatible"]
+        )
+        from function_repair import FUNCTION_ROUNDS, rank, store_verdict
+        store_verdict(out, index["units"], s.get("language", "c"), report)
+        if report["executableMappingsEqual"] and not report["boundariesConfirmed"]:
+            report["boundaryAudit"] = independent_verify(
+                work / "original.so", out / "candidate.so", out / "independent-instructions.jsonl"
+            )
+        score = rank(report, match)
+        report["score"] = score
+        write_json(out / "verify.json", report)
+        previous_score = s.get("score", [])
+        if not isinstance(previous_score, list) or (previous_score and len(previous_score) != len(score)):
+            previous_score = []
+            if s.get("best"):
+                best_path = self.attempt(s, s["best"]) / "verify.json"
+                if best_path.is_file():
+                    historical = read_json(best_path)
+                    if "functionSummary" in historical:
+                        if "bindingDifferences" not in historical and (best_path.parent / "candidate.so").is_file():
+                            historical["bindingDifferences"] = layout_align.binding_differences(
+                                work / "original.so", best_path.parent / "candidate.so")
+                        previous_score = rank(historical, historical["exact"] and historical["sourceUnitsComplete"]
+                                              and historical["dataChecks"]["compatible"])
+        better = score > previous_score or (score == previous_score and report["executableMappingsEqual"])
+        reason = (
+            "整库指令地址与编码一致"
+            if match
+            else f"原库 {report['originalInstructions']} 条中有 {report['unmatchedOriginal']} 条指令待匹配"
+        )
+        feedback = reason + " · " + json.dumps(report["ranges"][:3], ensure_ascii=False)
+        changes = dict(
+            status="matched" if match else "partial", reason=reason, feedback=feedback
+        )
+        if not match:
+            selected = set(read_json(out / "units.json"))
+            source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
+            active = [u for u in source_rows if not u.get("object_exact")
+                      and ("object" in u or u["classification"] in
+                           ("body-difference", "reference-unresolved", "unpaired"))]
+            names = [u["key"] for u in active if s.get("functionRounds", {}).get(u["key"], 0) < FUNCTION_ROUNDS]
+            if "boundaryAudit" in report and not report["boundaryAudit"]["exact"]:
+                audit = report["boundaryAudit"]
+                changes.update(halt=True, reason=(
+                    f"映射字节相同，独立验证器的指令边界待确认 · "
+                    f"{audit['matchedBytes']} / {audit['originalBytes']} 字节"
+                ))
+            elif names:
+                changes.update(diagnosis=dict(action="repair-functions", names=names))
+            elif not active:
+                changes.update(diagnosis=dict(action="repair-layout"))
+            elif run_metrics.enabled() and any(u.get("object_exact") for u in source_rows):
+                # Keep space available while function sizes are still changing.
+                # When their budgets are spent, test an RX anchor once, even
+                # for a partial candidate, without relaxing the final verdict.
+                changes.update(diagnosis=dict(action="repair-layout", anchorOnly=True))
+            else:
+                changes.update(halt=True, reason="待修函数已用尽其局部预算")
+        if better:
+            changes.update(best=s["turn"], score=score)
+        return changes, report
+
+    def export_files(self, out):
+        plan = package.project_units(out)
+        if plan:
+            return ["build.sh", "CMakeLists.txt", "project.json", *project_layout.inputs(plan),
+                    *layout_align.auxiliary_files(out)]
+        return self.source_files
+
+    def package_inputs(self, s, out):
+        kind = self.recipe_name
+        names = [
+            n
+            for n in self.export_files(out)
+            if (out / n).is_file()
+        ]
+        env = dict(os.environ, ZIG=str(ZIG))
+        env.setdefault("SO2SRC_SYSROOT", str(target_paths.sysroot()))
+        versions = {}
+        linked = (
+            read_json(out / "linked.json") if (out / "linked.json").exists() else []
+        )
+        env["SO2SRC_LIBDIR"] = str(self.library_dir(out))
+        profile = (
+            read_json(out / "toolchain.json")
+            if (out / "toolchain.json").exists()
+            else {}
+        )
+        if profile.get("kind") == "blink":
+            kind, versions = "blink", {k:profile[k] for k in ("compiler","linker")}
+        elif profile.get("kind") in ("native", "sysroot"):
+            if profile["kind"] == "sysroot":
+                env["SO2SRC_SYSROOT"] = profile["sysroot"]
+            kind, versions = profile["kind"], {
+                "compiler": profile["compiler"],
+                "linker": profile["ld"],
+            }
+        elif profile.get("kind") == "oci":
+            kind, versions = "oci", {
+                "image": profile["imageId"],
+                "compiler": profile.get("cc", "gcc"),
+            }
+        else:
+            versions = versions or dict(toolchains.host_versions(), Zig="0.14.1")
+        spec = package.manifest(
+            out, names, kind, versions, env, linked, profile=profile
+        )
+        write_json(out / "build-manifest.json", spec)
+        return env
+
+    def clean(self, s):
+        work, out = self.folder(s), self.attempt(s)
+        clean = work / "clean"
+        if clean.exists():
+            shutil.rmtree(clean)
+        env = self.package_inputs(s, out)
+        log = execute(
+            [sys.executable, ROOT / "rebuild.py", "--source", out, "--out", clean],
+            work,
+            timeout=240,
+            env={k: env[k] for k in ("ZIG", "SO2SRC_SYSROOT", "SO2SRC_LIBDIR")},
+        )
+        result = (
+            compare(work / "original.so", clean / "candidate.so")
+            if log["code"] == 0
+            else {}
+        )
+        ok = result.get("exact", False) and digest(clean / "candidate.so") == digest(
+            out / "candidate.so"
+        )
+        audit = {}
+        if result:
+            audit = independent_verify(
+                work / "original.so",
+                clean / "candidate.so",
+                clean / "independent-instructions.jsonl",
+            )
+            write_json(clean / "independent.json", audit)
+            ok = ok and audit["exact"]
+        return dict(
+            status="passed" if ok else "partial",
+            reason=(
+                "隔离源码复建通过"
+                if ok
+                else "隔离源码复建失败 · " + log["stderr"][-400:]
+            ),
+        ), dict(commands=[log], comparison=result, independent=audit, ok=ok)
+
+    def initializer_candidate(self, state):
+        """Measure proven static definitions if a complete C++ TU could not be compiled."""
+        work = self.folder(state)
+        if not (work/"index.json").exists() or not (work/"init-evidence.json").exists():
+            return None
+        index = read_json(work/"index.json")
+        ledger = read_json(work/"init-evidence.json")["initializers"]
+        plan, snippets, names = [], [], []
+        for tu in index["translationUnits"]:
+            bodies = []
+            for address in tu["addresses"]:
+                initializer = ledger.get(hex(address), {})
+                for inc in initializer.get("sourceIncludes", []):
+                    bodies.append(f'#include "{inc["header"]}"')
+                if initializer.get("sourceIncludes"):
+                    names.append(initializer["name"])
+            if bodies:
+                plan.append(dict(tu, initializersOnly=True))
+                snippets.append("\n".join(bodies)+"\n")
+        if not plan:
+            return None
+        turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
+        out = self.attempt(state,turn)
+        out.mkdir()
+        project_layout.materialize(out,project_layout.SEPARATOR.join(snippets),plan)
+        profile = state["profile"]
+        flags = list(profile.get("cflags", ()))
+        if not any(f.startswith("-O") for f in flags):
+            flags.append("-O2")
+        if profile.get("compilerHints",{}).get("gotCalls") and "-fplt" not in flags and "-fno-plt" not in flags:
+            flags.append("-fno-plt")
+        linked = self.dependencies(state,index["dependencies"])
+        logs = self.build_files(out,index["soname"],"-O2","c++",linked=linked,profile=profile,
+                                flags=flags,needed=index["dependencies"],project=plan,metrics_dir=work)
+        if logs[-1]["code"]:
+            self.store.event(state["job"],"initializer-candidate",turn,"初始化定义试编失败",dict(commands=logs))
+            return None
+        write_json(out/"units.json",names)
+        trial = dict(state,turn=turn,best=turn,language="c++")
+        measured, report = self.verify(trial)
+        result, audit = self.clean(trial)
+        self.store.event(state["job"],"initializer-candidate",turn,"已独立复建可证明的静态初始化定义",
+                         dict(commands=logs, independent=audit["independent"], matchedBytes=report["matchedBytes"],
+                              originalStatus=state["status"], originalReason=state["reason"]))
+        if measured["status"] == "matched" and result["status"] == "passed":
+            return dict(trial, **result)
+        return dict(trial, status="partial", partialInitialization=True,
+                    reason="部分静态初始化定义已复建 · "+state["reason"])
+
+    def publish(self, s):
+        work = self.folder(s)
+        work.mkdir(exist_ok=True)
+        turn = s.get("best") or s.get("turn")
+        if s["status"] != "passed" and s.get("profile") and (not turn or not (self.attempt(s,turn)/"candidate.so").exists()):
+            partial = self.initializer_candidate(s)
+            if partial:
+                s, turn = partial, partial["turn"]
+        state = s["status"] if s["status"] in {"blocked", "passed"} else "partial"
+        if state == "passed" and not (work / "clean/independent.json").is_file():
+            # A checkpoint created before independent replay may resume at publish.
+            checked, _ = self.clean(dict(s, turn=turn))
+            state = checked["status"]
+            s = {**s, "reason": checked["reason"]}
+        report = dict(
+            status=state,
+            reason=s["reason"],
+            selectedAttempt=turn,
+            job=s["job"],
+            events=[e for e in self.store.detail(s["job"])["events"] if e["stage"] != "publish" or e["finished"]],
+        )
+        if turn and (self.attempt(s, turn) / "verify.json").exists():
+            report["comparison"] = read_json(self.attempt(s, turn) / "verify.json")
+            if state == "partial" and not s.get("partialInitialization") and not s["reason"].startswith(
+                ("隔离源码复建失败", "映射字节相同")
+            ):
+                v = report["comparison"]
+                report["reason"] = (
+                    f"最佳第 {turn} 轮 · {v['instructions']} / {v['originalInstructions']} 条同址同编码，{v['unmatchedOriginal']} 条待匹配"
+                )
+        receipt = work / "dependency-provenance.json"
+        if receipt.exists():
+            report["dependencyInputs"] = read_json(receipt)
+            provisional = any(r["origin"] == "stub" for r in report["dependencyInputs"].values())
+            if provisional and state == "passed":
+                state = report["status"] = "partial"
+                report["reason"] = "源码复建通过，等待使用批内真实重建依赖复验"
+        report["metrics"] = run_metrics.snapshot(work, finish=True)
+        write_json(work / "report.json", report)
+        files = ["report.json"]
+        if turn and any(
+            (self.attempt(s, turn) / name).exists()
+            for name in self.export_files(self.attempt(s, turn)) if name.endswith((".c", ".cpp"))
+        ):
+            path = self.attempt(s, turn)
+            manifest_error = None
+            if not (path / "build-manifest.json").exists():
+                try:
+                    self.package_inputs(s, path)
+                except (OSError, KeyError, ValueError) as exc:
+                    manifest_error = str(exc)
+                    report["missingBuildDependency"] = manifest_error
+                    write_json(work / "report.json", report)
+            tmp = work / "project.zip.new"
+            with ZipFile(tmp, "w", ZIP_DEFLATED) as z:
+                for name in (*self.export_files(path), "candidate.so"):
+                    base = (
+                        work / "clean"
+                        if state == "passed" and name == "candidate.so"
+                        else path
+                    )
+                    if (base / name).is_file():
+                        z.write(base / name, name)
+                if state == "passed":
+                    for name in ("independent.json", "independent-instructions.jsonl"):
+                        z.write(work / "clean" / name, name)
+                if not manifest_error:
+                    z.write(path / "build-manifest.json", "build-manifest.json")
+                    z.write(ROOT / "rebuild.py", "rebuild.py")
+                for filename, base in (
+                    ("types.json", work),
+                    ("init-evidence.json", work),
+                    ("function-evidence.json", work),
+                    ("analysis-evidence.json", work),
+                    ("provider-types.json", work),
+                    ("instructions.jsonl", self.attempt(s, turn)),
+                ):
+                    if (base / filename).exists():
+                        z.write(base / filename, filename)
+                z.write(work / "report.json", "report.json")
+            tmp.replace(work / "project.zip")
+            files.append("project.zip")
+        return dict(status=state, reason=report["reason"]), dict(
+            files=files, selectedAttempt=turn, status=state, metrics=report["metrics"]
+        )

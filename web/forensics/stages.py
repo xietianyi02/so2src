@@ -1,0 +1,165 @@
+"""Collect immutable ELF inputs, DWARF and decompiler evidence."""
+
+import json
+import shutil
+from pathlib import Path
+
+from forensics import ir
+import function_evidence
+import init_evidence
+import project_layout
+import provider_types
+import run_metrics
+import toolchains
+from elf_verify import (
+    digest,
+    dynamic_contract,
+    inspect,
+)
+from source_safety import safe_source
+from stage_runtime import KUNA, execute, write_json
+
+
+class EvidenceStages:
+    def input(self, s):
+        work = self.folder(s)
+        work.mkdir(exist_ok=True)
+        path = self.ws.library.paths.get(s["lib"])
+        if path is None:
+            raise ValueError("登记的输入文件已不可用")
+        snapshot = work / "original.so"
+        if not snapshot.exists():
+            tmp = work / "original.new"
+            shutil.copyfile(path, tmp)
+            tmp.replace(snapshot)
+        return {}, dict(sha256=digest(snapshot), bytes=snapshot.stat().st_size)
+
+    def evidence(self, s):
+        work = self.folder(s)
+        original = work / "original.so"
+        info = inspect(original)
+        ledger = init_evidence.collect(original, info["units"])
+        for tu in info["translationUnits"]:
+            for address in tu["addresses"]:
+                function = ledger["initializers"].get(hex(address))
+                if not function:
+                    continue
+                for run in init_evidence.factory_runs(function):
+                    header = f"init_{address:x}_{run[0]['start']}.hpp"
+                    api_name, api, definitions = init_evidence.factory_headers(run)
+                    extra = tu.setdefault("extraHeaders", {})
+                    extra["include/"+header] = definitions
+                    if "include/"+api_name not in extra:
+                        extra["include/"+api_name] = api
+                        tu["headerText"] = tu["headerText"].replace("#pragma once\n",
+                            f'#pragma once\n#include "{api_name}"\n',1)
+                    function.setdefault("sourceIncludes", []).append(dict(header=header, rows=[run[0]["start"],run[-1]["end"]],
+                            first=function["events"][run[0]["start"]]["pc"], last=function["events"][run[-1]["end"]-1]["pc"],
+                            count=len(run), function=run[0]["function"]))
+        write_json(work / "init-evidence.json", ledger)
+        profile = toolchains.select(info)
+        if info["dependencies"]:
+            linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
+            origins = self.store.providers(s["job"])
+            debug_inputs = [self.ws.library.paths[origins[n]["lib"]] if n in origins else work/"dependencies"/n
+                            for n in linked]
+            project_layout.dependency_types(info["translationUnits"], debug_inputs, original)
+        roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,
+                 *(Path(p) for p in getattr(self.ws, "debug_directories", ()))]
+        external = provider_types.collect(original, roots)
+        if external:
+            write_json(work/"provider-types.json", external)
+        write_json(work / "index.json", info)
+        profile["allowUndefined"] = bool(dynamic_contract(original)["imports"])
+        by_address = {a: tu for tu in info["translationUnits"] for a in tu["addresses"]}
+        recovered = []
+        notes = []
+        kuna = KUNA.is_file()
+
+        for u in info["units"]:
+            owner = by_address[u["address"]]
+            log = (
+                execute(
+                    [
+                        KUNA,
+                        "decompile",
+                        original,
+                        hex(u["address"]),
+                        "--addr",
+                        "--json",
+                        "--omit",
+                        "aliases,ranges,line_mappings",
+                        "--max-fn-seconds",
+                        "6",
+                        "--max-fn-memory",
+                        "640",
+                    ],
+                    work,
+                    timeout=14,
+                )
+                if kuna
+                else {"code": 127, "stderr": "Kuna 未安装，使用 Capstone 反汇编"}
+            )
+            clues = {}
+            try:
+                if log["code"]:
+                    raise ValueError(log["stderr"] or f"工具退出 {log['code']}")
+                fn = json.loads(log["stdout"])["functions"][0]
+                clues = {k: fn[k] for k in ("types", "variables") if k in fn}
+                if fn["address"] != u["address"] or fn.get("error"):
+                    raise ValueError("反编译结果缺失或地址不符")
+                recovered.append(
+                    dict(
+                        name=u["name"], key=u.get("key", u["name"]),
+                        address=hex(u["address"]),
+                        asm=u["asm"],
+                        code=safe_source(fn["code"], language=owner["language"], **project_layout.source_policy(info["translationUnits"])),
+                        **clues,
+                        hidden=u.get("hidden", False), local=u.get("local", False),
+                    )
+                )
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                notes.append(f"{u['name']}: {str(exc)[:200]}")
+                if u["asm"]:
+                    recovered.append(
+                        dict(
+                            name=u["name"], key=u.get("key", u["name"]),
+                            address=hex(u["address"]),
+                            asm=u["asm"],
+                            code="", **clues,
+                            hidden=u.get("hidden", False), local=u.get("local", False),
+                        )
+                    )
+        if run_metrics.enabled():
+            details = function_evidence.collect(original, info["units"])
+            write_json(work / "function-evidence.json", details)
+            notes.extend(details["notes"])
+            analysis = ir.collect(original, info, recovered)
+            write_json(work / "analysis-evidence.json", analysis)
+            notes.extend(analysis["notes"])
+            for u in recovered:
+                if u["address"] in analysis["functions"]:
+                    u["typeEvidence"] = analysis["functions"][u["address"]]
+                if u["address"] in details["functions"]:
+                    u["callEvidence"] = details["functions"][u["address"]]
+        write_json(work / "evidence.json", recovered)
+        payload = dict(
+            provider=toolchains.version([KUNA, "--version"]) if kuna else "Capstone",
+            toolchain=profile,
+            compilerEvidence={
+                k: info[k]
+                for k in ("commandLines", "versionRequirements", "endbrFunctions", "compilerHints", "cxxEvidence", "elfFingerprint")
+            },
+            producers=info["producers"],
+            comments=info["comments"],
+            inputSha=info["sha256"],
+            functions=info["eligible"],
+            selected=len(info["units"]),
+            recovered=len(recovered),
+            dependencies=info["dependencies"],
+            notes=notes,
+            units=[{"name": u["name"], "address": u["address"]} for u in recovered],
+        )
+        if not recovered:
+            return dict(status="blocked", reason="没有可生成 C 的函数证据"), payload
+        return dict(profile=profile), payload

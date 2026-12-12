@@ -143,6 +143,13 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
     macros = set()
     controlled_headers = set(controlled_headers)
     for node in walk(root):
+        if root.has_error and node.has_error:
+            if node.type in ("attribute", "attribute_specifier", "preproc_include", "preproc_call",
+                             "preproc_def", "preproc_function_def"):
+                raise ValueError("无法确认属性或预处理指令范围")
+            if node.is_error and any(t in {"#", "##", "import"} or normalize_name(t) in {"section", "naked"}
+                                     for t in tokens(node.text.decode())):
+                raise ValueError("无法确认受限语法范围")
         if node.type in ("gnu_asm_expression", "asm_statement", "ms_asm_block", "import_declaration"):
             raise ValueError("不允许汇编或外部导入")
         if node.type == "function_definition":
@@ -176,6 +183,8 @@ def safe_source(text, *, declarations=False, language="c", controlled_headers=()
     # A macro can supply either the attribute name or its arguments, even
     # through other macros. Refuse ambiguous placement before expansion.
     words = tokens(lexical.decode())
+    if root.has_error and any(normalize_name(w) in {"naked", "section"} for w in words):
+        raise ValueError("无法确认属性的作用范围")
     if FORBIDDEN.intersection(words):
         raise ValueError("候选包含不允许的汇编、预处理操作或外部输入")
     depth = 0

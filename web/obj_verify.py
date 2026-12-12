@@ -13,6 +13,8 @@ from elftools.elf.relocation import RelocationSection
 from iced_x86 import Decoder, FlowControl, MemorySizeExt, Mnemonic
 
 from function_diff import decode, describe
+import block_diff
+import run_metrics
 from rebuild import project_units
 
 PC32, PLT32, GOTPCREL, GOTPCRELX, REX_GOTPCRELX = 2, 4, 9, 41, 42
@@ -421,6 +423,31 @@ def compare_body(original, obj, unit, span, *, assembly=True):
     result["object_exact"] = len(old) == size == result[
         "matchedBytes"
     ] and consumed == set(offsets)
+    if not result["object_exact"] and run_metrics.enabled():
+        def label(key):
+            if key and key[0] in ("function", "plt", "got") and key[1]:
+                return key[1] + (f"{key[2]:+#x}" if key[2] else "")
+            return "<unknown>"
+
+        def old_call(row):
+            return label(original.original_target(row)) if row.target is not None else "<unknown>"
+
+        def new_call(row):
+            if row.field:
+                pos = row.insn.ip + row.field[0]
+                if pos in sites:
+                    rel = sites[pos]
+                    if not rel:
+                        return "<unknown>"
+                    bias = row.insn.next_ip - pos
+                    if rel.name and rel.kind in (PLT32, PC32) and rel.section == "SHN_UNDEF":
+                        return label(("function", rel.name, rel.addend + bias))
+                    return label(obj.object_target(rel, bias, row, None))
+            return label(obj.function(sec, row.target)) if row.target is not None else "<unknown>"
+
+        alignment = block_diff.compare(left, right, old_call, new_call)
+        if alignment:
+            result["alignment"] = alignment
     if assembly and not result["object_exact"]:
         result["assembly"] = [
             dict(

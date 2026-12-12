@@ -38,7 +38,8 @@ class SourceBatches(unittest.TestCase):
             subprocess.run([ZIG, "ld.lld", "-shared", root / "input.o", "-o", ref], check=True)
             units = [dict(u, address=hex(u["address"]), code=functions[u["name"]])
                      for u in inspect(ref)["units"]]
-            def generate(req, lookup):
+            def generate(req, lookup, *, log_path):
+                self.assertEqual(log_path, root / "model-calls.jsonl")
                 if req["phase"] == "interface":
                     self.assertEqual(len(req["functions"]), 2)
                     return preamble, {}

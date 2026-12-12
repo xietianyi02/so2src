@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import target_paths
 import re
 import shlex
 import subprocess
@@ -29,9 +30,7 @@ def discover(info, default):
     loader = next((root / "host").glob("*/sysroot/lib64/ld-*.so"), None)
     if not loader:
         return None
-    sysroot = Path(
-        os.environ.get("SO2SRC_SYSROOT", Path(__file__).resolve().parents[1] / "935553.probe.files")
-    ).resolve()
+    sysroot = target_paths.sysroot()
     search = [root / "conda/lib", loader.parent, sysroot / "usr/lib64"]
     argv = [root / "blink", "-m", loader, "--library-path", ":".join(map(str, search))]
     linker = root / "conda/bin/ld.lld"

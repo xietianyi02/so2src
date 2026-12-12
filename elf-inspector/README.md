@@ -1,6 +1,6 @@
 # ELF Atlas
 
-ELF Atlas 负责浏览和查询二进制字段。[so2src 还原工作台](../web/README.md)在 8780 端口复用 [AtlasHandler 与 Library](serve.py)，并通过 `/atlas/` 提供查看器页面。生成源码时，[执行器](../web/executor.py)直接调用 [`inspect_file`](native_fields.py) 分页取证，无需启动独立的 Atlas 服务。Atlas 支持查看多种架构，当前[自动还原流程](../ARCHITECTURE.md#单库执行图)面向 Linux x86-64 共享库。
+ELF Atlas 负责浏览和查询二进制字段。[so2src 还原工作台](../web/README.md)在 8780 端口复用 [AtlasHandler 与 Library](serve.py)，并通过 `/atlas/` 提供查看器页面。生成源码时，[源码生成阶段](../web/synthesis/stages.py)直接调用 [`inspect_file`](native_fields.py) 分页取证，无需启动独立的 Atlas 服务。Atlas 支持查看多种架构，当前[自动还原流程](../ARCHITECTURE.md#单库执行图)面向 Linux x86-64 共享库。
 
 除另有说明外，以下命令都在仓库的 `elf-inspector/` 目录执行。
 

@@ -1,0 +1,189 @@
+{
+  "input": "libpair.so",
+  "inputSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+  "firstDraftSha256": "934d8f97ee64e62e0b35b394502ec2883fe8e9478304efbf6924bde43c66d767",
+  "modules": {
+    "executor.py": "ac342eaf62fad77b45f33a85674d2797fdc7cedfcd208d7d9f4ffd5660704ece",
+    "run_metrics.py": "f2cd3393d44b3fa7c46925f74fc47963d87de350a4ac56ff006747f1f87126d3",
+    "model_context.py": "676ef42c96ee780fe0722995c986c53be757dfb0e3a504c9cd8ba40748b2f9b7",
+    "function_evidence.py": "50fad99e888b4e0ae5b639fdab208f77c85c062d39652cf0a139b1471c2076de",
+    "clang_frontend.py": "1d682353529b07c0d45a16aa1cb18f7739ca177613780c99bed07502191f7802",
+    "toolchains.py": "72bbda8913afb97471f9d87292f95c4b162ed65c2d8b69d83403f5b0786748db",
+    "source_safety.py": "706c47b95984ec41e4e8657750655f411706bb46c30bd73fd49e29da01780e7c",
+    "leaf_probe.py": "8bb966e76a3f9033ee2473b1871c76546989a15e5b6a82f6110be7c5334455d0",
+    "model_agent.py": "8df833c74dabe5e33cea65369df81d5a8b205b2538c5f747ba849d5da0bb064a",
+    "diagnostics.py": "f378ad24a0c52ebed0322e38df253f11fde852697cb26a48f2b1cd3de27c2ac5",
+    "elf_verify.py": "faa74e51c9eeb502a9d48d7fad2aff114f2efcf08897c831acaef8eb67db5a42",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "block_diff.py": "3810fc6c5773201fa9eacb715257fa116d303e943d2982d54e68e078ff66c3f8",
+    "local_search.py": "2c3b9b8c2fd6e027f7cef2f314c7dd2e632278136c22250ac3d3c127d7b3637c",
+    "obj_verify.py": "22cb76724b82a2f6de05ebdce73d48419c1076ada7810142d88f6da760e2b250",
+    "function_repair.py": "94877d4baf52dc64e1bdc816feb113d977c3c12091507efe66e5d737d61ca65f",
+    "source_batches.py": "40be760770904a3e10d7ad17be77e642f231d8ca46db17177cee51ea0292dafe",
+    "project_layout.py": "1eb9629a23a5d53f5f1ebc31cd262e467de43b6f31ce31a5877d0ce3b0a0c5d9",
+    "function_discovery.py": "f9215782f232cce5811da08c4de4dbf4a1418699da869ddf51b443c6a95a8df9",
+    "dwarf_header_gen.py": "26a0dbf4df5948b0454d7f7f3c52e9d689cf0a98d00a869c3868730678c74719",
+    "blink_toolchain.py": "8168853147f91724ea54716a609ae9e157820a22d22816a0b1a40da1358675e0",
+    "init_evidence.py": "b624eee6490bbcf0376ccb367f89cb881702c3884ba4710f6509a3aa8f358630",
+    "initializer_alignment.py": "f82766a2ce7bc1c1634d67737f8274330ac2e797521e97b09b7cc1e730fc3012",
+    "layout_align.py": "3e192e8e23b10c20f33b561ea99307fe73f41b097ba19d5314181826504c3fbb",
+    "link_gc.py": "99cec0660417445b455ca1f684e17d3bdd35623c8d1855eb392aa4a1cf59fa2f",
+    "weak_binding.py": "2bc15cec65e20fa001d6086b0349ece07b60b331756b4653f33d0ba9f33294aa",
+    "alias_types.py": "3d838d0e833ce886bb527ed8f6221200ef7033b8e9ce9fa9c65a49ea8b589821",
+    "provider_types.py": "e0d35a984f3e4ba55d2d1a26aafd762fc4d922fbc07223786914fffbe34ce1c0",
+    "batch_dependencies.py": "3ce64e451e810b2455c25543ff04ffbb3a943207514b9f4bb6d29e6736a5d000",
+    "run_store.py": "8018f324e770468629da909fa9d1e09e2b6cfb17345af6285eec3ac91598f965",
+    "workbench.py": "8519e3b5fe5af30acbaaee7d7ceab4e6a8b61b61e2d57b5acaaeaf3d6d567913",
+    "rebuild.py": "cbeec1bc49934cbe443b8f28d200fed03472854221a597684839dab26625c59c",
+    "independent_verify.py": "afd283914118b5780afb967080bbcef1c61574c3a0886a0681b8e33c7c88e6de",
+    "harness.py": "9b5855075cfa3de1d53f4654aff0311e2d89301ae1f49a33114b8c260b461707",
+    "requirements.txt": "cb320e1ffa491138765935f1fd2e0618182d55c811b948b86f04a1be467c006c"
+  },
+  "withoutSearch": {
+    "sourceMode": "evidence",
+    "localTrialsPerFunction": 0,
+    "wallSeconds": 3.218,
+    "status": "partial",
+    "metrics": {
+      "schema": 1,
+      "toolFirst": true,
+      "modelCalls": 0,
+      "totalTokens": 0,
+      "reportedTokens": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "unknownUsageCalls": 0,
+      "elapsedSeconds": 2.536,
+      "compileTrials": 50,
+      "linkOnlyTrials": 3,
+      "reusedFrontendErrors": 0,
+      "frozenRegressions": 0,
+      "frozenRegressionTrials": 0,
+      "localTrials": 0,
+      "localAccepted": 0
+    },
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 301,
+      "sha256": "9c649aa1faa8b2d4c5f5e4d8fd1a8940da1edb2c546e97e52ee571fa4e7da4e5"
+    },
+    "independent": {
+      "exact": false,
+      "decoder": "iced-x86 1.21.0",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "rebuiltSha256": "9c649aa1faa8b2d4c5f5e4d8fd1a8940da1edb2c546e97e52ee571fa4e7da4e5",
+      "originalInstructions": 25,
+      "rebuiltInstructions": 25,
+      "matchedInstructions": 23,
+      "originalBytes": 64,
+      "matchedBytes": 59,
+      "undecoded": 0,
+      "executableMappingsEqual": false,
+      "sectionBoundariesEqual": true,
+      "boundariesConfirmed": false,
+      "relativeMappings": [
+        {
+          "originalBase": "0x1320",
+          "rebuiltBase": "0x1320",
+          "delta": 0,
+          "sections": [
+            {
+              "original": "0x1320",
+              "rebuilt": "0x1320",
+              "delta": 0,
+              "originalBytes": 28,
+              "rebuiltBytes": 28,
+              "equalBytesAtOffset": 24
+            },
+            {
+              "original": "0x1340",
+              "rebuilt": "0x1340",
+              "delta": 0,
+              "originalBytes": 32,
+              "rebuiltBytes": 32,
+              "equalBytesAtOffset": 32
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "withSearch": {
+    "sourceMode": "evidence",
+    "localTrialsPerFunction": 4,
+    "wallSeconds": 4.062,
+    "status": "passed",
+    "metrics": {
+      "schema": 1,
+      "toolFirst": true,
+      "modelCalls": 0,
+      "totalTokens": 0,
+      "reportedTokens": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cachedInputTokens": 0,
+      "unknownUsageCalls": 0,
+      "elapsedSeconds": 3.591,
+      "compileTrials": 52,
+      "linkOnlyTrials": 4,
+      "reusedFrontendErrors": 0,
+      "frozenRegressions": 0,
+      "frozenRegressionTrials": 0,
+      "localTrials": 1,
+      "localAccepted": 1
+    },
+    "rebuild": {
+      "sandbox": "macOS Seatbelt",
+      "network": false,
+      "verifiedInputs": 7,
+      "verifiedDependencies": 301,
+      "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+    },
+    "independent": {
+      "exact": true,
+      "decoder": "iced-x86 1.21.0",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+      "originalInstructions": 25,
+      "rebuiltInstructions": 25,
+      "matchedInstructions": 25,
+      "originalBytes": 64,
+      "matchedBytes": 64,
+      "undecoded": 0,
+      "executableMappingsEqual": true,
+      "sectionBoundariesEqual": true,
+      "boundariesConfirmed": true,
+      "relativeMappings": [
+        {
+          "originalBase": "0x1320",
+          "rebuiltBase": "0x1320",
+          "delta": 0,
+          "sections": [
+            {
+              "original": "0x1320",
+              "rebuilt": "0x1320",
+              "delta": 0,
+              "originalBytes": 28,
+              "rebuiltBytes": 28,
+              "equalBytesAtOffset": 28
+            },
+            {
+              "original": "0x1340",
+              "rebuilt": "0x1340",
+              "delta": 0,
+              "originalBytes": 32,
+              "rebuiltBytes": 32,
+              "equalBytesAtOffset": 32
+            }
+          ]
+        }
+      ]
+    },
+    "acceptedHypotheses": {
+      "sum_pair": "对调 + 两侧操作数 · +59"
+    }
+  }
+}

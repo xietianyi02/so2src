@@ -1,0 +1,56 @@
+{
+  "exact": false,
+  "decoder": "iced-x86 1.21.0",
+  "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+  "rebuiltSha256": "418cdf47955388162cff53dcf2c34d0e17fc1b0ebaea8d232cf84ece1ed1693a",
+  "originalInstructions": 4012,
+  "rebuiltInstructions": 4005,
+  "matchedInstructions": 166,
+  "originalBytes": 18224,
+  "matchedBytes": 435,
+  "undecoded": 0,
+  "executableMappingsEqual": false,
+  "sectionBoundariesEqual": false,
+  "boundariesConfirmed": false,
+  "relativeMappings": [
+    {
+      "originalBase": "0x3fc0",
+      "rebuiltBase": "0x3fc0",
+      "delta": 0,
+      "sections": [
+        {
+          "original": "0x3fc0",
+          "rebuilt": "0x3fc0",
+          "delta": 0,
+          "originalBytes": 18034,
+          "rebuiltBytes": 17810,
+          "equalBytesAtOffset": 3182
+        },
+        {
+          "original": "0x8634",
+          "rebuilt": "0x8554",
+          "delta": -224,
+          "originalBytes": 26,
+          "rebuiltBytes": 26,
+          "equalBytesAtOffset": 26
+        },
+        {
+          "original": "0x8650",
+          "rebuilt": "0x8570",
+          "delta": -224,
+          "originalBytes": 9,
+          "rebuiltBytes": 9,
+          "equalBytesAtOffset": 9
+        },
+        {
+          "original": "0x8660",
+          "rebuilt": "0x8580",
+          "delta": -224,
+          "originalBytes": 144,
+          "rebuiltBytes": 144,
+          "equalBytesAtOffset": 144
+        }
+      ]
+    }
+  ]
+}

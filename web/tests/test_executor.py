@@ -9,8 +9,9 @@ from elftools.elf.elffile import ELFFile
 
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
+import target_paths
 from executor import safe_source
-from elf_verify import compare, compare_units, inspect, load_data_checks
+from elf_verify import compare, compare_units, inspect
 from instruction_view import render as ledger_view
 import json
 from workbench import Workspace
@@ -78,8 +79,7 @@ class ExecutorRegression(unittest.TestCase):
 
     def test_real_cxx_index_includes_named_startup(self):
         target = (
-            WEB.parent
-            / "935553.probe.files/vast/lib/liborion_cpp_flash_modules_address_agent.so"
+            target_paths.library_dir() / "liborion_cpp_flash_modules_address_agent.so"
         )
         if not target.exists():
             self.skipTest("真实库未安装")

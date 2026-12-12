@@ -1,0 +1,83 @@
+"""Local files and process helpers shared by the execution stages."""
+
+import json
+import os
+import shlex
+import shutil
+import subprocess
+from functools import lru_cache
+from pathlib import Path
+
+import toolchains
+
+ROOT = Path(__file__).resolve().parent
+TOOLS = toolchains.default_data() / "tools"
+KUNA = Path(
+    os.environ.get(
+        "SO2SRC_KUNA", shutil.which("kuna") or TOOLS / "kuna-v1.1017-macos-arm64/kuna"
+    )
+)
+ZIG = toolchains.ZIG
+LIMIT = max(1, int(os.environ.get("SO2SRC_MAX_TURNS", "8")))
+
+
+def write(path, value):
+    tmp = path.with_suffix(path.suffix + ".new")
+    tmp.write_text(value)
+    tmp.replace(path)
+
+
+def write_json(path, value):
+    write(path, json.dumps(value, ensure_ascii=False, indent=2))
+
+
+def read_json(path):
+    return json.loads(path.read_text())
+
+
+def execute(argv, cwd, stdin=None, timeout=60, env=None):
+    argv = list(map(str, argv))
+    child_env = dict(os.environ, HF_HUB_OFFLINE="1", TOKENIZERS_PARALLELISM="false")
+    child_env.update(env or {})
+    child_env.pop("SO2SRC_MODEL_API_KEY", None)
+    try:
+        p = subprocess.run(
+            argv,
+            cwd=cwd,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=timeout,
+            env=child_env,
+        )
+        return dict(
+            command=shlex.join(argv),
+            code=p.returncode,
+            stdout=p.stdout,
+            stderr=p.stderr[-8000:],
+        )
+    except subprocess.TimeoutExpired:
+        return dict(
+            command=shlex.join(argv),
+            code=124,
+            stdout="",
+            stderr=f"超过 {timeout} 秒上限",
+        )
+    except OSError as exc:
+        return dict(command=shlex.join(argv), code=127, stdout="", stderr=str(exc))
+
+
+@lru_cache(maxsize=1)
+def tool_versions():
+    versions = {}
+    for name, argv in (
+        ("Clang", [toolchains.host_clang(), "--version"]),
+        ("LLD", [ZIG, "ld.lld", "--version"]),
+        ("Kuna", [KUNA, "--version"]),
+    ):
+        output = execute(argv, ROOT, timeout=10)
+        versions[name] = (
+            output["stdout"] or output["stderr"] or "无版本输出"
+        ).splitlines()[0]
+    return versions

@@ -1,0 +1,82 @@
+{
+  "reproduced": true,
+  "cleanSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+  "sourceSha256": "fe02d93944f9025f20fe55a6df3ba2d61a563733860cbcc9b8334298537cbb32",
+  "objectExact": 10,
+  "functions": 45,
+  "metrics": {
+    "schema": 1,
+    "toolFirst": true,
+    "modelCalls": 0,
+    "totalTokens": 0,
+    "reportedTokens": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "cachedInputTokens": 0,
+    "unknownUsageCalls": 0,
+    "elapsedSeconds": 57.369,
+    "compileTrials": 11,
+    "linkOnlyTrials": 0,
+    "reusedFrontendErrors": 40,
+    "frozenRegressions": 0,
+    "frozenRegressionTrials": 0,
+    "localTrials": 0,
+    "localAccepted": 0
+  },
+  "independent": {
+    "exact": false,
+    "decoder": "iced-x86 1.21.0",
+    "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+    "rebuiltSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+    "originalInstructions": 5580,
+    "rebuiltInstructions": 5418,
+    "matchedInstructions": 14,
+    "originalBytes": 24000,
+    "matchedBytes": 35,
+    "undecoded": 0,
+    "executableMappingsEqual": false,
+    "sectionBoundariesEqual": false,
+    "boundariesConfirmed": false,
+    "relativeMappings": [
+      {
+        "originalBase": "0x6770",
+        "rebuiltBase": "0x6840",
+        "delta": 208,
+        "sections": [
+          {
+            "original": "0x6770",
+            "rebuilt": "0x6840",
+            "delta": 208,
+            "originalBytes": 23377,
+            "rebuiltBytes": 23839,
+            "equalBytesAtOffset": 2684
+          },
+          {
+            "original": "0xc2c4",
+            "rebuilt": "0xc560",
+            "delta": 668,
+            "originalBytes": 26,
+            "rebuiltBytes": 26,
+            "equalBytesAtOffset": 23
+          },
+          {
+            "original": "0xc2e0",
+            "rebuilt": "0xc57c",
+            "delta": 668,
+            "originalBytes": 9,
+            "rebuiltBytes": 9,
+            "equalBytesAtOffset": 9
+          },
+          {
+            "original": "0xc2f0",
+            "rebuilt": "0xc590",
+            "delta": 672,
+            "originalBytes": 576,
+            "rebuiltBytes": 144,
+            "equalBytesAtOffset": 128
+          }
+        ]
+      }
+    ]
+  }
+}

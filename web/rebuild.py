@@ -87,6 +87,8 @@ def valid_input(name):
 def native_inputs(folder, profile, trace, language, libraries, linked):
     cc = profile["cc"]
     files = {Path(cc).resolve(), Path(profile["ld"]).resolve()}
+    if profile.get("linkerBinary"):
+        files.add(Path(profile["linkerBinary"]).resolve())
     languages = {u["language"] for u in project_units(folder)} or {language}
     for name in (
         *("cc1plus" if lang == "c++" else "cc1" for lang in sorted(languages)),

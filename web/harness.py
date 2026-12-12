@@ -1,9 +1,13 @@
 """Run the workbench on pinned ELF inputs, export source, rebuild it and audit every instruction."""
 
 import argparse
+import local_search
+import model_agent
+import run_metrics
 from datetime import datetime, timezone
 import json
 import os
+import target_paths
 from pathlib import Path
 import shutil
 import subprocess
@@ -39,7 +43,11 @@ def cases_for(args):
     if catalog and (suite.get("blind") or any(c["group"] == "holdout" for c in suite["cases"])):
         known_inputs = json.loads(Path(catalog).read_text()).get("inputs", {})
     for entry in suite["cases"]:
-        path = (args.suite.parent / entry["path"]).resolve()
+        root = entry.get("root", "suite")
+        if root not in ("suite", "library"):
+            raise ValueError("未知的样本根目录 " + str(root))
+        folder = target_paths.library_dir() if root == "library" else args.suite.parent
+        path = (folder / entry["path"]).resolve()
         fingerprint = sha256(path)
         if fingerprint != entry["sha256"] or fingerprint in seen:
             raise ValueError("输入指纹不符或重复 " + str(path))
@@ -90,7 +98,8 @@ def run_case(case, output, workspace, runner, completed_job=None):
             workerStatus=job["state"], status=job["state"], reason=job["reason"]
         )
         run = runner.root / job["id"]
-        for ledger in ("init-evidence.json", "dependency-provenance.json", "provider-types.json"):
+        result["metrics"] = run_metrics.read(run)
+        for ledger in ("activity.jsonl", "model-calls.jsonl", "metrics.json", "function-evidence.json", "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json", "provider-types.json"):
             if (run/ledger).exists():
                 shutil.copyfile(run/ledger, output/ledger)
         if (run / "report.json").exists():
@@ -136,7 +145,7 @@ def run_case(case, output, workspace, runner, completed_job=None):
                         env[k] = os.environ[k]
                 env.setdefault(
                     "SO2SRC_SYSROOT",
-                    str(Path(__file__).resolve().parents[1] / "935553.probe.files"),
+                    str(target_paths.sysroot()),
                 )
                 env.setdefault(
                     "SO2SRC_LIBDIR", str(Path(env["SO2SRC_SYSROOT"]) / "usr/lib64")
@@ -212,6 +221,7 @@ def aggregate(rows):
     passed = sum(r["status"] == "passed" for r in rows)
     return dict(
         libraries=len(rows),
+        metrics=run_metrics.aggregate(rows),
         passed=passed,
         passRate=passed / len(rows),
         matchedBytes=matched,
@@ -253,13 +263,20 @@ def main():
     web = Path(__file__).resolve().parent
     modules = [
         "executor.py",
-        "toolchains.py",
+        "run_metrics.py",
+        "model_context.py",
+        "function_evidence.py",
+        "clang_frontend.py",
+        "stage_runtime.py",
+        "target_paths.py",
         "source_safety.py",
         "leaf_probe.py",
         "model_agent.py",
         "diagnostics.py",
         "elf_verify.py",
         "function_diff.py",
+        "block_diff.py",
+        "local_search.py",
         "obj_verify.py",
         "function_repair.py",
         "source_batches.py",
@@ -282,10 +299,20 @@ def main():
         "harness.py",
         "requirements.txt",
     ]
+    for package in ("forensics", "toolchains", "permuter", "verifier", "synthesis"):
+        modules.extend(str(p.relative_to(web)) for p in sorted((web/package).glob("*.py")))
+    offline = os.environ.get("SO2SRC_SOURCE_MODE") == "evidence"
     write_json(
         dest / "protocol.json",
         dict(
             started=datetime.now(timezone.utc).isoformat(),
+            toolFirst=run_metrics.enabled(),
+            sourceMode="evidence" if offline else model_agent.provider(),
+            localTrialsPerFunction=local_search.budget() if run_metrics.enabled() else 0,
+            model=None if offline else model_agent.configuration()[1],
+            reasoningEffort=None if offline or model_agent.provider() != "codex" else model_agent.REASONING_EFFORT,
+            maxTurns=Runner.limit,
+            functionRounds=max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", "8"))),
             suiteSha256=sha256(args.suite) if args.suite else None,
             catalogSha256=(
                 sha256(Path(os.environ["SO2SRC_TOOLCHAINS"]))
@@ -296,6 +323,7 @@ def main():
             modules={n: sha256(web / n) for n in modules},
         ),
     )
+    started = monotonic()
     rows = []
     with TemporaryDirectory(prefix="so2src-eval-") as temp:
         root = Path(temp)
@@ -335,14 +363,13 @@ def main():
         }
         for g in groups
     }
-    losses = (
-        regressions(rows, json.loads(args.baseline.read_text()))
-        if args.baseline
-        else []
-    )
+    baseline = json.loads(args.baseline.read_text()) if args.baseline else None
+    losses = regressions(rows, baseline) if baseline is not None else []
     write_json(
         dest / "summary.json",
-        dict(schema=1, groups=groups, tags=tags, cases=rows, regressions=losses),
+        dict(schema=1, groups=groups, tags=tags, cases=rows, regressions=losses,
+             wallSeconds=round(monotonic() - started, 3), metrics=run_metrics.aggregate(rows),
+             metricDeltas=run_metrics.deltas(rows, baseline) if baseline is not None else []),
     )
     if args.baseline:
         return int(bool(losses) or any(r["status"] == "failed" for r in rows))

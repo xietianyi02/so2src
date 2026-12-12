@@ -378,7 +378,7 @@ function batch(id) {
     ) +
     `<section class="panel">${panelhead("批次进度", "workflow", runUI.tag(b.status))}
     ${b.status === "draft" ? `<p class="section-body">已选择 ${b.libs.length} 个输入库。</p>${btn("开始运行", "start-batch", "play", true)}` : runUI.list(jobsFor(b.id))}
-    </section><section class="panel full-gap">${panelhead("批次输入", "database")}${table(b.libs.map((id) => data.libraries.find((l) => l.id === id)).filter(Boolean))}</section>`
+    </section>${runUI.metrics(b.metrics)}<section class="panel full-gap">${panelhead("批次输入", "database")}${table(b.libs.map((id) => data.libraries.find((l) => l.id === id)).filter(Boolean))}</section>`
   );
 }
 function pipeline(id) {

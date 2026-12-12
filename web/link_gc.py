@@ -166,8 +166,8 @@ def _contains(segment, section):
     )
 
 
-def section_script(elf):
-    """Derive PHDRS membership and section order, leaving every address to LLD."""
+def section_script(elf, *, anchor_text=False):
+    """Preserve PHDRS and section order. Optional bounded gap before RX .text."""
     if elf["e_type"] != "ET_DYN" or elf["e_machine"] != "EM_X86_64":
         return None
     header = ["PHDRS {"]
@@ -226,6 +226,12 @@ def section_script(elf):
             return None
         if current != previous and previous is not None:
             lines.append("  . += CONSTANT(MAXPAGESIZE);")
+        if anchor_text and name == ".text":
+            if current == previous or s["sh_addr"] != loads[current]["p_vaddr"]:
+                return None
+            # No overlapping preamble, executable padding or injected bytes.
+            lines.append(f'  ASSERT(. <= {s["sh_addr"]:#x}, "read-only sections exceed text anchor")')
+            lines.append(f'  . = {s["sh_addr"]:#x};')
         previous = current
         owners.extend(i for i, seg in auxiliary.items() if _contains(seg, s))
         used.update(owners)
@@ -252,3 +258,26 @@ def sections_trial(original, candidate, profile, config, old, new):
         return None
     layout = dict(settings.get("layout", {}), textBeforeInit=False, linkScript=script)
     return dict(settings, layout=layout, ldflags=[*settings["ldflags"], "-T", "section-order.ld"])
+
+
+def anchor_trial(original, candidate, profile, config):
+    """Only add slack before a lone RX mapping when the input layout allows it."""
+    if profile["kind"] not in ("host", "blink") or any(
+        f.startswith(("-T", "--script", "--section-start")) for f in config["ldflags"]
+    ):
+        return None
+    with original.open("rb") as a, candidate.open("rb") as b:
+        old, new = ELFFile(a), ELFFile(b)
+        def rx(elf):
+            return [s for s in elf.iter_segments() if s["p_type"] == "PT_LOAD" and s["p_flags"] & 1]
+        left, right = rx(old), rx(new)
+        if len(left) != 1 or len(right) != 1:
+            return None
+        delta = left[0]["p_vaddr"] - right[0]["p_vaddr"]
+        if not 0 < delta <= min(left[0]["p_align"], 65536):
+            return None
+        script = section_script(old, anchor_text=True)
+        if not script:
+            return None
+    layout = dict(config.get("layout", {}), textBeforeInit=False, linkScript=script)
+    return dict(config, layout=layout, ldflags=[*config["ldflags"], "-T", "section-order.ld"])

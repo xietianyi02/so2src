@@ -1,0 +1,179 @@
+"""Clang indexes complete, materialized translation units, never isolated C++ methods."""
+
+from collections import defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+from threading import Lock
+
+import toolchains
+
+
+class SweepFailures:
+    """Share only definite name/syntax failures inside one immutable flag sweep."""
+
+    _codegen = re.compile(r"-O[0-3s]|-f(?:no-)?(?:omit-frame-pointer|plt|semantic-interposition)"
+                          r"|-fcf-protection=(?:none|full)|-f(?:no-stack-protector|stack-protector-strong)")
+    _diagnostic = re.compile(r"^.+:\d+:\d+: error: (?:use of undeclared identifier |unknown type name |redefinition of "
+                             r"|expected [‘']|out-of-line definition of .+ does not match any declaration )", re.M)
+
+    def __init__(self):
+        self.lock = Lock()
+        self.failures = {}
+        self.policies = set()
+
+    def check(self, directory, tu, profile, key):
+        # A sweep can issue many identical frontend requests concurrently.
+        with self.lock:
+            if key not in self.policies:
+                roots = tree(directory, tu, profile)
+                check_policy(roots)
+                self.policies.add(key)
+
+    def key(self, directory, units, flags):
+        # Keep language, CPU, ABI and unknown flags. Even optimization flags
+        # change built-in macros, so compare the actual -E output of every TU.
+        sources = tuple((tu["source"], sha256((directory / Path(tu["object"]).with_suffix(".i")).read_bytes()).digest())
+                        for tu in units)
+        return sources, tuple(f for f in flags if not self._codegen.fullmatch(f))
+
+    def lookup(self, key):
+        with self.lock:
+            return self.failures.get(key)
+
+    def remember(self, key, log):
+        if log["code"] == 1 and self._diagnostic.search(log["stderr"]):
+            with self.lock:
+                self.failures.setdefault(key, dict(log, reusedFrontendError=True))
+
+
+def system_record_guard(log, profile, project):
+    """Clang identified a generated record also defined by a target C++ header.
+
+    Only one TU is eligible because the returned -D applies to the entire build.
+    Use both diagnostic locations and authenticate the generated guard by name.
+    """
+    if (len(project) != 1 or project[0]["language"] != "c++" or profile["kind"] != "blink"
+            or profile.get("flagsKnown") or log["code"] != 1):
+        return None
+    tu = project[0]
+    error = re.search(r"^(/[^\n]+):\d+:\d+: error: redefinition of '([a-zA-Z_]\w*)'$", log["stderr"], re.M)
+    if not error:
+        return None
+    header = Path(error[1]).resolve()
+    if not any(header.is_relative_to((Path(profile["root" if key == "toolchain" else "sysroot"]) / name).resolve())
+               for key, name in profile.get("cxxIncludes", ())):
+        return None
+    note = re.search(r"^" + re.escape(tu["header"]) + r":(\d+):\d+: note: previous definition is here$",
+                     log["stderr"][error.end():].split("error:", 1)[0], re.M)
+    if not note:
+        return None
+    lines = tu["headerText"].splitlines()
+    i = int(note[1]) - 1
+    if not 0 <= i < len(lines) or not re.fullmatch(
+        r"(?:struct|union) __attribute__\(\(packed, aligned\(\d+\)\)\) " + error[2] + r" \{", lines[i]
+    ):
+        return None
+    names = [error[2]]
+    while i and (namespace := re.fullmatch(r"namespace (\w+) \{", lines[i-1])):
+        names.insert(0, namespace[1])
+        i -= 1
+    guard = "SO2SRC_TYPE_" + sha256("::".join(names).encode()).hexdigest()[:24]
+    if names[0] == "std" and lines[i-2:i] == ["#ifndef " + guard, "#define " + guard]:
+        return "-D" + guard
+    return None
+
+
+def tree(folder, tu, profile):
+    lang = tu.get("language", "c++")
+    args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", lang, "-Iinclude"]
+    if profile.get("kind") == "host":
+        args.append("-nostdlibinc")
+    if lang == "c++" and profile.get("kind") == "blink":
+        args += ["-std=c++14"]
+    for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
+        args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
+    if profile.get("kind") == "sysroot":
+        args += ["--sysroot=" + profile["sysroot"]]
+    flags = list(profile.get("selectedFlags", profile.get("cflags", ())))
+    if not profile.get("flagsKnown"):
+        flags.extend(tu.get("flags", ()))
+    flags.extend(profile.get("layout", {}).get("unitFlags", {}).get(tu.get("object"), ()))
+    args += [f for f in flags if f.startswith(("-std=", "-D", "-U", "-I", "-mavx", "-msse"))
+             or f in ("-fno-exceptions", "-fno-rtti", "-fshort-enums", "-fshort-wchar", "-fPIC", "-fpic", "-fno-PIC", "-fno-pic")]
+    try:
+        check = subprocess.run(
+            [*args, "-fsyntax-only", "-Xclang", "-ast-dump=json", tu["source"]],
+            cwd=folder, capture_output=True, timeout=45,
+        )
+        # The native/OCI toolchain may have a different language dialect or
+        # include set. Its build remains authoritative in that case.
+        return [json.loads(check.stdout)] if not check.returncode else []
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return []
+
+
+def extent(node, prefix, length):
+    bounds = node.get("range", {})
+    lo, hi = bounds.get("begin", {}), bounds.get("end", {})
+    if any("offset" not in pos or "includedFrom" in pos for pos in (lo, hi)):
+        return None
+    start = lo["offset"] - prefix
+    stop = hi["offset"] + hi.get("tokLen", 0) - prefix
+    if 0 <= start < stop <= length:
+        return start, stop
+    return None
+
+
+def definitions(roots, prefix, raw):
+    """Unique name per body. Shared template definitions cannot be edited per instance."""
+    types = {"FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"}
+    bodies = defaultdict(set)
+    ranges = {}
+    pinned = set()
+    stack = [(node, None, False) for node in roots]
+    while stack:
+        node, template, nested = stack.pop()
+        kind = node.get("kind")
+        if node.get("isImplicit"):
+            continue
+        children = node.get("inner", ())
+        if kind in types:
+            name = node.get("mangledName")
+            for child in children:
+                if child.get("kind") not in ("CompoundStmt", "CXXTryStmt"):
+                    continue
+                span = extent(child, prefix, len(raw))
+                decl = extent(template or node, prefix, len(raw))
+                if not span or not decl or raw[span[1]-1:span[1]] != b"}":
+                    continue
+                if name:
+                    bodies[span].add(name)
+                ranges[span] = (min(decl[0], ranges.get(span, decl)[0]), span[1])
+                if nested or template:
+                    pinned.add(span)
+            continue
+        if kind == "FunctionTemplateDecl":
+            template = node
+        stack.extend((child, template, nested or kind != "TranslationUnitDecl") for child in children)
+    return [(next(iter(names)), *ranges[span], span in pinned) for span, names in bodies.items()
+            if len(names) == 1]
+
+
+def check_policy(roots):
+    """Extra check on compiler-recognized attributes in user declarations."""
+    stack = [(r, None) for r in roots]
+    while stack:
+        node, parent = stack.pop()
+        loc = node.get("range", {}).get("begin", {})
+        loc = loc.get("expansionLoc", loc)
+        if "includedFrom" in loc:
+            continue
+        kind = node.get("kind")
+        if kind in {"GCCAsmStmt", "MSAsmStmt", "FileScopeAsmDecl", "AsmLabelAttr", "NakedAttr"}:
+            raise ValueError("Clang 检测到受限汇编或 naked 属性")
+        if kind == "SectionAttr" and parent != "VarDecl":
+            raise ValueError("Clang 检测到非数据节放置")
+        stack.extend((child, kind) for child in node.get("inner", ()))

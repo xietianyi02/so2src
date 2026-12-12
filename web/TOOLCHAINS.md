@@ -1,20 +1,47 @@
 # 从 ELF 识别工具链与编译参数
 
-工作台和评测使用同一套[执行流程](../ARCHITECTURE.md)。[elf_verify.inspect](elf_verify.py) 从 ELF 提取证据，[toolchains.select](toolchains.py) 选择构建环境，[Runner.build_files](executor.py) 为每个编译单元生成命令，[rebuild.py](rebuild.py) 按交付清单复建。下文命令均在仓库根目录执行。
+工作台和评测使用同一套[执行流程](../ARCHITECTURE.md)。[elf_verify.inspect](elf_verify.py) 从 ELF 提取证据，[toolchains.select](toolchains/__init__.py) 选择构建环境，[Runner.build_files](toolchains/build.py) 为每个编译单元生成命令，[rebuild.py](rebuild.py) 按交付清单复建。下文命令均在仓库根目录执行。
 
 ## 工具链选择顺序
 
 | 优先级 | 选取条件 | 结果 |
 | --- | --- | --- |
 | 1 | `SO2SRC_TOOLCHAINS` 的 `inputs` 命中原库 SHA-256 | 使用指定 profile，记录 `route=input-sha256`。留出评测拒绝这种预设。 |
-| 2 | profile 的 `match` 中每个字符串都能在 DWARF 生产者或 `.comment` 中找到 | 唯一匹配时采用该配置，多个匹配时报错。 |
-| 3 | 同时识别到 Clang 和 LLD 版本，且已安装的 [Blink 环境](blink_toolchain.py) 能运行这对版本 | 使用 `blink`。 |
-| 4 | 只识别到一个 GCC 版本，且 PATH 中有目标为 x86-64 Linux、完整版本相同的 GCC | 使用 `native`，优先匹配发行版标记。仅版本一致时记录 `gcc-version-candidate`。 |
-| 5 | 前面均未命中 | 尝试宿主 Clang 与 Zig 内的 LLD。已识别的编译器或链接器标记与宿主冲突时停止并提示登记原环境。 |
+| 2 | profile 的 `match` 字符串及可选 `fingerprint` 符合 ELF 证据 | 唯一匹配时采用该配置，多个匹配时报错。 |
+| 3 | 在 `SO2SRC_TOOLCHAIN_DIR` 或工作台数据目录的 `tools/toolchains.d` 中找到唯一符合指纹的安装清单 | 选择已安装的 sysroot 或固定镜像 ID 的 OCI 工具链。 |
+| 4 | 同时识别到 Clang 和 LLD 版本，且已安装的 [Blink 环境](blink_toolchain.py) 能运行这对版本 | 使用 `blink`。 |
+| 5 | 只识别到一个 GCC 版本，且 PATH 中有目标为 x86-64 Linux、完整版本相同的 GCC | 使用 `native`，优先匹配发行版标记。仅版本一致时记录 `gcc-version-candidate`。 |
+| 6 | 前面均未命中 | 尝试宿主 Clang 与 Zig 内的 LLD。已识别的编译器或链接器标记与宿主冲突时停止并提示登记原环境。 |
 
 仅显式设置 `SO2SRC_TOOLCHAINS` 时读取前两项。同版本工具仍可能使用不同的发行版补丁和 sysroot，最终结果由复建和指令比对判定。
 
 DWARF 的 C++ 语言编号、对 libstdc++ 或 libc++ 的动态依赖、符号表中的 Itanium 名称及 `__gxx_personality_v0` 均可将初始语言定为 C++。输入记录、profile 和 ELF 推断依次决定工具链语言。`native`、`sysroot` 和 `oci` 可指定 `cxx` 驱动。多语言工程逐单元使用 `project.json` 中的语言传入 `-x`。取证事件的 `compilerEvidence` 包含 `cxxEvidence` 和 `compilerHints`。
+
+## 安装包指纹与 GNU 布局
+
+[指纹提取](toolchains/fingerprint.py)优先读取 C/C++ 的 DWARF 生产者，仅检测到汇编器时回查 `.comment`。`fingerprint` 需要 `family`（`gcc` 或 `clang`）和完整 `version`，`sections` 要求其中列出的节均存在。其余字段按精确值匹配，可查看 `index.json` 中的 `elfFingerprint`。`.note.gnu.gold-version` 能确认 gold 和版本。缺乏明确链接器标记时，GCC 会试用 `ld.bfd`，并以 `linkerInferred` 标记推断。不会根据 ELF 字符串下载镜像或执行其中的参数。
+
+每份安装清单是一个 JSON 文件。下例为已安装的 GCC 交叉工具链，先按下文安装工具并核对本机版本。可用 `SO2SRC_SYSROOT` 覆盖驱动的默认根目录。
+
+```json
+{
+  "kind": "sysroot",
+  "cc": "x86_64-linux-gnu-gcc",
+  "gnuLinker": "bfd",
+  "binutilsVersion": "2.45",
+  "fingerprint": {"family": "gcc", "version": "15.2.0", "sections": [".gnu.hash"]}
+}
+```
+
+自动发现的容器清单使用 `kind=oci`，需同时给出 `image`、`cc` 和 `imageId`（通过 `docker image inspect --format '{{.Id}}' IMAGE` 读取本地安装的不可变 ID）。先验证摘要，再对镜像做禁网版本探测。对 gold 可在 `fingerprint` 增加 `"linker": "gold"` 和 `"goldVersion": "1.16"`。若使用 clang，显式给出所需的 C++ 驱动和链接器参数。可用清单示例见[安装包测试](tests/test_m5_completion.py)。
+
+GNU 路由根据散列表、展开表、符号表、Build ID、RELRO、立即绑定和代码映射选择固定候选参数。显式的 `ldflags` 优先。GNU 编译器驱动接收 `-Wl,` 参数和 `-fuse-ld=`，直接使用链接器时传原生参数。原生重建同时锁定实际链接器文件。工具版本及布局匹配仍须通过清洁复建与同址验收。
+
+实测本机 GCC 15.2.0、GNU ld 2.45，容器 GCC 12.2.0、Binutils 2.40、gold 1.16。容器实测使用 Colima 0.10.3 与 Docker 29.10.2 客户端、29.5.2 服务端。macOS 可通过 `brew install colima docker x86_64-unknown-linux-gnu` 安装，再按[评测说明](evals/README.md)构建 Debian 交叉工具链镜像。以下命令在已运行的 Docker 环境中验证两类路由。
+
+```sh
+SO2SRC_TEST_OCI_IMAGE=so2src-gcc12 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m5_completion.py -v
+```
 
 ## 登记原环境
 

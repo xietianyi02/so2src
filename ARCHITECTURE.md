@@ -38,7 +38,9 @@ flowchart TD
 
 ## 单库执行图
 
-[executor.py](web/executor.py) 的 `Runner.graph` 注册以下七个节点。`thread_id` 等于作业 ID。实线表示正常执行与反馈。遇到阻塞、主动停止或重试预算耗尽时，图沿虚线直接发布已有结果。
+[executor.py](web/executor.py) 负责工作队列、检查点和执行图。五个阶段分别实现[取证](web/forensics/stages.py)、[源码生成](web/synthesis/stages.py)、[编译和链接](web/toolchains/build.py)、[参数搜索](web/permuter/stages.py)和[复验发布](web/verifier/stages.py)。[进程与文件操作](web/stage_runtime.py)供各阶段复用。
+
+执行器的 `Runner.graph` 注册以下七个节点。`thread_id` 等于作业 ID。实线表示正常执行与反馈。遇到阻塞、主动停止或重试预算耗尽时，图沿虚线直接发布已有结果。
 
 ```mermaid
 flowchart TD
@@ -63,15 +65,15 @@ flowchart TD
 | --- | --- |
 | 输入与函数范围 | [elf_verify.inspect](web/elf_verify.py) 对还原输入要求小端 ELF64、x86-64、`ET_DYN`、无 `PT_INTERP` 且能定位 `.text`。结合符号、DWARF、`.eh_frame` 和[可达控制流](web/function_discovery.py)建立函数清单。同名函数以地址区分 |
 | 翻译单元与类型 | [project_layout.py](web/project_layout.py) 优先采用 DWARF 范围，用 `STT_FILE`、调用关系和展开信息补充分组。[DWARF 头文件](web/dwarf_header_gen.py)、[依赖库类型](web/provider_types.py)和[静态初始化记录](web/init_evidence.py)为声明和全局定义提供证据。推断出的文件边界可能与原工程不同 |
-| 生成 | 有 Kuna 时逐函数读取反编译 JSON，缺少伪 C 时保留可用的 Capstone 汇编。默认由 [model_agent.py](web/model_agent.py) 通过 Codex CLI 向 OpenAI 提交证据和反馈，接收结构化源码或分页查询。[ELF Atlas](elf-inspector/native_fields.py) 在进程内读取字段，无需启动独立服务。仅用本地证据时可选 [`SO2SRC_SOURCE_MODE=evidence`](web/README.md#运行配置) |
-| 组装与检查 | [source_batches.py](web/source_batches.py) 按需拆分共享声明与函数定义。[source_safety.py](web/source_safety.py) 检查语法、属性、头文件和预处理结果。`project.json` 把 `src/`、`include/`、函数地址和每个翻译单元的 `unit_*.o` 关联起来 |
-| 编译与链接 | [toolchains.py](web/toolchains.py) 根据登记记录和 ELF 证据选择工具链。未知参数先用[代表函数](web/leaf_probe.py)在目标文件上筛选，再尝试整库链接。`build.sh` 记录实际命令，生成的 CMake 工程也调用该脚本。配置与安装见[工具链说明](web/TOOLCHAINS.md) |
+| 生成 | 有 Kuna 时逐函数读取反编译 JSON，缺少伪 C 时保留可用的 Capstone 汇编。可由 DWARF 与 Kuna 拼出跨文件初稿时优先试编。需要生成时，[model_agent.py](web/model_agent.py) 统一管理响应结构、分页取证及校验，[适配器](web/synthesis/providers.py)默认使用 Codex CLI，也支持显式配置的兼容 HTTP 服务。[ELF Atlas](elf-inspector/native_fields.py) 在进程内读取字段，无需启动独立服务。仅用本地证据时可选 [`SO2SRC_SOURCE_MODE=evidence`](web/README.md#运行配置) |
+| 组装与检查 | [source_batches.py](web/source_batches.py) 按需拆分共享声明与函数定义。[source_safety.py](web/source_safety.py) 检查属性、头文件和预处理结果。C++ 容错节点交给完整翻译单元的编译器核实，[Clang AST](web/clang_frontend.py)提供修饰名和字节范围。`project.json` 把 `src/`、`include/`、函数地址和每个翻译单元的 `unit_*.o` 关联起来 |
+| 编译与链接 | [工具链选择](web/toolchains/__init__.py) 根据登记记录和 ELF 证据选择工具链。未知参数先用[代表函数](web/leaf_probe.py)在目标文件上筛选，再尝试整库链接。`build.sh` 记录实际命令，生成的 CMake 工程也调用该脚本。配置与安装见[工具链说明](web/TOOLCHAINS.md) |
 
 ### 差异如何回到源码
 
 - **构建失败**时，[diagnostics.py](web/diagnostics.py) 区分声明、导入、函数和工具链问题。可修复的问题带着错误信息回到 `source`。普通生成和构建重试受 `SO2SRC_MAX_TURNS` 限制，默认 8 轮。
 - **已链接但函数不匹配**时，[function_diff.py](web/function_diff.py) 按函数内偏移对照指令，[obj_verify.py](web/obj_verify.py) 对照目标文件、重定位及原库引用目标。`object_exact` 成立的函数记入 `source-map.json` 的 `frozen`。这些结果用于选取修复对象。
-- **局部修复**由 [function_repair.py](web/function_repair.py) 执行。`repair-functions` 可先试有证据的绑定或初始化调整，再并行试编函数修改，检查冻结函数，合并后回测。每个函数另有 `SO2SRC_FUNCTION_ROUNDS` 预算，默认 8 轮。没有待修函数时，`repair-layout` 尝试[链接布局](web/layout_align.py)、顺序和可见性等调整。两种动作都经 `source` 回到完整构建。
+- **局部修复**由 [function_repair.py](web/function_repair.py) 执行。[调用点证据](web/function_evidence.py)关联行号、内联实例和异常清理区间。[基本块比较](web/block_diff.py)判断调用序列和控制流差异，近似函数先跑[有预算的本地试编](web/local_search.py)。`repair-functions` 可先试有证据的绑定或初始化调整，再并行试编函数修改，检查冻结函数，合并后回测。每个函数另有 `SO2SRC_FUNCTION_ROUNDS` 预算，默认 8 轮。没有待修函数时，`repair-layout` 尝试[链接布局](web/layout_align.py)、顺序和可见性等调整。两种动作都经 `source` 回到完整构建。
 - **结束搜索**时，`publish` 优先选取已记录的最佳轮次。若没有已链接候选，部分 C++ 工程还可单独试编有证据的静态初始化定义。清洁复建失败直接进入发布，保留失败原因。
 
 ## 验收条件
@@ -90,7 +92,7 @@ flowchart TD
 
 **两组摘要有不同用途。** 本轮候选和清洁重建件需要逐字节可复现。原库和重建件的整文件摘要则可不同，`allocatedSectionsEqual` 和 GNU Build ID 的值也单独报告。是否把整文件一致提升为交付条件仍按[项目目标](agent.md)保留讨论。
 
-**局部进展与整库结果要分开读。** `matchedBytes` 含映射内匹配的数据和填充，`matchedInstructions` 只计独立验证器匹配的指令。以 [Stripe 续跑](results/issue-2-m4/README.md)为例，11 个函数中有 9 个通过对象层检查，但可执行映射起址分别为 `0x3fc0` 和 `0x3fb0`。独立验证器按映射起址配对，该轮[同址匹配为 0 / 18,224 字节](results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json)，结果为 `partial`。
+**局部进展与整库结果要分开读。** `matchedBytes` 含映射内匹配的数据和填充，`matchedInstructions` 只计独立验证器匹配的指令。以 [Stripe 续跑](results/issue-2-m4/README.md)为例，11 个函数中有 9 个通过对象层检查，但可执行映射起址分别为 `0x3fc0` 和 `0x3fb0`。[旧账本](results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json)按映射起址配对，记为 0 / 18,224 字节。[新账本](results/issue-3-m5/stripe-independent.json)分别解码两侧后按虚拟地址归并，确认 43 条指令、108 字节相同，仍为 `partial`。`relativeMappings` 只解释段平移和节内相对差异，不参与终审。
 
 ## 状态与落盘
 
@@ -106,6 +108,11 @@ runs/
     original.so                     本次任务的输入快照
     index.json, evidence.json       函数、翻译单元与候选证据
     dependencies/                   暂存的动态链接输入
+    function-evidence.json          调用点、DWARF 行号与内联范围、LSDA 及清理调用
+    analysis-evidence.json          无调试类型时的字段布局、候选虚表槽与 SLEIGH 互证
+    model-calls.jsonl               单次模型请求的耗时、用量和重试结果
+    activity.jsonl, metrics.json    请求、试编与冻结退化记录及跨轮汇总，见 report.json 的 metrics
+    source-checkpoints/             已通过源码检查的共享声明和函数批次
     dependency-provenance.json      依赖来源及可用的摘要
     attempt-<n>/                    工程、toolchain.json、构建产物和修复记录
       verify.json, instructions.jsonl
@@ -123,7 +130,7 @@ runs/
 web/.venv/bin/python -B -m unittest discover -s web/tests -v \
   -k test_executor -k test_section_verification -k test_reverse_batch_scheduling \
   -k test_cyclic_sources -k test_local_names_cross_unit -k test_batch_repair_freezes \
-  -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle
+  -k test_tool_first -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle
 ```
 
 [固定评测](web/evals/README.md)区分从 ELF 重新生成和从已归档源码包复建。[M4 记录](results/issue-2-m4/README.md)分别保留原批次、Flash 与 Stripe 的后续结果。[Atlas 的 52 库记录](elf-inspector/README.md#本机样本复验记录)只覆盖字段解析。整批业务库自动还原仍待验证。

@@ -11,7 +11,9 @@ from zipfile import ZipFile
 
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
+import target_paths
 from rebuild import digest, valid_input
+from independent_verify import verify
 
 
 def read(path):
@@ -78,8 +80,14 @@ def build_one(root, folder, name, row, libraries, providers, inputs):
         capture_output=True, text=True, timeout=240,
     )
     verdict = json.loads(check.stdout)
+    expected = read((root / name).parent / "independent.json")
+    receipt = verdict
+    if "relativeMappings" not in expected:
+        receipt = {k: v for k, v in verdict.items() if k != "relativeMappings"}
+        if receipt != expected and not expected["exact"]:
+            receipt = verify(original, binary, folder / "legacy.jsonl", legacy_pairing=True)
     if (check.returncode != (0 if verdict["exact"] else 1)
-            or verdict != read((root / name).parent / "independent.json")
+            or receipt != expected or verdict["exact"] != expected["exact"]
             or verdict["rebuiltSha256"] != result["sha256"]):
         raise ValueError(f"独立终审与归档不符 {name}")
     providers[result["sha256"]] = binary
@@ -94,7 +102,7 @@ def replay(root, suites):
     if not pending:
         raise ValueError("没有待复建的源码包")
     receipts = {row["rebuild"]["sha256"] for _, row, _ in pending}
-    inputs = Path(os.environ.get("SO2SRC_SYSROOT", WEB.parent / "935553.probe.files"))
+    inputs = target_paths.sysroot()
     providers, rows = {}, []
     with TemporaryDirectory() as tmp:
         while pending:

@@ -1,12 +1,14 @@
 """Local so2src workbench. The ELF Atlas reader is shared with the existing inspector."""
 
 import argparse
+import run_metrics
 from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
 import os
+import target_paths
 from pathlib import Path
 import sqlite3
 import sys
@@ -105,8 +107,17 @@ class Workspace:
 
     def batches(self, jobs):
         states = {}
+        costs = {}
         for job in jobs:
             states.setdefault(job["batch"], []).append(job["state"])
+            work = self.data / "runs" / job["id"]
+            if job["state"] == "running":
+                # Notify the UI when a long source stage issues a new request
+                # or receives a usage receipt, without fetching all job events.
+                job["activity"] = [p.stat().st_size if p.is_file() else 0
+                                   for p in (work/"activity.jsonl", work/"model-calls.jsonl")]
+            elif job["state"] != "queued" and (work / "metrics.json").is_file():
+                costs.setdefault(job["batch"], []).append(dict(metrics=run_metrics.read(work)))
 
         def status(key):
             items = states.get(key, [])
@@ -127,7 +138,8 @@ class Workspace:
             ):
                 members.setdefault(batch, []).append(lib)
             return [
-                dict(id=i, name=n, created=c, libs=members.get(i, []), status=status(i))
+                dict(id=i, name=n, created=c, libs=members.get(i, []), status=status(i),
+                     metrics=run_metrics.aggregate(costs[i]) if i in costs and len(costs[i]) == len(states[i]) else None)
                 for i, n, c in db.execute(
                     "SELECT id,name,created FROM batches ORDER BY rowid DESC"
                 )
@@ -221,6 +233,7 @@ class Handler(AtlasHandler):
             if not job:
                 return self.json_response({"error": "任务不存在"}, 404)
             if url.path == "/api/job":
+                job["metrics"] = run_metrics.read(ws.data / "runs" / job["id"])
                 return self.json_response(job)
             if url.path == "/api/instructions":
                 try:
@@ -386,11 +399,7 @@ def main():
     parser.add_argument(
         "--library-dir",
         type=Path,
-        default=(
-            ROOT.parent / "935553.probe.files/vast/lib"
-            if (ROOT.parent / "935553.probe.files/vast/lib").is_dir()
-            else ROOT / "static/sample"
-        ),
+        default=target_paths.library_dir(),
     )
     parser.add_argument(
         "--data-dir",

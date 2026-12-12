@@ -88,6 +88,17 @@ export function runViews(ui) {
       };
       const examples = (u.evidence || []).map((d) =>
         "+" + d.offset + "\n原库 " + side(d.original) + "\n重编 " + side(d.candidate));
+      const a = u.object?.alignment;
+      if (a) {
+        const call = a.firstCallDifference;
+        examples.unshift(
+          "基本块配对 " + a.pairedBlocks + " / " + a.originalBlocks +
+          "，控制流边配对 " + a.pairedEdges + " / " + a.originalEdges +
+          "\n调用 " + a.originalCalls + " → " + a.candidateCalls +
+          (call ? "，首次差异在第 " + call.index + " 处\n原库 " + (call.original ?? "—") +
+            "\n重编 " + (call.candidate ?? "—") : a.unknownCalls ? "，仍有未知目标" : "，目标序列相同")
+        );
+      }
       const details = examples.length ? "<details><summary>指令证据</summary>" +
         pre(examples.join("\n\n")) + "</details>" : "";
       const color = u.classification === "same-address" || (!u.classification && u.encodingEqual) ? "" : "amber";
@@ -299,6 +310,27 @@ export function runViews(ui) {
       return badge(p.ok ? "复验通过" : "复验失败", p.ok ? "" : "amber");
     return "";
   }
+  function metrics(m, running) {
+    if (!m) return "";
+    const number = (v) => v == null ? "—" : v.toLocaleString("zh-CN");
+    const tokens = m.unknownUsageCalls
+      ? "已知 " + number(m.reportedTokens) + "，" + m.unknownUsageCalls + " 次缺少回执"
+      : number(m.totalTokens);
+    const rows = [
+      ["模型调用", number(m.modelCalls) + " 次"],
+      ["Token 总量", tokens],
+      ["输入 / 输出", number(m.inputTokens) + " / " + number(m.outputTokens) + "（输入含缓存 " + number(m.cachedInputTokens) + "）"],
+      ["试编", number(m.compileTrials) + " 次，另有 " + number(m.linkOnlyTrials) + " 次仅链接"],
+      [m.measuredLibraries ? "各库累计耗时" : "总耗时", number(m.elapsedSeconds) + " 秒"],
+      ["冻结函数退化", number(m.frozenRegressions) + " 次，涉及 " + number(m.frozenRegressionTrials) + " 个候选"],
+      ["本地变体搜索", number(m.localTrials) + " 个候选，采用 " + number(m.localAccepted) + " 个"],
+    ];
+    if (m.reusedFrontendErrors) rows.push(["复用编译器诊断", number(m.reusedFrontendErrors) + " 次"]);
+    const scope = m.measuredLibraries ? m.measuredLibraries + " 个库" : running ? "进行中" : "全部轮次";
+    return '<section class="panel full-gap">' +
+      panelhead("还原开销", "clock-3", badge(scope, "gray")) +
+      factrows(rows) + "</section>";
+  }
   function details(j, page) {
     const events = j.events.filter(
       (e) => !filters[page] || filters[page].includes(e.stage),
@@ -335,6 +367,7 @@ export function runViews(ui) {
           .join("") +
         "</tbody></table></div></section>"
       : "";
+    const costs = metrics(j.metrics, j.state === "running");
     const timeline = `<div class="run-stages">${Object.entries(labels)
       .map(([id, name]) => {
         const e = j.events.filter((e) => e.stage === id).at(-1);
@@ -351,7 +384,7 @@ export function runViews(ui) {
       })
       .join("")}</div>`;
     return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}<div class="actions">${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
-      ${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
+      ${costs}${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }
-  return { list, details, tag, titles };
+  return { list, details, tag, titles, metrics };
 }

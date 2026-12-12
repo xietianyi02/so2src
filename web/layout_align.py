@@ -9,6 +9,7 @@ import re
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 
+from clang_frontend import tree as clang_tree
 import project_layout
 import link_gc
 import initializer_alignment
@@ -415,25 +416,6 @@ def inline_imports(parts, project, old, new, *, helper_mode="got"):
                 raw = raw[:start] + code + raw[end:]
         edits.append(raw.decode())
     return edits, helpers, flags
-
-
-def clang_tree(folder, tu, profile):
-    import subprocess
-    import toolchains
-
-    args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-std=c++14", "-Iinclude"]
-    for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
-        args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
-    try:
-        check = subprocess.run(
-            [*args, "-fsyntax-only", "-Xclang", "-ast-dump=json", tu["source"]],
-            cwd=folder,
-            capture_output=True,
-            timeout=45,
-        )
-        return [json.loads(check.stdout)] if check.returncode == 0 else []
-    except (ValueError, OSError, subprocess.TimeoutExpired):
-        return []
 
 
 def discard_unused_results(folder, parts, project, paths, old_symbols, profile):

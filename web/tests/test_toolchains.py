@@ -303,7 +303,8 @@ __attribute__((visibility("hidden"))) unsigned flip(unsigned x) { return __built
         shutil.copyfile(elf, self.root / "original.so")
         unit = inspect(elf)["units"][0] | {"code": "", "address": "0x1320"}
 
-        def model(request, lookup):
+        def model(request, lookup, *, log_path):
+            self.assertEqual(log_path, self.root / "model-calls.jsonl")
             key = next(
                 key
                 for key, item in request["tables"].items()

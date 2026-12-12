@@ -1,0 +1,36 @@
+{
+  "status": "stopped",
+  "input": "libmock_cpp_data_provider.so",
+  "inputSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+  "stoppedAt": "2026-12-12T17:10:54+08:00",
+  "lastCompletedTurn": 3,
+  "incompleteTurn": 4,
+  "metrics": {
+    "schema": 1,
+    "toolFirst": true,
+    "modelCalls": 69,
+    "totalTokens": null,
+    "reportedTokens": 6312545,
+    "inputTokens": 6017508,
+    "outputTokens": 295037,
+    "cachedInputTokens": 2322304,
+    "unknownUsageCalls": 1,
+    "elapsedSeconds": 4760.419,
+    "compileTrials": 157,
+    "linkOnlyTrials": 23,
+    "reusedFrontendErrors": 0,
+    "frozenRegressions": 6,
+    "frozenRegressionTrials": 1,
+    "localTrials": 4,
+    "localAccepted": 0
+  },
+  "matchedInstructions": 38,
+  "originalInstructions": 5580,
+  "objectExact": 13,
+  "functions": 45,
+  "cancelledBeforeStart": [
+    "liborion_cpp_flash_modules_address_agent.so",
+    "original.so",
+    "liborion_cpp_stripe.so"
+  ]
+}

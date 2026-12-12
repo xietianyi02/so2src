@@ -2,7 +2,8 @@
   "schema": 1,
   "cases": [
     {
-      "path": "../../935553.probe.files/vast/lib/libmock_cpp_data_provider.so",
+      "root": "library",
+      "path": "libmock_cpp_data_provider.so",
       "sha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
       "group": "development",
       "tags": [
@@ -11,7 +12,8 @@
       ]
     },
     {
-      "path": "../../935553.probe.files/vast/lib/liborion_cpp_flash_modules_address_agent.so",
+      "root": "library",
+      "path": "liborion_cpp_flash_modules_address_agent.so",
       "sha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
       "group": "development",
       "tags": [
@@ -28,7 +30,8 @@
       ]
     },
     {
-      "path": "../../935553.probe.files/vast/lib/liborion_cpp_stripe.so",
+      "root": "library",
+      "path": "liborion_cpp_stripe.so",
       "sha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
       "group": "development",
       "tags": [

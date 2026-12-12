@@ -18,7 +18,7 @@ web/.venv/bin/python -m pip check
 
 [固定依赖](requirements.txt)包括 LangGraph 1.3.2 和 langgraph-checkpoint-sqlite 3.2.0，执行器用它们编排单库任务和持久化检查点。pyelftools 0.32 与 Capstone 5.0.7 负责 ELF 解析与指令比对，独立复验用 iced-x86 1.21.0。当前 macOS 宿主构建使用 Apple Clang 21.0.0 和 Zig 0.14.1 内的 LLD 19.1.7。
 
-Kuna 1.1017 提供逐函数反编译。缺少 Kuna 或某函数反编译失败时，默认模式仍可把 Capstone 反汇编交给模型。下文的本地复验示例使用 Kuna。
+Kuna 1.1017 提供逐函数反编译。上述安装命令同时安装 pypcode 4.1.0（Ghidra SLEIGH 的 x86-64 P-code）和 httpx 0.29.0（结构化生成的 HTTP 客户端）。缺少 Kuna 或某函数反编译失败时，默认模式仍可把 Capstone 反汇编交给模型。下文的本地复验示例使用 Kuna。
 
 ```sh
 tools_dir="$HOME/Library/Application Support/so2src-workbench/tools"
@@ -42,7 +42,7 @@ cli=$(cd web && .venv/bin/python -B -c 'from model_agent import configuration; p
 web/.venv/bin/python -B web/workbench.py
 ```
 
-服务只监听 [127.0.0.1:8780](http://127.0.0.1:8780/)。默认扫描仓库下的 `935553.probe.files/vast/lib`，目录不存在时使用 `web/static/sample`。另开实例时同时更换端口和数据目录，每个工作区只能有一个执行器进程。
+服务只监听 [127.0.0.1:8780](http://127.0.0.1:8780/)。输入目录优先使用 `--library-dir` 或 `SO2SRC_LIBRARY_DIR`，否则查找目标根目录下的 `vast/lib`，找不到时使用 `web/static/sample`。目标根目录依次取 `SO2SRC_SYSROOT`、仓库下的 `sysroot`、仓库内唯一同时含 `usr/lib64` 和 `vast/lib` 的一级目录。存在多个候选时需要显式设置根目录。另开实例时同时更换端口和数据目录，每个工作区只能有一个执行器进程。
 
 ```sh
 web/.venv/bin/python -B web/workbench.py --port 8781 \
@@ -64,12 +64,37 @@ curl -fsS http://127.0.0.1:8780/api/workspace | web/.venv/bin/python -c 'import 
 | `SO2SRC_WORKERS` | Web 服务默认并行处理 2 个库。函数修复另有线程池，每库最多并发 4 个普通函数。 |
 | `SO2SRC_MAX_TURNS` | 默认 8 轮，包含首次构建。构建失败时，仅在当前轮次低于上限且可继续时返回源码生成。 |
 | `SO2SRC_FUNCTION_ROUNDS` | 默认每个待修函数 8 轮。函数及布局修复可超出初始构建的轮数。 |
+| `SO2SRC_TOOL_FIRST` | 默认 `1`，启用调用点取证、基本块与调用顺序诊断、确定性局部搜索、重复编译错误复用及布局锚定试验。设为 `0` 做对照。两组共用源码安全检查、Clang 范围索引、同址终审及计量。 |
+| `SO2SRC_LOCAL_TRIALS` | 默认每轮每函数最多试 4 个不同的本地变体，最大 32，设为 0 只关闭局部搜索。 |
 | `SO2SRC_KUNA` | 指向 Kuna 可执行文件。未设置时依次查找 `PATH` 和默认数据目录下的工具。 |
+| `SO2SRC_MODEL_PROVIDER` | 默认 `codex`。设为 `http` 后向你配置的服务发送相同的还原证据和反馈，失败时不会切换服务。 |
+| `SO2SRC_MODEL_BASE_URL`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_API_KEY` | HTTP 服务的 API 根地址（例如 `http://127.0.0.1:8000/v1`）、模型名和可选 Bearer 密钥。远端仅允许 HTTPS。服务要支持 `POST /chat/completions` 和严格 JSON Schema。 |
 | `SO2SRC_CODEX`、`SO2SRC_CODEX_MODEL` | 可指定 CLI 路径和 ChatGPT 登录可用的 `gpt-` 模型。默认 `gpt-6.2-sol`，推理强度固定为 `high`。 |
-| `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时只使用本机反编译源码。 |
+| `SO2SRC_CODEX_TIMEOUT` | 单次 `codex exec` 的超时秒数，默认 1200，取正整数。登录和版本检查各自保留 15 秒上限。HTTP 沿用此值作为连接与读写超时。 |
+| `SO2SRC_CODEX_RETRIES` | 每次模型请求超时后的额外尝试次数，默认 1，设为 0 可关闭。保留本轮 Atlas 查询结果，只重试超时的请求。登录失败或 CLI 返回错误时直接报告。 |
+| `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时仅使用本机证据和工具，禁止调用生成模型。 |
 | `SO2SRC_TOOLCHAINS`、`SO2SRC_SYSROOT`、`SO2SRC_LIBDIR` | 分别指定工具链记录、目标系统根目录和动态依赖目录。详见[工具链配置](TOOLCHAINS.md)。 |
 
-**LaunchAgent 的配置范围**　[安装脚本](install_service.py)只把上表中的 `SO2SRC_WORKERS`、`SO2SRC_MAX_TURNS`、`SO2SRC_KUNA`、`SO2SRC_TOOLCHAINS`、`SO2SRC_SYSROOT` 和 `SO2SRC_LIBDIR` 写入服务配置，另传递 `PATH`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。要按表中其他变量运行，例如只使用本地证据，请直接带环境变量启动前台服务。
+**HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `SO2SRC_MODEL_API_KEY`。需要认证时通过前台进程的环境提供密钥。超时重试沿用 `SO2SRC_CODEX_RETRIES`，不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。
+
+```sh
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m5_completion.py -v
+```
+
+**LaunchAgent 的配置范围**　[安装脚本](install_service.py)会将安装时设置的 `SO2SRC_TOOL_FIRST`、`SO2SRC_LOCAL_TRIALS`、`SO2SRC_CODEX_TIMEOUT`、`SO2SRC_CODEX_RETRIES`、`SO2SRC_WORKERS`、`SO2SRC_MAX_TURNS`、`SO2SRC_KUNA`、`SO2SRC_TOOLCHAINS`、`SO2SRC_TOOLCHAIN_DIR`、`SO2SRC_LIBRARY_DIR`、`SO2SRC_MODEL_PROVIDER`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_BASE_URL`、`SO2SRC_SYSROOT` 和 `SO2SRC_LIBDIR` 写入服务配置，另传递 `PATH`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。要按表中其他变量运行，例如只使用本地证据，请直接带环境变量启动前台服务。
+
+## Tool-First 与开销统计
+
+在「单库运行」看本次还原所有轮次的开销。一个批次的所有库都完成且都有计量记录时，批次页显示累计值。并行库的耗时可能重叠。旧任务缺少原始记录时不显示开销。
+
+- [Clang 前端](clang_frontend.py)对完整 C++ 翻译单元做 `-fsyntax-only -Xclang -ast-dump=json`，按修饰名和 UTF-8 字节范围定位定义。跳过宏、隐式定义和共用函数体的歧义实例。tree-sitter 0.25.2、tree-sitter-cpp 0.23.4 和 tree-sitter-c 0.24.2 用于片段结构检查与局部改写。C++ 片段可保留容错节点，由实际目标编译器复核。词法限制、pcpp 1.30 宏检查和目标预处理器 `-E` 仍执行。宿主 AST 无法解析目标方言时，只沿用内容摘要一致的显式范围。
+- [调用证据](function_evidence.py)用 pyelftools 0.32 读取 DWARF 行号、内联区间、FDE 和常见隐式 LPStart 的 Itanium LSDA，结合 iced-x86 1.21.0 列出调用、着陆点和可达的清理调用。`scopeTree.groups` 按着陆点分组，用 `callSiteIndices` 关联受保护的 PC 区间和 action 过滤器。`cleanup` 是节点索引，沿 `scopeTree.nodes[].parent` 可以还原公共清理后缀。只有单一路径中相同的调用 PC 才能共享节点。分支、环和截断路径标记为歧义。遇到不支持的编码会记入 `notes`。
+- [字段推断](forensics/constraints.py)跟踪 System V 的六个整数参数寄存器和最多两次指针加载。合流只保留各路径一致的事实。重叠访问合并成字节区间。缺调试信息时输出带偏移的结构体草案和可能的虚表槽。遇到 Kuna 缺失、间接控制流或签名参数数量冲突时，[独立 IR](forensics/ir.py)用 SLEIGH 对照指令边界、访存宽度和间接跳转。每个函数最多分析 4096 条指令，保留前 128 个 P-code 操作，标出缺口。取证文件为 `analysis-evidence.json`。大段证据通过 Atlas 分页查询。布局和类型均是候选，不参与终审评分。
+- [跨文件声明](source_batches.py)在首轮尝试用 DWARF 还原多翻译单元的普通 C 链接签名和前向声明。名称、函数入口、参数数量及跨文件类型必须一致。函数体来自 Kuna。缺少证据时按原流程处理。见[小库离线实测与复验命令](../results/issue-3-m5/README.md#小库离线实测)。
+- [局部搜索](local_search.py)仅对[结构诊断](block_diff.py)选中的近似函数试分支提示、双分支互换、无初始化标量声明换序、显式整数扩展与临时量提取，以及 C 中简单操作数换序、临时量内联、短路条件与三元式改写。每个变体仍走源码检查、对象比较和必要的链接验证。对象或链接阶段发现冻结函数失配就拒绝该候选，合并后再检查。模型仅在本地没有找到改善且允许联网时参与该次函数修复。
+- 同轮宿主或 Blink 参数扫描保留所有预处理检查。输入、预处理输出和相关前端参数一致时，可复用明确的语法或名称错误。复用记录标记 `reusedFrontendError`。Blink 的单个 C++ 翻译单元若被目标标准库报告类型重定义，会同时校验两处诊断位置、命名空间和生成头的类型摘要。仅当它们指向同一个自动生成的 `std` 记录时，才在一次完整试编中用 `-D` 关闭对应的重复定义，保留原始头文件和最终构建参数。LLD 布局试验仅处理可留出空隙的单一可执行映射，并继续检查装载数据和动态契约。
+
+安装见上文和[工具链文档](TOOLCHAINS.md#安装和验证)。复验可运行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p 'test_tool_first.py' -v`。开销字段、基线和复现实验见[评测说明](evals/README.md#开销与开关对照)。
 
 ## 运行批次与查看结果
 
@@ -128,6 +153,8 @@ web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libquartz_wor
 
 [单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。常规分批阈值为 12 个函数或约 48,000 个反汇编与反编译字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
 
+[模型请求](model_context.py)对超过 32,000 字符的 DWARF 头文件按类型名和依赖筛选生成的定义，随请求附上完整定义的位置索引。单函数变量清单超过 4,096 字符时也转为分页查询。编译和复建始终使用完整头文件。函数定义批次仅携带本批次的指令引用目标。
+
 若某库清洁复建成功却仍显示「部分完成」，先查看报告里的 `dependencyInputs`。来源为 `stub` 时，执行器还需要用真实重建库重新链接和复验。详见[批内依赖与重链](../ARCHITECTURE.md#批内依赖怎样影响运行)。
 
 macOS 工作区默认在 `~/Library/Application Support/so2src-workbench/`，Linux 默认在 `$XDG_DATA_HOME/so2src-workbench` 或 `~/.local/share/so2src-workbench`。
@@ -137,6 +164,8 @@ macOS 工作区默认在 `~/Library/Application Support/so2src-workbench/`，Lin
 | `inputs/`、`workspace.sqlite` | 网页导入的文件，以及输入登记、批次、成员、任务、依赖边与阶段事件。 |
 | `runs/worker.lock`、`runs/checkpoints.sqlite` | 执行器进程锁与 LangGraph 检查点。每个任务的 `job.id` 是图的 `thread_id`。 |
 | `runs/<job-id>/` | `input` 阶段生成的 `original.so` 快照、函数和初始化证据、依赖记录、报告与 ZIP。 |
+| `runs/<job-id>/model-calls.jsonl` | 每次 `codex exec` 结束时追加一行，包含开始时间、阶段、文件、函数地址、取证轮次、尝试序号、标准输入字节数、耗时、超时上限和退出码或超时错误。日志不保存请求正文。 |
+| `runs/<job-id>/source-checkpoints/` | 分批生成中通过源码检查的共享声明和函数定义。服务中断后，同一任务恢复时按请求、模型配置和提示词的摘要查找，再次校验后复用。新批次独立生成。 |
 | `runs/<job-id>/attempt-<轮次>/`、`runs/<job-id>/clean/` | 每轮源码、构建配置、对象与比对结果，以及单独的复建目录。 |
 
 重新启动同一工作区时，原先的 `running` 任务回到 `queued`，执行器根据检查点继续未完成的节点。中断节点可能重做，同一任务、阶段和轮次的事件会更新。重复启动同一批次不会新增任务。目录扫描的文件在输入快照前仍依赖原路径，重启时请沿用上次的 `--library-dir` 和 `--data-dir`。
@@ -147,6 +176,7 @@ macOS 工作区默认在 `~/Library/Application Support/so2src-workbench/`，Lin
 
 ```sh
 (cd web && .venv/bin/python -B -m unittest -v \
+  tests.test_model_requests \
   tests.test_executor.ExecutorRegression.test_duplicate_submission_is_idempotent \
   tests.test_executor.ExecutorRegression.test_one_immediate_byte_is_a_failure \
   tests.test_layout_batch.LayoutAndBatch.test_reverse_batch_scheduling_by_soname \

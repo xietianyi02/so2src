@@ -1,17 +1,18 @@
 """Select a reproducible build environment from ELF evidence and trusted build records."""
 
-from functools import lru_cache
 import itertools
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from functools import lru_cache
+from pathlib import Path
 
-import ziglang
 import blink_toolchain
+import ziglang
+from . import fingerprint
 
 ZIG = Path(ziglang.__file__).with_name("zig")
 HOST = {"name": "host-clang-lld", "kind": "host"}
@@ -42,22 +43,18 @@ def host_versions():
 
 
 def native_gcc(evidence, info):
-    versions = set()
-    for line in evidence:
-        match = re.search(
-            r"(?:GCC: (?:\([^)]*\) )?|GNU (?:C\+\+|C)\w* )(\d+\.\d+(?:\.\d+)?)", line
-        )
-        if match:
-            versions.add(match[1])
-    if len(versions) != 1:
+    facts = fingerprint.identify(info)
+    if facts.get("family") != "gcc" or facts.get("linker") == "lld":
         return None
-    expected = versions.pop()
+    expected = facts["version"]
     major = expected.split(".")[0]
     fallback = None
     vendors = {m[1] for line in evidence if (m := re.search(r"GCC: \(([^)]+)\)", line))}
     for name in (
+        f"x86_64-linux-gnu-gcc-{expected}",
         f"x86_64-linux-gnu-gcc-{major}",
         "x86_64-linux-gnu-gcc",
+        f"gcc-{expected}",
         f"gcc-{major}",
         "gcc",
     ):
@@ -93,12 +90,41 @@ def recorded_flags(line):
     return [word for word in line.split() if allowed.fullmatch(word)]
 
 
+def verify_package(engine, profile, facts):
+    """Probe an installed digest, with no network, mounts, or mutable tags."""
+    cmd = [engine, "run", "--rm", "--network=none", "--pull=never", "--read-only", "--tmpfs", "/tmp",
+           "--cap-drop=ALL", "--security-opt=no-new-privileges"]
+    if profile.get("platform"):
+        cmd.extend(["--platform", profile["platform"]])
+    cmd.append(profile["imageId"])
+    cc = profile["cc"]
+    expected = profile["fingerprint"]
+    if expected["family"] == "clang":
+        if not re.search(r"clang version " + re.escape(expected["version"]) + r"(?![.0-9])", version([*cmd, cc, "--version"])):
+            raise ValueError("OCI 编译器版本与目标不符")
+        return
+    if expected["family"] != "gcc" or version([*cmd, cc, "-dumpfullversion"]) != expected["version"]:
+        raise ValueError("OCI 编译器版本与目标不符")
+    if facts.get("linker") == "lld":
+        return
+    flavor = profile.get("gnuLinker", facts.get("linker", "bfd"))
+    if flavor not in {"bfd", "gold"}:
+        raise ValueError("GNU 链接器类型无效")
+    if "ld" in profile:
+        actual = version([*cmd, profile["ld"], "--version"])
+    else:
+        actual = version([*cmd, cc, "-fuse-ld=" + flavor, "-Wl,--version"])
+    fingerprint.verify_gnu_linker(actual, flavor, facts, profile)
+    profile.update(gnuLinker=flavor, linkerVersion=actual, linkerInferred="linker" not in facts)
+
+
 def select(info):
     config = os.environ.get("SO2SRC_TOOLCHAINS")
     catalog = json.loads(Path(config).read_text()) if config else {}
     profiles = catalog.get("profiles", {})
     record = catalog.get("inputs", {}).get(info["sha256"], {})
     evidence = info["producers"] + info["comments"]
+    facts = fingerprint.identify(info)
     if record:
         key = record["profile"]
         profile = HOST if key == HOST["name"] else dict(profiles[key], name=key)
@@ -107,9 +133,14 @@ def select(info):
         matches = [
             (name, p)
             for name, p in profiles.items()
-            if p.get("match")
-            and all(any(token in s for s in evidence) for token in p["match"])
+            if (p.get("match") or p.get("fingerprint"))
+            and all(any(token in s for s in evidence) for token in p.get("match", []))
+            and ("fingerprint" not in p or fingerprint.matches(facts, p["fingerprint"]))
         ]
+        if not matches:
+            folder = os.environ.get("SO2SRC_TOOLCHAIN_DIR", default_data() / "tools/toolchains.d")
+            matches = [(name, p) for name, p in fingerprint.packages(folder)
+                       if fingerprint.matches(facts, p["fingerprint"])]
         if len(matches) > 1:
             raise ValueError("多个工具链符合 ELF 指纹，请按输入 SHA-256 指定 profile")
         if matches:
@@ -162,6 +193,8 @@ def select(info):
         if expected_id and expected_id != ident:
             raise ValueError("OCI 镜像与原始构建记录不一致")
         profile.update(imageId=ident)
+        if "fingerprint" in profile and not record:
+            verify_package(engine, profile, facts)
     elif profile["kind"] in ("native", "sysroot"):
         cc = shutil.which(profile["cc"])
         if not cc:
@@ -174,10 +207,35 @@ def select(info):
             if not root or not Path(root).is_absolute() or not Path(root).is_dir():
                 raise ValueError("sysroot 工具链需要已安装的目标系统根目录")
             profile["sysroot"] = str(Path(root).resolve())
+        if "fingerprint" in profile:
+            expected = profile["fingerprint"]
+            compiler = version([cc, "--version"])
+            if expected["family"] == "gcc":
+                valid = version([cc, "-dumpfullversion"]) == expected["version"] and "clang" not in compiler
+            else:
+                valid = re.search(r"clang version " + re.escape(expected["version"]) + r"(?![.0-9])", compiler)
+            if not valid:
+                raise ValueError("已安装编译器版本与工具链指纹不符")
         driver = profile.get("linkDriver", "ld" not in profile)
         ld = profile.get("ld") or (
             cc if driver else version([cc, "-print-prog-name=ld"])
         )
+        if facts.get("family") == "gcc" and not record and "ld" not in profile and facts.get("linker") != "lld":
+            flavor = profile.get("gnuLinker", facts.get("linker", "bfd"))
+            if flavor not in {"bfd", "gold"} or facts.get("linker", flavor) != flavor:
+                raise ValueError("GNU 链接器不符合 ELF 指纹")
+            binary = version([cc, "-print-prog-name=ld." + flavor])
+            if not shutil.which(binary) and flavor == "bfd":
+                binary = version([cc, "-print-prog-name=ld"])
+            resolved = shutil.which(binary)
+            if not resolved:
+                raise ValueError("未找到匹配的 GNU 链接器 ld." + flavor)
+            actual = version([resolved, "--version"])
+            fingerprint.verify_gnu_linker(actual, flavor, facts, profile)
+            if not driver:
+                ld = resolved
+            profile.update(gnuLinker=flavor, linkerBinary=resolved, linkerVersion=actual,
+                           linkerInferred="linker" not in facts)
         profile.update(
             cc=cc,
             ld=shutil.which(ld) or ld,
@@ -207,7 +265,13 @@ def select(info):
     if info.get("hasUnwindSection") is False and any(u.get("origin") == "control-flow" for u in info.get("units", ())):
         common.extend(["-fno-asynchronous-unwind-tables", "-fno-unwind-tables"])
     flags = record.get("cflags", profile.get("cflags", common))
-    link = record.get("ldflags", profile.get("ldflags", info.get("observedLinkOptions", []) if profile["kind"] == "blink" else []))
+    defaults = info.get("observedLinkOptions", []) if profile["kind"] == "blink" else []
+    if not record and profile.get("gnuLinker") in {"bfd", "gold"}:
+        driver = profile.get("linkDriver", "ld" not in profile)
+        defaults = fingerprint.gnu_options(facts, info, driver, profile["gnuLinker"])
+        if driver:
+            defaults.insert(0, "-fuse-ld=" + profile["gnuLinker"])
+    link = record.get("ldflags", profile.get("ldflags", defaults))
     if not all(
         isinstance(v, list) and all(isinstance(f, str) for f in v)
         for v in (flags, link)

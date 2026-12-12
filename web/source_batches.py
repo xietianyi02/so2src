@@ -1,12 +1,16 @@
 """Assemble independently generated definitions around a single translation-unit interface."""
 
+from hashlib import sha256
+import json
 import re
 import shutil
 import subprocess
 
+from elftools.elf.elffile import ELFFile
 from tree_sitter import Language, Parser
 import tree_sitter_c
 import tree_sitter_cpp
+from dwarf_header_gen import LayoutTypes, attribute, spelling
 
 
 LANGUAGES = {"c": Language(tree_sitter_c.language()), "c++": Language(tree_sitter_cpp.language())}
@@ -16,7 +20,10 @@ MAX_CHARACTERS = 48_000
 
 def parse(source, language):
     root = Parser(LANGUAGES[language]).parse(source.encode()).root_node
-    if root.has_error:
+    # C++ fragments can be incomplete without the shared class declarations.
+    # Use the tree only for structural checks. The actual compiler checks syntax
+    # and Clang indexes definitions after all headers have been materialized.
+    if root.has_error and language != "c++":
         node = root
         while not (node.is_missing or node.is_error):
             child = next((c for c in node.children if c.has_error or c.is_missing), None)
@@ -45,6 +52,85 @@ def declarator_name(node):
             return node.text.decode()
         node = node.child_by_field_name("declarator")
     return None
+
+
+def dwarf_drafts(path, plan, groups):
+    """Join decompiled bodies to unambiguous C-ABI signatures across DWARF units."""
+    if len(plan) < 2 or any(t.get("cuOffset") is None for t in plan):
+        return None
+    names = {u["name"] for group in groups for u in group}
+    if len(names) != sum(map(len, groups)) or any(not group for group in groups):
+        return None
+    if any(n.startswith("_Z") or not re.fullmatch(r"[A-Za-z_]\w*", n, re.ASCII) for n in names):
+        return None
+    drafts, signatures = [], {}
+    cross_unit = False
+    with path.open("rb") as stream:
+        dwarf = ELFFile(stream).get_dwarf_info(follow_links=False)
+        for tu, group in zip(plan, groups, strict=True):
+            if len(group) != len(tu["addresses"]):
+                return None
+            lang = tu["language"]
+            linkage = 'extern "C" ' if lang == "c++" else ""
+            types = LayoutTypes("so2src_")
+            cu = dwarf.get_CU_at(tu["cuOffset"])
+            symbols = {}
+            for die in cu.get_top_DIE().iter_children():
+                if die.tag == "DW_TAG_subprogram" and attribute(die, "external") and spelling(die) in names:
+                    symbols.setdefault(spelling(die), []).append(die)
+            declarations, definitions = [], {}
+            for name, matches in symbols.items():
+                if len(matches) != 1:
+                    return None
+                die = matches[0]
+                if attribute(die, "linkage_name", name.encode()) != name.encode():
+                    return None
+                if "DW_AT_type" not in die.attributes:
+                    return None
+                result = types.signature_type(die.get_DIE_from_attribute("DW_AT_type"))
+                params = []
+                for child in die.iter_children():
+                    if child.tag == "DW_TAG_unspecified_parameters":
+                        return None
+                    if child.tag == "DW_TAG_formal_parameter":
+                        if attribute(child, "artificial") or "DW_AT_type" not in child.attributes:
+                            return None
+                        params.append(types.signature_type(child.get_DIE_from_attribute("DW_AT_type")))
+                if not result or not all(params):
+                    return None
+                if signatures.setdefault(name, (result, params)) != (result, params):
+                    return None
+                prefix = f"{linkage}{result} {name}"
+                if attribute(die, "declaration"):
+                    declarations.append(f"{prefix}({', '.join(params) or 'void'});")
+                    cross_unit = True
+                else:
+                    definitions[name, attribute(die, "low_pc")] = prefix, params
+            bodies = []
+            for u in group:
+                if u.get("hidden") or u.get("local") or not u.get("code"):
+                    return None
+                match = definitions.get((u["name"], int(u["address"], 16)))
+                tree = parse(u["code"], lang)
+                if not match or tree.has_error or len(tree.named_children) != 1:
+                    return None
+                prefix, params = match
+                fn = tree.named_children[0]
+                if fn.type != "function_definition" or declarator_name(fn) != u["name"]:
+                    return None
+                args = fn.child_by_field_name("declarator").child_by_field_name("parameters")
+                if not args or len(args.named_children) != len(params):
+                    return None
+                ids = [declarator_name(p) for p in args.named_children]
+                if not all(ids):
+                    return None
+                signature = ", ".join(f"{t} {n}" for t, n in zip(params, ids, strict=True))
+                body = fn.child_by_field_name("body")
+                if not body or body.type != "compound_statement":
+                    return None
+                bodies.append(f"{prefix}({signature or 'void'})\n{body.text.decode()}")
+            drafts.append("\n".join([*types.forwards.values(), *declarations, *bodies]))
+    return drafts if cross_unit else None
 
 
 def tokens(node):
@@ -123,7 +209,8 @@ def special_members(names):
     return members
 
 
-def assemble(groups, context, lookup, generate, check_source):
+def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=None):
+    import model_agent
     language = context["toolchain"].get("language", "c")
     catalog = [
         dict(name=u["name"], address=u["address"], hidden=u.get("hidden", False), local=u.get("local", False),
@@ -135,15 +222,39 @@ def assemble(groups, context, lookup, generate, check_source):
     # Feed validation errors back to the same stage. Keep accepted batches intact.
     calls = []
     def ask(request, validate):
+        # Scope to this immutable job. Include the full, unsliced evidence and
+        # accepted interface so a changed header cannot reuse incompatible bodies.
+        if checkpoint_dir:
+            identity = (model_agent.provider(), model_agent.configuration(), model_agent.REASONING_EFFORT,
+                        model_agent.INSTRUCTIONS, request)
+            key = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
+            checkpoint = checkpoint_dir / (key + ".json")
+            if checkpoint.is_file():
+                try:
+                    saved = json.loads(checkpoint.read_text())
+                    result = validate(saved["answer"])
+                    call = dict(saved["call"], checkpointHit=True)
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    pass  # Rebuild corrupt or no longer valid entries.
+                else:
+                    calls.append(call)
+                    return result
         for attempt in range(2):
             answer, call = generate(request, lookup)
             calls.append(call)
             try:
-                return validate(answer)
+                result = validate(answer)
             except ValueError as exc:
                 if attempt:
                     raise
                 request = dict(request, validationError=str(exc), previous=answer)
+                continue
+            if checkpoint_dir:
+                checkpoint_dir.mkdir(exist_ok=True)
+                temp = checkpoint.with_suffix(".new")
+                temp.write_text(json.dumps(dict(answer=answer, call=call), ensure_ascii=False))
+                temp.replace(checkpoint)
+            return result
 
     def accept_header(answer):
         header = check_source(answer, declarations=True, language=language)
@@ -189,8 +300,10 @@ def assemble(groups, context, lookup, generate, check_source):
         offset = start + len(part.encode())
         spans[name] = [start, offset]
         parts.append(part)
+    hits = sum(bool(c.get("checkpointHit")) for c in calls)
     return "\n\n".join(parts) + "\n", dict(
-        calls[0], batches=len(groups), interfaceCalls=interface_calls, modelCalls=len(calls),
+        calls[0], batches=len(groups), interfaceCalls=interface_calls, modelCalls=len(calls)-hits,
+        checkpointHits=hits, requests=[r for c in calls if not c.get("checkpointHit") for r in c.get("requests", [])],
         compilerEmitted=[name for name in symbols if definitions[name] is None],
         sourceMap=dict(sharedBytes=len(parts[0].encode()), functions=spans),
         evidenceQueries=[q for c in calls for q in c.get("evidenceQueries", [])])

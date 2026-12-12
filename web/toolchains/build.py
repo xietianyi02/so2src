@@ -1,0 +1,421 @@
+"""Materialize locked build commands and run compiler and linker probes."""
+
+import json
+from hashlib import sha256
+import os
+import re
+import shlex
+import shutil
+from pathlib import Path
+import target_paths
+
+import batch_dependencies
+import blink_toolchain
+import clang_frontend
+import diagnostics
+import layout_align
+import project_layout
+import rebuild as package
+import run_metrics
+from elf_verify import (
+    digest,
+)
+from source_safety import check_expanded, safe_source
+from stage_runtime import LIMIT, ZIG, read_json, tool_versions, write, write_json
+
+import toolchains
+
+
+class BuildStages:
+    def library_dir(self, out=None):
+        if out is not None and (out.parent / "dependencies").is_dir():
+            return out.parent / "dependencies"
+        root = target_paths.sysroot()
+        return Path(os.environ.get("SO2SRC_LIBDIR", root / "usr/lib64")).resolve()
+
+    def dependencies(self, s, needed):
+        work = self.folder(s)
+        folder = work / "dependencies"
+        linked = []
+        # Inputs imported via HTTP are stored under hashes. Preserve the ELF dependency name.
+        with self.ws.library.lock:
+            entries = {e["id"]: e["name"] for e in self.ws.library.entries}
+            paths = dict(self.ws.library.paths)
+        providers = self.store.providers(s["job"]) if s.get("job") else {}
+        provenance = {}
+        for name in needed:
+            if not re.fullmatch(r"[\w.+-]+", name) or name in (".", ".."):
+                raise ValueError("无效的动态库名称")
+            if name in providers:
+                provider = providers[name]
+                folder.mkdir(exist_ok=True)
+                clean = self.root / provider["id"] / "clean"
+                rebuilt, verdict = clean/"candidate.so", clean/"independent.json"
+                if provider["state"] not in ("running", "queued") and rebuilt.is_file() and verdict.is_file() and read_json(verdict)["exact"]:
+                    staged = folder/(name + ".new")
+                    shutil.copyfile(rebuilt, staged)
+                    if digest(staged) != read_json(verdict)["rebuiltSha256"]:
+                        staged.unlink()
+                        raise ValueError("批内依赖与独立复验记录摘要不符 " + name)
+                    staged.replace(folder/name)
+                    origin = "rebuilt"
+                else:
+                    batch_dependencies.stub(paths[provider["lib"]], folder/name, name)
+                    origin = "stub"
+                provenance[name] = dict(origin=origin, provider=provider["id"], sha256=digest(folder/name))
+                linked.append(name)
+                continue
+            # OCI and native compilers own their default sysroot. Only use an external
+            # library from the workspace or a directory explicitly selected for this run.
+            path = self.library_dir() / name
+            if not (os.environ.get("SO2SRC_LIBDIR") and path.is_file()):
+                matches = {
+                    p for key, p in paths.items()
+                    if key != s["lib"] and Path(entries.get(key, "")).name == name
+                }
+                if len(matches) > 1:
+                    raise ValueError("工作区同名依赖不唯一，请用 SO2SRC_LIBDIR 指定 " + name)
+                if matches:
+                    path = matches.pop()
+                elif s.get("profile", toolchains.HOST)["kind"] not in ("host", "blink") or not path.is_file():
+                    provenance[name] = dict(origin="toolchain-sysroot")
+                    continue
+            folder.mkdir(exist_ok=True)
+            if not (folder / name).exists():
+                tmp = folder / (name + ".new")
+                shutil.copyfile(path, tmp)
+                tmp.replace(folder / name)
+            provenance[name] = dict(origin="original" if path in paths.values() else "sysroot",
+                                    sha256=digest(folder/name))
+            linked.append(name)
+        write_json(work/"dependency-provenance.json", provenance)
+        return linked
+
+    def build_files(
+        self,
+        directory,
+        soname,
+        opt,
+        language="c",
+        frame_pointer=False,
+        linked=(),
+        profile=None,
+        flags=None,
+        libraries=None,
+        needed=None,
+        *, stage="full", project=(), target_object=None, metrics_dir=None, sweep_failures=None,
+    ):
+        profile = profile or toolchains.HOST
+        oci = profile["kind"] == "oci"
+        flags = flags if flags is not None else [opt]
+        libraries = libraries or self.library_dir(directory)
+        historical = profile["kind"] == "blink"
+        system = profile["kind"] in ("oci", "native", "sysroot", "blink")
+        compiler = (
+            shlex.quote(profile.get("cc", "gcc")) if system else '"${CLANG:-clang}"'
+        )
+        linker = (
+            shlex.quote(profile.get("ld", profile.get("cc", "gcc")))
+            if system
+            else '"${ZIG:-zig}" ld.lld'
+        )
+        driver = system and profile.get("linkDriver", "ld" not in profile)
+        if profile["kind"] == "sysroot":
+            compiler += ' --sysroot="${SO2SRC_SYSROOT:?}"'
+            linker += ' --sysroot="${SO2SRC_SYSROOT:?}"'
+        target = [] if system else ["--target=x86_64-unknown-linux-gnu", "-nostdlibinc"]
+        ccflags = [
+            *target,
+            *(
+                ["-fPIC"]
+                if not profile.get("flagsKnown") and "-fPIC" not in flags
+                else []
+            ),
+            *flags,
+            *(["-fno-omit-frame-pointer"] if frame_pointer else []),
+        ]
+        units = project or [dict(source="candidate.c", object="candidate.o", language=language, flags=[])]
+        layout = profile.get("layout", {})
+        layout_align.materialize(directory, layout)
+        auxiliary = layout_align.auxiliary_files(directory)
+        if project:
+            if not (directory / "project.json").exists():
+                project_layout.materialize(directory, project_layout.draft(directory).decode(), project)
+            write(directory / "CMakeLists.txt", project_layout.cmake(project, auxiliary))
+        compile_lines, preprocess_lines = [], []
+        for tu in units:
+            obj, src = tu["object"], tu["source"]
+            local_flags = tu["flags"] if not profile.get("flagsKnown") else []
+            local_flags = [*local_flags, *layout.get("unitFlags", {}).get(obj, ())]
+            if layout.get("pool"):
+                local_flags += ["-include", "layout-pool.h"]
+                if tu == units[0]:
+                    local_flags += ["-DSO2SRC_DEFINE_LITERALS"]
+            args = [*ccflags, *local_flags, *(["-Iinclude"] if project else []), "-x", tu["language"]]
+            helper = layout_align.helper_name(obj,tu["language"]) if project and historical else None
+            helper_line = ""
+            effective = [*ccflags, *local_flags]
+            if "-fplt" in local_flags:
+                effective = [f for f in effective if f != "-fno-plt"]
+            if historical:
+                args = [*blink_toolchain.compile_flags(effective,tu["language"]),
+                        *(["-Iinclude"] if project else []), "-x", tu["language"]]
+                compiler = "guest_cc " + shlex.quote(tu["language"]) + " " + shlex.quote(profile["cc"])
+                if helper in layout.get("helpers",{}):
+                    safe_source((directory/helper).read_text(),language=tu["language"],**project_layout.source_policy(project))
+                    mode = layout.get("helperMode",{}).get(helper,"-fno-plt")
+                    helper_flags = [f for f in args if f not in ("-fno-plt","-fplt")]
+                    if mode == "-fno-plt":
+                        helper_flags.append(mode)
+                    helper_line = compiler+" "+shlex.join([*helper_flags,"-emit-llvm-bc",helper,"-o",obj+".bc"])+"\n"
+                    args.extend(["-mlink-builtin-bitcode",obj+".bc"])
+            command = [*args, "-emit-obj" if historical else "-c", src, "-o", obj]
+            if historical:
+                command.extend(["-dependency-file", str(Path(obj).with_suffix(".d")), "-MT", obj, "-sys-header-deps"])
+            if profile["kind"] in ("native", "sysroot"):
+                command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
+            compile_lines.append(helper_line + compiler + " " + shlex.join(command))
+            preprocess_lines.append(compiler + " " + shlex.join([*(args[:-2] if helper_line else args), "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
+        ld = ["-shared"]
+        if not profile.get("allowUndefined"):
+            ld.append("-Wl,--no-undefined" if driver else "--no-undefined")
+        ld.extend(profile.get("ldflags", []))
+        if profile["kind"] in ("native", "sysroot"):
+            ld.append("-Wl,-t" if driver else "-t")
+        if soname:
+            ld += (
+                ["-Xlinker", "-soname", "-Xlinker", soname]
+                if driver
+                else ["-soname", soname]
+            )
+        ld.extend(layout.get("objects", [tu["object"] for tu in units]))
+        deps = list(needed if system and needed is not None else linked)
+        if deps:
+            ld += ["-Wl,--no-as-needed" if driver else "--no-as-needed"]
+        args = [
+            (
+                '"${SO2SRC_LIBDIR:?}"/' + shlex.quote(n)
+                if n in linked
+                else shlex.quote("-l:" + n)
+            )
+            for n in deps
+        ]
+        preamble = ('#!/bin/sh\nset -eu\ncd "$(dirname "$0")"\n'
+                    'unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH\n')
+        compile_line = "\n".join(compile_lines) + "\n"
+        link_line = linker + " " + " ".join([shlex.join(ld), *args, "-o candidate.so"]) + "\n"
+        if historical:
+            preamble += blink_toolchain.shell(profile)
+            crt = profile["crt"]
+            start = ['"$tools"/'+shlex.quote(crt[n]) for n in blink_toolchain.start_objects(layout) if n in crt]
+            end = ['"$tools"/'+shlex.quote(crt[n]) for n in ("crtendS.o","crtn.o") if n in crt]
+            link_line = ("guest " + shlex.quote(profile["ld"]) + " --no-threads " +
+                         " ".join([*start, shlex.join(ld), *args, *end, "-o - > candidate.so"]) + "\n")
+        script_body = compile_line + link_line
+        if project:
+            actions = [f'  {tu["object"]}) {line} ;;' for tu, line in zip(units, compile_lines, strict=True)]
+            script_body = "\n".join(['case "${1:-all}" in', *actions, '  link) ' + link_line.rstrip() + ' ;;',
+                                     '  all)', compile_line + link_line + '    ;;', '  *) exit 2 ;;', 'esac', ''])
+        write(directory / "build.sh", preamble + script_body)
+        script = "build.sh"
+        if stage in ("object", "link"):
+            script = "probe.sh"
+        write_json(directory / "linked.json", list(linked))
+        write_json(directory / "toolchain.json", dict(profile, selectedFlags=flags))
+        env = dict(ZIG=str(ZIG), SO2SRC_LIBDIR=str(libraries))
+        if profile["kind"] == "sysroot":
+            env["SO2SRC_SYSROOT"] = profile["sysroot"]
+        if historical:
+            env.update(SO2SRC_BLINK_ROOT=profile["root"], SO2SRC_SYSROOT=profile["sysroot"])
+        if profile["kind"] == "host":
+            env["CLANG"] = toolchains.host_clang()
+
+        active = [i for i, tu in enumerate(units) if target_object is None or tu["object"] == target_object]
+        if target_object and (stage != "object" or len(active) != 1):
+            raise ValueError("未知的局部试编目标")
+        policy = project_layout.source_policy(project)
+
+        def run_script(name, phase):
+            if oci:
+                return package.container_build(profile, directory, libraries, linked, stage=phase, target_object=target_object)
+            return self._execute(["/bin/sh", "-x", name, *([target_object] if target_object and phase == "object" else [])], directory, env=env)
+
+        failure_key = None
+        if stage != "link":
+            try:
+                inspect_units = []
+                preprocess = False
+                for i in active:
+                    tu = units[i]
+                    source = safe_source((directory / tu["source"]).read_text(), language=tu["language"],
+                                         declarations=tu.get("initializersOnly", False), **policy)
+                    if tu["language"] == "c++" or re.search(r"attribute|\[\[|\basm\b", source):
+                        inspect_units.append(tu)
+                    preprocess |= "#" in source
+                if preprocess:
+                    write(directory / "probe.sh", preamble + "\n".join(preprocess_lines[i] for i in active) + "\n")
+                    log = run_script("probe.sh", "preprocess")
+                    if log["code"]:
+                        return [log]
+                    for i in active:
+                        tu = units[i]
+                        owned = {tu["source"], *("include/"+name for name in policy["controlled_headers"])}
+                        owned.update(auxiliary)
+                        if project:
+                            owned.add(tu["header"])
+                            owned.update(name for group in project for name in group.get("extraHeaders", ()))
+                        check_expanded(directory / Path(tu["object"]).with_suffix(".i"), tu["language"], owned, **policy)
+                    if sweep_failures is not None and stage == "object" and not target_object and not layout:
+                        failure_key = sweep_failures.key(directory, units, ccflags)
+                        cached = sweep_failures.lookup(failure_key)
+                        if cached:
+                            run_metrics.record(metrics_dir, "reusedFrontendError")
+                            return [cached]
+                for tu in inspect_units:
+                    # Parse only a validated, complete TU. The target compiler still owns
+                    # syntax diagnostics when its dialect or headers differ from Clang's.
+                    frontend = dict(profile, selectedFlags=ccflags)
+                    if sweep_failures is None or target_object or layout:
+                        clang_frontend.check_policy(clang_frontend.tree(directory, tu, frontend))
+                    else:
+                        raw = (directory / tu["source"]).read_bytes()
+                        key = (tu["source"], sha256(raw).digest(),
+                               sweep_failures.key(directory, [tu], ccflags) if preprocess else
+                               tuple(f for f in ccflags if not sweep_failures._codegen.fullmatch(f)))
+                        sweep_failures.check(directory, tu, frontend, key)
+            except ValueError as exc:
+                return [dict(command="source_safety", code=1, stdout="", stderr=str(exc))]
+        if stage in ("object", "link"):
+            write(directory / script, preamble + (compile_line if stage == "object" else link_line))
+        run_metrics.record(metrics_dir, stage, target=target_object)
+        log = run_script("build.sh" if target_object else script, stage)
+        if failure_key is not None:
+            sweep_failures.remember(failure_key, log)
+        if stage != "object" and profile["kind"] in ("native", "sysroot") and not log["code"]:
+            files = package.native_inputs(
+                directory, profile, log["stdout"], language, libraries, linked
+            )
+            write_json(
+                directory / "toolchain.json",
+                dict(profile, selectedFlags=flags, nativeInputs=files),
+            )
+        if stage != "object" and historical and not log["code"]:
+            write_json(directory/"toolchain.json", dict(profile, selectedFlags=flags,
+                       lockedInputs=blink_toolchain.lock_headers(profile,directory,units)))
+        return [log]
+
+    def compile_attempt(self, s, out, index, opt, linked):
+        profile = s.get("profile", toolchains.HOST)
+        trials = []
+        libraries = self.library_dir(out)
+        failures = (clang_frontend.SweepFailures() if run_metrics.enabled()
+                    and profile["kind"] in ("host", "blink") else None)
+
+        def build(folder, flags, *, stage="full"):
+            return self.build_files(
+                folder,
+                index["soname"],
+                opt,
+                s.get("language", "c"),
+                s.get("framePointer", False),
+                linked,
+                profile,
+                flags,
+                libraries,
+                index["dependencies"],
+                stage=stage, project=index.get("translationUnits", []), metrics_dir=out.parent,
+                sweep_failures=failures,
+            )
+
+        flags = list(profile.get("cflags", []))
+        if not profile.get("flagsKnown") and not any(
+            f.startswith("-O") for f in flags
+        ):
+            flags.append(opt)
+        pinned = out / "repair-build.json"
+        if pinned.exists():
+            configuration = read_json(pinned)
+            profile = dict(profile, ldflags=configuration["ldflags"], layout=configuration.get("layout", {}))
+            flags = configuration["flags"]
+        if not profile.get("flagsKnown") and not pinned.exists():
+            project = index.get("translationUnits", [])
+            logs, trials = self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),
+                                            flags, build, index["units"], project)
+            if run_metrics.enabled() and logs[-1]["code"]:
+                guard = clang_frontend.system_record_guard(logs[-1], profile, project)
+                if guard and guard not in flags:
+                    # Retain the original evidence header. A successful retry
+                    # persists the guard in selectedFlags and the rebuild script.
+                    retry = [*read_json(out/"toolchain.json")["selectedFlags"], guard]
+                    logs = build(out, retry)
+                    trials.append(dict(stage="full", flags=retry, systemRecordGuard=guard,
+                                       ok=logs[-1]["code"] == 0))
+            return logs, trials
+        return build(out, flags), trials
+
+    def compile(self, s):
+        out = self.attempt(s)
+        opt = s.get("opt", "-O2")
+        profile = s.get("profile", toolchains.HOST)
+        index = read_json(self.folder(s) / "index.json")
+        linked = self.dependencies(s, index["dependencies"])
+        missing = [n for n in index["dependencies"] if n not in linked]
+        if profile["kind"] == "host" and missing:
+            message = "缺少目标动态依赖 · " + ", ".join(missing)
+            return dict(
+                built=False, status="partial", halt=True, reason=message
+            ), dict(ok=False, missingLibraries=missing)
+        logs, trials = self.compile_attempt(s, out, index, opt, linked)
+        ok = logs[-1]["code"] == 0
+        reason = "编译与链接成功" if ok else "构建失败"
+        changes = dict(
+            built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason
+        )
+        if not ok:
+            if (out / "repair-build.json").is_file():
+                # Trials used this exact source and configuration. A failed
+                # rebuild must not trigger a whole-TU rewrite of frozen bodies.
+                changes.update(status="partial", halt=True, reason="已试编的修复快照复编失败")
+                return changes, dict(ok=False, commands=logs, trials=trials)
+            index = read_json(self.folder(s) / "index.json")
+            diagnosis = diagnostics.build_failure(
+                logs,
+                project_layout.draft(out).decode(),
+                s.get("language", "c"),
+                index["dependencies"],
+            )
+            changes.update(
+                diagnosis=diagnosis, feedback=json.dumps(diagnosis, ensure_ascii=False)
+            )
+            if diagnosis["action"] == "resolve-imports":
+                needed = index["dependencies"]
+                missing = [
+                    n
+                    for n in needed
+                    if not re.fullmatch(r"[\w.+-]+", n)
+                    or n in (".", "..")
+                    or not (self.library_dir(out) / n).is_file()
+                ]
+                diagnosis["missingLibraries"] = missing
+                if needed and not missing and not s.get("linked"):
+                    changes["linked"] = needed
+                else:
+                    changes.update(
+                        halt=True,
+                        status="partial",
+                        reason=diagnosis["error"] + " · " + ", ".join(missing),
+                    )
+            if diagnosis["action"] == "inspect-toolchain":
+                changes.update(halt=True, status="partial", reason=diagnosis["error"])
+        if not ok and s["turn"] >= LIMIT:
+            changes["status"] = "partial"
+        return changes, dict(
+            commands=logs,
+            diagnosis=changes.get("diagnosis"),
+            ok=ok,
+            optimization=opt,
+            trials=trials,
+            toolchain=read_json(out / "toolchain.json"),
+            tools=(dict(compiler=profile.get("compiler", profile.get("cc","gcc")), linker=profile.get("ld","driver"))
+                   if profile["kind"] in ("native", "sysroot", "oci", "blink") else tool_versions()),
+        )
