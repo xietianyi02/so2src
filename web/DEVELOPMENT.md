@@ -1,0 +1,168 @@
+# 还原工作流开发指南
+
+[项目首页](../README.md) · [系统架构](../ARCHITECTURE.md) · [工作台配置](README.md#运行配置) · [工具链](TOOLCHAINS.md) · [评测](evals/README.md)
+
+## 按问题找代码
+
+| 问题 | 从哪里跟踪 | 核对什么 |
+| --- | --- | --- |
+| 为什么作业还在等待 | [工作区](workbench.py) → [依赖图](batch_dependencies.py) → [队列](run_store.py) → [执行器](executor.py) | `job_dependencies`、提供方状态和 `dependency-provenance.json` |
+| 为什么某个函数没有源码 | [输入与取证](forensics/stages.py) → [函数发现](function_discovery.py) → [翻译单元划分](project_layout.py) | `index.json` 的 `units`、`translationUnits` 和 `evidence.json` 中同一地址的记录 |
+| 哪一轮改动了源码 | [生成](synthesis/stages.py) → [模型请求](model_agent.py) → [适配器](synthesis/providers.py) | 单库事件、`source-checkpoints/`、`model-calls.jsonl` 和各轮 `source-map.json` |
+| 编译参数为什么不同 | [工具链选择](toolchains/__init__.py) → [参数试编](permuter/stages.py) → [构建](toolchains/build.py) | `toolchain.json`、`build.sh` 和编译事件的 `payload.trials` |
+| 函数失配后怎样修复 | [函数比较](function_diff.py) → [重定位解析](obj_verify.py) → [局部修复](function_repair.py) → [布局调整](layout_align.py) | `verify.json`、`repair.json`、`source-map.json` 的 `frozen` |
+| 为什么已冻结函数未正式交付 | [选轮与发布](verifier/stages.py) → [定界](verifier/delivery.py) → [独立复验](verify_boundaries.py) | `report.json.selectedAttempt`、`boundaries.json.functions`、`differences.json` |
+| 源码页为什么缺少文件 | [HTTP 路由](workbench.py) → [文件读取](source_view.py) → [目录树与源码](static/sources.js) | `hasSource`、`exports`、`/api/source` 的 `files` 和 `boundaries` |
+
+## 从原库提取证据
+
+[翻译单元划分](project_layout.py)优先使用 DWARF 范围，再用 `STT_FILE`、调用关系和展开信息补充分组。[DWARF 头文件](dwarf_header_gen.py)、[依赖库类型](provider_types.py)和[静态初始化记录](init_evidence.py)为声明与全局定义提供依据。文件名和分组可能与原工程不同。同名函数要结合地址和所属翻译单元定位。
+
+### 调用点与异常清理
+
+[调用证据](function_evidence.py)用 pyelftools 0.32 读取 DWARF 行号、内联区间、FDE 和常见隐式 LPStart 的 Itanium LSDA，结合 iced-x86 1.21.0 列出调用、着陆点和可达的清理调用。`scopeTree.groups` 按着陆点分组，用 `callSiteIndices` 关联受保护的 PC 区间和 action 过滤器。`cleanup` 是节点索引，沿 `scopeTree.nodes[].parent` 可以还原公共清理后缀。只有单一路径中相同的调用 PC 才能共享节点。分支、环和截断路径标记为歧义。遇到不支持的编码会记入 `notes`。
+
+结果写入 `function-evidence.json`。检查异常路径时，将 `scopeTree` 的调用位置与[基本块比较](block_diff.py)输出的调用顺序一起看。
+
+### 无调试信息时的类型线索
+
+[字段推断](forensics/constraints.py)跟踪 System V 的六个整数参数寄存器和最多两次指针加载。合流只保留各路径一致的事实。重叠访问合并成字节区间。缺调试信息时输出带偏移的结构体草案和可能的虚表槽。遇到 Kuna 缺失、间接控制流或签名参数数量冲突时，[独立 IR](forensics/ir.py)用 SLEIGH 对照指令边界、访存宽度和间接跳转。每个函数最多分析 4096 条指令，保留前 128 个 P-code 操作，标出缺口。取证文件为 `analysis-evidence.json`。大段证据通过 Atlas 分页查询。布局和类型均是候选，不参与终审评分。
+
+上述预算针对生成阶段。发布时，[布局检查](verifier/layouts.py)按每个已索引函数的原始字节范围重新采集访问证据，包含未还原函数。无法确定的范围见[内存访问边界](verifier/README.md#内存访问边界)。
+
+## 生成与局部修复
+
+### 分批与模型输入
+
+[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。常规分批阈值为 12 个函数或约 48,000 个反汇编与反编译字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
+
+[跨文件声明](source_batches.py)在首轮尝试用 DWARF 还原多翻译单元的普通 C 链接签名和前向声明。名称、函数入口、参数数量及跨文件类型必须一致。函数体来自 Kuna。缺少证据时按原流程处理。见[小库离线实测与复验命令](../results/issue-3-m5/README.md#小库离线实测)。
+
+[模型请求](model_context.py)对超过 32,000 字符的 DWARF 头文件按类型名和依赖筛选生成的定义，随请求附上完整定义的位置索引。单函数变量清单超过 4,096 字符时也转为分页查询。编译和复建始终使用完整头文件。函数定义批次仅携带本批次的指令引用目标。[ELF Atlas](../elf-inspector/native_fields.py)在进程内提供字段查询，生成器无需连接另一个 Atlas 服务。
+
+`source-checkpoints/` 保存通过源码检查的共享声明与函数定义。同一任务恢复时，按请求、模型配置和提示词摘要查找并再次校验。新批次独立生成。`model-calls.jsonl` 记录请求阶段、文件、函数地址、尝试序号、耗时、用量和错误等元数据，不保存请求正文。
+
+### 前端检查与变体试编
+
+[Clang 前端](clang_frontend.py)对完整 C++ 翻译单元做 `-fsyntax-only -Xclang -ast-dump=json`，按修饰名和 UTF-8 字节范围定位定义。跳过宏、隐式定义和共用函数体的歧义实例。tree-sitter 0.25.2、tree-sitter-cpp 0.23.4 和 tree-sitter-c 0.24.2 用于片段结构检查与局部改写。C++ 片段可保留容错节点，由实际目标编译器复核。词法限制、pcpp 1.30 宏检查和目标预处理器 `-E` 仍执行。宿主 AST 无法解析目标方言时，只沿用内容摘要一致的显式范围。
+
+[局部搜索](local_search.py)仅对[结构诊断](block_diff.py)选中的近似函数试分支提示、双分支互换、无初始化标量声明换序、显式整数扩展与临时量提取，以及 C 中简单操作数换序、临时量内联、短路条件与三元式改写。每个变体仍走源码检查、对象比较和必要的链接验证。对象或链接阶段发现冻结函数失配就拒绝该候选，合并后再检查。模型仅在本地没有找到改善且允许联网时参与该次函数修复。
+
+同轮宿主或 Blink 参数扫描保留所有预处理检查。输入、预处理输出和相关前端参数一致时，可复用明确的语法或名称错误。复用记录标记 `reusedFrontendError`。Blink 的单个 C++ 翻译单元若被目标标准库报告类型重定义，会同时校验两处诊断位置、命名空间和生成头的类型摘要。仅当它们指向同一个自动生成的 `std` 记录时，才在一次完整试编中用 `-D` 关闭对应的重复定义，保留原始头文件和最终构建参数。LLD 布局试验仅处理可留出空隙的单一可执行映射，并继续检查装载数据和动态契约。
+
+`SO2SRC_TOOL_FIRST=0` 用于做开关对照。`SO2SRC_LOCAL_TRIALS=0` 只关闭本地变体搜索。两个开关都不放宽验收规则。`activity.jsonl` 和 `metrics.json` 分别记录试编活动与汇总。开销字段、缺测处理和复现实验见[评测说明](evals/README.md#开销与开关对照)。
+
+## 工作台与源码接口
+
+[页面入口](static/index.html)加载 [workbench.js](static/workbench.js)，由 [jobs.js](static/jobs.js) 展示运行记录，[sources.js](static/sources.js) 展示交付源码。浏览器路由 `#outputs/<id>/<编码后的相对路径>/L<行号>` 支持直接定位文件和行，文件路径整体使用 `encodeURIComponent` 编码。
+
+| 本机只读请求 | 返回内容 |
+| --- | --- |
+| `GET /api/workspace` | 库、批次、作业和 `exports`。作业结束且存在 `project.zip` 时 `hasSource` 为真。 |
+| `GET /api/job?id=<job-id>` | 该作业的事件和开销。独立归档没有作业记录。 |
+| `GET /api/instructions?id=<job-id>&turn=<n>` | 已完成比对的候选轮次的指令页面。 |
+| `GET /api/source?id=<id>` | `files` 为允许浏览的相对路径，`boundaries` 为账本摘要和函数列表。历史包可能返回 `null`。 |
+| `GET /api/source?id=<id>&file=<path>` | `tokens` 为着色类别和文本组成的序列，`size` 为原文件字节数。路径须在返回的文件列表内。 |
+| `GET /api/artifact?id=<job-id>&file=<name>` | 已结束作业的 `report.json`、`project.zip` 或 `boundaries.json`。 |
+
+源码接口的 `id` 可为作业 ID 或 `export-<名称>`。作业从发布包读取，不直接访问 `attempt-<n>/`。独立归档从 `exports/<名称>/` 读取。只允许 `.c`、`.cpp`、`.h` 和 `.hpp`，文件超过 1 MiB 时省略语法着色，超过 16 MiB 时需在本地查看。接口对不存在的文件返回 404，归档损坏或超限时返回 422。
+
+## 验证工作台
+
+按照[安装指南](README.md#安装与部署)准备环境。从仓库根目录执行以下回归，覆盖批内依赖、循环重链、函数修复、工具优先模式、模型请求、源码浏览、隔离交付与两套验证器。涉及模型的用例使用测试提供的响应。部分用例依赖本机样本、Kuna、[交叉 GCC 或 OCI 镜像](TOOLCHAINS.md#专项回归)，请检查测试输出中的 `skipped`。
+
+```sh
+web/.venv/bin/python -B -m unittest discover -s web/tests -v \
+  -k test_executor -k test_section_verification -k test_reverse_batch_scheduling \
+  -k test_cyclic_sources -k test_local_names_cross_unit -k test_batch_repair_freezes \
+  -k test_tool_first -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle \
+  -k test_boundaries -k test_model_requests -k test_m5_completion -k test_codex_rejects_api_key_login
+```
+
+完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。其他环境相关用例依赖相应工具链和本地样本。[固定套件、基线与历史结果](evals/README.md)
+
+### 静态检查
+
+开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端脚本语法检查。用 Ruff 0.14.10 检查定界与源码浏览模块，保留独立入口在导入前设置模块搜索路径的写法。
+
+```sh
+node --check web/static/workbench.js
+node --check web/static/jobs.js
+node --check web/static/sources.js
+web/.venv/bin/python -m pip install ruff==0.14.10
+web/.venv/bin/ruff check --ignore E402 web/verifier/delivery.py web/verifier/isolate.py \
+  web/verifier/layouts.py web/source_view.py web/verify_boundaries.py web/evals/bounded.py web/tests/test_boundaries.py
+```
+
+<details>
+<summary>复查架构图与文档链接</summary>
+
+在仓库根目录运行。临时安装 Mermaid 11.12.2 校验架构图，Marked 16.4.2 与 jsdom 26.1.0 解析 Markdown，github-slugger 2.0.0 生成章节锚点。只检查仓库内的文件和章节，所用包不会写入工作台。
+
+```sh
+check_dir=$(mktemp -d)
+npm install --prefix "$check_dir" --ignore-scripts --no-audit --no-fund \
+  mermaid@11.12.2 jsdom@26.1.0 marked@16.4.2 github-slugger@2.0.0
+cat > "$check_dir/check.mjs" <<'JS'
+import fs from "node:fs";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
+import {JSDOM} from "jsdom";
+import {marked} from "marked";
+import Slugger from "github-slugger";
+globalThis.window = new JSDOM("").window;
+globalThis.document = window.document;
+const {default: mermaid} = await import("mermaid");
+const gitArgs = ["ls-files", "-co", "--exclude-standard", "-z", "--", "*.md"];
+const files = execFileSync("git", gitArgs, {encoding: "utf8"}).split("\0");
+const pages = new Map();
+for (const file of files) {
+  if (!file || !fs.existsSync(file) || fs.lstatSync(file).isSymbolicLink()) continue;
+  const page = document.createElement("article");
+  page.innerHTML = marked.parse(fs.readFileSync(file, "utf8"));
+  const slugger = new Slugger();
+  for (const h of page.querySelectorAll("h1,h2,h3,h4,h5,h6")) h.id = slugger.slug(h.textContent);
+  pages.set(path.resolve(file), page);
+}
+let diagrams = 0, links = 0;
+for (const [file, page] of pages) {
+  if (file === path.resolve("ARCHITECTURE.md")) {
+    for (const block of page.querySelectorAll("code.language-mermaid")) {
+      await mermaid.parse(block.textContent);
+      diagrams++;
+    }
+  }
+  for (const link of page.querySelectorAll("a[href]")) {
+    const href = link.getAttribute("href");
+    if (/^\w+:/.test(href)) continue;
+    const [name, anchor] = decodeURIComponent(href).split("#");
+    const dest = name ? path.resolve(path.dirname(file), name) : file;
+    const ids = pages.get(dest)?.querySelectorAll("[id],[name]");
+    const matches = e => e.id === anchor || e.getAttribute("name") === anchor;
+    if (!fs.existsSync(dest) || (anchor && ids && ![...ids].some(matches))) {
+      throw Error(file + " → " + href);
+    }
+    links++;
+  }
+}
+console.log({documents: pages.size, diagrams, links});
+JS
+node "$check_dir/check.mjs"
+```
+
+</details>
+
+## 前端资源
+
+页面使用原生 ES 模块、CSS Grid 和 Canvas 2D。界面文字使用系统字体，地址、文件名和编码使用 IBM Plex Mono。Lucide 0.468.0 和 Fontsource 5.2.5 的 IBM Plex Mono 已随附在 `static/vendor/`，包括许可证。工作台、逐指令对照和内嵌的 ELF 字段查看器共享 `static/theme.css`，随系统切换浅色、深色和高对比度外观。字段查看器复用现有 Atlas。[字段工具文档](../elf-inspector/README.md) · [Lucide](https://www.npmjs.com/package/lucide/v/0.468.0) · [IBM Plex Mono](https://www.npmjs.com/package/@fontsource/ibm-plex-mono/v/5.2.5)
+
+使用 Playwright 1.59.0 和 Chromium Headless Shell 验证桌面与窄屏布局、键盘导航、批次弹窗和取证页面。服务启动后，可在独立临时环境复现浅色与深色总览截图。
+
+```sh
+ui_check_dir=$(mktemp -d)
+web/.venv/bin/python -m venv "$ui_check_dir/venv"
+"$ui_check_dir/venv/bin/python" -m pip install playwright==1.59.0
+"$ui_check_dir/venv/bin/python" -m playwright install --only-shell chromium
+"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 1440,1000 --color-scheme light http://127.0.0.1:8780/ "$ui_check_dir/desktop.png"
+"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 390,844 --color-scheme dark http://127.0.0.1:8780/ "$ui_check_dir/mobile.png"
+```

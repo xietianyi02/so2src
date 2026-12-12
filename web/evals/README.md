@@ -1,14 +1,20 @@
 # ELF 评测与源码包复建
 
-[系统架构](../../ARCHITECTURE.md) · [工作台安装](../README.md) · [工具链配置](../TOOLCHAINS.md)
+[系统架构](../../ARCHITECTURE.md) · [工作台安装](../README.md) · [工具链配置](../TOOLCHAINS.md) · [交付目录](../verifier/README.md#交付目录)
 
 | 要回答的问题 | 入口 | 验证范围 |
 | --- | --- | --- |
 | 从 ELF 重新生成工程能否通过验收？ | [运行 harness](#执行固定评测) | 复用工作台的批次和单库执行图，默认调用 Codex，发布后再从 ZIP 提取源码复建。 |
+| 交付工程声明的函数能否重现？ | [对象级复验](../verifier/README.md#复验) | 用原库和交付目录复验 `EXACT_OBJECT` 的范围、编码及重定位目标。部分工程也能进行这项检查。 |
+| 怎样查看旧包中已验证的实现？ | [归档定界](../verifier/README.md#从历史归档生成交付目录) | `bounded.py` 从可信旧包和原库生成新的可浏览目录，隔离草稿，保留历史记录。 |
 | 归档的源码今天还能否复建？ | [离线重放](#离线复验归档) | 用仓库当前脚本禁网重编可信归档，复核依赖、产物摘要和独立验收结果，无需调用模型。 |
 | 两个现成的 ELF 指令是否一致？ | [独立验证器](../independent_verify.py) | 比较可执行映射并输出逐地址账本。仅凭这一步无法判定源码、动态契约或清洁重建是否通过。 |
 
+[现有评测证据](#现有评测证据) · [运行与计量](#执行固定评测) · [读结果](#怎样读结果) · [独立解码](#独立重编和解码) · [跨编译器](#跨编译器回归) · [中型盲测](#中型盲测) · [多文件](#m3-多文件源码工程) · [C++ 布局](#多特性-c-与布局回归)
+
 ## 现有评测证据
+
+下表保留 M4 当次通过数。[M5 实测](../../results/issue-3-m5/README.md)另列工具优先模式、调用开销和旧包重放。当前交付可用 [libpair 离线对照](../verifier/README.md#复验)验证。历史包的通过数不会随新发布器的检查结果自动更新。
 
 [M4 归档](../../results/issue-2-m4/README.md) 中七个固定样本的源码包均通过[禁网复建](../../results/issue-2-m4/current-rebuild.json)。原始[四库开发批次](../../results/issue-2-m4/regression/summary.json) 通过 1 / 4。[Flash 续跑](../../results/issue-2-m4/flash_modules_address_agent/liborion_cpp_flash_modules_address_agent/convergence.json) 使用第一轮模型初稿修复后通过，[Stripe 续跑](../../results/issue-2-m4/stripe-followup/liborion_cpp_stripe/convergence.json) 仍为 `partial`，所以[验收索引](../../results/issue-2-m4/verification.json) 的 `complete` 为 `false`。批次、续跑和旧包重放分别统计。
 
@@ -64,6 +70,18 @@ cat "$run/tool-first/summary.json"
 首轮有部分完成时退出码为 1，仍会生成可用的基线。离线结果只反映本地步骤。要衡量在线模型用量差异，需在已获授权的同一环境下将两处 `SO2SRC_SOURCE_MODE=evidence` 都改为 `-u SO2SRC_SOURCE_MODE`，两轮均会发送还原证据及消耗额度。无用量的 M4 归档只可用来比较质量。
 
 ### 怎样读结果
+
+部分交付会替换函数体。复盘时先按文件区分被测对象，避免把候选库的匹配率归到正式源码上。
+
+| 路径（相对单库输出目录） | 被测对象 | 主要字段 |
+| --- | --- | --- |
+| `report.json` | 选中的试编候选 | `selectedAttempt`、`comparison.units[].object_exact`、`comparison.exact` |
+| `src/boundaries.json` | 隔离草稿后实际交付的工程 | `exact` 为对象复验通过数，`total` 为原库函数总数，`wholeLibrary` 表示整库结论 |
+| `src/differences.json` | 未通过函数的原候选差异 | 按 `functions[].key` 查找，有未还原函数时生成 |
+| `independent.json` | 从交付包重新编译的共享库 | `exact` 为布尔值，`matchedBytes` 计匹配字节 |
+| `result.json` | 评测入口综合结论 | `workerStatus`、`status`、`independentExact` |
+
+对照早期基线时也要检查工程是否已隔离草稿。即便选中的试编候选相同，插入占位函数仍可能改变重建库布局和 `matchedBytes`。
 
 - `protocol.json` 记录套件、工具链配置文件（如有）、输入和执行模块的摘要。`summary.json` 按组和标签汇总，每个 `cases[].directory` 指向一个库的结果目录。标签可重叠。多库套件先跑完工作队列再逐项计时，`seconds` 不含先前的批次执行时间。
 - 分组 `byteCoverage` 为独立匹配字节总数除以原库可执行映射的文件字节总数，分母包括阻塞库，分子可包含合法填充与显式数据。即使覆盖率为 1，节边界不一致也会导致 `exact: false`。

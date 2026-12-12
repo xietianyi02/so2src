@@ -1,22 +1,32 @@
 # so2src
 
-so2src 尝试把一批 Linux x86-64 ELF 共享库还原为可重新编译的 C/C++ 工程。源码写法可以不同，**重编后每条机器指令的地址和实际编码都要一致**。工作台还检查动态链接、装载数据和清洁复建结果。原库与重建库的整文件 SHA-256 单独报告。
+把 Linux x86-64 ELF 共享库还原成可重新编译的 C/C++ 工程。可以一次提交多个库，在本机工作台直接浏览目录树、函数实现和头文件。
 
-**[当前架构](ARCHITECTURE.md)** 介绍 SQLite 如何按依赖调度各库、LangGraph 如何根据编译和比对结果修复源码，以及哪些证据能让任务通过。
+**[浏览还原源码](http://127.0.0.1:8780/#outputs)** · [安装与运行](web/README.md) · [系统架构](ARCHITECTURE.md) · [源码交付与复验](web/verifier/README.md)
 
-## 从哪里开始
+## 查看还原结果
 
-| 目的 | 入口 |
+本机服务启动后，打开「还原源码」选择工程，或从单库记录点击「查看源码」。左侧按文件名筛选，右侧可复制源码、跳到函数或点击行号保存链接。工作台只显示当前工作区已有的结果。
+
+| 想确认什么 | 看哪里 |
 | --- | --- |
-| 导入一批库，跟踪各轮差异，下载工程 | [本机工作台与安装步骤](web/README.md) |
-| 选择编译器、配置 sysroot 或锁定 OCI 镜像 | [工具链与构建记录](web/TOOLCHAINS.md) |
-| 运行单库或固定评测，离线重放已有源码包 | [评测与独立复验](web/evals/README.md) |
-| 按偏移查原始字节、符号、重定位和 DWARF | [ELF Atlas](elf-inspector/README.md) |
-| 回看早期设计和工具选型 | [初版方案](SO到源码的自动还原方案.md) · [开源项目调研](SO到源码工程的开源项目调研.md) |
+| 哪些函数已经还原 | 在 `src/` 和 `include/` 查看实现。`EXACT_OBJECT` 表示交付源码重新编译后，函数的指令编码与重定位目标通过了对象级复验。 |
+| 哪些函数还缺实现 | `UNRECOVERED` 标记未还原的函数，草稿单独保存在 `unrecovered/`。**部分工程中的占位函数会在调用时终止进程**，已验证的函数也可能调用它们。 |
+| 整个库是否通过 | 看单库状态 `passed`。整库要求重编后每条指令的地址和实际编码一致，并通过源码覆盖、动态链接、装载数据与隔离复建检查。原库与重建库的整文件 SHA-256 单列。 |
 
-按[工作台说明](web/README.md#安装与部署)安装依赖后，在仓库根目录运行 `web/.venv/bin/python -B web/workbench.py`，打开 [127.0.0.1:8780](http://127.0.0.1:8780/)。默认生成路径会通过 Codex 将选中的函数证据和修复反馈提交给 OpenAI。
+例如，重放 [Stripe 归档](web/verifier/README.md#从历史归档生成交付目录)后，11 个函数里有 9 个通过对象级复验。`update_stripe` 和 `send_updates` 仍未还原，整库为 `partial`。没有定界账本的历史候选可能包含未经验证的实现。
 
-只想看验收口径时，可以离线比较仓库自带的两份 ELF。该命令只运行独立验证器，无需模型、编译器或外部样本。
+## 快速开始
+
+按[安装说明](web/README.md#安装与部署)准备虚拟环境和工具链后，从仓库根目录启动工作台。
+
+```sh
+web/.venv/bin/python -B web/workbench.py
+```
+
+在[输入库](http://127.0.0.1:8780/#libraries)选择或导入 `.so`，创建批次并开始运行。默认生成器通过 Codex 向 OpenAI 发送所选函数证据、候选源码和修复反馈。仅用本机工具时，在启动命令前加 `SO2SRC_SOURCE_MODE=evidence`，并准备 Kuna。也可以直接运行[单库离线示例](web/README.md#从一个-so-导出源码并独立复验)。
+
+只想核对两份 ELF 时，安装 Python 依赖后即可运行以下示例，无需服务、模型或编译器。
 
 ```sh
 out=$(mktemp -d)
@@ -26,7 +36,21 @@ web/.venv/bin/python -I web/independent_verify.py \
 cat "$out/instructions.jsonl"
 ```
 
-这个例子中，4 条指令、11 个可执行映射字节全部相同，两个文件的 SHA-256 不同。要验证工程能否从源码交付，还要检查构建清单并在空目录重编。可继续运行[单库离线还原与复建示例](web/README.md#从一个-so-导出源码并独立复验)，或查看[实际样本结果与未解差异](results/issue-2-m4/README.md)。
+样例中 4 条指令、11 个可执行映射字节全部相同，两个文件的 SHA-256 不同。此命令只比较已有的 ELF，源码复建另有[独立检查](web/verifier/README.md#复验)。
+
+## 从哪里开始
+
+| 任务 | 文档 |
+| --- | --- |
+| 部署工作台、配置模型、恢复中断任务 | [工作台指南](web/README.md) |
+| 理解批内依赖、单库执行图和验收条件 | [系统架构](ARCHITECTURE.md) |
+| 跟踪取证、源码修复、发布与前端代码 | [开发指南](web/DEVELOPMENT.md) |
+| 选择编译器、配置 sysroot 或固定 OCI 镜像 | [工具链](web/TOOLCHAINS.md) |
+| 核对函数、结构体偏移和未知区间 | [交付目录与定界账本](web/verifier/README.md) |
+| 运行评测、比较开销、复建归档 | [评测指南](web/evals/README.md) · [M4 结果](results/issue-2-m4/README.md) · [M5 结果](results/issue-3-m5/README.md) |
+| 按文件偏移查看字节、符号、重定位和 DWARF | [ELF Atlas](elf-inspector/README.md) |
+
+[项目目标](agent.md)记录验收原则和待讨论项。[初版设计](SO到源码的自动还原方案.md)与[开源项目调研](SO到源码工程的开源项目调研.md)保留当时的方案和实验，当前流程以[系统架构](ARCHITECTURE.md)为准。
 
 ## 许可范围
 

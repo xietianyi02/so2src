@@ -1,5 +1,7 @@
 # 从 ELF 识别工具链与编译参数
 
+[安装和验证](#安装和验证) · [选择顺序](#工具链选择顺序) · [登记原环境](#登记原环境) · [依赖与复建](#依赖查找与复建) · [Blink 环境](#blink-历史-linux-编译器) · [C++ 布局](#c-目标文件与链接布局) · [专项回归](#专项回归)
+
 工作台和评测使用同一套[执行流程](../ARCHITECTURE.md)。[elf_verify.inspect](elf_verify.py) 从 ELF 提取证据，[toolchains.select](toolchains/__init__.py) 选择构建环境，[Runner.build_files](toolchains/build.py) 为每个编译单元生成命令，[rebuild.py](rebuild.py) 按交付清单复建。下文命令均在仓库根目录执行。
 
 ## 工具链选择顺序
@@ -98,6 +100,8 @@ iced-x86 1.21.0 逐函数识别入口 `endbr64`、帧指针序言、栈保护读
 支持多行宏、条件编译、`#pragma once` 和 `#pragma pack`。pcpp 1.30 在禁止打开头文件的内存预处理器中检查令牌粘贴。构建脚本清除环境中的头文件搜索路径。源码含 `#` 时，工作流还会调用目标预处理器，按行标记检查候选源码和项目头的展开结果。
 
 ## 依赖查找与复建
+
+排查工具链差异时，先确认正在重编哪一份工程。试编参数看 `attempt-<n>/toolchain.json` 与同轮的 `build.sh`。复验交付源码请从[交付根目录](verifier/README.md#交付目录)读取 `build-manifest.json`。部分发布会改写实现、加入边界头文件并重新计算输入摘要，不能沿用试编轮次的清单。
 
 按 `DT_NEEDED` 顺序，先查批内提供库，再查显式 `SO2SRC_LIBDIR` 和工作区同名库。工作区有多个匹配时需要明确指定目录。未设置 `SO2SRC_LIBDIR` 时，`host` 和 `blink` 还会查目标根目录的 `usr/lib64`。`native`、`sysroot` 和 `oci` 可交给目标链接器查找系统依赖。每库 `dependency-provenance.json` 记录来源，使用批内链接桩时须换成真实重建库复验才能通过。
 
