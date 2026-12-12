@@ -133,13 +133,19 @@ def widening(block, raw, prefix):
         if not all(pure(e) for e in expressions):
             continue
         for expr in expressions:
+            # A conversion already initializing a local of its destination
+            # type is materialized. Do not split that same value indefinitely
+            # when reparsing an accepted step, including through aliases.
+            init = unwrap(expr, ("ParenExpr", "ExprWithCleanups")) if stmt["kind"] == "DeclStmt" else None
             stack = [expr]
             while stack:
                 cast = stack.pop()
                 if cast.get("kind") == "ConditionalOperator" or cast.get("opcode") in ("&&", "||"):
                     continue
-                stack.extend(children(cast))
+                stack.extend(reversed(children(cast)))
                 if cast.get("castKind") != "IntegralCast" or WIDTHS.get(scalar(cast)) != 64:
+                    continue
+                if init is cast and scalar(var) == scalar(cast):
                     continue
                 value = only(children(cast))
                 if not value or WIDTHS.get(scalar(value)) != 32:

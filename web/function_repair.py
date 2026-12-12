@@ -339,9 +339,6 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
             yield "按原库首个可执行节地址对齐 .text", raw, mapping, anchor
     if anchor_only:
         return
-    for label, source, options in layout_align.trials(raw, config, original, candidate, profile, project,
-                                                      units=units if run_metrics.enabled() else ()):
-        yield label, source, mapping, options
     by_address = {u.get("key", u["name"]): u["address"] for u in units}
     order = {}
     fixed = set(mapping.get("pinned", ()))
@@ -353,7 +350,15 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
         if names != local:
             order[file] = names
     ordered, remapped = splice(raw, mapping, {}, order)
-    if order:
+    # For a converted checkpoint there are no native TU objects yet. Preserve
+    # its definition-order trial before speculating about input sections.
+    native_objects = all((candidate.parent / tu["object"]).is_file() for tu in project)
+    if order and not native_objects:
+        yield "定义按原库地址排序", ordered, remapped, config
+    for label, source, options in layout_align.trials(raw, config, original, candidate, profile, project,
+                                                      units=units if run_metrics.enabled() else ()):
+        yield label, source, mapping, options
+    if order and native_objects:
         yield "定义按原库地址排序", ordered, remapped, config
     with original.open("rb") as a, candidate.open("rb") as b:
         old, new = ELFFile(a), ELFFile(b)
@@ -406,12 +411,29 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
 
 
 def repair_round(runner, state):
-    import model_agent
     work, prior = runner.folder(state), runner.attempt(state)
+    info = read_json(work / "index.json")
+    project = info.get("translationUnits", [])
+    raw = project_layout.draft(prior, legacy_plan=project)
+    if project and (not project_units(prior) or not all((prior / name).is_file() for name in raw)):
+        # All AST consumers (including upstream layout trials) must see the
+        # same imported files. The historic attempt stays read-only.
+        with TemporaryDirectory(dir=work) as temporary:
+            converted = Path(temporary)
+            project_layout.materialize(converted, raw, project)
+            for name in ("candidate.so", "toolchain.json", "verify.json", "units.json", "linked.json"):
+                shutil.copyfile(prior / name, converted / name)
+            layout_align.materialize(converted, read_json(converted / "toolchain.json").get("layout", {}))
+            return _repair_snapshot(runner, state, info, converted, raw)
+    return _repair_snapshot(runner, state, info, prior, raw)
+
+
+def _repair_snapshot(runner, state, info, prior, raw):
+    import model_agent
+    work = runner.folder(state)
     turn = state["turn"] + 1
     out = runner.attempt(state, turn)
     out.mkdir(exist_ok=True)
-    info = read_json(work / "index.json")
     units = info["units"]
     evidence = {u.get("key", u["name"]): u for u in read_json(work / "evidence.json")}
     previous = read_json(prior / "verify.json")
@@ -430,17 +452,10 @@ def repair_round(runner, state):
     selected = state["diagnosis"].get("names", [])
     project = info.get("translationUnits", [])
     owners = {a: tu for tu in project for a in tu["addresses"]}
-    raw = project_layout.draft(prior, legacy_plan=project)
-    if project and not project_units(prior):
-        # Convert older single-file attempts at the load boundary only.
-        with TemporaryDirectory(dir=out) as temporary:
-            project_layout.materialize(Path(temporary), raw, project)
-            write_json(Path(temporary) / "toolchain.json", built)
-            mapping = source_map(Path(temporary), units, language)
-    else:
-        mapping = source_map(prior, units, language)
+    mapping = source_map(prior, units, language)
+    reusable_objects = all((prior / tu["object"]).is_file() for tu in project)
 
-    def measure(source, options, target=None):
+    def measure(source, options, target=None, *, baseline=None):
         with TemporaryDirectory(dir=out) as temporary:
             folder = Path(temporary)
             project_layout.materialize(folder, source, project)
@@ -457,7 +472,7 @@ def repair_round(runner, state):
                 info["dependencies"],
             )
             place_inputs = options.pop("placeInputs", False)
-            link_only = options.pop("linkOnly", False)
+            link_only = options.pop("linkOnly", False) and reusable_objects
             if link_only:
                 if source != raw or target is not None or place_inputs or options["flags"] != config["flags"]:
                     raise ValueError("仅链接试验不能改变源码或编译参数")
@@ -476,7 +491,7 @@ def repair_round(runner, state):
             if target is not None:
                 target_object = None
                 owner = owners.get(int(rows[target]["address"], 16))
-                if owner and len(project) > 1:
+                if owner and len(project) > 1 and reusable_objects:
                     target_object = owner["object"]
                     for tu in project:
                         obj = tu["object"]
@@ -494,9 +509,11 @@ def repair_round(runner, state):
                     run_metrics.record(work, "frozen", functions=broken, stage="object", turn=turn)
                     return None, dict(stage="object", brokenFrozen=broken)
                 body = objects.get(target)
+                if baseline is not None and not body:
+                    return None, dict(stage="object", reason="unpaired-object")
                 if body:
                     trial_quality = quality(dict(rows[target], object=body, object_exact=body["object_exact"]))
-                    if not improves(quality(rows[target]), trial_quality):
+                    if not improves(baseline or quality(rows[target]), trial_quality):
                         return None, dict(trial_quality, stage="object")
                 # An unpaired target may still have measurable linked instructions.
             stage = "link" if target is not None or place_inputs or link_only else "full"
@@ -530,18 +547,103 @@ def repair_round(runner, state):
     from threading import Lock
     trees, tree_lock = {}, Lock()
 
-    def context_for(unit, start):
+    def context_for(unit, source):
         tu = unit or {"language": language, "source": "candidate.c"}
         path = tu["source"]
-        with tree_lock:
-            if path not in trees:
-                if (prior / path).is_file() and (prior / path).read_bytes() == raw[path]:
+        if source is raw and (prior / path).is_file() and (prior / path).read_bytes() == source[path]:
+            with tree_lock:
+                if path not in trees:
                     trees[path] = clang_frontend.tree(prior, tu, built)
-                else:
-                    with TemporaryDirectory(dir=out) as temp:
-                        project_layout.materialize(Path(temp), raw, project)
-                        trees[path] = clang_frontend.tree(Path(temp), tu, built)
-        return trees[path], start
+            return trees[path]
+        # Every accepted step changes the physical file. Rebuild the AST even
+        # if subsequent edits happen to be at the same source offset.
+        with TemporaryDirectory(dir=out) as temp:
+            project_layout.materialize(Path(temp), source, project)
+            layout_align.materialize(Path(temp), config["layout"])
+            return clang_frontend.tree(Path(temp), tu, built)
+
+    spent = run_metrics.local_trials(work)
+    inputs = run_metrics.identity(dict(files=mapping["files"], build=built,
+                                       dependencies=linked, project=project))
+
+    def greedy(name, unit, lang, failures, known):
+        current, index, row = raw, mapping, rows[name]
+        score = quality(row)
+        steps = []
+        used = spent[name]
+        trials = 0
+        limit = local_search.budget()
+        best = None
+        seen = {sha256(fragment(raw, index["functions"][name])).hexdigest()}
+        while True:
+            alignment = row.get("object", {}).get("alignment", {})
+            if score["exact"]:
+                stop = "object-exact"
+                break
+            if not run_metrics.enabled():
+                stop = "disabled"
+                break
+            if used + trials >= limit:
+                stop = "budget-exhausted"
+                break
+            if not local_search.applicable(row, lang):
+                stop = "gate-rejected"
+                break
+            ref = index["functions"][name]
+            body = fragment(current, ref)
+            roots = context_for(unit, current)
+            start, end = ref["span"]
+            located = [(a, b) for symbol, a, b, _ in clang_frontend.definitions(roots, 0, current[ref["file"]])
+                       if symbol == evidence[name]["name"] and start <= a < b <= end]
+            if len(located) != 1:
+                stop = "unlocated"
+                break
+            progress = False
+            attempted = False
+            for operator, label, candidate in local_search.proposals(body, lang, row, context=(roots, start)):
+                if used + trials >= limit:
+                    break
+                digest = sha256(candidate).hexdigest()
+                try:
+                    checked = safe_source(candidate.decode(), language=lang, **project_layout.source_policy(project))
+                    candidate = source_batches.definition(checked, evidence[name]["name"], lang, set()).encode()
+                    digest = sha256(candidate).hexdigest()
+                    if digest in seen or digest in known:
+                        continue
+                    seen.add(digest)
+                    known.add(digest)
+                    trial, updated = splice(current, index, {(ref["file"], name): candidate})
+                    trials += 1
+                    attempted = True
+                    run_metrics.record(work, "localTrial", turn=turn, function=name, operator=operator,
+                                       hypothesis=label, step=len(steps) + 1, input=index["sha256"],
+                                       candidate=updated["sha256"], before=score)
+                    report, error = measure(trial, config, target=name, baseline=score)
+                    if report:
+                        after = next(u for u in report["units"] if u["key"] == name)
+                        summary = quality(after)
+                        if improves(score, summary) and acceptable(report, [name]):
+                            steps.append(dict(operator=operator, hypothesis=label, before=score, after=summary,
+                                              input=index["sha256"], candidate=updated["sha256"]))
+                            current, index, row, score = trial, updated, after, summary
+                            best = (candidate, label, summary)
+                            progress = True
+                            break
+                    else:
+                        summary = error if isinstance(error, dict) else dict(buildError=error)
+                except ValueError as exc:
+                    summary = dict(error=str(exc))
+                failures.append(dict(attempt=turn, operator=operator, hypothesis=label,
+                                     code_sha256=digest, inputVersion=inputs, resulting_diff_summary=summary))
+            if not progress:
+                stop = ("budget-exhausted" if used + trials >= limit else
+                        "no-improvement" if attempted else "no-safe-variant")
+                break
+        outcome = dict(function=name, reason=stop, trials=trials, spent=used + trials, limit=limit,
+                       steps=steps, eligibleOperators=alignment.get("eligibleOperators", {}),
+                       rejectionReasons=alignment.get("rejectionReasons", {}))
+        run_metrics.record(work, "localDecision", turn=turn, **outcome)
+        return best, outcome
 
     def repair(name):
         unit = owners.get(int(rows[name]["address"], 16), {})
@@ -558,10 +660,13 @@ def repair_round(runner, state):
             baseline=before,
             attempt=turn,
         )
-        known = {f["code_sha256"] for f in history.get(name, [])}
-        def evaluate(variants, local=False):
+        known = {f.get("code_sha256") for f in history.get(name, []) if f.get("inputVersion") == inputs}
+        best, decision = greedy(name, unit, lang, failures, known)
+        if best or offline:
+            return best, failures, dict(provider="local", hypothesis=best[1] if best else None, decision=decision)
+
+        def evaluate(variants):
             best = None
-            tried = 0
             for variant in variants:
                 hypothesis = variant["hypothesis"]
                 fragment = variant["source"].strip()
@@ -578,11 +683,6 @@ def repair_round(runner, state):
                     if fragment == current_body:
                         summary = dict(before, reason="定义未改变")
                     else:
-                        if local:
-                            if tried >= local_search.budget():
-                                break
-                            run_metrics.record(work, "localTrial", turn=turn, function=name, hypothesis=hypothesis)
-                            tried += 1
                         source, _ = splice(raw, mapping, {name: fragment})
                         report, error = measure(source, config, target=name)
                         if report:
@@ -603,18 +703,12 @@ def repair_round(runner, state):
                     dict(
                         attempt=turn,
                         hypothesis=hypothesis,
-                        code_sha256=fingerprint,
+                        code_sha256=fingerprint, inputVersion=inputs,
                         resulting_diff_summary=summary,
                     )
                 )
             return best
 
-        variants = (dict(source=code.decode(), hypothesis=label) for label, code in
-                    local_search.candidates(current_body, lang, rows[name],
-                        context=context_for(unit, start) if local_search.enabled(rows[name]) else None))
-        best = evaluate(variants, local=True)
-        if best or offline:
-            return best, failures, dict(provider="local", hypothesis=best[1] if best else None)
         context["rejectedAttempts"] = [*context["rejectedAttempts"], *failures]
         try:
             proposal, call = runner.generate_source(
@@ -658,6 +752,11 @@ def repair_round(runner, state):
             report, _ = measure(trial,settings)
             if acceptable(report,[]) and rank(report,report["exact"]) > rank(previous,previous["exact"]):
                 source,options,binding_selected = trial,settings,True
+                for row in report["units"]:
+                    if row.get("key") in selected:
+                        run_metrics.record(work, "localDecision", turn=turn, function=row["key"],
+                                           reason="upstream-resolved" if row.get("object_exact") else "upstream-retry",
+                                           hypothesis=hypothesis)
                 break
     if state["diagnosis"]["action"] == "repair-layout":
         for hypothesis, trial, trial_map, settings in layout_variants(
@@ -694,6 +793,9 @@ def repair_round(runner, state):
                    int(rows[n]["address"],16) in owners and (work / "init-evidence.json").is_file()]
         if offline:
             startup = []
+        for name in set(selected) - set(names) - set(startup):
+            run_metrics.record(work, "localDecision", turn=turn, function=name,
+                               reason="upstream-resolved" if name in frozen else "unlocated")
         if not names and not startup:
             return (
                 dict(
@@ -805,7 +907,8 @@ def repair_round(runner, state):
                 )
     for name in accepted:
         if calls.get(name, {}).get("provider") == "local":
-            run_metrics.record(work, "localAccepted", turn=turn, function=name)
+            for step in calls[name]["decision"]["steps"]:
+                run_metrics.record(work, "localAccepted", turn=turn, function=name, **step)
     project_layout.materialize(out, source, project)
     if mapped["files"] != project_layout.versions(source):
         # Layout operators can also change declarations, invalidating all old spans.

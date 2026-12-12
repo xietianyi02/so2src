@@ -32,39 +32,56 @@ def budget():
         raise ValueError("SO2SRC_LOCAL_TRIALS 需要整数") from None
 
 
-def enabled(row):
-    return run_metrics.enabled() and row.get("object", {}).get("alignment", {}).get("localCandidate") and budget()
+def applicable(row, language):
+    alignment = row.get("object", {}).get("alignment", {})
+    eligible = alignment.get("eligibleOperators", {})
+    families = [_branches, widening, declarations, _indices]
+    if language == "c":
+        families.extend((_operands, _expressions))
+    return [family for family in families if eligible.get(family.__name__)]
+
+
+def enabled(row, language="c"):
+    return bool(run_metrics.enabled() and budget() and applicable(row, language))
 
 
 def candidates(fragment, language, row, *, context=None):
-    if not enabled(row) or b"#" in fragment:
+    for _, label, code in proposals(fragment, language, row, context=context):
+        yield label, code
+
+
+def proposals(fragment, language, row, *, context=None):
+    if not enabled(row, language) or b"#" in fragment:
         return
     roots, prefix = context if context is not None else (standalone(fragment, language), 0)
     # Drop nodes outside this definition, including macros and included headers.
     blocks = [n for n in nodes(roots) if n.get("kind") == "CompoundStmt" and span(n, prefix, fragment)]
     if not blocks:
         return
-    families = [_branches, widening, declarations, _indices]
-    if language == "c":
-        families.extend((_operands, _expressions))
+    families = applicable(row, language)
+    if _branches in families:
+        hazardous = {"CXXTryStmt", "CXXCatchStmt", "CXXThrowExpr", "CXXBindTemporaryExpr",
+                     "CXXConstructExpr", "ExprWithCleanups", "CleanupAttr", "GotoStmt", "IndirectGotoStmt"}
+        if any(n.get("kind") in hazardous for n in nodes(blocks)):
+            families.remove(_branches)
 
     def edits(family):
         for block in blocks:
             yield from family(block, fragment, prefix)
 
-    pending = [edits(family) for family in families]
+    pending = {family.__name__: edits(family) for family in families}
     seen = set()
     while pending:
-        for stream in list(pending):
+        for operator, stream in list(pending.items()):
             entry = next(stream, None)
             if entry is None:
-                pending.remove(stream)
+                del pending[operator]
                 continue
             label, changes = entry
             candidate = apply(fragment, changes)
             if candidate and candidate != fragment and candidate not in seen:
                 seen.add(candidate)
-                yield f"{label} · +{changes[0][0]}", candidate
+                yield operator, f"{label} · +{changes[0][0]}", candidate
 
 
 def _indices(block, raw, prefix):
@@ -134,14 +151,26 @@ def _branches(block, raw, prefix):
             right = _statement(no, raw, prefix)
             if right:
                 yield "互换条件分支", [inverted, (*left, raw[slice(*right)]), (*right, raw[slice(*left)])]
-        elif _return(yes):
-            # Leave the continuation in its original scope, including C++ cleanups.
+        elif _early_exit(yes):
+            # Both the original arm and the continuation retain their lexical scopes.
             yield "翻转提前返回", [inverted, (*left, b"{} else " + raw[slice(*left)])]
 
 
+def _early_exit(arm):
+    return arm.get("kind") == "ReturnStmt" or (
+        arm.get("kind") == "CompoundStmt" and any(n.get("kind") == "ReturnStmt" for n in children(arm))
+    )
+
+
 def _return(node):
+    """For expression folding only, retain any observable work in the arm."""
     if node and node.get("kind") == "CompoundStmt":
-        node = only(children(node))
+        for statement in children(node):
+            if statement.get("kind") == "ReturnStmt":
+                return statement
+            if not variable(statement) or children(variable(statement)):
+                return None
+        return None
     if node and node.get("kind") == "ReturnStmt":
         return node
 
@@ -164,10 +193,14 @@ def _expressions(block, raw, prefix):
                     and scalar(unwrap(values[0])) == scalar(unwrap(values[1]))):
                 a, b = [raw[slice(*span(v, prefix, raw))] for v in values]
                 yield "合并返回分支", [(start[0], end[1], b"return (%s) ? %s : %s;" % (raw[slice(*test)], a, b))]
-    previous = None
+    declarations_by_id = {}
     for stmt in children(block):
-        prev, previous = previous, stmt
+        v = variable(stmt)
+        if v:
+            declarations_by_id[v["id"]] = (stmt, v)
+            continue
         if stmt.get("kind") != "ReturnStmt" or not (expr := only(children(stmt))):
+            declarations_by_id.clear()
             continue
         bounds = _statement(stmt, raw, prefix)
         if not bounds:
@@ -177,14 +210,21 @@ def _expressions(block, raw, prefix):
             if all(spans) and all(scalar(unwrap(c)) == scalar(expr) for c in children(expr)[1:]):
                 args = tuple(raw[slice(*s)] for s in spans)
                 yield "展开三元返回", [(*bounds, b"if (%s) {return %s;} else {return %s;}" % args)]
-        var = variable(prev) if prev else None
-        if not var or unwrap(expr).get("referencedDecl", {}).get("id") != var["id"]:
+        binding = unwrap(expr).get("referencedDecl", {}).get("id")
+        definition = declarations_by_id.get(binding)
+        if not definition:
             continue
+        prev, var = definition
         init = only(children(var))
         at = span(prev, prefix, raw)
         if not init or not at or not (rhs := span(init, prefix, raw)):
             continue
         refs = [r for r in nodes([block]) if r.get("referencedDecl", {}).get("id") == var["id"]]
-        if only(refs) is unwrap(expr) and not raw[at[1]:bounds[0]].strip():
+        # Keep unrelated pure declarations in place. The initializer must
+        # resolve to the very same names at the later use site.
+        referenced = {n["referencedDecl"].get("name") for n in nodes([init]) if n.get("referencedDecl")}
+        shadow = any(v["name"] in referenced and (not (pos := span(s, prefix, raw)) or pos[0] >= at[0])
+                     for s, v in declarations_by_id.values())
+        if only(refs) is unwrap(expr) and not shadow:
             code = b"return (%s)(%s);" % (scalar(var).encode(), raw[slice(*rhs)])
-            yield "内联返回临时量", [(at[0], bounds[1], code)]
+            yield "内联返回临时量", [(*at, b""), (*bounds, code)]

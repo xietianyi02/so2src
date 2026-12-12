@@ -71,7 +71,7 @@ node --test web/tests/usage.test.mjs
 
 #### permuter 的适用边界
 
-[局部搜索](local_search.py)对[结构诊断](block_diff.py)标为 `localCandidate` 的近似函数按预算轮流试验各组变换。[函数修复](function_repair.py)按轮次和翻译单元缓存 Clang JSON AST。`source-map.json` 使用 schema 2，函数键指向 `{file, sha256, span}`，区间为实际编译文件内的 UTF-8 字节，包含头文件指令。头文件也进入快照版本，任一输入变化都需重建索引。旧的单串检查点仅经 `load_legacy_snapshot` 读入一次，多 TU 必须有可核验的顺序。[编辑范围](permuter/ast_edits.py)使用源文件字节坐标，类型优先取 `desugaredQualType`。标准属性按 Clang 的属性范围编辑。GNU `noreturn` 在本机 Clang JSON 中仅作为函数类型属性出现，此时先由 Clang 确认声明和属性，再由 tree-sitter 在该声明范围内定位属性项。
+[局部搜索](local_search.py)按[结构诊断](block_diff.py)的 `eligibleOperators` 逐算子试验，`localCandidate` 仅作汇总。标量变换要求稳定的块和边。未知直接调用拒绝试编，间接调用按基本块、相对调用位点、寄存器、内存地址和数据来源配对，配对成功也不认定目标已知。分支提示与提前返回翻转单独比较两条路径的条件、调用及副作用顺序，拒绝未证的异常清理、循环与不明确出口。[函数修复](function_repair.py)按轮次和翻译单元缓存 Clang JSON AST。`source-map.json` 使用 schema 2，函数键指向 `{file, sha256, span}`，区间为实际编译文件内的 UTF-8 字节，包含头文件指令。头文件也进入快照版本，任一输入变化都需重建索引。旧的单串检查点仅经 `load_legacy_snapshot` 读入一次，多 TU 必须有可核验的顺序。[编辑范围](permuter/ast_edits.py)使用源文件字节坐标，类型优先取 `desugaredQualType`。标准属性按 Clang 的属性范围编辑。GNU `noreturn` 在本机 Clang JSON 中仅作为函数类型属性出现，此时先由 Clang 确认声明和属性，再由 tree-sitter 在该声明范围内定位属性项。
 
 - [导入绑定](permuter/imports.py)把 Clang 调用点的引用 ID 关联到唯一的自由函数声明，以链接名和规范类型核对 PLT/GOT 证据。宏、变参、歧义声明、遮蔽、带副作用的实参和无法保真转发的 ABI 不生成自动包装。运行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_binding_invariance.py -v` 可复核混合绑定的目标重定位。
 - [标量变换](permuter/scalars.py)在 Linux x86-64 的 LP64 数据模型下识别从 32 位无符号数到 64 位无符号数的 `IntegralCast`。保留原表达式的运算位宽，紧邻使用语句提取临时量，不越过短路或条件求值边界。
@@ -83,7 +83,7 @@ node --test web/tests/usage.test.mjs
 
 同轮宿主或 Blink 参数扫描保留所有预处理检查。输入、预处理输出和相关前端参数一致时，可复用明确的语法或名称错误。复用记录标记 `reusedFrontendError`。Blink 的单个 C++ 翻译单元若被目标标准库报告类型重定义，会同时校验两处诊断位置、命名空间和生成头的类型摘要。仅当它们指向同一个自动生成的 `std` 记录时，才在一次完整试编中用 `-D` 关闭对应的重复定义，保留原始头文件和最终构建参数。LLD 布局试验仅处理可留出空隙的单一可执行映射，并继续检查装载数据和动态契约。
 
-`SO2SRC_TOOL_FIRST=0` 用于做开关对照。`SO2SRC_LOCAL_TRIALS=0` 只关闭本地变体搜索。两个开关都不放宽验收规则。`activity.jsonl` 和 `metrics.json` 分别记录试编活动与汇总。开销字段、缺测处理和复现实验见[评测说明](evals/README.md#开销与开关对照)。
+`SO2SRC_TOOL_FIRST=0` 用于做开关对照。`SO2SRC_LOCAL_TRIALS` 是每个作业中每函数共享的试编预算，默认 4，上限 32，设为 0 关闭本地搜索。每一步从当前最佳版本出发，先过源码安全检查，再完整编译目标 TU，比较对象、重链并复查冻结集。严格改善后重新解析 AST 与指令对齐。跨轮重试沿用已消耗的预算。`localDecision` 记录各步版本、评分、试编数及停止原因，`localAccepted` 仅累计进入合并快照的步骤。两个开关都不放宽验收规则。`activity.jsonl` 和 `metrics.json` 分别记录试编活动与汇总。开销字段、缺测处理和复现实验见[评测说明](evals/README.md#开销与开关对照)。
 
 ## 工作台与源码接口
 

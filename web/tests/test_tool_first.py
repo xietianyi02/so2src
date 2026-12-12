@@ -122,6 +122,46 @@ class ToolFirst(unittest.TestCase):
         self.assertFalse(improves(before, dict(before, sizeGap=1)))
         self.assertTrue(improves(before, dict(before, aligned=21)))
 
+    def test_indirect_pairs_need_matching_sources_and_known_direct_targets(self):
+        def check(a, b):
+            return block_diff.compare(decode(bytes.fromhex(a), 0), decode(bytes.fromhex(b), 256),
+                                      lambda _: "<unknown>", lambda _: "<unknown>")
+
+        same = check("488b07 ff5010 c3", "488b07 90 ff5010 c3")
+        self.assertTrue(same["unknownCalls"])
+        self.assertTrue(same["eligibleOperators"]["widening"])
+        self.assertEqual(same["indirectCallPairs"][0]["kind"], "memory")
+        self.assertTrue(check("ffd3 c3", "ffd3 90 c3")["eligibleOperators"]["_indices"])
+        for other in ("488b06 ff5010 c3", "488b07 ff5018 c3", "488b07 ff9010000000 c3",
+                      "488b07 ff545010 c3", "488b07 ffd0 c3", "488b07 ff5010 ff5010 c3"):
+            self.assertFalse(any(check("488b07 ff5010 c3", other)["eligibleOperators"].values()), other)
+        for a, b in (("48897df8 488b45f8 ffd0 c3", "488975f8 488b45f8 ffd0 c3"),
+                     ("4889f8 eb00 ffd0 c3", "4889f0 eb00 ffd0 c3")):
+            self.assertIn("indirect-site-mismatch", check(a, b)["rejectionReasons"]["widening"])
+        for code, reason in (("e800000000 c3", "unresolved-direct-call"),
+                             ("85ff 7403 4889f0 ffd0 c3", "ambiguous-indirect-call"),
+                             ("ff1500000000 c3", "ambiguous-indirect-call"),
+                             ("ffd0 ffd0 c3", "ambiguous-indirect-call")):
+            result = check(code, code)
+            self.assertFalse(any(result["eligibleOperators"].values()))
+            self.assertIn(reason, result["rejectionReasons"]["widening"])
+
+    def test_branch_gate_pairs_truth_arms_and_preserves_side_effects(self):
+        def check(branch, cleanup=False):
+            a = decode(bytes.fromhex("85ff 7406 e800000000 c3 e800000000 c3"), 0)
+            b = decode(bytes.fromhex(f"85ff {branch}06 e800000000 c3 e800000000 c3"), 0)
+            return block_diff.compare(a, b, lambda r: "x" if r.insn.ip == 4 else "y",
+                                      lambda r: "y" if r.insn.ip == 4 else "x", cleanup=cleanup)
+        ok = check("75")
+        self.assertEqual([op for op, yes in ok["eligibleOperators"].items() if yes], ["_branches"])
+        self.assertTrue(ok["branchAnchors"][0]["flipped"])
+        for result in (check("74"), check("78"), check("75", cleanup=True)):
+            self.assertFalse(any(result["eligibleOperators"].values()))
+        raw = b"unsigned long f(unsigned n){if (n) return n; return 0;}"
+        self.assertFalse(list(local_search.candidates(raw, "c", {"object": {"alignment": {"localCandidate": True}}})))
+        self.assertEqual({op for op, _, _ in local_search.proposals(raw, "c++", {"object": {"alignment": ok}})},
+                         {"_branches"})
+
     def test_failed_probe_reuses_only_identical_preprocessed_input(self):
         run_metrics.begin(self.root)
         failures = clang_frontend.SweepFailures()
@@ -201,6 +241,110 @@ class ToolFirst(unittest.TestCase):
         self.assertTrue(independent_verify.verify(work/"original.so", r.attempt(state)/"candidate.so",
                                                   work/"ledger.jsonl")["exact"])
 
+    def _local_case(self, goal, draft, opt="-O0", *, legacy=False):
+        r = self.runner
+        profile = dict(toolchains.HOST, allowUndefined=True, flagsKnown=True, cflags=["-fPIC", opt])
+        state = dict(job="local", turn=1, language="c++", profile=profile, opt=opt)
+        work = r.folder(state)
+        run_metrics.begin(work)
+        truth, prior = work / "truth", r.attempt(state)
+        truth.mkdir()
+        (truth / "candidate.c").write_text(goal)
+        log = r.build_files(truth, "", opt, "c++", profile=profile, flags=profile["cflags"])[-1]
+        self.assertEqual(log["code"], 0, log)
+        shutil.copyfile(truth / "candidate.so", work / "original.so")
+        info = elf_verify.inspect(work / "original.so")
+        write_json(work / "index.json", info)
+        write_json(work / "evidence.json", [dict(u, code="", address=hex(u["address"])) for u in info["units"]])
+        prior.mkdir()
+        write_json(prior / "units.json", [u.get("key", u["name"]) for u in info["units"]])
+        plan = [] if legacy else info["translationUnits"]
+        project_layout.materialize(prior, project_layout.snapshot(plan, [draft]), plan)
+        log = r.build_files(prior, "", opt, "c++", profile=profile, project=plan, flags=profile["cflags"])[-1]
+        self.assertEqual(log["code"], 0, log)
+        changes, report = r.verify(state)
+        state.update(changes)
+        row = next(u for u in report["units"] if "object" in u and not u.get("object_exact"))
+        with patch.dict(os.environ, SO2SRC_SOURCE_MODE="evidence"), patch.object(
+                r, "generate_source", side_effect=AssertionError("unexpected inference")):
+            changes, event = r.source(state)
+        if legacy:
+            self.assertFalse((prior / "src").exists())
+        decision = event["calls"][row["key"]]["decision"]
+        if changes.get("turn"):
+            state.update(changes)
+            log = r.compile_attempt(state, r.attempt(state), info, opt, [])[0][-1]
+            self.assertEqual(log["code"], 0, log)
+            changes, verified = r.verify(state)
+            state.update(changes)
+            if decision["reason"] == "object-exact":
+                self.assertTrue(next(u for u in verified["units"] if u.get("key") == row["key"])["object_exact"])
+            for frozen in (u for u in report["units"] if u.get("object_exact")):
+                self.assertTrue(next(u for u in verified["units"] if u.get("key") == frozen["key"])["object_exact"])
+        return row, decision, state
+
+    def test_virtual_call_allows_object_measured_widening(self):
+        case = ("typedef unsigned Id; using Wide=unsigned long; struct Reader { virtual Id read()=0; };"
+                "struct User { Wide get(Reader*,Id); };"
+                "Wide User::get(Reader* p,Id request){Id y=p->read(); %s}")
+        row, decision, _ = self._local_case(case % "const Wide sum=request+y; return sum;", case % "return request+y;")
+        alignment = row["object"]["alignment"]
+        self.assertTrue(alignment["unknownCalls"])
+        self.assertEqual(alignment["indirectCallPairs"][0]["kind"], "memory")
+        self.assertEqual([s["operator"] for s in decision["steps"]], ["widening"])
+        self.assertEqual(decision["reason"], "object-exact")
+
+    def test_long_branch_with_imports_only_routes_to_branches(self):
+        prefix = "".join(f"p[{i}]=x+{i};" for i in range(20))
+        code = ('extern "C" int hot(int); extern "C" int cold(int); int f(int x,volatile int* p){' +
+                prefix + 'if(%s){return hot(x)+7;}return cold(x)+1;}')
+        row, decision, _ = self._local_case(code % "__builtin_expect((x!=0)?1L:0L,0)", code % "x!=0",
+                                           "-O2", legacy=True)
+        alignment = row["object"]["alignment"]
+        self.assertGreater(alignment["alignedMnemonics"], 30)
+        self.assertEqual(alignment["originalCalls"], 2)
+        self.assertTrue(any(a["flipped"] for a in alignment["branchAnchors"]))
+        self.assertEqual([op for op, eligible in alignment["eligibleOperators"].items() if eligible], ["_branches"])
+        self.assertEqual([s["operator"] for s in decision["steps"]], ["_branches"])
+        self.assertEqual(decision["reason"], "object-exact")
+
+    def test_cleanup_arm_is_not_a_cold_branch_trial(self):
+        code = ("struct Guard { ~Guard(); }; int hot(int); int cold(int);"
+                "int f(int x){ Guard g; if(%s){return hot(x)+7;}return cold(x)+1;}")
+        row, decision, _ = self._local_case(code % "__builtin_expect((x!=0)?1L:0L,0)", code % "x!=0", "-O2")
+        alignment = row["object"]["alignment"]
+        self.assertIn("exception-cleanup-unproven", alignment["rejectionReasons"]["_branches"])
+        self.assertEqual(decision["trials"], 0)
+
+    def _two_values(self):
+        code = "using U=unsigned; using W=unsigned long; W calc(U x,U y){%s} int frozen(){return 1;}"
+        return self._local_case(code % "const W a=x+3u; const W b=y*5u; return a + b;",
+                                code % "return W(x+3u) + W(y*5u);")
+
+    def test_two_independent_extensions_chain_through_reparsed_tu(self):
+        _, decision, state = self._two_values()
+        self.assertEqual(decision["reason"], "object-exact")
+        a, b = decision["steps"]
+        self.assertEqual((a["operator"], b["operator"]), ("widening", "widening"))
+        self.assertEqual((a["candidate"], a["after"]), (b["input"], b["before"]))
+        self.assertTrue(all(improves(s["before"], s["after"]) for s in (a, b)))
+        metrics = run_metrics.snapshot(self.runner.folder(state))
+        self.assertEqual((metrics["localTrials"], metrics["localAccepted"], metrics["frozenRegressions"]), (2, 2, 0))
+        self.assertEqual(metrics["localOutcomes"], {"object-exact": 1})
+        self.assertEqual(metrics["localOperators"], {"widening": 2})
+
+    def test_local_budget_is_per_function_across_retries(self):
+        with patch.dict(os.environ, SO2SRC_LOCAL_TRIALS="1", SO2SRC_SOURCE_MODE="evidence"):
+            row, decision, state = self._two_values()
+            self.assertEqual((decision["reason"], decision["trials"]), ("budget-exhausted", 1))
+            self.assertFalse(decision["steps"][0]["after"]["exact"])
+            changes, event = self.runner.source(state)
+            self.assertTrue(changes["halt"])
+            retry = event["calls"][row["key"]]["decision"]
+            self.assertEqual((retry["reason"], retry["trials"], retry["spent"]), ("budget-exhausted", 0, 1))
+            metrics = run_metrics.snapshot(self.runner.folder(state))
+            self.assertEqual((metrics["modelCalls"], metrics["localTrials"], metrics["localAccepted"]), (0, 1, 1))
+
     def test_edit_that_changes_inlined_frozen_caller_is_rejected_and_counted(self):
         prefix = '__attribute__((visibility("hidden"))) int f(int x){return x+'
         proposal = prefix + '1;}'
@@ -237,7 +381,7 @@ class ToolFirst(unittest.TestCase):
     def test_local_families_compile_for_both_languages(self):
         source = (b"unsigned long f(int x){int a; int b; if(x){return (unsigned long)(unsigned int)x;}"
                   b"else{return 0;}}")
-        evidence = dict(object=dict(alignment=dict(localCandidate=True)))
+        evidence = dict(object=dict(alignment=dict(eligibleOperators=dict.fromkeys(block_diff.OPERATORS, True))))
         for lang in ("c", "c++"):
             variants = list(local_search.candidates(source, lang, evidence))
             self.assertEqual({label.split(" · ")[0] for label, _ in variants}, {
@@ -249,7 +393,7 @@ class ToolFirst(unittest.TestCase):
                 self.assertEqual(logs[-1]["code"], 0, (label, logs))
 
     def test_reordering_only_simple_c_operands(self):
-        evidence = dict(object=dict(alignment=dict(localCandidate=True)))
+        evidence = dict(object=dict(alignment=dict(eligibleOperators=dict.fromkeys(block_diff.OPERATORS, True))))
         def variants(expr, lang="c"):
             code = f"int f(int a, int b){{return {expr};}}".encode()
             return [v for _, v in local_search.candidates(code, lang, evidence)]

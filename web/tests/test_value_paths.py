@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import block_diff
 import clang_frontend
 import local_search
 import toolchains
@@ -69,7 +70,7 @@ class Transformations(unittest.TestCase):
 
     def variants(self, code, label):
         self.load(code)
-        row = {"object": {"alignment": {"localCandidate": True}}}
+        row = {"object": {"alignment": {"eligibleOperators": dict.fromkeys(block_diff.OPERATORS, True)}}}
         with patch.dict(os.environ, SO2SRC_TOOL_FIRST="1", SO2SRC_LOCAL_TRIALS="8"):
             return [src for name, src in local_search.candidates(
                 self.raw, "c++", row, context=(self.ast, 0)) if name.startswith(label)]
@@ -101,6 +102,32 @@ class Transformations(unittest.TestCase):
         ):
             self.check_family(code, "分离整数扩展")
 
+    def test_widening_and_early_exit_survive_aliases_renames_and_interleaved_locals(self):
+        for narrow, wide, x, y, extra in (("unsigned", "unsigned long", "a", "b", ""),
+                                          ("Scalar", "Width", "a", "b", ""),
+                                          ("Scalar", "Width", "left", "right", ""),
+                                          ("Scalar", "Width", "left", "right", "int unrelated;")):
+            with self.subTest(narrow=narrow, wide=wide, x=x, extra=extra):
+                code = ("typedef unsigned Base; using Scalar=Base; using Word=unsigned long; typedef Word Width;"
+                        f"{wide} mix({narrow} {x}, {narrow} {y}){{{extra}"
+                        f"return ({wide})({x}+3u) + ({wide})({y}*5u);}}")
+                variants = self.check_family(code, "分离整数扩展")
+                self.assertEqual(len(variants), 2)
+                for variant in variants:
+                    further, = self.check_family(variant.decode(), "分离整数扩展")
+                    self.assertFalse(self.variants(further.decode(), "分离整数扩展"))
+                guard = (f"using Scalar=unsigned; void work({narrow} {x}){{"
+                         f"if({x}){{{extra} return;}} {x}++;}}")
+                self.check_family(guard, "翻转提前返回")
+                self.assertEqual(len(self.check_family(guard, "条件分支预测")), 2)
+
+    def test_no_cfg_rewrite_across_nontrivial_lifetime(self):
+        for text in ("Guard g; if (x) return 1;", "if (x) { Guard g; return 1; }",
+                     "try { if (x) return 1; } catch (...) {return 2;}"):
+            code = "struct Guard { ~Guard(); }; int f(int x){" + text + "return 3;}"
+            self.assertFalse(self.variants(code, "翻转提前返回"))
+            self.assertFalse(self.variants(code, "条件分支预测"))
+
     def test_no_speculation_across_side_effects_or_short_circuit(self):
         for code in (
             "unsigned long f(volatile unsigned i){return i + 1U;}",
@@ -112,6 +139,24 @@ class Transformations(unittest.TestCase):
             "unsigned long f(unsigned i){return i ? (unsigned long)(4u/i) : 0ul;}",
         ):
             self.assertFalse(self.variants(code, "分离整数扩展"), code)
+
+    def test_return_inline_preserves_unrelated_declarations_and_binding(self):
+        row = dict(object=dict(alignment=dict(eligibleOperators={"_expressions": True})))
+
+        def variants(code):
+            return [source for label, source in local_search.candidates(code.encode(), "c", row)
+                    if label.startswith("内联返回临时量")]
+
+        for ty, name, other in (("int", "v", ""), ("Key", "renamed", "Key spare;"),
+                                ("Key", "renamed", "int irrelevant=x+2;")):
+            code = f"typedef int Key; int f(int x){{{ty} {name}=x+1; {other} return {name};}}"
+            with self.subTest(code=code):
+                edited, = variants(code)
+                self.assertIn(other.encode(), edited)
+                self.assertIn(b"return (int)(x+1);", edited)
+                self.compile(edited)
+        for other in ("int x=0;", "x++;", "volatile int a=x;", "int copy=v;"):
+            self.assertFalse(variants(f"int x; int f(void){{int v=x+1; {other} return v;}}"))
 
     def test_constant_evaluation_of_variants_at_integer_boundaries(self):
         # Let the target language evaluate both outcomes. In particular, the
@@ -196,7 +241,7 @@ class Transformations(unittest.TestCase):
         header = '#include "sizes.h"\n// 中文字节偏移\nint before(){return 1;}\n'
         fragment = "Size f(Slot i){ return i%7u; }"
         self.load(header + fragment)
-        row = {"object": {"alignment": {"localCandidate": True}}}
+        row = {"object": {"alignment": {"eligibleOperators": dict.fromkeys(block_diff.OPERATORS, True)}}}
         with patch.dict(os.environ, SO2SRC_TOOL_FIRST="1", SO2SRC_LOCAL_TRIALS="8"):
             trials = list(local_search.candidates(fragment.encode(), "c++", row, context=(self.ast, len(header.encode()))))
         (label, result), = trials

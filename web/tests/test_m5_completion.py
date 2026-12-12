@@ -16,6 +16,7 @@ from iced_x86 import Decoder
 
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
+import block_diff
 import elf_verify
 from executor import Runner
 from forensics import constraints, ir
@@ -126,7 +127,7 @@ class Evidence(Offline):
         self.assertFalse(branched["trace"])
 
     def test_scalar_rewrites_compile(self):
-        row = dict(object=dict(alignment=dict(localCandidate=True)))
+        row = dict(object=dict(alignment=dict(eligibleOperators=dict.fromkeys(block_diff.OPERATORS, True))))
         runner = Runner.__new__(Runner)
         for code, expected in (
             (b"if (x && x+1) {return 1;} else {return 0;}", [b"? 1 : 0)", b"return (x && x+1) ?"]),

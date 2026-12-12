@@ -1,6 +1,7 @@
 """Job-local append-only measurements. Snapshots never count graph events or cached replies."""
 
 from collections import Counter
+from hashlib import sha256
 import json
 import os
 from threading import Lock
@@ -88,6 +89,16 @@ def _rows(path):
                     yield row
 
 
+def identity(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def local_trials(work):
+    """Charge one job-wide per-function trial budget, including resumed attempts."""
+    return Counter(r["function"] for r in _rows(work / "activity.jsonl")
+                   if r.get("kind") == "localTrial" and "function" in r)
+
+
 def requests(work, activity, *, running):
     """Join starts with receipts, keeping interrupted requests out of the live count."""
     calls = {}
@@ -158,7 +169,10 @@ def snapshot(work, *, finish=False, details=False, running=True):
                   reusedFrontendErrors=counts["reusedFrontendError"],
                   frozenRegressions=sum(len(r["functions"]) for r in broken),
                   frozenRegressionTrials=len(broken), localTrials=counts["localTrial"],
-                  localAccepted=counts["localAccepted"])
+                  localAccepted=counts["localAccepted"],
+                  localOutcomes=dict(Counter(r["reason"] for r in activity if r.get("kind") == "localDecision")),
+                  localOperators=dict(Counter(r.get("operator", "legacy") for r in activity
+                                              if r.get("kind") == "localTrial")))
     if finish:
         tmp = work / "metrics.json.new"
         tmp.write_text(json.dumps(result, indent=2))
