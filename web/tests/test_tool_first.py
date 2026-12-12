@@ -139,6 +139,17 @@ class ToolFirst(unittest.TestCase):
         m = run_metrics.snapshot(self.root)
         self.assertEqual((m["compileTrials"], m["reusedFrontendErrors"]), (3, 1))
 
+    def test_namespace_diagnostic_reused_only_until_type_exists(self):
+        failures = clang_frontend.SweepFailures()
+        (self.root / "candidate.c").write_text(
+            "namespace Packet {\n#ifdef KNOWN\nusing Id = unsigned;\n#endif\n}\nPacket::Id get(){return 7;}\n")
+        def probe(*flags):
+            return self.runner.build_files(self.root, "", "-O2", "c++", flags=list(flags), stage="object",
+                                           sweep_failures=failures)[-1]
+        self.assertEqual(probe("-O2")["code"], 1)
+        self.assertTrue(probe("-O3")["reusedFrontendError"])
+        self.assertEqual(probe("-O2", "-DKNOWN")["code"], 0)
+
     def test_redefinition_requires_target_header_and_exact_generated_guard(self):
         profile = dict(kind="blink", root=str(self.root), cxxIncludes=[("toolchain", "system")])
         guard = "SO2SRC_TYPE_" + sha256(b"std::detail::record").hexdigest()[:24]

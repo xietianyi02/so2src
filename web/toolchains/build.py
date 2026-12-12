@@ -188,7 +188,22 @@ class BuildStages:
                 if driver
                 else ["-soname", soname]
             )
-        ld.extend(layout.get("objects", [tu["object"] for tu in units]))
+        objects = layout.get("objects", [tu["object"] for tu in units])
+        prelink = ""
+        if layout.get("inputOrder"):
+            if profile["kind"] not in ("host", "blink") or not project or driver:
+                raise ValueError("当前链接器不支持输入节重排")
+            # Keep the direct compiler outputs as evidence. Do not combine
+            # independent TUs or let their local symbols change owners.
+            ordered = []
+            for i, obj in enumerate(objects):
+                dest = f"ordered_{i}.o"
+                command = ("guest " + linker + " --no-threads" if historical else linker)
+                output = "-o - > " + dest if historical else "-o " + dest
+                prelink += f"{command} -r -T input-order.ld {shlex.quote(obj)} {output}\n"
+                ordered.append(dest)
+            objects = ordered
+        ld.extend(objects)
         deps = list(needed if system and needed is not None else linked)
         if deps:
             ld += ["-Wl,--no-as-needed" if driver else "--no-as-needed"]
@@ -211,6 +226,7 @@ class BuildStages:
             end = ['"$tools"/'+shlex.quote(crt[n]) for n in ("crtendS.o","crtn.o") if n in crt]
             link_line = ("guest " + shlex.quote(profile["ld"]) + " --no-threads " +
                          " ".join([*start, shlex.join(ld), *args, *end, "-o - > candidate.so"]) + "\n")
+        link_line = prelink + link_line
         script_body = compile_line + link_line
         if project:
             actions = [f'  {tu["object"]}) {line} ;;' for tu, line in zip(units, compile_lines, strict=True)]

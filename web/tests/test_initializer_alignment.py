@@ -71,6 +71,35 @@ class InitializerAlignment(unittest.TestCase):
         subprocess.run([toolchains.ZIG, "ld.lld", "-shared", "unit.o", "-o", path], cwd=self.root, check=True)
         return path
 
+    def test_discard_only_unobserved_zero_after_side_effects(self):
+        head = 'extern "C" void observe(int);\n'
+        source = head + "static const int marker = (observe(7), observe(9), 0);"
+        original = self.compile("original", head + "static const auto start = "
+                                "(observe(7), observe(9), [] { struct Token {}; return Token{}; }());")
+        draft = self.compile("draft", source)
+        (edited,) = initializer_alignment.trial(self.root, [source], [self.unit], (original, draft), {})
+        self.assertIn("observe(7), observe(9),", edited)
+        self.assertTrue(verify(original, self.compile("rebuilt", edited), self.root / "ledger")["exact"])
+        source += "const int *get() { return &marker; }"
+        draft = self.compile("used", source)
+        self.assertIsNone(initializer_alignment.trial(self.root, [source], [self.unit], (original, draft), {}))
+
+    def test_marker_with_index_assignments_requires_exact_clang_ranges(self):
+        source = """static volatile unsigned int slots[113];
+static const int marker = (slots[3] = 1, slots[17] = static_cast<unsigned int>(-1), slots[112] = 0, 0);
+"""
+        target = source.replace("int marker", "auto marker").replace(
+            ", 0);", ", [] { struct Empty {}; return Empty{}; }());")
+        original = self.compile("original", target.replace("auto marker", "auto initialized"))
+        candidate = self.compile("draft", source)
+        result, = initializer_alignment.trial(self.root, [source], [self.unit], (original, candidate), {})
+        self.assertEqual(result, target)
+        self.assertTrue(verify(original, self.compile("rebuilt", result), self.root / "ledger")["exact"])
+        for other in (source.replace("0);", "1);"), source.replace("0);", "0), x = 2;"),
+                      "#define ZERO 0\n" + source.replace("0);", "ZERO);")):
+            candidate = self.compile("other", other)
+            self.assertIsNone(initializer_alignment.trial(self.root, [other], [self.unit], (original, candidate), {}))
+
     def test_bss_store_and_unused_lambda_and_no_return_site(self):
         original = self.compile("original", ORIGINAL)
         candidate = self.compile("draft", DRAFT)

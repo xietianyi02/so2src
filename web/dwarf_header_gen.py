@@ -329,7 +329,7 @@ class LayoutTypes:
             if inherited_nonstandard(die, set()):
                 checks = []
             else:
-                checks = [line.replace("SO2SRC_ASSERT(", f"SO2SRC_ASSERT(!__is_standard_layout({tag} {name}) || ")
+                checks = [line.replace("SO2SRC_ASSERT(", f"SO2SRC_ASSERT(!__is_standard_layout({check_type}) || ")
                           for line in checks]
         checks.insert(0, f'SO2SRC_ASSERT(sizeof({tag} {name}) == {size}, "record size");')
         aliases = [f"typedef {tag} {name} {check_type};"] if not cpp and len(checks) > 1 else []
@@ -343,10 +343,34 @@ class LayoutTypes:
         return tag + " " + "::".join([*names, name]), "", size, alignment
 
 
+def _scalar_alias(die):
+    """Keep the actual C++ type, including long vs long long. Never infer it from width."""
+    seen = set()
+    while die.tag == "DW_TAG_typedef":
+        if die.offset in seen or "DW_AT_type" not in die.attributes:
+            return None
+        seen.add(die.offset)
+        die = die.get_DIE_from_attribute("DW_AT_type")
+    if die.tag != "DW_TAG_base_type":
+        return None
+    name = spelling(die)
+    if re.fullmatch(r"(?:(?:signed|unsigned) )?(?:char|short(?: int)?|int|long(?: long)?(?: int)?|__int128)"
+                    r"|(?:short|long(?: long)?) (?:signed|unsigned)(?: int)?|bool|float|(?:long )?double"
+                    r"|wchar_t|char16_t|char32_t", name):
+        return name
+
+
 def header(cu, prefix="so2src_", external=None, exported=None):
     layouts = LayoutTypes(prefix, external)
     unsupported = []
+    aliases = {}
     for die in cu.iter_DIEs() if cu else ():
+        if die.tag == "DW_TAG_typedef" and exported is None:
+            names = scope(die)
+            name = spelling(die)
+            if (names and names[0] != "std" and not names[0].startswith("__")
+                    and re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII)):
+                aliases.setdefault((*names, name), set()).add(_scalar_alias(die))
         if die.tag in RECORDS | {"DW_TAG_enumeration_type"} and attribute(die, "byte_size") and not layouts.resolve(die):
             unsupported.append(hex(die.offset))
     if exported is not None:
@@ -355,6 +379,10 @@ def header(cu, prefix="so2src_", external=None, exported=None):
                 names, name = layouts.names[offset]
                 exported["::".join([*names, name])] = spec
     lines = ["#pragma once"]
+    for key, types in aliases.items():
+        if (len(types) == 1 and None not in types and key not in layouts.forwards
+                and "::".join(key) not in layouts.claimed):
+            lines.append(wrapped(key[:-1], f"typedef {next(iter(types))} {key[-1]};"))
     if layouts.definitions:
         lines.extend(["#ifdef __cplusplus", "#define SO2SRC_ASSERT static_assert", "#else",
                       "#define SO2SRC_ASSERT _Static_assert", "#endif", *layouts.forwards.values(), *layouts.definitions.values(), "#undef SO2SRC_ASSERT"])
