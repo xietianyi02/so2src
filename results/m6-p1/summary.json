@@ -1,0 +1,1730 @@
+{
+  "schema": 1,
+  "mode": "offline-draft-replay",
+  "runDate": "2026-12-13",
+  "scheduler": "legacy",
+  "sourceMode": "evidence",
+  "toolFirst": true,
+  "baseline": "46e6e78",
+  "searchRevision": "091b599",
+  "revision": "M6 P1-A4",
+  "cases": [
+    {
+      "input": "shard",
+      "name": "libmock_cpp_dr_shard_md.so",
+      "draftTurn": 1,
+      "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+      "totalFunctions": 33,
+      "originalInstructions": 3732,
+      "baseline": {
+        "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+        "status": "partial",
+        "selectedAttempt": 6,
+        "firstSources": {
+          "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
+        },
+        "draftDigest": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
+        "firstInputDigest": "a7ffbb16cfa8c237deff80b3514d3633de9c49fb3ba471165e62c7f5e24561ef",
+        "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+        "matchedInstructions": 3131,
+        "matchedLinkedFunctions": 25,
+        "searchObjectMatches": 27,
+        "candidateObjects": 27,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 13,
+          "linkOnlyTrials": 2,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0
+        },
+        "selectedBuild": {
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 7947,
+              "sha256": "66b4b43ede8a599a4caa4b5a430d5fd7b7d1b2e9b3fa1a481a39d14dc597eecd"
+            }
+          }
+        },
+        "isolationError": "无法确认混合成员类型 MDChunk",
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 27,
+          "rebuiltSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+          "matchedInstructions": 3131,
+          "manifestSha256": "3e783149b0a41bd6feaeb6266849a2633bb58a901474148ff0219a4a4bb734d1"
+        }
+      },
+      "search": {
+        "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+        "status": "partial",
+        "selectedAttempt": 7,
+        "firstSources": {
+          "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
+        },
+        "draftDigest": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+        "firstInputDigest": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+        "selectedElfSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
+        "matchedInstructions": 3024,
+        "matchedLinkedFunctions": 20,
+        "searchObjectMatches": 26,
+        "candidateObjects": 26,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 15,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 51,
+            "upstream-resolved": 5,
+            "unlocated": 3,
+            "gate-rejected": 4
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 833,
+              "sha256": "8f4fcab8ce3871262ef51f801bf64e2ae84c30367a24e43999679263423e16e9"
+            }
+          }
+        },
+        "isolationError": "无法确认混合成员类型 MDChunk",
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 1,
+          "call-order-mismatch": 3,
+          "exception-cleanup-unproven": 4,
+          "instruction-gap": 3,
+          "unpaired-block": 3,
+          "unstable-cfg": 3
+        },
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 26,
+          "rebuiltSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
+          "matchedInstructions": 3024,
+          "manifestSha256": "4751fa58ca8a9cd3ad9d31f9b79d32642fe29a6d206d9a0b3472fb5e0d002358"
+        }
+      },
+      "p1a": {
+        "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+        "status": "partial",
+        "selectedAttempt": 7,
+        "firstSources": {
+          "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
+        },
+        "draftDigest": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+        "firstInputDigest": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+        "selectedElfSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
+        "matchedInstructions": 3024,
+        "matchedLinkedFunctions": 20,
+        "searchObjectMatches": 26,
+        "candidateObjects": 26,
+        "deliveredObjects": 23,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 15,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 51,
+            "upstream-resolved": 5,
+            "unlocated": 3,
+            "gate-rejected": 4
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 833,
+              "sha256": "8f4fcab8ce3871262ef51f801bf64e2ae84c30367a24e43999679263423e16e9"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN2IO7MDChunk5traceEN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 177,
+            "uses": [
+              {
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 952,
+                "offset": 42820,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2IO7MDChunk5traceEPKcN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 177,
+            "uses": [
+              {
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 957,
+                "offset": 42903,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZNK2IO7MDChunk15get_upgrade_objEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 177,
+            "uses": [
+              {
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 925,
+                "offset": 42183,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 23,
+            "proved": 23,
+            "refused": null,
+            "network": false,
+            "sha256": "2c82ebeecf2e46f94fb0a5c749bbfe00f6a307767aa56646aeabe83e6ff8f74f"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 389
+          },
+          "linkedEffects": 388,
+          "recordedWrites": 1,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 363,
+            "writes": 751,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 1,
+          "call-order-mismatch": 3,
+          "exception-cleanup-unproven": 4,
+          "instruction-gap": 3,
+          "unpaired-block": 3,
+          "unstable-cfg": 3
+        },
+        "externalDelivery": {
+          "exactObjects": 23,
+          "network": false,
+          "sha256": "2c82ebeecf2e46f94fb0a5c749bbfe00f6a307767aa56646aeabe83e6ff8f74f",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 26,
+          "rebuiltSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
+          "matchedInstructions": 3024,
+          "manifestSha256": "4751fa58ca8a9cd3ad9d31f9b79d32642fe29a6d206d9a0b3472fb5e0d002358"
+        }
+      },
+      "isolationOnly": {
+        "before": "baseline",
+        "deliveredObjects": 20,
+        "demotions": [
+          {
+            "key": "_ZN2IO7MDChunk21calc_utilization_fracEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "type": "IO::MDChunk",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179
+          },
+          {
+            "key": "_ZN2IO7MDChunk5traceEN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "type": "IO::MDChunk",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179
+          },
+          {
+            "key": "_ZN2IO7MDChunk5traceEPKcN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "type": "IO::MDChunk",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179
+          },
+          {
+            "key": "_ZNK2IO7MDChunk15get_upgrade_objEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "type": "IO::MDChunk",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179
+          },
+          {
+            "key": "_ZN1P5Trace7Emitter10trace_emitIPKcJbbEEEvT_DpT0_",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          },
+          {
+            "key": "_ZN1P5Trace7Emitter10trace_emitIbJbPKcbbEEEvT_DpT0_",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          },
+          {
+            "key": "_ZNK1P10NameExtent5traceEPKcNS_5Trace8SeverityE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "type": "P::Trace::Emitter",
+            "file": "include/tu_00.h",
+            "line": 1280
+          }
+        ],
+        "externalDelivery": {
+          "network": false,
+          "sha256": "3db043e2bf337e7b06d95ef8c3ef600d1ad4756dcfc229e835d6c63c14f54f78",
+          "exactObjects": 20,
+          "sandbox": "macOS Seatbelt"
+        }
+      }
+    },
+    {
+      "input": "provider",
+      "name": "libmock_cpp_data_provider.so",
+      "draftTurn": 3,
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "totalFunctions": 45,
+      "originalInstructions": 5580,
+      "baseline": {
+        "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+        "status": "partial",
+        "selectedAttempt": 5,
+        "firstSources": {
+          "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
+        },
+        "draftDigest": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
+        "firstInputDigest": "b5b554ef3b852610b507a98cd42169ce66cf2b5768eccbfc81b8bc13252d78ab",
+        "selectedElfSha256": "5351b03e41bfb8820dcc815e699a0fc9411da665554a986eb578409f2069a8bc",
+        "matchedInstructions": 1596,
+        "matchedLinkedFunctions": 8,
+        "searchObjectMatches": 28,
+        "candidateObjects": 28,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 14,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 11,
+          "frozenRegressionTrials": 2
+        },
+        "selectedBuild": {
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 11410,
+              "sha256": "7fee22bf9954c4388e2f3f666dc761bc45d93f5f0e3d8dec646f3c8dbf4d52f8"
+            }
+          }
+        },
+        "isolationError": "未隔离的对象定义 _GLOBAL__sub_I_data_provider_mock.cpp",
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 28,
+          "rebuiltSha256": "5351b03e41bfb8820dcc815e699a0fc9411da665554a986eb578409f2069a8bc",
+          "matchedInstructions": 1596,
+          "manifestSha256": "0a926eebe9e6d65211ffa74fec125772cb1633bb6dcf1afe5c27fee97d13dff1"
+        }
+      },
+      "search": {
+        "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+        "status": "partial",
+        "selectedAttempt": 5,
+        "firstSources": {
+          "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
+        },
+        "draftDigest": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+        "firstInputDigest": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+        "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+        "matchedInstructions": 1573,
+        "matchedLinkedFunctions": 8,
+        "searchObjectMatches": 28,
+        "candidateObjects": 28,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 14,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 11,
+          "frozenRegressionTrials": 2,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 83,
+            "upstream-resolved": 15,
+            "unlocated": 1,
+            "gate-rejected": 15,
+            "no-safe-variant": 1
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 833,
+              "sha256": "8f4fcab8ce3871262ef51f801bf64e2ae84c30367a24e43999679263423e16e9"
+            }
+          }
+        },
+        "isolationError": "未隔离的对象定义 _GLOBAL__sub_I_data_provider_mock.cpp",
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 10,
+          "call-order-mismatch": 6,
+          "exception-cleanup-unproven": 15,
+          "instruction-gap": 8,
+          "unpaired-block": 5,
+          "unstable-cfg": 11
+        },
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 28,
+          "rebuiltSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+          "matchedInstructions": 1573,
+          "manifestSha256": "9ed451b599b8eaf06e88da6ca711b601ad3c3c7ddf9dda80598cd3337fc6fb6c"
+        }
+      },
+      "p1a": {
+        "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+        "status": "partial",
+        "selectedAttempt": 5,
+        "firstSources": {
+          "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
+        },
+        "draftDigest": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+        "firstInputDigest": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+        "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+        "matchedInstructions": 1573,
+        "matchedLinkedFunctions": 8,
+        "searchObjectMatches": 28,
+        "candidateObjects": 28,
+        "deliveredObjects": 19,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 14,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 11,
+          "frozenRegressionTrials": 2,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 83,
+            "upstream-resolved": 15,
+            "unlocated": 1,
+            "gate-rejected": 15,
+            "no-safe-variant": 1
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 833,
+              "sha256": "8f4fcab8ce3871262ef51f801bf64e2ae84c30367a24e43999679263423e16e9"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "uses": [
+              {
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1845,
+                "offset": 82827,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "path": [
+                  "field-value",
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT12DataProvider17fetch_nvram_blockENS0_9NVBlockIdEPv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "uses": [
+              {
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1790,
+                "offset": 80326,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "path": [
+                  "field-value",
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "uses": [
+              {
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1124,
+                "offset": 51121,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "path": [
+                  "field-value",
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "uses": [
+              {
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1456,
+                "offset": 66135,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "path": [
+                  "field-value",
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT6MockMD7destroyEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Hashtable",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 264,
+            "uses": [
+              {
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1577,
+                "offset": 70798,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "std::_Rb_tree",
+                "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 281,
+                "path": [
+                  "field-value",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "DR::CBT::AllocationGuard",
+                "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 331,
+                "path": [
+                  "member-access"
+                ]
+              },
+              {
+                "type": "P::IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "path": [
+                  "lifetime"
+                ]
+              },
+              {
+                "type": "P::Pool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 139,
+                "path": [
+                  "lifetime"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN1P10NameExtentC1ENS_10NameOffsetES1_"
+          },
+          {
+            "key": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev"
+          },
+          {
+            "key": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          },
+          {
+            "key": "__clang_call_terminate",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 23,
+            "proved": null,
+            "refused": "_ZN1P10NameExtentC1ENS_10NameOffsetES1_",
+            "network": false,
+            "sha256": "c0e5909890fda5ec9c0a971df1c7c0f06ac716debeb24a98aab64e3892fc26dd"
+          },
+          {
+            "selected": 22,
+            "proved": null,
+            "refused": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev",
+            "network": false,
+            "sha256": "f50f9bf737ca3cfd1b723ef89aa775820d776df0a146976bff8c9482296983c4"
+          },
+          {
+            "selected": 21,
+            "proved": 19,
+            "refused": null,
+            "network": false,
+            "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
+          },
+          {
+            "selected": 19,
+            "proved": 19,
+            "refused": null,
+            "network": false,
+            "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 391
+          },
+          "linkedEffects": 357,
+          "recordedWrites": 32,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 364,
+            "writes": 751,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 10,
+          "call-order-mismatch": 6,
+          "exception-cleanup-unproven": 15,
+          "instruction-gap": 8,
+          "unpaired-block": 5,
+          "unstable-cfg": 11
+        },
+        "externalDelivery": {
+          "exactObjects": 19,
+          "network": false,
+          "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 28,
+          "rebuiltSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+          "matchedInstructions": 1573,
+          "manifestSha256": "9ed451b599b8eaf06e88da6ca711b601ad3c3c7ddf9dda80598cd3337fc6fb6c"
+        }
+      },
+      "isolationOnly": {
+        "before": "baseline",
+        "deliveredObjects": 19,
+        "demotions": [
+          {
+            "key": "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "type": "std::_Rb_tree",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 284
+          },
+          {
+            "key": "_ZN2DR3CBT12DataProvider17fetch_nvram_blockENS0_9NVBlockIdEPv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "type": "std::_Rb_tree",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 284
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "type": "std::_Rb_tree",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 284
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "type": "std::_Rb_tree",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 284
+          },
+          {
+            "key": "_ZN2DR3CBT6MockMD7destroyEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "type": "std::_Hashtable",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 267
+          },
+          {
+            "key": "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN1P10NameExtentC1ENS_10NameOffsetES1_"
+          },
+          {
+            "key": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev"
+          },
+          {
+            "key": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          },
+          {
+            "key": "__clang_call_terminate",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "externalDelivery": {
+          "network": false,
+          "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece",
+          "exactObjects": 19,
+          "sandbox": "macOS Seatbelt"
+        }
+      }
+    },
+    {
+      "input": "flash-first-run",
+      "name": "liborion_cpp_flash_modules_address_agent.so",
+      "archive": "results/issue-2-m4/flash-first-run/liborion_cpp_flash_modules_address_agent/source.zip",
+      "archiveSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
+      "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "totalFunctions": 11,
+      "originalInstructions": 2793,
+      "baseline": {
+        "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+        "status": "passed",
+        "selectedAttempt": 5,
+        "firstSources": {
+          "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
+        },
+        "draftDigest": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
+        "firstInputDigest": "20059db54f682d5392633192ae18d310c620b76948e7dee116fe302d87db7204",
+        "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+        "matchedInstructions": 2793,
+        "matchedLinkedFunctions": 11,
+        "searchObjectMatches": 11,
+        "candidateObjects": null,
+        "deliveredObjects": 11,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 10,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0
+        },
+        "selectedBuild": {
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 2838,
+              "sha256": "dcf655b289100c602b96f1ec547209f8118568d73c678251c8a9544b528f4316"
+            }
+          }
+        },
+        "externalDelivery": {
+          "exactObjects": 11,
+          "network": false,
+          "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": null
+      },
+      "search": {
+        "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
+        },
+        "draftDigest": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+        "firstInputDigest": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+        "selectedElfSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
+        "matchedInstructions": 2768,
+        "matchedLinkedFunctions": 10,
+        "searchObjectMatches": 10,
+        "candidateObjects": 10,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 6,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 2,
+            "unlocated": 1
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {}
+        },
+        "isolationError": "无法安全隔离函数体 src/src/modules/flash_modules_address_agent.cpp",
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 10,
+          "rebuiltSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
+          "matchedInstructions": 2768,
+          "manifestSha256": "d4f49aa7ba48233feb226f1e8dc53aaef36eba0a2e4f301abec21c1131a8fed1"
+        }
+      },
+      "p1a": {
+        "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
+        },
+        "draftDigest": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+        "firstInputDigest": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+        "selectedElfSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
+        "matchedInstructions": 2768,
+        "matchedLinkedFunctions": 10,
+        "searchObjectMatches": 10,
+        "candidateObjects": 10,
+        "deliveredObjects": 4,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 6,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 2,
+            "unlocated": 1
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {}
+        },
+        "demotions": [
+          {
+            "key": "_ZN24FlashModulesAddressAgent13assign_moduleEPN18AssignModuleParams10RootReaderEPN1P6VProto5Empty11RootBuilderE",
+            "blocker": "UNMAPPED_SOURCE"
+          },
+          {
+            "key": "_ZN24FlashModulesAddressAgent12get_a_moduleEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "P::VMsg::RpcServer",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/src/modules/flash_modules_address_agent.cpp",
+            "line": 109,
+            "uses": [
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "offset": 7074,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "offset": 7598,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 167,
+                "offset": 9470,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "FlashModulesAddressServer",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "path": [
+                  "base-class",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "FlashModulesAddressAgent",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "path": [
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN24FlashModulesAddressAgent12get_f_moduleEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "P::VMsg::RpcServer",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/src/modules/flash_modules_address_agent.cpp",
+            "line": 109,
+            "uses": [
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "offset": 7074,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "offset": 7598,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 172,
+                "offset": 9593,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "FlashModulesAddressServer",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "path": [
+                  "base-class",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "FlashModulesAddressAgent",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "path": [
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN24FlashModulesAddressAgent12get_s_moduleEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "P::VMsg::RpcServer",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/src/modules/flash_modules_address_agent.cpp",
+            "line": 109,
+            "uses": [
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "offset": 7074,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "offset": 7598,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 177,
+                "offset": 9716,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "FlashModulesAddressServer",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "path": [
+                  "base-class",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "FlashModulesAddressAgent",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "path": [
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN24FlashModulesAddressAgent16try_get_s_moduleEPN1P4VMsg13ModuleAddressE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "P::VMsg::RpcServer",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/src/modules/flash_modules_address_agent.cpp",
+            "line": 109,
+            "uses": [
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "offset": 7074,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "offset": 7598,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 182,
+                "offset": 9924,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "FlashModulesAddressServer",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "path": [
+                  "base-class",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "FlashModulesAddressAgent",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "path": [
+                  "member-access"
+                ]
+              }
+            ]
+          },
+          {
+            "key": "_ZN24FlashModulesAddressAgent4initEhN1P8ModuleIdENS0_12FiberGroupIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "P::VMsg::RpcServer",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/src/modules/flash_modules_address_agent.cpp",
+            "line": 109,
+            "uses": [
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "offset": 7074,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "base-class",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "offset": 7598,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              },
+              {
+                "kind": "member-access",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 160,
+                "offset": 9241,
+                "tu": "src/src/modules/flash_modules_address_agent.cpp"
+              }
+            ],
+            "otherLayouts": [
+              {
+                "type": "FlashModulesAddressServer",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 118,
+                "path": [
+                  "base-class",
+                  "member-access"
+                ]
+              },
+              {
+                "type": "FlashModulesAddressAgent",
+                "classification": "MIXED_DECLARATION_UNRESOLVED",
+                "file": "src/src/modules/flash_modules_address_agent.cpp",
+                "line": 128,
+                "path": [
+                  "member-access"
+                ]
+              }
+            ]
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 4,
+            "proved": 4,
+            "refused": null,
+            "network": false,
+            "sha256": "7721ae0529ea9554a1825907794a44183808828f26f78e043624c632b2f4bf99"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 344
+          },
+          "linkedEffects": 344,
+          "recordedWrites": 1,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 359,
+            "writes": 683,
+            "registrations": 1
+          }
+        },
+        "externalDelivery": {
+          "exactObjects": 4,
+          "network": false,
+          "sha256": "7721ae0529ea9554a1825907794a44183808828f26f78e043624c632b2f4bf99",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 10,
+          "rebuiltSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
+          "matchedInstructions": 2768,
+          "manifestSha256": "d4f49aa7ba48233feb226f1e8dc53aaef36eba0a2e4f301abec21c1131a8fed1"
+        }
+      }
+    },
+    {
+      "input": "regression",
+      "name": "liborion_cpp_stripe.so",
+      "archive": "results/issue-2-m4/regression/liborion_cpp_stripe/source.zip",
+      "archiveSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "totalFunctions": 11,
+      "originalInstructions": 4012,
+      "baseline": {
+        "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
+        },
+        "draftDigest": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
+        "firstInputDigest": "3f76654305aae66e1789fd3571c020c347d8d3fffad2ba4f9296c2fce529eb35",
+        "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+        "matchedInstructions": 2724,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 7,
+        "candidateObjects": 7,
+        "deliveredObjects": 6,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 55,
+          "linkOnlyTrials": 5,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0
+        },
+        "selectedBuild": {
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 2600,
+              "sha256": "fb4ba510b5f4625d12c0f8a056674377e810376099ba06f33bc6c099d87137bd"
+            }
+          }
+        },
+        "externalDelivery": {
+          "exactObjects": 6,
+          "network": false,
+          "sha256": "79b8ac3428c53208f7f71c5901ed46161800bcd3c84d740068ca46051fe3c222",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 7,
+          "rebuiltSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+          "matchedInstructions": 2724,
+          "manifestSha256": "4fef15fcb5b161ab4ebb7e7b9c62f5a64076e3e2ec352ac5017b3fc074b6f215"
+        }
+      },
+      "search": {
+        "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
+        },
+        "draftDigest": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+        "firstInputDigest": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+        "selectedElfSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
+        "matchedInstructions": 2721,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 7,
+        "candidateObjects": 7,
+        "deliveredObjects": 6,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 55,
+          "linkOnlyTrials": 5,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 8,
+            "upstream-resolved": 1,
+            "unlocated": 1,
+            "gate-rejected": 3
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 510,
+              "sha256": "91a55e0565abee9ce347b6f417d7a58961b3d2c16a1273ca3863e2783d4fe966"
+            }
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 3,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 3,
+          "instruction-gap": 2,
+          "unstable-cfg": 3
+        },
+        "externalDelivery": {
+          "exactObjects": 6,
+          "network": false,
+          "sha256": "79b8ac3428c53208f7f71c5901ed46161800bcd3c84d740068ca46051fe3c222",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 7,
+          "rebuiltSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
+          "matchedInstructions": 2721,
+          "manifestSha256": "f1ee522e7cb25cb08298f7b1e7c529fe0f3ddc92dedbf82f142a09961cee0195"
+        }
+      },
+      "p1a": {
+        "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
+        },
+        "draftDigest": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+        "firstInputDigest": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+        "selectedElfSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
+        "matchedInstructions": 2721,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 7,
+        "candidateObjects": 7,
+        "deliveredObjects": 6,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 55,
+          "linkOnlyTrials": 5,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 8,
+            "upstream-resolved": 1,
+            "unlocated": 1,
+            "gate-rejected": 3
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 510,
+              "sha256": "91a55e0565abee9ce347b6f417d7a58961b3d2c16a1273ca3863e2783d4fe966"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 7,
+            "proved": 6,
+            "refused": null,
+            "network": false,
+            "sha256": "8ee3faf48e17d5ad503bf84859875b386ca7c4d182a7c5334305fcbea4a00456"
+          },
+          {
+            "selected": 6,
+            "proved": 6,
+            "refused": null,
+            "network": false,
+            "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 347
+          },
+          "linkedEffects": 345,
+          "recordedWrites": 0,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 360,
+            "writes": 690,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 3,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 3,
+          "instruction-gap": 2,
+          "unstable-cfg": 3
+        },
+        "externalDelivery": {
+          "exactObjects": 6,
+          "network": false,
+          "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 7,
+          "rebuiltSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
+          "matchedInstructions": 2721,
+          "manifestSha256": "f1ee522e7cb25cb08298f7b1e7c529fe0f3ddc92dedbf82f142a09961cee0195"
+        }
+      },
+      "isolationOnly": {
+        "before": "baseline",
+        "deliveredObjects": 6,
+        "demotions": [
+          {
+            "key": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "externalDelivery": {
+          "network": false,
+          "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545",
+          "exactObjects": 6,
+          "sandbox": "macOS Seatbelt"
+        }
+      }
+    },
+    {
+      "input": "stripe-followup",
+      "name": "liborion_cpp_stripe.so",
+      "archive": "results/issue-2-m4/stripe-followup/liborion_cpp_stripe/source.zip",
+      "archiveSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "totalFunctions": 11,
+      "originalInstructions": 4012,
+      "baseline": {
+        "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
+        },
+        "draftDigest": "c2f0f8a2f4c4b5eb5a6198b2b530c63f908d9b3500cff52d374a791a46b2ae85",
+        "firstInputDigest": "d082f5f8f5f107de913f90408c5731cece6770e6e890591204a2bc5b527d6732",
+        "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+        "matchedInstructions": 2873,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 9,
+        "candidateObjects": 9,
+        "deliveredObjects": 9,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 5,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0
+        },
+        "selectedBuild": {
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 2600,
+              "sha256": "fb4ba510b5f4625d12c0f8a056674377e810376099ba06f33bc6c099d87137bd"
+            }
+          }
+        },
+        "externalDelivery": {
+          "exactObjects": 9,
+          "network": false,
+          "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 9,
+          "rebuiltSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+          "matchedInstructions": 2873,
+          "manifestSha256": "f9f0f9142f238633300832fb3ebfea752aa17281fbf508d32ae9327dc05f6406"
+        }
+      },
+      "search": {
+        "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
+        },
+        "draftDigest": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+        "firstInputDigest": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+        "selectedElfSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
+        "matchedInstructions": 2853,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 8,
+        "candidateObjects": 8,
+        "deliveredObjects": 0,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 5,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 6,
+            "upstream-resolved": 1,
+            "unlocated": 1,
+            "gate-rejected": 2
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 510,
+              "sha256": "91a55e0565abee9ce347b6f417d7a58961b3d2c16a1273ca3863e2783d4fe966"
+            }
+          }
+        },
+        "isolationError": "未隔离的对象定义 _GLOBAL__sub_I_stripes_updater.cpp",
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 2,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 2,
+          "instruction-gap": 2,
+          "unstable-cfg": 2
+        },
+        "externalDelivery": {
+          "verified": false,
+          "code": 1,
+          "reason": "reference-only, no build manifest"
+        },
+        "externalCandidate": {
+          "exact": 8,
+          "rebuiltSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
+          "matchedInstructions": 2853,
+          "manifestSha256": "6113495f69c8ddcb96a6fe8a39402c7e0e382a1c0a6908da4c657039d229eb5d"
+        }
+      },
+      "p1a": {
+        "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
+        },
+        "draftDigest": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+        "firstInputDigest": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+        "selectedElfSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
+        "matchedInstructions": 2853,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 8,
+        "candidateObjects": 8,
+        "deliveredObjects": 8,
+        "metrics": {
+          "modelCalls": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 5,
+          "linkOnlyTrials": 3,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 6,
+            "upstream-resolved": 1,
+            "unlocated": 1,
+            "gate-rejected": 2
+          }
+        },
+        "selectedBuild": {
+          "unitFlags": {},
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 510,
+              "sha256": "91a55e0565abee9ce347b6f417d7a58961b3d2c16a1273ca3863e2783d4fe966"
+            }
+          }
+        },
+        "demotions": [],
+        "isolationRounds": [
+          {
+            "selected": 8,
+            "proved": 8,
+            "refused": null,
+            "network": false,
+            "sha256": "3085ee5aeca0f9b5215098f86ca8f820773004cc2da4f1826fa8da7ec331b57c"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 356
+          },
+          "linkedEffects": 354,
+          "recordedWrites": 0,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 360,
+            "writes": 690,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 2,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 2,
+          "instruction-gap": 2,
+          "unstable-cfg": 2
+        },
+        "externalDelivery": {
+          "exactObjects": 8,
+          "network": false,
+          "sha256": "3085ee5aeca0f9b5215098f86ca8f820773004cc2da4f1826fa8da7ec331b57c",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 8,
+          "rebuiltSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
+          "matchedInstructions": 2853,
+          "manifestSha256": "6113495f69c8ddcb96a6fe8a39402c7e0e382a1c0a6908da4c657039d229eb5d"
+        }
+      },
+      "isolationOnly": {
+        "before": "baseline",
+        "deliveredObjects": 9,
+        "demotions": [],
+        "externalDelivery": {
+          "network": false,
+          "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc",
+          "exactObjects": 9,
+          "sandbox": "macOS Seatbelt"
+        }
+      }
+    }
+  ]
+}

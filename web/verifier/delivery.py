@@ -11,8 +11,8 @@ import rebuild
 import project_layout
 from layout_align import auxiliary_files
 from stage_runtime import read_json, write_json
-from verifier import isolate, layouts, navigation, static_init
-from verify_boundaries import audit, key, replay
+from verifier import consumers, isolate, layouts, navigation, record_bounds, static_init
+from verify_boundaries import UnisolatedDefinition, audit, key, replay, require_load_traps, unclaimed_startup
 
 
 def blocker(row):
@@ -32,15 +32,23 @@ def blocker(row):
     return "INSTRUCTION_ENCODING"
 
 
-def _materialize(source, dest, spec, defs, exact, whole, memory, layout, original, units):
-    locations, isolated = isolate.materialize(source, dest, spec["inputs"], defs, exact, whole=whole)
+def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, initializers):
+    # Rebuild from the same immutable, hash-checked candidate after every
+    # contraction. No stale header or previously isolated excerpt may survive.
+    if any(dest.iterdir()):
+        shutil.rmtree(dest)
+        dest.mkdir()
+    patches = assessment.patches
+    for name, edits in initializers.patches.items():
+        patches[name].extend(edits)
+    locations, isolated = isolate.materialize(source, dest, spec["inputs"], defs, exact,
+                                              whole=whole, patches=patches, helpers=initializers.helpers)
     if not whole:
-        layouts.guard_records(dest, spec["inputs"], layout, exact, original=original, profile=spec.get("profile"))
-        removed = static_init.isolate(dest, spec["inputs"], spec.get("profile", {}), units, exact)
-        if removed:
-            k, location = removed
-            locations[k] = location
+        for k, location in static_init.finish(dest, initializers):
+            if k is not None:
+                locations[k] = location
             isolated.append(dict(location, key=k, name="static initialization"))
+        layouts.forward_unused(dest, assessment, rebuild.project_units(dest), spec["profile"])
     header = dest / layouts.HEADER
     header.parent.mkdir(exist_ok=True)
     header.write_text(memory)
@@ -84,6 +92,32 @@ def _references(source, dest, files):
                 stub.write_text('#error "UNRECOVERED: no independently verified build"\n')
 
 
+def _consumed(facts, assessment, exact, *, calls="inline"):
+    lost = {}
+    for failure in assessment.unproven:
+        paths = consumers.users(facts, failure["record"], calls=calls)
+        affected = sorted(paths.keys() & exact)
+        for k in affected:
+            cause = dict(type=failure["type"], record=failure["record"], classification=failure["classification"],
+                         file=failure["file"], line=failure["line"], uses=paths[k])
+            if k in lost:
+                lost[k].setdefault("otherLayouts", []).append(cause)
+            else:
+                lost[k] = dict(blocker="UNPROVEN_RECORD_LAYOUT", **cause)
+    return lost
+
+
+def _preflight(source, env, storage):
+    # Never trust an imported candidate.o. Rebuild the entire unedited input
+    # before relying on a storage symbol's linkage, alignment or visibility.
+    if not storage:
+        return {}
+    with TemporaryDirectory() as temp:
+        folder = Path(temp)
+        replay(source, folder, env)
+        return static_init.storage_errors(folder, storage, before=True)
+
+
 def export(original, source, dest, info, report, env, *, whole=False, files=()):
     """Create a new directory, leaving the search candidate and all evidence untouched."""
     units = info["units"]
@@ -94,6 +128,19 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
     dest.mkdir(parents=True)
     ledger = dict(schema=1, originalSha256=rebuild.digest(original), wholeLibrary=whole)
     proofs, locations, isolated = {}, {}, []
+    ledger.update(candidateObjects=len(exact), demotions=[], loadTraps=[], isolationRounds=[])
+    details = {}
+
+    def retract(issues):
+        lost = exact & issues.keys()
+        for symbol in sorted(lost):
+            issue = issues[symbol]
+            blockers[symbol] = issue["blocker"]
+            details[symbol] = issue
+            ledger["demotions"].append(dict(issue, key=symbol))
+        exact.difference_update(lost)
+        return bool(lost)
+
     try:
         spec = read_json(source / "build-manifest.json")
         files = list(spec["inputs"])
@@ -105,38 +152,81 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
                 or name == layouts.HEADER
             ):
                 raise ValueError("候选输入摘要或路径异常 " + name)
+        plan = rebuild.project_units(source) or [dict(source="candidate.c", language=info["language"],
+                    object="candidate.o", addresses=[u["address"] for u in units])]
+        profile = spec.get("profile", {})
+        facts = None if whole else consumers.scan(source, files, profile, units, plan)
+        if facts:
+            ledger["functionStatics"] = facts["localStatics"]
         try:
-            defs, groups = isolate.index(source, files, spec.get("profile", {}), units, info["language"])
+            defs, groups = isolate.index(source, files, profile, units, info["language"], facts=facts)
         except ValueError:
             if not whole:
                 raise
             # E.g. an uneditable template in an already proven complete library.
             defs, groups = [], {}
-        mapped = {d.symbol for d in defs}
+        mapped = {k for d in defs for k in d.symbols}
+        effects = {}
         if not whole:
-            for u in units:
-                k = key(u)
-                if k in exact and k not in mapped and not u["name"].startswith(isolate.GENERATED):
-                    exact.remove(k)
-                    blockers[k] = "UNMAPPED_SOURCE"
-        # Shrink monotonically. A stub can change inlining, template emission,
-        # or a relocation in a previously accepted caller.
+            retract({key(u): dict(blocker="UNMAPPED_SOURCE") for u in units
+                     if key(u) not in mapped and not u["name"].startswith(isolate.GENERATED)})
+            if any(u["name"].startswith(static_init.INITIALIZERS) for u in units):
+                effects = static_init.effects_for(original, units)
+        # Each iteration either shrinks the target set, proves it afresh or
+        # ends without a deliverable. A search result is only a nomination.
         while True:
+            if not exact and not whole:
+                raise ValueError("没有可独立复验的对象")
             memory, layout = layouts.render(observations, units, exact, groups)
-            locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, layout, original, units)
+            assessment = record_bounds.Assessment()
+            init = static_init.Plan()
+            if not whole:
+                if retract({k: dict(blocker="INSEPARABLE_VARIANTS", file=d.file, keys=list(d.symbols))
+                            for d in defs if set(d.symbols) - exact for k in d.symbols}):
+                    continue
+                assessment = layouts.guard_records(source, layout, exact, original=original,
+                                                    profile=profile, plan=plan, facts=facts)
+                if retract(_consumed(facts, assessment, exact)):
+                    continue
+                init = static_init.analyze(source, files, units, exact, plan, facts,
+                                           original=original, effects=effects, definitions=defs)
+                if retract(init.blocked) or retract(_preflight(source, env, init.storage)):
+                    continue
+            locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init)
+            load_traps = sorted({item["object"] for item in init.entries.values()})
             with TemporaryDirectory() as temp:
                 output = Path(temp)
                 receipt = replay(dest, output, env)
                 if whole and receipt["sha256"] != rebuild.digest(source / "candidate.so"):
                     raise ValueError("交付工程与整库终审结果不一致")
-                proofs = audit(original, output, units, exact, partial=not whole)
-                ledger["replay"] = receipt
+                try:
+                    proofs = audit(original, output, units, exact, partial=not whole)
+                except UnisolatedDefinition as exc:
+                    ledger["isolationRounds"].append(dict(selected=sorted(exact), refused=exc.symbol,
+                                                           sha256=receipt["sha256"], network=receipt["network"]))
+                    # Retry only if we can actually shrink the set through an
+                    # observed alias or a relocation to the rejected helper.
+                    reason = "UNCLAIMED_OBJECT_ALIAS" if exc.coupled else "UNCLAIMED_HELPER_REFERENCE"
+                    if whole or not retract({k: dict(blocker=reason, object=exc.object, symbol=exc.symbol)
+                                             for k in exc.coupled or exc.callers}):
+                        raise
+                    continue
+                if not whole:
+                    require_load_traps(output, set(load_traps) | unclaimed_startup(output, units, exact))
+                ledger["isolationRounds"].append(dict(selected=sorted(exact), proved=sorted(proofs),
+                                                       sha256=receipt["sha256"], network=receipt["network"]))
+                if retract(static_init.storage_errors(output, init.storage)):
+                    continue
             lost = exact - proofs.keys()
             if not lost:
+                layout.update(provenRecords=assessment.proven, unprovenRecords=assessment.unproven)
+                ledger.update(replay=receipt, loadTraps=load_traps, initializers=init.entries,
+                              isolatedObjects=init.objects, preservedStorage=init.storage)
                 break
-            for k in lost:
-                blockers[k] = "OBJECT_REPLAY_MISMATCH"
-            exact -= lost
+            # An ordinary call need not consume its callee's layout. Only
+            # attach a transitive reason when a fresh audit really lost it.
+            coupled = _consumed(facts, assessment, lost, calls=True)
+            retract({k: coupled.get(k, dict(blocker="OBJECT_REPLAY_MISMATCH")) for k in lost})
         ledger["manifestSha256"] = rebuild.digest(dest / "build-manifest.json")
         # A successful whole TU may contain constructs the partial isolator
         # does not edit. Resolve unambiguous bodies for navigation separately.
@@ -151,8 +241,7 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
         shutil.rmtree(dest)
         dest.mkdir()
         _references(source, dest, files)
-        for k in exact:
-            blockers[k] = "ISOLATION_FAILED"
+        retract({k: dict(blocker="ISOLATION_FAILED", error=str(exc)) for k in exact})
         ledger["error"] = str(exc)
         ledger.pop("replay", None)
         proofs, locations, isolated = {}, {}, []
@@ -169,6 +258,8 @@ def export(original, source, dest, info, report, env, *, whole=False, files=()):
             entry.update(status="EXACT_LIBRARY")
         else:
             entry.update(status="UNRECOVERED", blocker=blockers[k], differences="differences.json")
+            if k in details:
+                entry["evidence"] = details[k]
             diffs[k] = rows.get(k, dict(assembly=u.get("asm", "")))
         entries.append(entry)
     ledger.update(exact=len(proofs), total=len(entries), functions=entries, isolated=isolated, memory=layout)

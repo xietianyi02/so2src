@@ -1,7 +1,7 @@
 """Replay a bounded source delivery against an external original in a fresh offline build."""
 
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 from hashlib import sha256
 import json
 import os
@@ -20,7 +20,8 @@ from capstone.x86_const import X86_OP_IMM, X86_OP_MEM, X86_REG_RIP
 import elf_verify
 from function_diff import decode
 from independent_verify import data_ranges
-from obj_verify import object_images
+from obj_verify import Image, object_images
+from elftools.elf.elffile import ELFFile
 import rebuild
 
 
@@ -139,6 +140,107 @@ def _trap(obj, span):
     return code == b"\x0f\x0b" and not any(start <= p < start + size for p in obj.relocations[section])
 
 
+def storage_symbols(path, wanted):
+    """Measure the ELF symbol and actual section, not the candidate's type spelling."""
+    found = defaultdict(list)
+    if not wanted:
+        return {}
+    with path.open("rb") as stream:
+        elf = ELFFile(stream)
+        table = elf.get_section_by_name(".symtab") or elf.get_section_by_name(".dynsym")
+        if table is None:
+            return {}
+        for sym in table.iter_symbols():
+            section = sym["st_shndx"]
+            if sym.name not in wanted or not isinstance(section, int) or sym["st_info"]["type"] != "STT_OBJECT":
+                continue
+            sec = elf.get_section(section)
+            offset = sym["st_value"] - sec["sh_addr"]
+            size = sym["st_size"]
+            if not 0 <= offset < offset + size <= sec["sh_size"]:
+                continue
+            # Never certify a pointer table or a data initializer as zero storage.
+            found[sym.name].append(dict(size=size, offset=offset, value=sym["st_value"],
+                alignment=sec["sh_addralign"], binding=sym["st_info"]["bind"],
+                visibility=sym["st_other"]["visibility"], section=sec.name,
+                zero=sec["sh_type"] == "SHT_NOBITS" and sec["sh_flags"] & 7 == 3 and not sec["sh_flags"] & 0x400))
+    return {k: rows[0] for k, rows in found.items() if len(rows) == 1}
+
+
+def require_storage(original, folder, declarations):
+    """Read fresh symbol tables independently of the isolate/rewrite plan."""
+    names = {v["symbol"] for v in declarations}
+    if not names:
+        return
+    before = storage_symbols(original, names)
+    after = storage_symbols(folder / "candidate.so", names)
+    inputs = {tu["object"] for tu in rebuild.project_units(folder)} or {"candidate.o"}
+    tables = {name: storage_symbols(folder / name, names) for name in inputs}
+    for item in declarations:
+        symbol = item["symbol"]
+        linked = after.get(symbol)
+        obj = tables.get(item["object"], {}).get(symbol)
+        origin = before.get(symbol)
+        if (not linked or not obj or not origin or obj != item["deliveredObject"] or origin != item["original"]
+                or linked != item["delivered"] or not all(s["zero"] for s in (linked, obj, origin))
+                or not origin["size"] == obj["size"] == linked["size"] == item["size"]
+                or any(origin[k] != linked[k] for k in ("binding", "visibility"))
+                or not 0 < item["align"] <= min(s["alignment"] for s in (origin, obj, linked))
+                or any(s["value"] % item["align"] for s in (origin, obj, linked))):
+            raise ValueError("零初始化存储与复验不符 " + symbol)
+
+
+def require_load_traps(folder, objects):
+    """Demand a unique actual trap and its own init-array relocation for every claimed barrier."""
+    allowed = {tu["object"] for tu in rebuild.project_units(folder)} or {"candidate.o"}
+    for name in objects:
+        if name not in allowed or not re.fullmatch(r"(?:candidate|unit_[0-9]+)\.o", name):
+            raise ValueError("加载期陷阱的对象归属无效")
+        with (folder / name).open("rb") as stream:
+            obj = Image(ELFFile(stream))
+            slots = {(rel.section, rel.value + rel.addend)
+                     for index, sec in enumerate(obj.sections) if sec["sh_type"] == "SHT_INIT_ARRAY"
+                     for offset, rel in obj.relocations[index].items()
+                     if rel and rel.kind == 1 and offset % 8 == 0 and offset + 8 <= sec["sh_size"]}
+            traps = {span for spans in obj.functions.values() for span in spans
+                     if span[:2] in slots and _trap(obj, span)}
+            if len(traps) != 1:
+                raise ValueError("未找到由初始化表指向的唯一纯陷阱 " + name)
+
+
+def unclaimed_startup(folder, units, claims):
+    """Reconstruct the minimum required barriers without trusting the export's list."""
+    startup = {u["address"] for u in units if key(u) not in claims
+               and u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))}
+    plan = rebuild.project_units(folder)
+    if not plan:
+        return {"candidate.o"} if startup else set()
+    return {t["object"] for t in plan if startup.intersection(t["addresses"])}
+
+
+class UnisolatedDefinition(ValueError):
+    """A failed audit can locate an unclaimed emitted alias. It never grants proof."""
+    def __init__(self, name, symbol, coupled, callers):
+        super().__init__("未隔离的对象定义 " + symbol)
+        self.object = name
+        self.symbol = symbol
+        self.coupled = sorted(coupled)
+        self.callers = sorted(callers)
+
+
+def _users(obj, symbol, group, selected):
+    """Localize a rejected emitted helper through real target-object relocations."""
+    result = set()
+    for u in group:
+        if key(u) not in selected:
+            continue
+        for section, start, length in obj.functions.get(u["name"], ()):
+            if any(start <= pos < start + length and rel and rel.name == symbol
+                   for pos, rel in obj.relocations[section].items()):
+                result.add(key(u))
+    return result
+
+
 def audit(original, folder, units, selected, *, partial=False):
     plan = rebuild.project_units(folder)
     paths = [tu["object"] for tu in plan] or ["candidate.o"]
@@ -164,7 +266,9 @@ def audit(original, folder, units, selected, *, partial=False):
                 allowed = {u["name"] for u in group if key(u) in selected}
                 for symbol, spans in obj.functions.items():
                     if symbol not in allowed and not all(_trap(obj, span) for span in spans):
-                        raise ValueError("未隔离的对象定义 " + symbol)
+                        coupled = {key(u) for u in group if key(u) in selected
+                                   and set(obj.functions.get(u["name"], ())).intersection(spans)}
+                        raise UnisolatedDefinition(name, symbol, coupled, _users(obj, symbol, group, selected))
             for u in group:
                 k, addr = key(u), u["address"]
                 if k not in selected or names[u["name"]] != 1:
@@ -231,6 +335,10 @@ def verify(original, source, env):
             if not elf_verify.load_data_checks(original, rebuilt)["compatible"]:
                 raise ValueError("交付物装载数据或重定位与原库不符")
         proofs = audit(original, folder, units, claims, partial=not whole)
+        if not whole:
+            required = unclaimed_startup(folder, units, claims)
+            require_load_traps(folder, required | set(ledger.get("loadTraps", ())))
+            require_storage(original, folder, ledger.get("preservedStorage", ()))
         if proofs != claims:
             raise ValueError(
                 "对象字节或重定位复验失败 " + ", ".join(k for k in claims if proofs.get(k) != claims[k])

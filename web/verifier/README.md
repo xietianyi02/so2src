@@ -23,7 +23,12 @@ SO2SRC_LIBDIR="$run/dependencies" web/.venv/bin/python -I web/verify_boundaries.
 
 工作台可在 `<data-dir>/exports/<名称>/` 读取已复验的解压工程。保留同一份 `project.zip` 可下载。只有归档中的原库摘要、禁网重建摘要、独立解码结论和指令计数互相匹配时，才在同一原库的旧任务旁显示整库通过链接。源码导航行号不参与认证。
 
-部分工程中，未通过的静态初始化入口可能连带阻断已通过函数的交付。[初始化隔离](static_init.py)只处理单个 C++ 编译单元且初始化入口唯一的情况。Clang 提供声明和引用关系，Tree-sitter 确认声明边界。保留仍被使用的对象及其传递依赖，将其余动态初始化声明存入 `unrecovered/` 供对照，在原编译单元中加入加载即终止的占位初始化。之后重编整个工程，包括编译器生成的入口在内，任何未经认证且仍有真实代码的函数都会阻止发布。
+部分工程按 TU 处理未证初始化入口。[初始化隔离](static_init.py)按 Clang 的全局构造、退出析构诊断和规范声明枚举动态对象，包括匿名命名空间、外部定义、类静态成员及赋值表达式。结合原库初始化账本、AST 引用和实际发射符号，移走无需保留的定义及其专用私有辅助函数。原实现归入 `unrecovered/*.init.cpp`。同一 TU 的初始化入口全部获证时保留原实现。只证明了链中部分入口时，按 `INSEPARABLE_INITIALIZERS` 一并撤回这些入口。块作用域静态变量单列在 `functionStatics`，首次执行时的初始化与所属函数一同复验。
+
+仍有使用者时，只在原库、未改候选的禁网重编对象与链接输出、隔离后的重编结果都能证实同一零存储契约时，才保留原声明并去除动态构造。核对链接属性、可见性、大小、对齐和重定位。不能分离非平凡构造、析构注册或不明存储时，撤回相应使用者。每个未证初始化的 TU 保留加载即终止的函数。独立复验从 `.init_array` 重定位找到入口并逐字节确认陷阱，任何未登记的真实实现仍会导致审计失败。
+
+在 `boundaries.json` 中，`candidateObjects` 记录初始待验数，`demotions` 逐项列出撤回原因和使用路径，`isolationRounds` 记录每次禁网重编的拒绝项或证明集合。`initializers`、`isolatedObjects`、`preservedStorage` 和 `loadTraps` 分别保存初始化事件、剥离范围、存储证据及加载期陷阱所属对象。`originalEffects` 关联可定位的原库写入、GOT 加载后对目标的写入、参数传递或退出注册位置。仅将这些位置用于归因。这些记录均不增加已恢复函数数。显式默认的特殊成员按 Clang 声明和 ABI 变体定位。若产生未申报的别名或辅助定义，对象审计仍会拒绝。参见[五稿复跑](../../results/m6-p1/README.md)。
+
 
 ## 完整候选
 
@@ -101,6 +106,9 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 | `LENGTH_MISMATCH`、`INSTRUCTION_ENCODING` | 查看 `differences.json` 中的长度差、指令偏移和实际编码。 |
 | `RELOCATION_IDENTITY`、`UNRESOLVED_REFERENCE` | 检查重定位目标、符号、加数和跨翻译单元引用。 |
 | `OBJECT_REPLAY_MISMATCH` | 对照剥离前后的编译结果。占位函数可能改变内联调用方或模板实例。 |
+| `UNPROVEN_RECORD_LAYOUT` | 对照 `evidence.type`、`uses` 和 `memory.unprovenRecords` 中的声明位置、DWARF 与编译器测量。 |
+| `UNPROVEN_GLOBAL_STORAGE`、`INITIALIZER_ONLY_HELPER` | 检查存储符号、使用方、构造与写入，查看被剥离的专用实现。 |
+| `INSEPARABLE_VARIANTS`、`UNCLAIMED_OBJECT_ALIAS`、`UNCLAIMED_HELPER_REFERENCE` | 检查 ABI 变体、同范围符号或指向未申报辅助函数的重定位。 |
 | `ISOLATION_FAILED` | 查看顶层 `error`，核对构建清单、外部依赖和隔离复建错误。 |
 
 ### 对象证明的范围
@@ -113,7 +121,7 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 
 ## 内存访问边界
 
-部分交付中的混合成员记录需要[布局互证](record_bounds.py)。先核对限定类型名和字段，再用编译器测量标准布局、大小、成员偏移与宽度，对照原库 DWARF 的成员区间和指令访问下限。无法确认类型或布局时，隔离会失败。此时查看 `boundaries.error`，不能沿用完整候选的对象数。见 [dr_shard_md 的实际回落](../../results/cpp-replay-20261212/README.md#回落在哪里)。
+部分交付中的混合成员记录需要[布局互证](record_bounds.py)。先核对限定类型名和字段，再用编译器测量标准布局、大小、成员偏移与宽度，对照原库 DWARF 的成员区间和指令访问下限。声明识别失败、缺少完整 DWARF、探针失败与布局冲突分别记录。[独立使用闭包](consumers.py)按 TU 与 Clang USR 标识类型，追踪按值包含、基类、参数与返回值、成员访问、大小和对齐、模板实参及内联调用。未证类型只阻断实际消费者。指针步进需要所指对象的步长，读取指针数组元素只用到指针大小。仅透传指针或引用的函数继续复验。可以安全移除的未证定义改为前向声明。每轮都从原始候选重新生成全部隔离文件。出现无法归属的未声明实现、清单不可信或已经没有可验证函数时，只发布参考材料。
 
 [布局检查](layouts.py)扫描所有已索引原函数的原始指令，包括未还原函数。DWARF 可定位的普通字段保留大小和偏移断言。没有调试信息时，根据 x86-64 SysV 参数寄存器跟踪直接访问及固定偏移，按可关联的参数类型或方法的 `this` 合并访问范围。简单标量结构只保留有已证访问支持的偏移与宽度，盲区改为不透明字节。生成的 `include/so2src_boundaries.h` 另列各访问范围、未知间隙和未还原函数访问的区间，并用编译期断言检查偏移。**观察到的最大访问末端只是大小下限**，字段名称、动态索引、无法追溯的别名以及完整类型大小不据此认证。无法归属的访问地址和未完整解码的范围记在 `memory.unknown`。位域和非标准布局等无法合法使用 `offsetof` 的成员不会获得该项证明。
 
@@ -121,7 +129,14 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 
 ## 复验
 
-从仓库根目录按[工作台安装说明](../README.md#安装与部署)安装 Python 3.12 与 `web/requirements.txt`。实测使用 pyelftools 0.32 读 ELF，Capstone 5.0.7 和 iced-x86 1.21.0 解码，Tree-sitter 0.25.2、tree-sitter-c 0.24.2、tree-sitter-cpp 0.23.4 和 Apple Clang 21.0.0 JSON AST 定位定义。源码高亮复用 Tree-sitter。示例库使用 Zig 0.14.1 内的 LLD 19.1.7。可选的 GNU c++filt 2.45 用于保留简单 C++ 模板实例，macOS 可通过 `brew install messense/macos-cross-toolchains/x86_64-unknown-linux-gnu` 安装。不能保留的实例会在复验时撤回。归档 Stripe 依赖 [Blink 与 Clang 10.0.0 工具链](../TOOLCHAINS.md)和匹配的 sysroot。
+从根目录安装并运行定界回归。
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/tests -p 'test_boundaries.py' -v
+```
+
+从仓库根目录按[工作台安装说明](../README.md#安装与部署)安装 Python 3.12 与 `web/requirements.txt`。实测使用 pyelftools 0.32 读 ELF，Capstone 5.0.7 和 iced-x86 1.21.0 解码，Tree-sitter 0.25.2、tree-sitter-c 0.24.2、tree-sitter-cpp 0.23.4 和 Apple Clang 21.0.0 JSON AST 定位定义。`libclang==18.1.1` 的 Python CIndex 绑定在独立进程中重建规范声明、源范围、类型和 Itanium 变体，使用与 JSON AST 相同的语言、宏和目标头文件参数。识别动态对象时启用 `-Wglobal-constructors` 和 `-Wexit-time-destructors`。实际 ABI 与对象字节由清单所锁定的目标工具链复验。源码高亮复用 Tree-sitter。示例库使用 Zig 0.14.1 内的 LLD 19.1.7。可选的 GNU c++filt 2.45 用于保留简单 C++ 模板实例，macOS 可通过 `brew install messense/macos-cross-toolchains/x86_64-unknown-linux-gnu` 安装。不能保留的实例会在复验时撤回。归档 Stripe 依赖 [Blink 与 Clang 10.0.0 工具链](../TOOLCHAINS.md)和匹配的 sysroot。
 
 下面的两次运行都使用仓库里的 `libpair.so` 和本地 Kuna，不调用生成模型。第一次关闭局部搜索，预期 `harness.py` 返回 1。第二次允许每轮每个函数试编 4 个本地变体。每次运行后都用仓库当前的验证器在空目录禁网复建。
 

@@ -1,0 +1,395 @@
+"""Independently reconstruct declaration identities and layout uses for partial delivery.
+
+Run libclang in a fresh process. Only project locations in the locked build
+inputs may supply edit ranges. USRs for records are scoped by translation unit.
+"""
+from collections import defaultdict, deque
+from hashlib import sha256
+import ctypes
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from clang.cindex import Cursor, CursorKind as C, Diagnostic, Index, LinkageKind, StorageClass, TypeKind as T, conf
+
+import clang_frontend
+import rebuild
+
+RECORDS = {C.STRUCT_DECL, C.CLASS_DECL, C.UNION_DECL, C.CLASS_TEMPLATE, C.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION}
+FUNCTIONS = {C.FUNCTION_DECL, C.CXX_METHOD, C.CONSTRUCTOR, C.DESTRUCTOR, C.CONVERSION_FUNCTION, C.FUNCTION_TEMPLATE}
+POINTERS = {T.POINTER, T.LVALUEREFERENCE, T.RVALUEREFERENCE}
+INTEGER = {T.UCHAR, T.SCHAR, T.CHAR_S, T.CHAR_U, T.BOOL, T.SHORT, T.USHORT, T.INT, T.UINT,
+           T.LONG, T.ULONG, T.LONGLONG, T.ULONGLONG, T.CHAR16, T.CHAR32, T.WCHAR, T.ENUM}
+STATICS = {C.NAMESPACE, C.LINKAGE_SPEC, C.TRANSLATION_UNIT, C.UNEXPOSED_DECL, *RECORDS}
+
+
+class _String(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_void_p), ("flags", ctypes.c_uint)]
+
+
+class _StringSet(ctypes.Structure):
+    _fields_ = [("strings", ctypes.POINTER(_String)), ("count", ctypes.c_uint)]
+
+
+def _manglings(node):
+    """The CIndex Python wrapper exposes only one constructor/destructor variant.
+
+    Use CIndex's complete set, including deleting destructors, via the same
+    pinned library. CXStringSet owns its strings and is disposed exactly once.
+    """
+    if node.kind not in (C.CONSTRUCTOR, C.DESTRUCTOR):
+        return [node.mangled_name]
+    lib = ctypes.CDLL(conf.lib._name)
+    get, dispose, text = lib.clang_Cursor_getCXXManglings, lib.clang_disposeStringSet, lib.clang_getCString
+    handle = ctypes.POINTER(_StringSet)
+    get.argtypes, get.restype = [Cursor], handle
+    text.argtypes, text.restype = [_String], ctypes.c_char_p
+    dispose.argtypes, dispose.restype = [handle], None
+    result = get(node)
+    if not result:
+        return [node.mangled_name]
+    try:
+        return [text(result.contents.strings[i]).decode() for i in range(result.contents.count)]
+    finally:
+        dispose(result)
+
+
+def qualified(decl):
+    names = []
+    while decl and decl.kind != C.TRANSLATION_UNIT:
+        if decl.spelling and decl.kind in RECORDS | {C.NAMESPACE, C.VAR_DECL}:
+            names.append(decl.spelling)
+        decl = decl.semantic_parent
+    return "::".join(reversed(names))
+
+
+def _parse(tu, profile):
+    compiler, *args = clang_frontend.arguments(Path.cwd(), tu, profile)
+    resource = subprocess.check_output([compiler, "-print-resource-dir"], text=True, timeout=10).strip()
+    args += ["-resource-dir", resource, "-Wglobal-constructors", "-Wexit-time-destructors"]
+    unit = Index.create().parse(tu["source"], args=args)
+    errors = [str(d) for d in unit.diagnostics if d.severity >= Diagnostic.Error]
+    if errors:
+        raise ValueError("Clang 定界解析失败 " + " ".join(errors[:2]))
+    return unit
+
+
+def _unit(tu, profile, inputs, keys):
+    unit = _parse(tu, profile)
+    source = tu["source"]
+    paths = {str(Path(p).resolve()): p for p in inputs}
+    paths.update({p: p for p in inputs})
+
+    def path(location):
+        return paths.get(location.file.name) if location.file else None
+
+    def location(node):
+        loc = node.location
+        return dict(file=path(loc), line=loc.line, offset=loc.offset, tu=source)
+
+    def bounds(node):
+        span = node.extent
+        if path(span.start) == path(span.end) == path(node.location) and path(span.start):
+            return [span.start.offset, span.end.offset]
+
+    def identity(node):
+        if not node:
+            return None
+        decl = node.canonical
+        usr = decl.get_usr()
+        if not usr:
+            return None
+        if decl.kind == C.VAR_DECL and decl.linkage == LinkageKind.EXTERNAL:
+            return "global/" + usr
+        return source + "/" + usr
+
+    warnings = defaultdict(set)
+    for d in unit.diagnostics:
+        if d.option in ("-Wglobal-constructors", "-Wexit-time-destructors"):
+            warnings[path(d.location), d.location.offset].add(d.option)
+
+    records, variables, functions, edges, groups = {}, {}, {}, {}, []
+    pointer_groups = []
+    local_statics = []
+
+    def edge(provider, consumer, kind, at):
+        if provider and consumer and provider != consumer:
+            slot = provider, consumer, kind
+            if slot not in edges:
+                edges[slot] = {"from": provider, "to": consumer, "kind": kind, **location(at)}
+
+    def value(typ, user, reason, at, depth=0):
+        if depth > 32:
+            raise ValueError("定界类型嵌套过深")
+        typ = typ.get_canonical()
+        if typ.kind in (T.CONSTANTARRAY, T.INCOMPLETEARRAY, T.VARIABLEARRAY):
+            return value(typ.element_type, user, reason, at, depth + 1)
+        if typ.kind != T.RECORD:
+            return
+        record = typ.get_declaration()
+        edge(identity(record), user, reason, at)
+        for idx in range(typ.get_num_template_arguments()):
+            value(typ.get_template_argument_type(idx), user, "template-argument", at, depth + 1)
+
+    def uses(node, user):
+        kind = node.kind
+        if kind == C.VAR_DECL:
+            value(node.type, user, "local-value", node)
+            if user in functions and node.storage_class == StorageClass.STATIC:
+                # A block-scope static is guarded on entry to its owner. It
+                # must never be detached as a TU load-time constructor.
+                local_statics.append(dict(symbol=node.mangled_name, owners=functions[user]["keys"],
+                                          threadLocal=node.tls_kind.name != "NONE", **location(node)))
+        elif kind in (C.MEMBER_REF_EXPR, C.MEMBER_REF):
+            field = node.referenced
+            if field and (field.kind == C.FIELD_DECL or field.kind == C.CXX_METHOD and field.is_virtual_method()):
+                edge(identity(field.semantic_parent), user, "member-access", node)
+                for child in node.get_children():
+                    base = child.type.get_canonical()
+                    value(base.get_pointee() if base.kind in POINTERS else base, user, "member-base", node)
+        elif kind in (C.DECL_REF_EXPR, C.VARIABLE_REF):
+            ref = node.referenced
+            if ref and ref.kind == C.VAR_DECL and ref.lexical_parent and ref.lexical_parent.kind in STATICS:
+                edge(identity(ref), user, "global-reference", node)
+            if ref and ref.kind in FUNCTIONS:
+                edge(identity(ref), user, "function-reference", node)
+        elif kind == C.CALL_EXPR:
+            callee = node.referenced
+            if callee and callee.kind in FUNCTIONS:
+                edge(identity(callee), user, "call", node)
+                value(callee.result_type, user, "call-result", node)
+                for arg in callee.get_arguments() or ():
+                    value(arg.type, user, "call-value", node)
+                if callee.kind in (C.CONSTRUCTOR, C.DESTRUCTOR):
+                    edge(identity(callee.semantic_parent), user, "lifetime", node)
+        elif kind in (C.CXX_UNARY_EXPR, C.CXX_TYPEID_EXPR):
+            # A type-id naming a pointer does not evaluate its pointee's size.
+            for operand in node.get_children():
+                typ = operand.type.get_canonical()
+                if operand.kind == C.TYPE_REF and any(t.spelling == "*" for t in node.get_tokens()):
+                    continue
+                value(typ.get_pointee() if typ.kind in (T.LVALUEREFERENCE, T.RVALUEREFERENCE) else typ,
+                      user, "size-or-alignment", node)
+        elif kind in (C.CXX_NEW_EXPR, C.CXX_DELETE_EXPR, C.ARRAY_SUBSCRIPT_EXPR, C.CXX_DYNAMIC_CAST_EXPR,
+                      C.BINARY_OPERATOR, C.COMPOUND_ASSIGNMENT_OPERATOR, C.UNARY_OPERATOR):
+            # Array indexing consumes the stride of the *input* pointer.
+            # Loading a T* from an array of pointers does not inspect T.
+            operands = list(node.get_children())
+            if kind == C.CXX_NEW_EXPR:
+                operands = [node]
+            elif kind == C.CXX_DYNAMIC_CAST_EXPR:
+                operands.append(node)
+            elif kind in (C.BINARY_OPERATOR, C.COMPOUND_ASSIGNMENT_OPERATOR, C.UNARY_OPERATOR):
+                # Exclude nested operators (e.g. a comparison with an
+                # unrelated arithmetic expression inside a call).
+                ranges = [(x.extent.start.offset, x.extent.end.offset) for x in operands]
+                if not any(x.type.get_canonical().kind == T.POINTER for x in operands) or not any(
+                    t.spelling in {"+", "-", "++", "--", "+=", "-="}
+                    and not any(lo <= t.location.offset < hi for lo, hi in ranges)
+                    for t in node.get_tokens()
+                ):
+                    operands = []
+            for expr in operands:
+                typ = expr.type.get_canonical()
+                if typ.kind == T.POINTER:
+                    value(typ.get_pointee(), user, "pointer-layout", node)
+        if kind in (C.BINARY_OPERATOR, C.COMPOUND_ASSIGNMENT_OPERATOR) and user in variables:
+            operands = list(node.get_children())
+            if len(operands) == 2:
+                left, right = operands
+                assign = kind == C.COMPOUND_ASSIGNMENT_OPERATOR or any(
+                    token.spelling == "=" and left.extent.end.offset <= token.location.offset < right.extent.start.offset
+                    for token in node.get_tokens())
+                if assign:
+                    for sub in left.walk_preorder():
+                        if sub.kind == C.DECL_REF_EXPR and sub.referenced and sub.referenced.kind == C.VAR_DECL:
+                            edge(user, identity(sub.referenced), "initialization-write", node)
+        for child in node.get_children():
+            if child.kind not in FUNCTIONS and child.kind not in RECORDS:
+                uses(child, user)
+
+    def add_record(node, uid):
+        fields = []
+        bases, methods = False, False
+        for child in node.get_children():
+            if child.kind == C.FIELD_DECL:
+                typ = child.type.get_canonical()
+                value(typ, uid, "field-value", child)
+                bit = child.get_field_offsetof()
+                fields.append(dict(name=child.spelling, offset=bit // 8, size=typ.get_size(),
+                                   scalar=typ.kind in INTEGER | {T.FLOAT, T.DOUBLE} and bit >= 0 and bit % 8 == 0
+                                   and not child.is_bitfield(), span=bounds(child)))
+            elif child.kind == C.CXX_BASE_SPECIFIER:
+                value(child.type, uid, "base-class", child)
+                bases = True
+            elif child.kind in FUNCTIONS:
+                methods = True
+        records[uid] = dict(id=uid, name=node.spelling, qualified=qualified(node), fields=fields,
+                            methods=methods, bases=bases, size=node.type.get_size(), align=node.type.get_align(),
+                            span=bounds(node), kind=node.kind.name, **location(node))
+
+    def add_function(node, uid):
+        if node.kind == C.FUNCTION_TEMPLATE:
+            return
+        name = node.mangled_name
+        variants = _manglings(node)
+        bindings = [keys[n] for n in variants if n in keys]
+        key = keys.get(name) or next(iter(bindings), None)
+        functions[uid] = dict(key=key, keys=bindings, name=name, variants=variants,
+                              private=node.linkage in (LinkageKind.INTERNAL, LinkageKind.UNIQUE_EXTERNAL),
+                              defaulted=node.kind in (C.CONSTRUCTOR, C.DESTRUCTOR, C.CXX_METHOD)
+                              and node.is_default_method(),
+                              standalone=node.kind == C.FUNCTION_DECL, span=bounds(node), **location(node))
+        offset = 0
+        if node.kind in (C.CXX_METHOD, C.CONSTRUCTOR, C.DESTRUCTOR, C.CONVERSION_FUNCTION) and not node.is_static_method():
+            pointer_groups.append((key, offset, identity(node.semantic_parent), "this"))
+            offset += 1
+        value(node.result_type, uid, "return-value", node)
+        arguments = list(node.get_arguments() or ())
+        for arg in arguments:
+            value(arg.type, uid, "parameter-value", arg)
+        for arg in arguments:
+            canon = arg.type.get_canonical()
+            if canon.kind in POINTERS:
+                pointer_groups.append((key, offset, identity(canon.get_pointee().get_declaration()), "arg"))
+            elif canon.kind not in INTEGER:
+                break  # remaining SysV integer-register positions are ambiguous
+            offset += 1
+        uses(node, uid)
+
+    def add_global(node, uid):
+        pos = location(node)
+        typ = node.type.get_canonical()
+        evidence = sorted(warnings[pos["file"], pos["offset"]])
+        variables[uid] = dict(id=uid, name=node.mangled_name, spelling=node.spelling, qualified=qualified(node),
+                              linkage=node.linkage.name, storage=node.storage_class.name,
+                              kind="AUTO" if node.type.kind == T.AUTO else typ.kind.name,
+                              size=typ.get_size(), align=typ.get_align(), pod=typ.is_pod(),
+                              const=typ.is_const_qualified(), threadLocal=node.tls_kind.name != "NONE",
+                              attributes=[v.kind.name for v in node.get_children() if v.kind.is_attribute()],
+                              dynamic=bool(evidence), evidence=evidence, span=bounds(node), **pos)
+        value(typ, uid, "global-value", node)
+        uses(node, uid)
+
+    def visit(node):
+        if node.kind != C.TRANSLATION_UNIT and not path(node.location):
+            return
+        if node.kind in FUNCTIONS:
+            if (node.is_definition() or node.is_default_method()) and (uid := identity(node)):
+                add_function(node, uid)
+            return
+        if node.kind == C.VAR_DECL:
+            if node.is_definition() and node.lexical_parent.kind in STATICS and (uid := identity(node)):
+                add_global(node, uid)
+            return
+        if node.kind in RECORDS and node.is_definition() and (uid := identity(node)):
+            add_record(node, uid)
+        if node.kind in STATICS:
+            for child in node.get_children():
+                visit(child)
+
+    visit(unit.cursor)
+    for key, slot, provider, mode in pointer_groups:
+        if key and provider in records and records[provider]["qualified"]:
+            record = records[provider]
+            token = sha256(provider.encode()).hexdigest()[:16]
+            group = f'{mode}/{token}/{record["qualified"]}'
+            groups.append([key, slot, group])
+            record.setdefault("groups", []).append(group)
+    return dict(records=records, globals=variables, functions=functions, edges=list(edges.values()),
+                groups=groups, localStatics=local_statics)
+
+
+def _collect(inputs, profile, units, plan):
+    result = dict(records={}, globals={}, functions={}, edges=[], groups=[], localStatics=[])
+    for tu in plan:
+        if tu["source"] not in inputs or not rebuild.valid_input(tu["source"]):
+            raise ValueError("定界源文件未登记")
+        matching = defaultdict(list)
+        for u in units:
+            if u["address"] in tu["addresses"]:
+                matching[u["name"]].append(u.get("key", u["name"]))
+        keys = {name: values[0] for name, values in matching.items() if len(values) == 1}
+        facts = _unit(tu, profile, inputs, keys)
+        for kind, values in facts.items():
+            if isinstance(values, dict):
+                shared = result[kind].keys() & values.keys()
+                if any(result[kind][k] != values[k] for k in shared):
+                    raise ValueError("对象定义归属有歧义")
+                result[kind].update(values)
+            else:
+                result[kind].extend(values)
+    return result
+
+
+def scan(folder, inputs, profile, units, plan):
+    """Bound front-end failures to this audit. Never import code from the candidate."""
+    request = dict(inputs=list(inputs), profile=profile, plan=plan,
+                   units=[dict(name=u["name"], key=u.get("key", u["name"]), address=u["address"]) for u in units])
+    proc = subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve()], cwd=folder,
+                          input=json.dumps(request), text=True, capture_output=True, timeout=90)
+    if proc.returncode:
+        raise ValueError("无法独立重建声明使用闭包 " + proc.stderr[-500:])
+    return json.loads(proc.stdout)
+
+
+def paths(facts, root, *, calls=False, stop_at_globals=False, writes=False):
+    """One concrete use path per consumer, retaining the source location of each edge."""
+    edges = defaultdict(list)
+    for edge in facts["edges"]:
+        source, kind = edge["from"], edge["kind"]
+        if kind == "initialization-write" and not writes:
+            continue
+        if kind == "function-reference":
+            continue
+        if kind == "call" and (not calls or calls == "inline" and facts["functions"].get(source, {}).get("key")):
+            continue
+        edges[source].append(edge)
+    queue = deque([root])
+    seen = {root: []}
+    while queue:
+        node = queue.popleft()
+        for edge in edges[node]:
+            end = edge["to"]
+            if end in seen:
+                continue
+            seen[end] = [*seen[node], edge]
+            if end in facts["functions"] or stop_at_globals and end in facts["globals"]:
+                if not calls or end not in facts["functions"]:
+                    continue
+            queue.append(end)
+    return seen
+
+
+def users(facts, root, **kwargs):
+    functions = facts["functions"]
+    return {k: path for n, path in paths(facts, root, **kwargs).items()
+            if n in functions for k in functions[n]["keys"]}
+
+
+def used_records(facts):
+    """Walk back to layouts even when there is no argument-register load.
+
+    Examples include a constant-folded sizeof, pointer stride, embedded
+    bases, global storage and a fully inlined access through a local value.
+    Merely declaring a pointer or reference did not create a layout edge.
+    """
+    incoming = defaultdict(set)
+    for edge in facts["edges"]:
+        if edge["kind"] not in ("function-reference", "initialization-write"):
+            incoming[edge["to"]].add(edge["from"])
+    seen = {uid for uid, fn in facts["functions"].items() if fn["keys"]}
+    pending = list(seen)
+    while pending:
+        for uid in incoming[pending.pop()] - seen:
+            seen.add(uid)
+            pending.append(uid)
+    return seen & facts["records"].keys()
+
+
+if __name__ == "__main__":
+    print(json.dumps(_collect(**json.load(sys.stdin))))

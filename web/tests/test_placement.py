@@ -80,8 +80,10 @@ int inspect() { return T::preserved; }
         self.compile(path.read_text(), "isolated.so", "-Iinclude")
         with (self.root / self.tu["object"]).open("rb") as f:
             image = Image(ELFFile(f))
-            span, = image.functions[name]
+            self.assertNotIn(name, image.functions)
+            span, = (s for n, spans in image.functions.items() if static_init.TRAP_NAME in n for s in spans)
             self.assertTrue(verify_boundaries._trap(image, span))
+        verify_boundaries.require_load_traps(self.root, [self.tu["object"]])
         # An emitted reference to the dependent variable protects the
         # initializer transitively. An unverified live body is never waived.
         path.write_text(code.replace("return T::preserved;", "return T::another;"))

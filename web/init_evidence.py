@@ -135,6 +135,17 @@ def collect(path, units):
                     in (OpAccess.WRITE, OpAccess.READ_WRITE, OpAccess.COND_WRITE, OpAccess.READ_COND_WRITE)
                 ):
                     row.update(write=operand(0), value=value, width=MemorySizeExt.size(ins.memory_size))
+                    # A PIC store often uses a register just loaded through
+                    # the GOT. Keep that provenance separate from direct
+                    # RIP-relative destination evidence used by factory runs.
+                    if row["write"] is None and ins.memory_index == Register.NONE:
+                        base = regs.get(ins.memory_base)
+                        loaded = base.get("load") if isinstance(base, dict) else None
+                        if isinstance(loaded, dict) and loaded.get("got"):
+                            row["writeTarget"] = dict(got=loaded["got"], displacement=ins.memory_displacement)
+                        elif isinstance(base, dict) and base.get("symbol"):
+                            row["writeTarget"] = dict(symbol=base["symbol"],
+                                displacement=base.get("displacement", 0) + ins.memory_displacement)
                 for used in info.used_registers():
                     if used.access in (
                         OpAccess.WRITE,

@@ -1,6 +1,7 @@
 """Lock mixed C++ record declarations to independent DWARF and Clang layouts."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field as data_field
 import re
 
 from elftools.elf.elffile import ELFFile
@@ -10,7 +11,7 @@ from dwarf_header_gen import attribute, scope, spelling
 from source_batches import descendants
 
 
-def _layouts(original, wanted):
+def _layouts(original, wanted, cu_offset=None):
     """Only concrete, unambiguous sizes and constant member offsets."""
     choices = defaultdict(set)
     with original.open("rb") as f:
@@ -18,6 +19,8 @@ def _layouts(original, wanted):
         if not elf.has_dwarf_info(strict=True):
             return {}
         for cu in elf.get_dwarf_info(follow_links=False).iter_CUs():
+            if cu_offset is not None and cu.cu_offset != cu_offset:
+                continue
             for die in cu.iter_DIEs():
                 if die.tag not in ("DW_TAG_structure_type", "DW_TAG_class_type") or spelling(die) not in wanted:
                     continue
@@ -46,7 +49,7 @@ def _qualified(record):
     while p and p.type != "translation_unit":
         if p.type == "namespace_definition" and (name := p.child_by_field_name("name")):
             names.append(name.text)
-        elif p.type != "declaration_list":
+        elif p.type not in ("declaration_list", "preproc_if", "preproc_ifdef", "preproc_else", "preproc_elif"):
             return
         p = p.parent
     if p and all(re.fullmatch(rb"[a-zA-Z_]\w*", s) for s in names):
@@ -122,25 +125,77 @@ def _checks(name, expected, measured, minimum):
     return tail.encode(), (" " + " ".join(checks)).encode()
 
 
-def edits(folder, tu, profile, original, mixed):
-    names, records = {}, {}
-    for record, views in mixed:
-        qualified = _qualified(record)
-        name = record.child_by_field_name("name").text.decode()
-        fields = _fields(record.child_by_field_name("body"))
-        if (not qualified or not fields or qualified in names
-                or any("::" in (t := v["scope"].split("/")[-1]) and t != qualified for v in views)):
-            raise ValueError("无法确认混合成员类型 " + name)
-        names[qualified] = fields
-        records[qualified] = name, record, max(v["minBytes"] for v in views)
-    debug = _layouts(original, {n for n, _, _ in records.values()})
-    actual = _measure(folder, tu, profile, names)
-    for q, (name, rec, minimum) in records.items():
-        result = _checks(name, debug[q], actual[q], minimum) if q in debug and q in actual else None
-        if not result:
-            raise ValueError("调试信息与混合成员布局无法互证 " + q)
-        tail, checks = result
+@dataclass
+class Assessment:
+    """Only serializable evidence is published, patches stay in the export process."""
+    patches: dict = data_field(default_factory=lambda: defaultdict(list))
+    proven: list = data_field(default_factory=list)
+    unproven: list = data_field(default_factory=list)
+
+    def reject(self, fact, classification, **detail):
+        self.unproven.append(dict(fact, classification=classification, **detail))
+
+    def extend(self, other):
+        self.proven.extend(other.proven)
+        self.unproven.extend(other.unproven)
+        for path, changes in other.patches.items():
+            self.patches[path].extend(changes)
+
+
+def evidence(identity, views):
+    return dict(record=identity["id"], type=identity["qualified"], tu=identity["tu"], file=identity["file"],
+                line=identity["line"], span=identity["span"], minimum=max((v["minBytes"] for v in views), default=0),
+                views=[v["scope"] for v in views], observedSize=identity["size"])
+
+
+def edits(folder, tu, profile, original, mixed, *, identities=None):
+    """Prove every mixed declaration separately, including on a failed batch probe."""
+    result = Assessment()
+    candidates = []
+    for rec, views in mixed:
+        qualified = _qualified(rec)
+        name = rec.child_by_field_name("name").text.decode()
+        identity = (identities or {}).get(rec.id)
+        if not identity:
+            identity = dict(id=f'{tu["source"]}:{rec.start_byte}', qualified=qualified or name, tu=tu["source"],
+                            file=tu["source"], line=rec.start_point[0]+1, span=[rec.start_byte, rec.end_byte], size=None)
+        fact = evidence(identity, views)
+        fields = _fields(rec.child_by_field_name("body"))
+        if (not fields or not qualified or qualified != identity["qualified"] or identity.get("bases")
+                or not rec.next_sibling or rec.next_sibling.type != ";"
+                or any("::" in (t := v["scope"].split("/")[-1]) and t != qualified for v in views)
+                or "fields" in identity and fields != [f["name"] for f in identity["fields"]]):
+            result.reject(fact, "MIXED_DECLARATION_UNRESOLVED")
+            continue
+        candidates.append((qualified, name, rec, fields, fact))
+    if not candidates:
+        return result
+    counts = Counter(q for q, *_ in candidates)
+    debug = _layouts(original, {n for _, n, *_ in candidates}, tu.get("cuOffset")) if original else {}
+    probe = {q: fields for q, _, _, fields, _ in candidates if counts[q] == 1 and q in debug}
+    actual = _measure(folder, tu, profile, probe) if probe else {}
+    for q, name, rec, fields, fact in candidates:
+        if counts[q] != 1:
+            result.reject(fact, "AMBIGUOUS_RECORD_DECLARATION")
+            continue
+        if q not in debug:
+            result.reject(fact, "DWARF_LAYOUT_UNAVAILABLE")
+            continue
+        fact.update(dwarfSize=debug[q][0], dwarfOffsets=dict((n, at) for at, n in debug[q][1]))
+        measured = actual.get(q)
+        if measured is None and len(probe) > 1:
+            measured = _measure(folder, tu, profile, {q: fields}).get(q)
+        if measured is None:
+            result.reject(fact, "LAYOUT_PROBE_UNAVAILABLE")
+            continue
+        fact["measured"] = measured
+        patch = _checks(name, debug[q], measured, fact["minimum"])
+        if not patch or fact["observedSize"] not in (None, measured[1]):
+            result.reject(fact, "RECORD_LAYOUT_CONFLICT")
+            continue
+        tail, checks = patch
         at = rec.child_by_field_name("body").end_byte - 1
-        yield at, at, tail
         end = rec.next_sibling.end_byte
-        yield end, end, checks
+        result.patches[fact["file"]].extend([(at, at, tail), (end, end, checks)])
+        result.proven.append(dict(fact, constraint="DWARF_AND_COMPILER"))
+    return result

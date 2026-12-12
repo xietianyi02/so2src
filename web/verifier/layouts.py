@@ -1,14 +1,15 @@
 """Lower bounds from the ORIGINAL SysV argument accesses, including rejected functions."""
 
 from collections import defaultdict
-import re
 
 from elftools.elf.elffile import ELFFile
 from iced_x86 import OpKind, Register
 
 from forensics.constraints import analyze
 from verify_boundaries import key
+import clang_frontend
 import source_batches
+from verifier import consumers, record_bounds
 
 HEADER = "include/so2src_boundaries.h"
 
@@ -87,9 +88,8 @@ def render(observations, units, exact, groups):
     return "\n".join(lines) + "\n", dict(header=HEADER, views=report, unknown=unknown, scanned=len(units))
 
 
-def _prefix(view, fields, exact):
-    """Rebuild only simple scalar prefixes. An unproved field gets no public name."""
-    widths = {"char": 1, "short": 2, "int": 4, "long": 8, "long long": 8, "float": 4, "double": 8}
+def _prefix(view, fields, identity, exact):
+    """Name only scalar fields whose measured Clang ranges have an exact access."""
     observed = {
         (u["offset"], u["width"])
         for src in view["sources"]
@@ -97,110 +97,132 @@ def _prefix(view, fields, exact):
         for f in src["fields"]
         for u in f["uses"]
     }
-    offset, cursor, members = 0, 0, []
+    cursor, members = 0, []
 
     def opaque(stop):
         if stop > cursor:
-            members.append(
-                (
-                    cursor,
-                    f"opaque_{cursor:x}",
-                    f"unsigned char opaque_{cursor:x}[{stop - cursor}]; /* Opaque Span */",
-                )
-            )
+            members.append((cursor, f"opaque_{cursor:x}",
+                            f"unsigned char opaque_{cursor:x}[{stop-cursor}]; /* Opaque Span */"))
 
-    for field in fields:
-        match = re.fullmatch(
-            r"(?:(?:signed|unsigned)\s+)?(long long|char|short|int|long|float|double)\s+([a-zA-Z_]\w*)\s*;",
-            field.text.decode(),
-            re.ASCII,
-        )
-        if not match:
-            raise ValueError("无法证明无调试信息的字段布局 " + view["scope"])
-        width = widths[match[1]]
-        offset = (offset + width - 1) // width * width
+    if len(fields) != len(identity["fields"]):
+        return None
+    for field, info in zip(fields, identity["fields"], strict=True):
+        offset, width = info["offset"], info["size"]
+        span = info["span"]
+        if (not info["scalar"] or not info["name"].isidentifier() or offset < cursor or width < 1
+                or not span or not field.start_byte <= span[0] < span[1] <= field.end_byte):
+            return None
         if (offset, width) in observed:
             opaque(offset)
-            members.append((offset, match[2], field.text.decode()))
+            members.append((offset, info["name"], field.text.decode()))
             cursor = offset + width
-        offset += width
     opaque(view["minBytes"])
     return members
 
 
-def guard_records(dest, files, layout, exact, *, original=None, profile=None):
-    """Lock draft record definitions that would otherwise truncate observed accesses.
+def _records(raw, lang):
+    tree = source_batches.parse(raw.decode(), lang)
+    for kind in ("struct_specifier", "class_specifier", "union_specifier"):
+        for rec in source_batches.descendants(tree, kind):
+            if rec.child_by_field_name("name") and rec.child_by_field_name("body"):
+                yield rec
 
-    DWARF-generated records already have target sizeof and member checks. For
-    guessed simple records represent just the observed prefix, including reads
-    and writes of the unrecovered functions. Recheck compiled users afterwards.
-    """
-    targets = defaultdict(list)
-    for view in layout["views"]:
-        if view["scope"].startswith(("arg/", "this/")):
-            targets[view["scope"].split("/")[-1].split("::")[-1]].append(view)
-    if not targets:
+
+def _simple(assessment, rec, info, view, exact, raw, lang):
+    fact = record_bounds.evidence(info, [view])
+    name = info["name"]
+    body = rec.child_by_field_name("body")
+    fields = [f for f in body.named_children if f.type != "comment"]
+    if not rec.next_sibling or rec.next_sibling.type != ";" or info["bases"] or rec.type != "struct_specifier":
+        assessment.reject(fact, "RECORD_BOUNDARY_UNAVAILABLE")
         return
-    import rebuild
-    from verifier import record_bounds
-    units = {t["source"]: t for t in rebuild.project_units(dest)}
-    for helper in (profile or {}).get("layout", {}).get("helpers", {}):
-        if re.fullmatch(r"bindings_unit_\d+\.cpp", helper):
-            units[helper] = dict(source=helper, language="c++")
-    for path in files:
-        if not path.endswith((".c", ".cpp", ".h", ".hpp")):
+    members = _prefix(view, [] if info["methods"] else fields, info, exact)
+    if members is None:
+        assessment.reject(fact, "UNPROVEN_FIELD_LAYOUT")
+        return
+    replacement = " /* Observed prefix only */ " + " ".join(decl for _, _, decl in members)
+    start = body.end_byte - 1 if info["methods"] else body.start_byte + 1
+    stop = body.end_byte - 1
+    check = "static_assert" if lang == "c++" else "_Static_assert"
+    checks = [
+        f' {check}(__builtin_offsetof(struct {name}, {field}) == {off}, "observed offset");'
+        for off, field, _ in members
+    ]
+    checks.append(f' {check}(sizeof(struct {name}) >= {view["minBytes"]}, "access span");')
+    end = rec.next_sibling.end_byte
+    assessment.patches[info["file"]].extend([
+        (start, stop, replacement.encode() + b"\n" * raw[start:stop].count(b"\n")),
+        (end, end, "".join(checks).encode()),
+    ])
+    assessment.proven.append(dict(fact, constraint="ACCESS_LOWER_BOUND"))
+
+
+def guard_records(source, layout, exact, *, original, profile, plan, facts):
+    """Plan edits on the untouched candidate. Type identity comes from the consuming TU."""
+    result = record_bounds.Assessment()
+    by_group = {v["scope"]: v for v in layout["views"]}
+    records, mixed, identities = {}, defaultdict(list), {}
+    units = {tu["source"]: tu for tu in plan}
+    used = consumers.used_records(facts)
+    for uid, info in facts["records"].items():
+        views = [by_group[g] for g in sorted(set(info.get("groups", ()))) if g in by_group]
+        if not views and not (uid in used and (info["methods"] and info["fields"] or info["bases"])):
             continue
-        raw = (dest / path).read_bytes()
-        if not any(name.encode() in raw for name in targets):
+        file, owner = info["file"], info["tu"]
+        lang = units[owner]["language"]
+        if (file, lang) not in records:
+            raw = (source / file).read_bytes()
+            records[file, lang] = raw, list(_records(raw, lang))
+        raw, nodes = records[file, lang]
+        span = info["span"]
+        matches = [r for r in nodes if span and r.end_byte == span[1] and span[0] <= r.start_byte <= info["offset"]
+                   and r.child_by_field_name("name").start_byte == info["offset"]]
+        if len(matches) != 1:
+            result.reject(record_bounds.evidence(info, views), "RECORD_BOUNDARY_UNAVAILABLE")
             continue
-        root = source_batches.parse(raw.decode(), "c" if path.endswith(".c") else "c++")
-        edits, mixed = [], []
-        for record in source_batches.descendants(root, "struct_specifier"):
-            tag = record.child_by_field_name("name")
-            body = record.child_by_field_name("body")
-            if (
-                not tag
-                or not body
-                or tag.text.decode() not in targets
-                or record.parent.type == "template_declaration"
-            ):
-                continue
-            name = tag.text.decode()
-            # The debug header's assertions already lock the actual target
-            # offsets. Never silently extend a record past its known size.
-            size = re.search(rb"SO2SRC_ASSERT\(sizeof\(struct " + re.escape(tag.text) + rb"\) == (\d+),", raw)
-            if size and path.startswith("include/"):
-                if any(v["minBytes"] > int(size[1]) for v in targets[name]):
-                    raise ValueError("原库访问超出已知结构体边界 " + name)
-                continue
-            if not record.next_sibling or record.next_sibling.type != ";":
-                raise ValueError("无法确定结构体声明范围 " + name)
-            fields = [f for f in body.named_children if f.type != "comment"]
-            methods = [f for f in fields if any(source_batches.descendants(f, "function_declarator"))]
-            if methods and len(methods) != len(fields):
-                if original and profile and path in units and units[path]["language"] == "c++":
-                    mixed.append((record, targets[name]))
-                    continue
-                raise ValueError("无法安全改写混合成员 " + name)
-            if len(targets[name]) != 1:
-                raise ValueError("结构体来源不唯一 " + name)
-            (view,) = targets[name]
-            members = _prefix(view, [] if methods else fields, exact)
-            replacement = " /* Observed prefix only */ " + " ".join(decl for _, _, decl in members)
-            start = body.end_byte - 1 if methods else body.start_byte + 1
-            stop = body.end_byte - 1
-            edits.append((start, stop, replacement.encode() + b"\n" * raw[start:stop].count(b"\n")))
-            check = "static_assert" if path.endswith((".cpp", ".hpp")) else "_Static_assert"
-            checks = [
-                f' {check}(__builtin_offsetof(struct {name}, {field}) == {off}, "observed offset");'
-                for off, field, _ in members
-            ]
-            checks.append(f' {check}(sizeof(struct {name}) >= {view["minBytes"]}, "access span");')
-            end = record.next_sibling.end_byte
-            edits.append((end, end, "".join(checks).encode()))
-        if mixed:
-            edits.extend(record_bounds.edits(dest, units[path], profile, original, mixed))
-        if edits:
-            for lo, hi, chunk in sorted(edits, reverse=True):
-                raw = raw[:lo] + chunk + raw[hi:]
-            (dest / path).write_bytes(raw)
+        rec, = matches
+        if rec.parent.type == "template_declaration":
+            # A template argument is a separate layout. It is never safe to
+            # patch its primary template or silently use a different specialization.
+            result.reject(record_bounds.evidence(info, views), "TEMPLATE_LAYOUT_UNPROVEN")
+        elif info["methods"] and info["fields"] or info["bases"] or len(views) > 1:
+            identities[owner, rec.id] = info
+            mixed[owner].append((rec, views))
+        elif views:
+            _simple(result, rec, info, views[0], exact, raw, lang)
+    for owner, entries in mixed.items():
+        result.extend(record_bounds.edits(source, units[owner], profile, original, entries,
+                      identities={rec.id: identities[owner, rec.id] for rec, _ in entries}))
+    for name, edits in result.patches.items():
+        result.patches[name] = sorted(set(edits))
+    return result
+
+
+def forward_unused(folder, assessment, plan, profile):
+    """Drop unproved bodies only when all affected TUs accept a forward declaration."""
+    for issue in assessment.unproven:
+        file = issue["file"]
+        users = [t for t in plan if file == t["source"] or file.startswith("include/")]
+        if not users or any(t["language"] != "c++" for t in users):
+            continue
+        path = folder / file
+        raw = path.read_bytes()
+        matches = [rec for rec in _records(raw, "c++") if record_bounds._qualified(rec) == issue["type"]]
+        if len(matches) != 1:
+            continue
+        rec, = matches
+        if (rec.parent.type == "template_declaration" or not rec.next_sibling or rec.next_sibling.type != ";"
+                or next(source_batches.descendants(rec, "function_definition"), None)):
+            continue
+        body = rec.child_by_field_name("body")
+        start, stop = body.start_byte, body.end_byte
+        path.write_bytes(raw[:start] + b"\n" * raw[start:stop].count(b"\n") + raw[stop:])
+        if not all(clang_frontend.tree(folder, t, profile) for t in users):
+            path.write_bytes(raw)
+            continue
+        reference = f"unrecovered/{file}.records.hpp"
+        dest = folder / reference
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("ab") as saved:
+            saved.write(rec.text + b";\n")
+        issue.update(forwardDeclaration=True, reference=reference)

@@ -25,6 +25,11 @@ class Definition:
     name: str
     symbol: str | None
     instantiate: str | None
+    variants: tuple[str, ...] = ()
+
+    @property
+    def symbols(self):
+        return self.variants or ((self.symbol,) if self.symbol else ())
 
 
 def _instantiation(symbol):
@@ -37,49 +42,6 @@ def _instantiation(symbol):
     match = re.match(r"^([A-Za-z_]\w*(?:::\w+)*<&?[\w:]+>)::\w+\(", text, re.ASCII)
     if match:
         return "template struct " + match[1] + ";"
-
-
-def _arguments(roots, symbols, groups):
-    """Only group unambiguous simple SysV pointer signatures. These are hints."""
-    stack = list(roots)
-    while stack:
-        node = stack.pop()
-        children = node.get("inner", ())
-        stack.extend(children)
-        symbol = symbols.get(node.get("mangledName"))
-        if not symbol or node.get("kind") not in ("FunctionDecl", "CXXMethodDecl"):
-            continue
-        if not any(child.get("kind") == "CompoundStmt" for child in children):
-            continue
-        arg = 0
-        if node["kind"] == "CXXMethodDecl" and node.get("storageClass") != "static":
-            # The Itanium nested name can identify a shared this pointer.
-            prefix, sep, _ = node["mangledName"].partition(f"{len(node['name'])}{node['name']}E")
-            if sep and prefix.startswith("_ZN"):
-                owner = prefix[3:].lstrip("KVR")
-                names = []
-                while part := re.match(r"(\d+)", owner):
-                    length = int(part[1])
-                    name = owner[part.end() : part.end() + length]
-                    if not length or not re.fullmatch(r"[a-zA-Z_]\w*", name, re.ASCII):
-                        break
-                    names.append(name)
-                    owner = owner[part.end() + length :]
-                if names and not owner:
-                    groups[symbol, 0] = "this/" + "::".join(names)
-            arg = 1
-        for param in children:
-            if param.get("kind") != "ParmVarDecl":
-                continue
-            typ = param["type"]["qualType"]
-            record = re.fullmatch(r"(?:const )?(?:struct |class )?([A-Za-z_][\w:]*) [*&]", typ, re.ASCII)
-            if record and record[1] not in ("char", "void", "int", "long", "short", "float", "double"):
-                groups[symbol, arg] = "arg/" + record[1]
-            elif not typ.endswith(("*", "&")) and not re.fullmatch(
-                r"(?:unsigned )?(?:long|int|char|bool|short)", typ
-            ):
-                break
-            arg += 1
 
 
 def _confirmed_bodies(roots, raw, functions, definitions):
@@ -128,12 +90,19 @@ def _confirmed_bodies(roots, raw, functions, definitions):
     return True
 
 
-def index(folder, inputs, profile, units, language):
+def index(folder, inputs, profile, units, language, *, facts=None):
     plan = rebuild.project_units(folder) or [
         dict(source="candidate.c", language=language, addresses=[u["address"] for u in units])
     ]
-    defs, groups = [], {}
+    defs = []
+    groups = {(key, arg): label for key, arg, label in (facts or {}).get("groups", ())}
     sources = {tu["source"]: tu for tu in plan}
+    families = {(f["file"], f["name"]): tuple(f["keys"]) for f in (facts or {}).get("functions", {}).values()
+                if f.get("name") and f.get("keys")}
+    defaulted = defaultdict(set)
+    for f in (facts or {}).get("functions", {}).values():
+        if f.get("defaulted") and f["span"] and f["name"]:
+            defaulted[f["file"], f["span"][0]].add((f["span"][1], f["name"]))
     for name in inputs:
         if not name.endswith((".c", ".cpp", ".h", ".hpp")):
             continue
@@ -161,7 +130,6 @@ def index(folder, inputs, profile, units, language):
                     matching[u["name"]].append(key(u))
             symbols = {n: keys[0] for n, keys in matching.items() if len(keys) == 1}
             roots = clang_frontend.tree(folder, tu, profile)
-            _arguments(roots, symbols, groups)
             # A preprocessor-generated implementation cannot safely be cut
             # from just the macro invocation site.
             stack = list(roots)
@@ -183,19 +151,28 @@ def index(folder, inputs, profile, units, language):
                 by_end = {end: n for n, _, end, _ in definitions}
         for fn in functions:
             body = fn.child_by_field_name("body")
-            if not body or body.type != "compound_statement" or body.end_byte != fn.end_byte:
+            n = source_batches.declarator_name(fn) if lang == "c" else by_end.get(fn.end_byte)
+            if not body and lang == "c++":
+                # Deleted members cannot emit code. Explicitly defaulted members
+                # can emit several ABI variants even without a CompoundStmt.
+                if any(c.type == "delete_method_clause" for c in fn.named_children):
+                    continue
+                matches = [(c, method) for c in fn.named_children if c.type == "default_method_clause"
+                           for end, method in defaulted[name, fn.start_byte]
+                           if c.start_byte < end <= c.end_byte == fn.end_byte]
+                if len(matches) == 1:
+                    body, n = matches[0]
+            if not body or body.type not in ("compound_statement", "default_method_clause") or body.end_byte != fn.end_byte:
                 raise ValueError("无法安全隔离函数体 " + name)
             node = fn
             if fn.parent.type == "template_declaration":
                 node = fn.parent
-            n = source_batches.declarator_name(fn) if lang == "c" else by_end.get(fn.end_byte)
-            # Clang names the complete Itanium variant in the AST. A TU
-            # may only emit its base variant. Audit that actual symbol.
-            if lang == "c++" and n and n.startswith("_ZN") and n not in matching:
-                variants = [n.replace(k + "1E", k + "2E") for k in ("C", "D") if n.count(k + "1E") == 1]
-                if len(variants) == 1 and variants[0] in symbols:
-                    n = variants[0]
-            symbol = symbols.get(n)
+            variants = families.get((name, n), ())
+            symbol = symbols.get(n) or next(iter(variants), None)
+            if body.type == "default_method_clause" and not symbol:
+                # Keep the implicit type semantics (including triviality).
+                # Any unclaimed emitted variant still fails the object audit.
+                continue
             instance = _instantiation(n) if symbol and node != fn else None
             # A constructor initializer or function-try-block can execute code
             # before the body. Do not leave it in a trap stub.
@@ -204,13 +181,13 @@ def index(folder, inputs, profile, units, language):
             )
             defs.append(
                 Definition(
-                    name, node.start_byte, fn.start_byte, lo, body.end_byte, n or "unmapped", symbol, instance
+                    name, node.start_byte, fn.start_byte, lo, body.end_byte, n or "unmapped", symbol, instance, variants
                 )
             )
     return defs, groups
 
 
-def materialize(source, dest, inputs, defs, exact, *, whole=False):
+def materialize(source, dest, inputs, defs, exact, *, whole=False, patches=None, helpers=None):
     by_file = defaultdict(list)
     locations, isolated = {}, []
     for d in defs:
@@ -225,12 +202,24 @@ def materialize(source, dest, inputs, defs, exact, *, whole=False):
         result, rejected = bytearray(), bytearray()
         instantiations = set()
         partial = not whole and any(d.symbol not in exact for d in by_file[name])
-        for d in sorted(by_file[name], key=lambda item: item.start):
-            if d.start < cursor:
-                raise ValueError("函数定义区间重叠")
-            result.extend(raw[cursor : d.start])
+        # All patches, including declaration changes and traps, use immutable
+        # candidate coordinates. Never apply a stale interval to an edited TU.
+        edits = [(d.start, d.end, None, d) for d in by_file[name]]
+        edits.extend((a, b, text, None) for a, b, text in (patches or {}).get(name, ()))
+        for start, end, text, d in sorted(edits, key=lambda e: (e[0], e[1])):
+            if not cursor <= start <= end <= len(raw):
+                raise ValueError("隔离区间重叠或越界 " + name)
+            result.extend(raw[cursor:start])
+            if d is None:
+                result.extend(text)
+                cursor = end
+                continue
             location = dict(file=name, line=result.count(b"\n") + 1)
-            if whole or d.symbol in exact:
+            if (name, d.end) in (helpers or {}):
+                location.update(reference=f"unrecovered/{name}.init.cpp")
+                result.extend(raw[d.start:d.body] + b";")
+                isolated.append(dict(location, key=d.symbol, name=d.name))
+            elif whole or d.symbol in exact:
                 if partial and d.instantiate:
                     result.extend(
                         raw[d.start : d.declaration] + b"__attribute__((used)) " + raw[d.declaration : d.end]
@@ -243,8 +232,8 @@ def materialize(source, dest, inputs, defs, exact, *, whole=False):
                 rejected.extend(b"/* UNRECOVERED - reference only */\n" + raw[d.start : d.end] + b"\n\n")
                 result.extend(raw[d.start : d.body] + TRAP)
                 isolated.append(dict(location, key=d.symbol, name=d.name))
-            if d.symbol:
-                locations[d.symbol] = location
+            for symbol in d.symbols:
+                locations[symbol] = location
             cursor = d.end
         result.extend(raw[cursor:])
         if rejected:

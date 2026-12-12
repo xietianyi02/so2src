@@ -87,7 +87,8 @@ def system_record_guard(log, profile, project):
     return None
 
 
-def tree(folder, tu, profile, *, suffix=None):
+def arguments(folder, tu, profile):
+    """Share the actual include roots, language and ABI flags between Clang frontends."""
     lang = tu.get("language", "c++")
     args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", lang, "-Iinclude"]
     if profile.get("kind") == "host":
@@ -104,13 +105,16 @@ def tree(folder, tu, profile, *, suffix=None):
     flags.extend(profile.get("layout", {}).get("unitFlags", {}).get(tu.get("object"), ()))
     args += [f for f in flags if f.startswith(("-std=", "-D", "-U", "-I", "-mavx", "-msse"))
              or f in ("-fno-exceptions", "-fno-rtti", "-fshort-enums", "-fshort-wchar", "-fPIC", "-fpic", "-fno-PIC", "-fno-pic")]
+    pool = profile.get("layout", {}).get("pool")
+    header = folder / "layout-pool.h"
+    if pool and header.is_file() and not header.is_symlink() and header.read_text() == pool:
+        args.extend(["-include", header.name])
+    return args
+
+
+def tree(folder, tu, profile, *, suffix=None):
     try:
-        # Mirror the generated pre-include used by the target build. The
-        # declaration suffices for indexing and preserves TU byte offsets.
-        pool = profile.get("layout", {}).get("pool")
-        header = folder / "layout-pool.h"
-        if pool and header.is_file() and not header.is_symlink() and header.read_text() == pool:
-            args.extend(["-include", header.name])
+        args = arguments(folder, tu, profile)
         path = tu["source"]
         data = None
         if suffix is not None:
