@@ -1,6 +1,7 @@
 """Local files and process helpers shared by the execution stages."""
 
 import json
+from io import BytesIO
 import os
 import shlex
 import shutil
@@ -9,6 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import toolchains
+from rebuild import diagnostic_start
 
 ROOT = Path(__file__).resolve().parent
 TOOLS = toolchains.default_data() / "tools"
@@ -51,12 +53,16 @@ def execute(argv, cwd, stdin=None, timeout=60, env=None):
             timeout=timeout,
             env=child_env,
         )
-        return dict(
+        log = dict(
             command=shlex.join(argv),
             code=p.returncode,
             stdout=p.stdout,
             stderr=p.stderr[-8000:],
         )
+        if p.returncode and len(p.stderr) > 8000:
+            if text := diagnostic_start(BytesIO(p.stderr.encode())):
+                log["diagnosticStart"] = text
+        return log
     except subprocess.TimeoutExpired:
         return dict(
             command=shlex.join(argv),

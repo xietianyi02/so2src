@@ -71,20 +71,24 @@ def system_record_guard(log, profile, project):
                      log["stderr"][error.end():].split("error:", 1)[0], re.M)
     if not note:
         return None
-    lines = tu["headerText"].splitlines()
-    i = int(note[1]) - 1
-    if not 0 <= i < len(lines) or not re.fullmatch(
-        r"(?:struct|union) __attribute__\(\(packed, aligned\(\d+\)\)\) " + error[2] + r" \{", lines[i]
-    ):
-        return None
-    names = [error[2]]
-    while i and (namespace := re.fullmatch(r"namespace (\w+) \{", lines[i-1])):
-        names.insert(0, namespace[1])
-        i -= 1
-    guard = "SO2SRC_TYPE_" + sha256("::".join(names).encode()).hexdigest()[:24]
-    if names[0] == "std" and lines[i-2:i] == ["#ifndef " + guard, "#define " + guard]:
-        return "-D" + guard
-    return None
+    import source_batches
+    root = source_batches.parse(tu["headerText"], "c++")
+    names = []
+    expected = int(note[1]) - 1
+    for record in source_batches.guarded_records(root):
+        node, scope, macro = record
+        if node.start_point[0] != expected or scope[-1] != error[2] or scope[0] != "std":
+            continue
+        if node.type not in ("struct_specifier", "union_specifier"):
+            continue
+        attrs = [n for n in node.named_children if n.type == "attribute_specifier"]
+        tokens = tuple(source_batches.tokens(attrs[0])) if len(attrs) == 1 else ()
+        if (len(tokens) == 11 and tokens[0:7] == (b"__attribute__", b"(", b"(", b"packed", b",", b"aligned", b"(")
+                and tokens[7].isdigit() and tokens[8:] == (b")", b")", b")")):
+            guard = "SO2SRC_TYPE_" + sha256("::".join(scope).encode()).hexdigest()[:24]
+            if guard == macro:
+                names.append("-D" + guard)
+    return names[0] if len(names) == 1 else None
 
 
 def arguments(folder, tu, profile):
@@ -97,6 +101,8 @@ def arguments(folder, tu, profile):
         args += ["-std=c++14"]
     for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
         args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
+    for root in profile.get("targetIncludeRoots", ()):
+        args += ["-isystem", str(root)]
     if profile.get("kind") == "sysroot":
         args += ["--sysroot=" + profile["sysroot"]]
     flags = list(profile.get("selectedFlags", profile.get("cflags", ())))

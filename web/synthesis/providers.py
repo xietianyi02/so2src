@@ -53,11 +53,25 @@ def _start(provider, model, request, step, retry, payload, timeout, attempts, lo
         inputBytes=len(payload.encode()),
         timeoutSeconds=timeout,
     )
+    graph = {}
+    if request.get("graphVersion"):
+        graph = dict(inputVersion=request["inputVersion"], budget=request.get("budget"),
+                     action=request.get("action", phase), anchors=[
+                         dict(key=a["key"], proofSha256=a["proofSha256"]) for a in request.get("provenIdiomAnchors", ())])
+        graph["anchors"].extend(dict(proofSha256=proof, via="atlas") for proof in request.get("pagedAnchors", ()))
+        entry.update(graph)
     entry["requestId"] = run_metrics.request_id(
         log_path, provider=provider, model=model, phase=phase, file=entry["file"],
         lookupRound=step + 1, attempt=retry + 1, timeoutSeconds=timeout,
-        functions=len(entry["addresses"]),
+        functions=len(entry["addresses"]), **graph,
     )
+    if graph and log_path:
+        work = log_path.parent
+        run_metrics.schedule(work, "request", phase=phase, requestId=entry["requestId"],
+                             revision=request["graphRevision"], lookupRound=step+1, attempt=retry+1,
+                             inputBytes=entry["inputBytes"], file=entry["file"], addresses=entry["addresses"], **graph)
+        if graph["anchors"]:
+            run_metrics.schedule(work, "anchors-used", requestId=entry["requestId"], **graph)
     attempts.append(entry)
     return entry
 

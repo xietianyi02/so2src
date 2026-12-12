@@ -85,6 +85,26 @@ observed behavior, with the same function signature. Do not repeat a rejected ed
 REASONING_EFFORT = "high"
 
 
+def instructions(request):
+    if not request.get("graphVersion"):
+        return INSTRUCTIONS
+    return INSTRUCTIONS.replace("Do not emit function bodies.", """
+The interface may contain only documented project inline implementations requested in
+sharedInlineDefinitions. For sharedInlineDeclarations provide only declarations. A common
+implementation header is supplied later. Keep constructor and destructor declarations bodyless.
+A repair-interface action revises only the shared preamble using the target diagnostics.
+Never invent an object to resolve a decompiler variable.""") + """
+For action shared-inline supply one real inline helper or RAII member definition outside
+its owner. Its instances have no independent ELF entry. Use only the supplied identity.
+Proven Idiom Anchors are read-only excerpts from this ELF, version and target object.
+Use their idioms as evidence only. Each requested definition needs its own object comparison.
+Fold inlineConstraints back into actual sysroot facilities and shared project helpers.
+Use RAII to preserve lifetime, normal exits and exception cleanups. Avoid implementing STL
+internals or copying cleanup blocks. Revisit headers, template arguments and ABI when they differ.
+For any field with a Table suffix, the named Atlas table contains full read-only evidence.
+"""
+
+
 def setting(name, default, minimum):
     try:
         value = int(os.environ.get(name, default))
@@ -157,12 +177,14 @@ def generate(request, lookup=None, *, log_path=None):
     backend = http_session if provider() == "http" else codex_session
     timeout = setting("SO2SRC_CODEX_TIMEOUT", 1200, 1)
     retries = setting("SO2SRC_CODEX_RETRIES", 1, 0)
-    request, lookup = model_context.prepare(request, lookup)
     phase = request.get("phase")
     spec = schema_for(phase)
+    system = instructions(request)
+    overhead = len(system.encode()) + len(model_context.compact_json(spec).encode())
+    request, lookup = model_context.prepare(request, lookup, overhead=overhead)
     field = "definitions" if phase == "definitions" else "source"
     try:
-        with backend(address, model, INSTRUCTIONS, REASONING_EFFORT) as (send, metadata):
+        with backend(address, model, system, REASONING_EFFORT) as (send, metadata):
             history = []
             for step in range(5):
                 if step == 4:
@@ -173,7 +195,16 @@ def generate(request, lookup=None, *, log_path=None):
                                               if step == 4 else "Atlas limit is 1 to 12 records per query.")),
                     ensure_ascii=False, separators=(",", ":"),
                 )
-                data = send(spec, payload, request, step, attempts, timeout, retries, log_path)
+                receipt = request
+                if history and request.get("graphVersion"):
+                    paged = []
+                    for page in history:
+                        name = page["query"]["table"]
+                        if name.startswith("anchor-") and page["result"].get("text"):
+                            paged.append(name.removeprefix("anchor-"))
+                    if paged:
+                        receipt = dict(request, pagedAnchors=sorted(set(paged)))
+                data = send(spec, payload, receipt, step, attempts, timeout, retries, log_path)
                 try:
                     validate(data, spec)
                 except ValueError as exc:

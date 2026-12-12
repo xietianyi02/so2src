@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 import dependency_graph
-from forensics import ir
+from forensics import ir, target_headers
 import function_evidence
 import init_evidence
 import project_layout
@@ -39,6 +39,12 @@ class EvidenceStages:
         work = self.folder(s)
         original = work / "original.so"
         info = inspect(original)
+        graph_mode = dependency_graph.scheduler() == "graph"
+        profile = toolchains.select(info)
+        declarations = {}
+        if graph_mode:
+            profile = target_headers.with_roots(profile, info["translationUnits"])
+            declarations = project_layout.target_layout(info["translationUnits"], original, profile)
         ledger = init_evidence.collect(original, info["units"])
         for tu in info["translationUnits"]:
             for address in tu["addresses"]:
@@ -58,13 +64,13 @@ class EvidenceStages:
                             first=function["events"][run[0]["start"]]["pc"], last=function["events"][run[-1]["end"]-1]["pc"],
                             count=len(run), function=run[0]["function"]))
         write_json(work / "init-evidence.json", ledger)
-        profile = toolchains.select(info)
         if info["dependencies"]:
             linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
             origins = self.store.providers(s["job"])
             debug_inputs = [self.ws.library.paths[origins[n]["lib"]] if n in origins else work/"dependencies"/n
                             for n in linked]
-            project_layout.dependency_types(info["translationUnits"], debug_inputs, original)
+            project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
+                                            profile=profile if graph_mode else None, declarations=declarations)
         roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,
                  *(Path(p) for p in getattr(self.ws, "debug_directories", ()))]
         external = provider_types.collect(original, roots)
@@ -132,26 +138,31 @@ class EvidenceStages:
                         )
                     )
         graph_info = None
-        graph_mode = dependency_graph.scheduler() == "graph"
         if run_metrics.enabled() or graph_mode:
             details = function_evidence.collect(original, info["units"], profile=profile)
+            if graph_mode:
+                project_layout.shared_inline_headers(info["translationUnits"], declarations, details)
+                write_json(work / "index.json", info)
             write_json(work / "function-evidence.json", details)
             notes.extend(details["notes"])
             analysis = ir.collect(original, info, recovered)
             write_json(work / "analysis-evidence.json", analysis)
             notes.extend(analysis["notes"])
-            if graph_mode:
-                facts = dependency_graph.build(original, info, profile=profile, evidence=details,
-                                                analysis=analysis, initialization=ledger, providers=external)
-                dependency_graph.save(work, facts)
-                graph_info = dict(version=facts["version"], sha256=facts["factsSha256"],
-                                  entities=len(facts["entities"]), edges=len(facts["edges"]),
-                                  unresolved=len(facts["unresolved"]), conflicts=len(facts["conflicts"]))
             for u in recovered:
                 if u["address"] in analysis["functions"]:
                     u["typeEvidence"] = analysis["functions"][u["address"]]
                 if u["address"] in details["functions"]:
                     u["callEvidence"] = details["functions"][u["address"]]
+            if graph_mode:
+                facts = dependency_graph.build(original, info, profile=profile, evidence=details,
+                                                analysis=analysis, initialization=ledger, providers=external,
+                                                declarations=declarations, recovered=recovered)
+                write_json(work / "declaration-plan.json", dict(schema=1, originalSha256=info["sha256"],
+                           factsSha256=facts["factsSha256"], units=declarations))
+                dependency_graph.save(work, facts)
+                graph_info = dict(version=facts["version"], sha256=facts["factsSha256"],
+                                  entities=len(facts["entities"]), edges=len(facts["edges"]),
+                                  unresolved=len(facts["unresolved"]), conflicts=len(facts["conflicts"]))
         write_json(work / "evidence.json", recovered)
         payload = dict(
             provider=toolchains.version([KUNA, "--version"]) if kuna else "Capstone",

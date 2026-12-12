@@ -171,9 +171,13 @@ class BuildStages:
                     helper_line = compiler+" "+shlex.join([*helper_flags,"-emit-llvm-bc",helper,"-o",obj+".bc"])+"\n"
                     args.extend(["-mlink-builtin-bitcode",obj+".bc"])
             command = [*args, "-emit-obj" if historical else "-c", src, "-o", obj]
+            if (measurement_phase == "interface" and stage == "object"
+                    and profile["kind"] in ("host", "native", "sysroot")):
+                command.append("-fdiagnostics-parseable-fixits")
             if historical:
                 command.extend(["-dependency-file", str(Path(obj).with_suffix(".d")), "-MT", obj, "-sys-header-deps"])
-            if profile["kind"] in ("native", "sysroot"):
+            if (profile["kind"] in ("native", "sysroot") or
+                    profile["kind"] == "host" and project and metrics_dir and (metrics_dir / "schedule.jsonl").exists()):
                 command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
             compile_lines.append(helper_line + compiler + " " + shlex.join(command))
             preprocess_lines.append(compiler + " " + shlex.join([*(args[:-2] if helper_line else args), "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
@@ -338,8 +342,13 @@ class BuildStages:
         failures = (clang_frontend.SweepFailures() if run_metrics.enabled()
                     and profile["kind"] in ("host", "blink") else None)
 
+        complete = (s.get("scheduler") == "graph" and (out / "units.json").is_file() and
+                    set(read_json(out / "units.json")) == {u.get("key", u["name"]) for u in index["units"]})
+        linked_once = False
+
         def build(folder, flags, *, stage="full"):
-            return self.build_files(
+            nonlocal linked_once
+            logs = self.build_files(
                 folder,
                 index["soname"],
                 opt,
@@ -353,6 +362,11 @@ class BuildStages:
                 stage=stage, project=index.get("translationUnits", []), metrics_dir=out.parent,
                 sweep_failures=failures, measurement_phase="repair" if s.get("turn", 1) > 1 else "definitions",
             )
+            if complete and not linked_once and stage in ("full", "link") and not logs[-1]["code"]:
+                linked_once = True
+                run_metrics.milestone(out.parent, "firstNonPlaceholderLink", turn=s.get("turn", 1),
+                                      flags=flags, sha256=digest(folder / "candidate.so"))
+            return logs
 
         flags = list(profile.get("cflags", []))
         if not profile.get("flagsKnown") and not any(
@@ -364,7 +378,7 @@ class BuildStages:
             configuration = read_json(pinned)
             profile = dict(profile, ldflags=configuration["ldflags"], layout=configuration.get("layout", {}))
             flags = configuration["flags"]
-        if not profile.get("flagsKnown") and not pinned.exists():
+        if not profile.get("flagsKnown") and not pinned.exists() and not s.get("partialGraph"):
             project = index.get("translationUnits", [])
             logs, trials = self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),
                                             flags, build, index["units"], project)
@@ -385,6 +399,11 @@ class BuildStages:
         opt = s.get("opt", "-O2")
         profile = s.get("profile", toolchains.HOST)
         index = read_json(self.folder(s) / "index.json")
+        if s.get("partialGraph"):
+            files = set(s["partialGraph"]["files"])
+            index["translationUnits"] = [u for u in index["translationUnits"] if u["source"] in files]
+            if not index["translationUnits"] or not files == {u["source"] for u in index["translationUnits"]}:
+                raise ValueError("inconsistent graph subset")
         linked = self.dependencies(s, index["dependencies"])
         missing = [n for n in index["dependencies"] if n not in linked]
         if profile["kind"] == "host" and missing:
@@ -436,6 +455,11 @@ class BuildStages:
                 changes.update(halt=True, status="partial", reason=diagnosis["error"])
         if not ok and s["turn"] >= LIMIT:
             changes["status"] = "partial"
+        if not ok and s.get("scheduler") == "graph" and (
+                s.get("partialGraph") or changes.get("diagnosis", {}).get("action") != "resolve-imports"):
+            context = "历史草稿构建失败" if (out.parent / "draft-input.json").is_file() else "逐簇复验后的最终构建失败"
+            changes.update(status="partial", halt=True, reason=context + " · " +
+                           changes.get("diagnosis", {}).get("error", reason))
         return changes, dict(
             commands=logs,
             diagnosis=changes.get("diagnosis"),

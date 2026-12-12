@@ -1,0 +1,293 @@
+{
+  "schema": 1,
+  "mode": "offline-draft-replay",
+  "stage": "M6 P1-B2",
+  "comparedTo": "30deb87",
+  "comparisonSha256": "a26c715e88078bd67158563130c5fceabd93cf0ca907795beb5dcaa516a42cc6",
+  "scheduler": "legacy",
+  "sourceMode": "evidence",
+  "toolFirst": true,
+  "inputsAndSelectedBinariesEqual": true,
+  "demotedKeysAndReasonsEqual": true,
+  "verifiedExternally": true,
+  "cases": [
+    {
+      "input": "shard",
+      "status": "partial",
+      "selectedAttempt": 7,
+      "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+      "archiveSha256": null,
+      "draftSha256": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+      "compiledSha256": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+      "compiledFiles": {
+        "include/tu_00.h": "29af6e34c4c75d7d4d6d5d7488c78a353cbd5a2ebaf1ea9afb2755cf663bf11f",
+        "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+        "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
+      },
+      "helpers": {},
+      "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 26,
+        "total": 33,
+        "manifestSha256": "4751fa58ca8a9cd3ad9d31f9b79d32642fe29a6d206d9a0b3472fb5e0d002358",
+        "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+        "rebuiltSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
+        "matchedInstructions": 3024,
+        "originalInstructions": 3732,
+        "rebuiltInstructions": 4209,
+        "matchedBytes": 13232,
+        "originalBytes": 16672
+      },
+      "project": {
+        "exactObjects": 23,
+        "total": 33,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 14,
+        "verifiedDependencies": 49,
+        "sha256": "2c82ebeecf2e46f94fb0a5c749bbfe00f6a307767aa56646aeabe83e6ff8f74f"
+      },
+      "demotionsByBlocker": {
+        "UNPROVEN_RECORD_LAYOUT": 3
+      },
+      "metrics": {
+        "modelCalls": 0,
+        "W": 0,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "compileTrials": 15,
+        "linkOnlyTrials": 3,
+        "preprocessTrials": 15,
+        "replayTrials": 2,
+        "fallbacks": 1,
+        "interfaceUnfrozen": 0
+      }
+    },
+    {
+      "input": "provider",
+      "status": "partial",
+      "selectedAttempt": 5,
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "archiveSha256": null,
+      "draftSha256": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+      "compiledSha256": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+      "compiledFiles": {
+        "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+        "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
+      },
+      "helpers": {},
+      "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 28,
+        "total": 45,
+        "manifestSha256": "9ed451b599b8eaf06e88da6ca711b601ad3c3c7ddf9dda80598cd3337fc6fb6c",
+        "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+        "rebuiltSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+        "matchedInstructions": 1573,
+        "originalInstructions": 5580,
+        "rebuiltInstructions": 6995,
+        "matchedBytes": 5341,
+        "originalBytes": 24000
+      },
+      "project": {
+        "exactObjects": 19,
+        "total": 45,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 12,
+        "verifiedDependencies": 35,
+        "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
+      },
+      "demotionsByBlocker": {
+        "UNPROVEN_RECORD_LAYOUT": 5,
+        "UNCLAIMED_OBJECT_ALIAS": 2,
+        "OBJECT_REPLAY_MISMATCH": 2
+      },
+      "metrics": {
+        "modelCalls": 0,
+        "W": 0,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "compileTrials": 14,
+        "linkOnlyTrials": 3,
+        "preprocessTrials": 14,
+        "replayTrials": 5,
+        "fallbacks": 4,
+        "interfaceUnfrozen": 0
+      }
+    },
+    {
+      "input": "flash-first-run",
+      "status": "partial",
+      "selectedAttempt": 3,
+      "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "archiveSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
+      "draftSha256": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+      "compiledSha256": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+      "compiledFiles": {
+        "include/tu_00.h": "cd08d751832ccfecb51c92d1a7d0c06cddb2cc427ec4414da5309526a4106654",
+        "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+        "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
+      },
+      "helpers": {},
+      "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 10,
+        "total": 11,
+        "manifestSha256": "d4f49aa7ba48233feb226f1e8dc53aaef36eba0a2e4f301abec21c1131a8fed1",
+        "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+        "rebuiltSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
+        "matchedInstructions": 2768,
+        "originalInstructions": 2793,
+        "rebuiltInstructions": 2790,
+        "matchedBytes": 12667,
+        "originalBytes": 12784
+      },
+      "project": {
+        "exactObjects": 4,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 11,
+        "verifiedDependencies": 44,
+        "sha256": "7721ae0529ea9554a1825907794a44183808828f26f78e043624c632b2f4bf99"
+      },
+      "demotionsByBlocker": {
+        "UNMAPPED_SOURCE": 1,
+        "UNPROVEN_RECORD_LAYOUT": 5
+      },
+      "metrics": {
+        "modelCalls": 0,
+        "W": 0,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "compileTrials": 6,
+        "linkOnlyTrials": 3,
+        "preprocessTrials": 6,
+        "replayTrials": 2,
+        "fallbacks": 2,
+        "interfaceUnfrozen": 0
+      }
+    },
+    {
+      "input": "regression",
+      "status": "partial",
+      "selectedAttempt": 3,
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "archiveSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
+      "draftSha256": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+      "compiledSha256": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+      "compiledFiles": {
+        "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+        "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+        "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
+      },
+      "helpers": {},
+      "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 7,
+        "total": 11,
+        "manifestSha256": "f1ee522e7cb25cb08298f7b1e7c529fe0f3ddc92dedbf82f142a09961cee0195",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
+        "matchedInstructions": 2721,
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4304,
+        "matchedBytes": 12132,
+        "originalBytes": 18224
+      },
+      "project": {
+        "exactObjects": 6,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 11,
+        "verifiedDependencies": 37,
+        "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545"
+      },
+      "demotionsByBlocker": {
+        "OBJECT_REPLAY_MISMATCH": 1
+      },
+      "metrics": {
+        "modelCalls": 0,
+        "W": 0,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "compileTrials": 55,
+        "linkOnlyTrials": 5,
+        "preprocessTrials": 55,
+        "replayTrials": 3,
+        "fallbacks": 1,
+        "interfaceUnfrozen": 0
+      }
+    },
+    {
+      "input": "stripe-followup",
+      "status": "partial",
+      "selectedAttempt": 3,
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "archiveSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
+      "draftSha256": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+      "compiledSha256": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+      "compiledFiles": {
+        "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+        "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+        "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
+      },
+      "helpers": {
+        "bindings_unit_00.cpp": "f0262a95e613007738ecaccc7e7d03f448a260a53fc7517bb6d8b69711185bb4"
+      },
+      "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 8,
+        "total": 11,
+        "manifestSha256": "6113495f69c8ddcb96a6fe8a39402c7e0e382a1c0a6908da4c657039d229eb5d",
+        "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+        "rebuiltSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
+        "matchedInstructions": 2853,
+        "originalInstructions": 4012,
+        "rebuiltInstructions": 4226,
+        "matchedBytes": 12715,
+        "originalBytes": 18224
+      },
+      "project": {
+        "exactObjects": 8,
+        "total": 11,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 11,
+        "verifiedDependencies": 37,
+        "sha256": "3085ee5aeca0f9b5215098f86ca8f820773004cc2da4f1826fa8da7ec331b57c"
+      },
+      "demotionsByBlocker": {},
+      "metrics": {
+        "modelCalls": 0,
+        "W": 0,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "compileTrials": 5,
+        "linkOnlyTrials": 3,
+        "preprocessTrials": 5,
+        "replayTrials": 2,
+        "fallbacks": 0,
+        "interfaceUnfrozen": 0
+      }
+    }
+  ]
+}

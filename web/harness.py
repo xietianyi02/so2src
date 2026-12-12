@@ -103,9 +103,11 @@ def run_case(case, output, workspace, runner, completed_job=None):
         for ledger in ("activity.jsonl", "model-calls.jsonl", "metrics.json", "function-evidence.json",
                        "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json",
                        "provider-types.json", "index.json", "dependency-graph.json", "schedule.jsonl",
-                       "draft-input.json"):
+                       "draft-input.json", "declaration-plan.json", "abi-probes.jsonl", "cluster-ledger.jsonl"):
             if (run/ledger).exists():
                 shutil.copyfile(run/ledger, output/ledger)
+        if (run / "dependency-graph.json").exists() and (run / "evidence.json").is_file():
+            shutil.copyfile(run / "evidence.json", output / "evidence.json")
         if (run / "report.json").exists():
             shutil.copyfile(run / "report.json", output / "report.json")
             turn = json.loads((run / "report.json").read_text()).get("selectedAttempt")

@@ -19,6 +19,14 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def diagnostic_start(stream):
+    """Retain the primary compiler diagnostic without reading an unbounded OCI log."""
+    while line := stream.readline(8192):
+        if b": error:" in line or b": fatal error:" in line:
+            return (line + stream.read(8192 - len(line))).decode(errors="replace")
+    return ""
+
+
 def roots(kind, env, linked=(), profile=None):
     if kind not in ("generic", "native", "sysroot", "oci", "blink"):
         raise ValueError("未知的复建工具链类型")
@@ -231,8 +239,14 @@ def container_build(profile, directory, libraries, linked, *, stage="full", targ
         result = subprocess.run(
             command, stdin=sources, stdout=products, stderr=errors, timeout=180
         )
-        errors.seek(max(0, errors.tell() - 8000))
+        length = errors.tell()
+        errors.seek(max(0, length - 8000))
         stderr = errors.read().decode(errors="replace")
+        primary = {}
+        if result.returncode and length > 8000:
+            errors.seek(0)
+            if text := diagnostic_start(errors):
+                primary["diagnosticStart"] = text
         if not result.returncode:
             products.seek(0)
             with tarfile.open(fileobj=products) as archive:
@@ -247,6 +261,7 @@ def container_build(profile, directory, libraries, linked, *, stage="full", targ
             code=result.returncode,
             stdout="",
             stderr=stderr,
+            **primary,
         )
 
 

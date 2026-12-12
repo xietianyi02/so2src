@@ -68,12 +68,14 @@ def _fields(body):
     return fields
 
 
-def _measure(folder, tu, profile, names):
+def _measure(folder, tu, profile, names, *, alignment=False):
     # Read compiler-evaluated integer constants through the JSON AST. No
     # execution of the input library, the rebuilt TU or compiler plugins.
     expr = []
     for tag, fields in names.items():
         expr.extend((f"__is_standard_layout(::{tag})", f"sizeof(::{tag})"))
+        if alignment:
+            expr.append(f"alignof(::{tag})")
         for field in fields:
             expr.extend((f"__builtin_offsetof(::{tag}, {field})", f"sizeof(::{tag}::{field})"))
     labels = [f"so2src_probe_{i}" for i in range(len(expr))]
@@ -92,8 +94,11 @@ def _measure(folder, tu, profile, names):
             return {}
         values.append(int(item["value"]))
     stream = iter(values)
-    return {tag: (next(stream), next(stream), [(f, next(stream), next(stream)) for f in fields])
-            for tag, fields in names.items()}
+    result = {}
+    for tag, fields in names.items():
+        values = tuple(next(stream) for _ in range(3 if alignment else 2))
+        result[tag] = (*values, [(f, next(stream), next(stream)) for f in fields])
+    return result
 
 
 def _checks(name, expected, measured, minimum):

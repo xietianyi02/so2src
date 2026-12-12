@@ -87,11 +87,24 @@ flowchart TD
 
 ### 库内生成与调度
 
-批内依赖图的节点是共享库，单库执行图的节点是工作阶段。当前库内按翻译单元组织源码，尚未按类型与函数依赖图自底向上调度。[M6 设计](https://github.com/xietianyi02/so2src/issues/5)中的类型节点、递归簇联合求解和共享接口失效重验仍属规划。
+批内依赖图决定先还原哪个库。单库执行图管理取证、生成、验证和发布。[M6 P1](https://github.com/xietianyi02/so2src/issues/5)在单库内部增加了两种生成顺序。`SO2SRC_SCHEDULER=legacy` 是默认模式，保持主线的 TU 顺序。设为 `graph` 时，[执行器](web/executor.py)按原库事实安排首轮共享接口和定义，后续仍走共同的试编、选轮与独立验收。未结束的检查点绑定原调度模式。
 
-1. [翻译单元划分](web/project_layout.py)确定每个源码文件及其函数地址集合。[生成器](web/synthesis/stages.py)依次处理各单元，按其地址清单取出函数。[分批器](web/source_batches.py)沿输入顺序累加反汇编、反编译及调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批共享接口声明。
+#### 两种模式共用的工程
+
+1. [翻译单元划分](web/project_layout.py)确定每个源码文件及其函数地址集合。`legacy` [生成器](web/synthesis/stages.py)依次处理各单元，按其地址清单取出函数。[分批器](web/source_batches.py)沿输入顺序累加反汇编、反编译及调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批共享接口声明。
 2. 生成、试编和修复共用[多文件快照](web/project_layout.py)。路径对应实际编译的 UTF-8 字节，头文件与源文件一起参与版本检查。[函数修复器](web/function_repair.py)用文件路径、SHA-256 和单文件区间定位函数，拒绝过期补丁，按真实 TU 解析 Clang AST。
 3. [代表函数试编](web/leaf_probe.py)按外调数、大小和地址选择最多五个函数，用于筛选编译选项。只有单翻译单元 C 工程尝试裁剪函数体。C++ 和多单元工程使用完整源码。链接布局阶段根据 PLT 调用关系调整定义顺序，只影响发射与绑定。
+
+#### 按事实图生成
+
+[事实图](web/dependency_graph.py)以原库 SHA-256 锁定输入。类型、函数、内联实现、全局对象及初始化、构建输入分开记录。边由提供者指向消费者，携带要求、证据位置、置信度和修订号。不同 CU 的同名类型分别保留，访问下界、未解析调用和虚表候选均保留不确定性。候选对象只追加观测。
+
+1. [生成声明](web/dwarf_header_gen.py)时，按定义位置和命名空间查找目标头文件，补齐可表达的嵌套类型、基类、位域及特殊成员声明。[目标编译器探针](web/synthesis/abi_probe.py)检查布局和可核实的传参、返回约定。临时辅助对象不参与链接或证明。跨 CU 的项目内联仅在声明位置、行表文件校验值、外部链接与编译条件一致时共用一份定义，仍在每个使用方单独取证。
+2. 指针可以只看前向声明，普通调用需要签名。只有未满足的布局、按值 ABI 和真实内联、模板、清理依赖参与 Tarjan 缩点。[就绪队列](web/synthesis/graph_generation.py)优先生成可为多个调用者提供证据的簇，按原 TU 与入口顺序写回，不随请求次序重排发射。
+3. 每簇写回后立即[完整编译对应 TU](web/synthesis/cluster.py)，连同可用的同库对象重新对账。无法唯一发射或解析的引用保持待定。共享偏移或调用约定偏差暂停受影响的使用者，允许一次接口修订。新接口须重新通过探针和对象检查，丢失旧证明则回滚。
+4. [已证样板](web/synthesis/graph_objects.py)只能取自本库当前版本的 `OBJECT_PROVEN` 完整定义。摘录只读，附接口、文件、选项和对象凭据，随输入改变失效。声明、正常退出与异常清理约束随生成和修复请求一起切片。定义到齐后全量编译、链接、复核和隔离复建。缺定义时可单独复验无阻塞的子集，不能计为整库通过。
+
+P1 使用串行定义簇。P2 的统一动作评分、接口协同重修及超长函数子树编辑可从 [就绪与纠错](web/synthesis/graph_generation.py)、[局部试编](web/function_repair.py) 和 [输入版本](web/synthesis/versions.py) 接入。当前不解冻已证函数。
 
 ### 差异如何回到源码
 
@@ -111,7 +124,7 @@ flowchart TD
   D["待修函数与上轮冻结集合"] --> P{"先试初始化、绑定或布局调整"}
   P -->|评分改善且冻结集合完整| NEXT["写入下一轮，回到 compile 和 verify"]
   P -->|未采用| F["筛选有源码范围、证据和预算的函数"]
-  F --> L["按 localCandidate 和预算试通用 AST 变体"]
+  F --> L["按 eligibleOperators 与函数剩余预算逐步试编"]
   L --> M{"有可接受的局部改动？"}
   M -->|有| G["合并各函数改动并复核"]
   M -->|无且允许模型| A["用差异与失败记录请求局部修复"]
@@ -123,7 +136,7 @@ flowchart TD
 ```
 
 - **修复范围。** [诊断](web/verifier/stages.py)从已选源码中挑出对象未匹配、具有可修差异且仍有预算的函数。先试[初始化、ABI 和布局](web/layout_align.py)等跨函数候选。若未采用，再由每库最多 4 个线程并行处理普通函数。在线模式下，普通函数没有可接受改动时还可单独尝试修复静态初始化入口。
-- **变换依据。** [局部搜索](web/local_search.py)根据[基本块与调用差异](web/block_diff.py)决定是否试编。分支提示与翻转、整数扩展、独立声明换序和下标重结合使用编译器语义与源范围。[导入函数不可达约束](web/permuter/copy_paths.py)在翻译单元内核对全部直接调用点，属于跨函数试验。算子必须通过[拼写与位置不变性测试](web/tests/test_value_paths.py)。
+- **变换依据。** [局部搜索](web/local_search.py)根据[基本块与调用差异](web/block_diff.py)决定是否试编。分支提示与翻转、整数扩展、独立声明换序和下标重结合使用编译器语义与源范围。[导入函数不可达约束](web/permuter/copy_paths.py)在翻译单元内核对全部直接调用点，属于跨函数试验。[绑定分析](web/permuter/imports.py)按 Clang 的引用声明和链接身份解析调用。算子必须通过[拼写与位置不变性测试](web/tests/test_value_paths.py)。每次严格改善都重新解析最佳快照继续搜索，每作业每函数共用 `SO2SRC_LOCAL_TRIALS` 预算。
 - **冻结与选轮。** 函数级试编先检查目标文件，目标改善后再链接复核。组合改动可能因内联而使原先通过的函数失配。被拒试验按 `frozenRegressionTrials` 和 `frozenRegressions` 分别累计次数与函数次。[选轮评分](web/function_repair.py)优先考虑整库匹配，再比较已匹配函数覆盖的字节、绑定差异、同址指令等证据。`selectedAttempt` 可能早于最后一轮。
 - **归因与退出。** 标准库差异先查头文件及 sysroot，类布局和内联差异先查共享接口。节顺序、GOT/PLT 和 FDE 差异查[发射与链接布局](web/TOOLCHAINS.md#按实测差异修复调用和布局)。没有待修函数时进入 `repair-layout`。函数预算耗尽、工具优先模式开启且已有对象匹配时，还可尝试一次可执行段锚定。不得用特定函数体模板掩盖上游缺陷。
 
@@ -214,6 +227,12 @@ flowchart TD
         ├── function-evidence.json  调用点、控制流与异常清理证据
         ├── init-evidence.json      静态初始化写入和调用记录
         ├── analysis-evidence.json  字段约束与补充分析
+        ├── dependency-graph.json   graph 模式原库事实、就绪集与候选观测
+        ├── declaration-plan.json   目标头文件和布局的证据位置
+        ├── abi-probes.jsonl        临时 ABI 探针和测量结果
+        ├── cluster-ledger.jsonl    每次接受的 TU 版本、对象摘要与复验
+        ├── schedule.jsonl          就绪、阻断、动作、样板、选轮和撤回
+        ├── draft-input.json        历史草稿及实际试编正文的版本
         ├── dependencies/           暂存的链接输入
         ├── dependency-provenance.json
         ├── activity.jsonl          执行起点、模型请求开始、源码步骤与试验记录
@@ -233,7 +252,7 @@ flowchart TD
 ## 复核与边界
 
 - **从原始 ELF 启动。** [固定评测](web/evals/README.md#执行固定评测)从原库开始生成。已揭晓的输入用于回归，陌生库盲测须另行封存输入，分别统计。
-- **从历史草稿启动。** [四库五份草稿复跑](results/cpp-replay-20261212/README.md)复用历史正文，删除特判后整库通过从 3/4 降至 1/4。两份 Mock 草稿的完整候选分别有 27/33 和 28/45 个对象通过，隔离交付均为零。五次复跑的 `localTrials` 均为零，不能用这组结果推断局部算子的收益。
+- **从历史草稿启动。** [主线五稿](results/cpp-replay-20261212/README.md)整库通过 1/4。[M6 P1 对照](results/m6-p1/README.md)为 0/4。两份原先交付为零的草稿分别恢复 23/33 和 19/45 个正式对象，Flash 与 Stripe 后续稿均有回落。五稿局部试编均为零，算子效果另看真实编译测试。
 - **复建既有工程。** [8 份 M4 包的禁网复验](results/cpp-replay-20261212/archive-replay.json)均通过，说明归档工程仍能复建。此项不执行源码生成和修复，不能计入上述两组通过率。
 - [libpair 离线对照](web/verifier/README.md#复验)演示同一输入在局部试编预算变化时，如何从一个函数通过走到整库通过。
 - [Stripe 续跑](results/issue-2-m4/README.md)中 11 个函数有 9 个对象匹配，但两份可执行映射起址分别为 `0x3fc0` 和 `0x3fb0`。[旧账本](results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json)按映射起址配对，记录 0 / 18,224 字节。[新账本](results/issue-3-m5/stripe-independent.json)分别解码后按虚拟地址归并，确认 43 条指令、108 字节相同。两次整库结论均为 `partial`，对应旧候选的计数不能代替新交付的复验结果。

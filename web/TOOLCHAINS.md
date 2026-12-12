@@ -176,9 +176,25 @@ if command -v llvm-dwarfdump >/dev/null; then llvm-dwarfdump --version; else dwa
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_source_batches.py -k itanium -v
 ```
 
+### 事实图的目标头与 ABI 探针
+
+`SO2SRC_SCHEDULER=graph` 使用[目标头解析](forensics/target_headers.py)。原生 GCC 或宿主 Clang 通过已选驱动的 `-x c++ -E -v -` 等命令取得目标搜索目录，Blink 使用登记的工具链与 sysroot 目录。只在受信目录中核对 DWARF 声明路径、标准库版本和命名空间，记录实现头与公共头的内容摘要。目标编译生成的 `.d` 检查实际包含闭包。仅能在 OCI 镜像内看到的文件没有宿主路径凭据，不能从本机同名文件推断布局。
+
+[目标探针](synthesis/abi_probe.py)在临时目录使用相同的 TU 标志、宏、包含目录和目标驱动。`abi-probes.jsonl` 记录布局、位域读写和小型非平凡对象的传参、返回及生命周期测量。Apple Clang 21 JSON AST 用于定位，独立 CIndex 使用 libclang 18.1.1，SLEIGH 使用 pypcode 4.1.0，位向量等式使用 z3-solver 4.13.3.0。探针不运行目标二进制。[开发指南](DEVELOPMENT.md#从原库证据到骨架)说明测量的适用范围。
+
+在仓库根目录安装依赖，按[安装和验证](#安装和验证)配置交叉编译器、目标头和必要的运行时。
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/tests -v \
+  -k test_dependency_graph -k test_m6_p1_graph -k test_binding_invariance
+```
+
 ## C++ 目标文件与链接布局
 
 Apple Clang 21 的 `-Xclang -ast-dump=json` 把方法的修饰名映射到源码中的函数体。Tree-sitter 使用相同的 UTF-8 字节位置定位完整定义。一个模板定义若对应多个实例，工作流跳过单函数改写。对于把嵌套参数类型简写为前置类型并声明导出别名的草稿，`c++filt` 核对方法及参数，随后编译器使用 DWARF 头中的嵌套声明恢复虚表重定位。
+
+[导入绑定](permuter/imports.py)从 Clang 的调用表达式追溯引用声明和规范函数类型，检查实际 ELF 修饰名、重定位与源码范围。不能唯一绑定的宏、局部遮蔽、变参及可能改变求值副作用的调用不做自动改写。不同限定和括号写法不改变链接建议。
 
 在函数修复前，[function_repair.py](function_repair.py) 会先试验 [layout_align.py](layout_align.py) 根据原库和候选差异提出的初始化、内联成员、TLS 和导入绑定调整。进入布局修复后，还可尝试别名与定义顺序、字符串池、对象顺序及链接参数。候选需要复编并检查已冻结函数，采用后所需的辅助文件随源码包交付。
 

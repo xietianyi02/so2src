@@ -89,7 +89,9 @@ class VerificationStages:
         changes = dict(
             status="matched" if match else "partial", reason=reason, feedback=feedback
         )
-        if not match:
+        if s.get("partialGraph"):
+            changes.update(status="partial", halt=True, reason="部分定义仍被阻断 · " + s["partialGraph"]["reason"])
+        elif not match:
             selected = set(read_json(out / "units.json"))
             source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
             active = [u for u in source_rows if not u.get("object_exact")
@@ -227,6 +229,7 @@ class VerificationStages:
         if not plan:
             return None
         run_metrics.record(work, "fallback", phase="isolation", reason="initializer-only")
+        run_metrics.milestone(work, "initializerOnlyFallback", turn=state.get("turn", 0) + 1)
         turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
         out = self.attempt(state,turn)
         out.mkdir()
@@ -286,6 +289,9 @@ class VerificationStages:
                 report["reason"] = (
                     f"最佳第 {turn} 轮 · {v['instructions']} / {v['originalInstructions']} 条同址同编码，{v['unmatchedOriginal']} 条待匹配"
                 )
+        if s.get("partialGraph"):
+            report["partialGraph"] = s["partialGraph"]
+            report["reason"] += " · 待补定义 " + str(len(s["partialGraph"]["missing"]))
         receipt = work / "dependency-provenance.json"
         if receipt.exists():
             report["dependencyInputs"] = read_json(receipt)
@@ -293,6 +299,11 @@ class VerificationStages:
             if provisional and state == "passed":
                 state = report["status"] = "partial"
                 report["reason"] = "源码复建通过，等待使用批内真实重建依赖复验"
+        if state != "passed" and s.get("scheduler") == "graph":
+            # A complete build may run out of repair budget without ever
+            # producing a compiler error or an explicit generation block.
+            run_metrics.milestone(work, "firstBlocker", turn=s.get("turn", 0), stage="publish",
+                                  reason=report["reason"][:400])
         files = ["report.json"]
         if turn and any(
             (self.attempt(s, turn) / name).exists()
@@ -317,7 +328,7 @@ class VerificationStages:
             # A complete draft can still be useful if isolating it changes codegen
             # or fails entirely. Keep its proofs and inputs out of project.zip.
             if (state == "partial" and (path / "build-manifest.json").is_file()
-                    and not s.get("partialInitialization") and report.get("comparison")
+                    and not s.get("partialInitialization") and not s.get("partialGraph") and report.get("comparison")
                     and any(u.get("object_exact") for u in report["comparison"]["units"])):
                 try:
                     with run_metrics.replay_trial(work, "candidate", len(package.project_units(path)) or 1):

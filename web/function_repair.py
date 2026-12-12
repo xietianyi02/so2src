@@ -564,6 +564,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
             return clang_frontend.tree(Path(temp), tu, built)
 
     spent = run_metrics.local_trials(work)
+    graph_requests = None
     inputs = run_metrics.identity(dict(files=mapping["files"], build=built,
                                        dependencies=linked, project=project))
 
@@ -712,14 +713,20 @@ def _repair_snapshot(runner, state, info, prior, raw):
 
         context["rejectedAttempts"] = [*context["rejectedAttempts"], *failures]
         try:
+            request_profile = dict(profile, language=lang, cflags=config["flags"])
+            if graph_requests is not None:
+                request_profile["graphContext"] = graph_requests.context(name)
+                request_profile["translationUnit"] = dict(file=ref["file"], typeDeclarations=raw[unit["header"]].decode())
             proposal, call = runner.generate_source(
                 work,
                 [evidence[name]],
                 current_body.decode(),
                 context,
-                dict(profile, language=lang, cflags=config["flags"]),
+                request_profile,
                 shared,
             )
+            if graph_requests is not None:
+                graph_requests.confirm()
         except ValueError as exc:
             return (
                 None,
@@ -812,6 +819,9 @@ def _repair_snapshot(runner, state, info, prior, raw):
                 run_metrics.record(work, "workDone")
 
         run_metrics.record(work, "workPlan", scope="repairs", total=len(names))
+        if names and not offline and state.get("scheduler") == "graph":
+            from synthesis.graph_requests import RepairRequests
+            graph_requests = RepairRequests(work, prior, state["turn"], profile, units, mapping, raw, frozen)
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(names)))) as pool:
             futures = {name: pool.submit(tracked_repair, name) for name in names}
             for name, future in futures.items():
@@ -827,6 +837,9 @@ def _repair_snapshot(runner, state, info, prior, raw):
                 calls[name] = call
                 if best:
                     accepted[name] = best
+        if graph_requests is not None:
+            graph_requests.confirm()
+            graph_requests.anchors.invalidate("repair-window-closed")
         if offline and not accepted:
             return dict(status="partial", halt=True, reason="已用尽离线源码证据"), dict(calls=calls, rejectedAttempts=history)
         if unavailable and len(unavailable) == len(names) and not startup:
@@ -925,6 +938,9 @@ def _repair_snapshot(runner, state, info, prior, raw):
         layoutTrials=tried_layout,
     )
     write_json(out / "repair.json", record)
+    run_metrics.schedule(work, "repair-selected", turn=turn, priorVersion=inputs,
+                         accepted=record["acceptedHypotheses"], frozen=sorted(frozen),
+                         files=mapped["files"], configuration=run_metrics.identity(options))
     diff = project_layout.diff(raw, source, turn)
     changes = dict(
         turn=turn,

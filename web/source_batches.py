@@ -145,6 +145,33 @@ def tokens(node):
             yield from tokens(child)
 
 
+def guarded_records(root):
+    """Locations of full generated definitions under their own preprocessor guards."""
+    pending = [(root, (), None)]
+    while pending:
+        node, scope, guard = pending.pop()
+        if node.type == "preproc_ifdef":
+            macro = node.child_by_field_name("name")
+            if not macro or not any(c.type == "#ifndef" for c in node.children):
+                continue
+            guard = macro.text.decode()
+            if not any(c.type == "preproc_def" and c.child_by_field_name("name")
+                       and c.child_by_field_name("name").text == macro.text for c in node.named_children):
+                continue
+        if node.type == "namespace_definition":
+            name = node.child_by_field_name("name")
+            if not name:
+                continue
+            scope = (*scope, name.text.decode())
+        if node.type in ("struct_specifier", "union_specifier", "class_specifier", "enum_specifier"):
+            name = node.child_by_field_name("name")
+            if name and node.child_by_field_name("body"):
+                yield node, (*scope, name.text.decode()), guard
+            continue
+        if node.type in ("translation_unit", "namespace_definition", "preproc_ifdef", "declaration_list"):
+            pending.extend((child, scope, guard) for child in reversed(node.named_children))
+
+
 def shared_declarations(source, language, symbols):
     tree = parse(source, language)
     if next(descendants(tree, "function_definition"), None) is not None:
@@ -241,14 +268,83 @@ def partition(units):
     return groups
 
 
-def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=None):
-    import model_agent
-    language = context["toolchain"].get("language", "c")
-    catalog = [
+def catalog_for(groups):
+    return [
         dict(name=u["name"], address=u["address"], hidden=u.get("hidden", False), local=u.get("local", False),
              signature=u["code"].partition("{")[0][:500], entry=u["asm"].splitlines()[:6])
         for group in groups for u in group
     ]
+
+
+def request_batch(request, validate, *, checkpoint_dir, generate, lookup, calls):
+    import model_agent
+    # Scope to this immutable job. Include the full, unsliced evidence and
+    # accepted interface so a changed header cannot reuse incompatible bodies.
+    if checkpoint_dir:
+        versioned = all(request.get(k) for k in ("graphVersion", "inputVersion", "originalSha256"))
+        # Replaying the same frontier after a worker restart appends fresh
+        # observations. Their sequence number does not change proposal inputs.
+        # Never cache an object verdict: revalidate, recompile and re-probe.
+        content = request
+        if versioned:
+            content = {k: v for k, v in request.items() if k != "graphRevision"}
+        identity = (model_agent.provider(), model_agent.configuration(), model_agent.REASONING_EFFORT,
+                    model_agent.instructions(request), content)
+        key = sha256(json.dumps(identity, ensure_ascii=False, sort_keys=versioned).encode()).hexdigest()
+        checkpoint = checkpoint_dir / (key + ".json")
+        if checkpoint.is_file():
+            try:
+                saved = json.loads(checkpoint.read_text())
+                if versioned and saved.get("proposalSha256") != run_metrics.identity([key, saved["answer"]]):
+                    raise ValueError("stale generation checkpoint")
+                result = validate(saved["answer"])
+                call = dict(saved["call"], checkpointHit=True)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                pass  # Rebuild corrupt or no longer valid entries.
+            else:
+                calls.append(call)
+                return result
+    for attempt in range(2):
+        answer, call = generate(request, lookup)
+        calls.append(call)
+        try:
+            result = validate(answer)
+        except ValueError as exc:
+            if attempt:
+                raise
+            request = dict(request, validationError=str(exc), previous=answer)
+            continue
+        if checkpoint_dir:
+            checkpoint_dir.mkdir(exist_ok=True)
+            temp = checkpoint.with_suffix(".new")
+            saved = dict(answer=answer, call=call)
+            if versioned:
+                saved["proposalSha256"] = run_metrics.identity([key, answer])
+            temp.write_text(json.dumps(saved, ensure_ascii=False))
+            temp.replace(checkpoint)
+        return result
+
+
+def accept_bodies(answer, names, implicit, language, shared, check_source):
+    if not isinstance(answer, list):
+        raise ValueError("函数批次必须按 ELF 符号分别返回定义")
+    batch = {}
+    for row in answer:
+        name = row["symbol"]
+        if name not in names or name in batch:
+            raise ValueError("未知或重复的批次符号：" + name)
+        if name in implicit and row["source"].strip() == "/* compiler-emitted */":
+            batch[name] = None
+        else:
+            batch[name] = definition(check_source(row["source"], language=language), name, language, shared)
+    if batch.keys() != names:
+        raise ValueError("本批缺少函数：" + ", ".join(sorted(names - batch.keys())))
+    return batch
+
+
+def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=None):
+    language = context["toolchain"].get("language", "c")
+    catalog = catalog_for(groups)
     def progress(completed):
         if checkpoint_dir:
             run_metrics.record(checkpoint_dir.parent, "sourceProgress", completed=completed,
@@ -260,40 +356,10 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
     implicit = special_members(symbols) if language == "c++" else set()
     # Feed validation errors back to the same stage. Keep accepted batches intact.
     calls = []
+
     def ask(request, validate):
-        # Scope to this immutable job. Include the full, unsliced evidence and
-        # accepted interface so a changed header cannot reuse incompatible bodies.
-        if checkpoint_dir:
-            identity = (model_agent.provider(), model_agent.configuration(), model_agent.REASONING_EFFORT,
-                        model_agent.INSTRUCTIONS, request)
-            key = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()
-            checkpoint = checkpoint_dir / (key + ".json")
-            if checkpoint.is_file():
-                try:
-                    saved = json.loads(checkpoint.read_text())
-                    result = validate(saved["answer"])
-                    call = dict(saved["call"], checkpointHit=True)
-                except (ValueError, TypeError, KeyError, AttributeError):
-                    pass  # Rebuild corrupt or no longer valid entries.
-                else:
-                    calls.append(call)
-                    return result
-        for attempt in range(2):
-            answer, call = generate(request, lookup)
-            calls.append(call)
-            try:
-                result = validate(answer)
-            except ValueError as exc:
-                if attempt:
-                    raise
-                request = dict(request, validationError=str(exc), previous=answer)
-                continue
-            if checkpoint_dir:
-                checkpoint_dir.mkdir(exist_ok=True)
-                temp = checkpoint.with_suffix(".new")
-                temp.write_text(json.dumps(dict(answer=answer, call=call), ensure_ascii=False))
-                temp.replace(checkpoint)
-            return result
+        return request_batch(request, validate, checkpoint_dir=checkpoint_dir, generate=generate,
+                             lookup=lookup, calls=calls)
 
     def accept_header(answer):
         header = check_source(answer, declarations=True, language=language)
@@ -310,25 +376,13 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
                     ("globalInitializers", "initializationLedger", "staticDefinitionHeaders")}
     for batch_index, group in enumerate(groups):
         names = {u["name"] for u in group}
-        def accept_bodies(answer):
-            if not isinstance(answer, list):
-                raise ValueError("函数批次必须按 ELF 符号分别返回定义")
-            batch = {}
-            for row in answer:
-                name = row["symbol"]
-                if name not in names or name in batch:
-                    raise ValueError("未知或重复的批次符号：" + name)
-                if name in implicit and row["source"].strip() == "/* compiler-emitted */":
-                    batch[name] = None
-                else:
-                    batch[name] = definition(check_source(row["source"], language=language), name, language, shared)
-            if batch.keys() != names:
-                raise ValueError("本批缺少函数：" + ", ".join(sorted(names - batch.keys())))
-            return batch
+
+        def validate(answer):
+            return accept_bodies(answer, names, implicit, language, shared, check_source)
 
         definitions.update(ask(dict(body_context, phase="definitions", interface=header, functions=group,
                                     compilerEmittable=sorted(implicit & names)),
-                               accept_bodies))
+                               validate))
         progress(batch_index + 2)
     parts = [header.rstrip()]
     offset = len(parts[0].encode())

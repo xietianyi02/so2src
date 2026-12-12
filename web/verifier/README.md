@@ -8,6 +8,15 @@
 
 [交付目录](#交付目录) · [如何读结果](#如何读结果) · [内存访问边界](#内存访问边界) · [离线示例](#复验) · [接入工作台](#接入工作台) · [重放 Stripe](#从历史归档生成交付目录)
 
+## 从逐簇对账到交付
+
+`SO2SRC_SCHEDULER=legacy` 和 `graph` 共用发布器和完全相同的独立验收路径。[逐簇账本](../synthesis/graph_objects.py)的 `OBJECT_PROVEN` 只属于当时的输入和目标文件。接口、定义、包含、编译参数或依赖一变，就需要重新核对。`schedule.jsonl` 中的样板、`abi-probes.jsonl` 中的临时函数与布局检查，以及搜索中的 `frozen` 集合，均不能直接产生交付证明。
+
+- 定义齐备时先复编、重链并全量对账。未通过整库验收的完整候选可另行发布 `candidate.zip`，按 `CANDIDATE_OBJECT` 计数。
+- `report.json.partialGraph` 标出缺失定义。仅复验与阻塞闭包无关的部分，不能发完整候选包。仅初始化回退同样单列。类型头单独测量不产生实现。
+- [隔离器](delivery.py)独立重建消费关系，按规范声明、成员访问、内联、对象存储和实际重定位证据收缩待验集合。每轮复编从原候选重新构造输入，在空目录禁网复验。[独立审计](../verify_boundaries.py)拒绝未申报的可执行实现，包括别名、私有辅助函数和残余的非陷阱初始化。正式工程的 `EXACT_OBJECT` 只取最后一次独立证明。
+- 追溯差额时，对照 `boundaries.json` 中的 `candidateObjects`、`demotions`、`isolationRounds` 与 `exact`。`schedule.jsonl` 追加相应撤回事件供调度分析。包外验证不读取调度建议来决定是否放行。真实五稿及撤回路径见 [M6 P1 对照](../../results/m6-p1/README.md)。
+
 ## 整库复验
 
 对标为 `wholeLibrary=true` 的工程，[verify_boundaries.py](../verify_boundaries.py)在禁网环境重编后重新核对原库的可执行映射、指令边界及实际编码、动态接口、装载数据和重定位目标。对象复验另行统计。读取只读数组时会检查整个具名对象，包含内嵌零字节之后的内容。对 RELRO 中整条向量的读取，还需逐个确认内嵌指针的重定位目标。原始 ELF 文件的调试信息、节表与符号排列仍可能不同。
@@ -123,6 +132,8 @@ web/.venv/bin/python -I web/verify_candidate.py "$original" "$dest/candidate"
 
 部分交付中的混合成员记录需要[布局互证](record_bounds.py)。先核对限定类型名和字段，再用编译器测量标准布局、大小、成员偏移与宽度，对照原库 DWARF 的成员区间和指令访问下限。声明识别失败、缺少完整 DWARF、探针失败与布局冲突分别记录。[独立使用闭包](consumers.py)按 TU 与 Clang USR 标识类型，追踪按值包含、基类、参数与返回值、成员访问、大小和对齐、模板实参及内联调用。未证类型只阻断实际消费者。指针步进需要所指对象的步长，读取指针数组元素只用到指针大小。仅透传指针或引用的函数继续复验。可以安全移除的未证定义改为前向声明。每轮都从原始候选重新生成全部隔离文件。出现无法归属的未声明实现、清单不可信或已经没有可验证函数时，只发布参考材料。
 
+[嵌套布局](nested.py)独立核对普通 C++ 记录及其按值嵌套的子对象。用限定声明身份、同一 CU 的完整 DWARF、Clang 常量探针和最终编译器断言逐级检查大小、对齐、成员偏移、宽度与标量编码。只在外层声明后追加断言，保留内部定义。缺失子对象、出现矛盾或没有适用的标准布局证明时，按消费关系撤回。
+
 [布局检查](layouts.py)扫描所有已索引原函数的原始指令，包括未还原函数。DWARF 可定位的普通字段保留大小和偏移断言。没有调试信息时，根据 x86-64 SysV 参数寄存器跟踪直接访问及固定偏移，按可关联的参数类型或方法的 `this` 合并访问范围。简单标量结构只保留有已证访问支持的偏移与宽度，盲区改为不透明字节。生成的 `include/so2src_boundaries.h` 另列各访问范围、未知间隙和未还原函数访问的区间，并用编译期断言检查偏移。**观察到的最大访问末端只是大小下限**，字段名称、动态索引、无法追溯的别名以及完整类型大小不据此认证。无法归属的访问地址和未完整解码的范围记在 `memory.unknown`。位域和非标准布局等无法合法使用 `offsetof` 的成员不会获得该项证明。
 
 例如，下面的实验关闭局部搜索后，`sum_pair` 未能还原。原库中该函数访问了 `Pair` 的 `[0, 4)` 和 `[4, 8)` 两段。`memory.views[].spans` 记录这些区间及涉及的未还原函数，`minBytes=8` 给出已观察到的大小下限。`so2src_boundaries.h` 用两段不透明字节和偏移断言表示该访问范围。
@@ -138,7 +149,7 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/
 
 从仓库根目录按[工作台安装说明](../README.md#安装与部署)安装 Python 3.12 与 `web/requirements.txt`。实测使用 pyelftools 0.32 读 ELF，Capstone 5.0.7 和 iced-x86 1.21.0 解码，Tree-sitter 0.25.2、tree-sitter-c 0.24.2、tree-sitter-cpp 0.23.4 和 Apple Clang 21.0.0 JSON AST 定位定义。`libclang==18.1.1` 的 Python CIndex 绑定在独立进程中重建规范声明、源范围、类型和 Itanium 变体，使用与 JSON AST 相同的语言、宏和目标头文件参数。识别动态对象时启用 `-Wglobal-constructors` 和 `-Wexit-time-destructors`。实际 ABI 与对象字节由清单所锁定的目标工具链复验。源码高亮复用 Tree-sitter。示例库使用 Zig 0.14.1 内的 LLD 19.1.7。可选的 GNU c++filt 2.45 用于保留简单 C++ 模板实例，macOS 可通过 `brew install messense/macos-cross-toolchains/x86_64-unknown-linux-gnu` 安装。不能保留的实例会在复验时撤回。归档 Stripe 依赖 [Blink 与 Clang 10.0.0 工具链](../TOOLCHAINS.md)和匹配的 sysroot。
 
-下面的两次运行都使用仓库里的 `libpair.so` 和本地 Kuna，不调用生成模型。第一次关闭局部搜索，预期 `harness.py` 返回 1。第二次允许每轮每个函数试编 4 个本地变体。每次运行后都用仓库当前的验证器在空目录禁网复建。
+下面的两次运行都使用仓库里的 `libpair.so` 和本地 Kuna，不调用生成模型。第一次关闭局部搜索，预期 `harness.py` 返回 1。第二次允许每个函数在整个作业中试编最多 4 个本地变体。每次运行后都用仓库当前的验证器在空目录禁网复建。
 
 ```sh
 out=$(mktemp -d)
@@ -160,7 +171,7 @@ web/.venv/bin/python -I web/verify_boundaries.py "$original" "$project"
 | --- | --- | ---: | ---: | ---: |
 | 关闭局部搜索 | `candidate.zip` 完整候选 | 1 / 2 | 23 / 25 | 59 / 64 |
 | 关闭局部搜索 | `project.zip` 隔离工程 | 1 / 2 | 22 / 25 | 58 / 64 |
-| 每轮最多 4 次局部试编 | `project.zip` 整库交付 | 2 / 2 | 25 / 25 | 64 / 64 |
+| 每函数共用 4 次局部试编预算 | `project.zip` 整库交付 | 2 / 2 | 25 / 25 | 64 / 64 |
 
 2026-12-13 在本机重测。关闭搜索时，`shifted_sum` 通过对象复验，`sum_pair` 在隔离工程中被替换为占位函数。启用搜索后实际试编并采用 1 个本地变体，整库通过。两次均未调用模型。
 

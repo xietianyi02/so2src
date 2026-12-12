@@ -8,9 +8,10 @@ import source_batches
 
 
 def build_failure(logs, source, language, dependencies):
+    window = logs[-1].get("diagnosticStart") or logs[-1]["stderr"]
     error = next(
-        (line.strip() for line in logs[-1]["stderr"].splitlines() if "error:" in line),
-        logs[-1]["stderr"].strip()[:500],
+        (line.strip() for line in window.splitlines() if "error:" in line),
+        window.strip()[:500],
     )
     if "undefined symbol" in logs[-1]["stderr"]:
         return dict(
@@ -89,3 +90,56 @@ def function_span(run, path, language, name, profile=None):
                     )
         nodes.extend(children)
     return None
+
+
+def include_fixes(log, file, language):
+    """Read only target compiler fix-its inserting a system include in the active TU."""
+    from source_safety import safe_source
+    fixes = set()
+    pattern = re.compile(r'^fix-it:(".*?"):\{(\d+:\d+)-(\d+:\d+)\}:(".*")$')
+    for line in (log.get("diagnosticStart") or log.get("stderr", "")).splitlines():
+        match = pattern.match(line)
+        if not match or match[2] != match[3]:
+            continue
+        try:
+            if json.loads(match[1]) != file:
+                continue
+            text = safe_source(json.loads(match[4]), language=language, declarations=True)
+            root = source_batches.parse(text, language)
+            node, = root.named_children
+            if node.type == "preproc_include" and not node.has_error:
+                path = node.child_by_field_name("path")
+                if path and path.type == "system_lib_string":
+                    fixes.add(path.text[1:-1].decode())
+        except (ValueError, TypeError):
+            continue
+    return sorted(fixes)
+
+
+def compiler_diagnostics(log, affected, *, imports=(), globals_=()):
+    """Group Clang/GCC diagnostics with declaration locations. Never propose a synthetic global."""
+    pattern = re.compile(r"^(.+?):(\d+):(?:(\d+):)?\s*(fatal error|error|note|warning):\s*(.+)$")
+    groups = []
+    for line in (log.get("diagnosticStart") or log.get("stderr", "")).splitlines():
+        match = pattern.match(line)
+        if not match:
+            continue
+        path, line_no, column, level, text = match.groups()
+        item = dict(file=path, line=int(line_no), column=int(column or 0), message=text[:500])
+        if level == "note" and groups:
+            groups[-1]["related"].append(item)
+        elif level in ("error", "fatal error"):
+            reason = "compile-error"
+            if any(k in text for k in ("undeclared", "was not declared", "not declared in",
+                                       "has not been declared", "implicit declaration of function")):
+                symbols = {s for _, s in re.findall(r"(['‘])([^'’]+)['’]", text)}
+                reason = ("missing-import" if symbols.intersection(imports) else
+                          "missing-data-definition" if symbols.intersection(globals_) else "unresolved-identifier")
+            elif any(k in text for k in ("conflicting types", "redefinition", "does not match",
+                                         "ambiguating", "overload", "previous declaration", "conflicts with")):
+                reason = "declaration-conflict"
+            elif "static assertion" in text or "static_assert failed" in text:
+                reason = "layout-assertion"
+            groups.append(dict(item, reason=reason, related=[]))
+    return dict(primary=groups[0] if groups else dict(message=log.get("stderr", "")[-800:], reason="build-failure"),
+                additional=groups[1:8], affected=sorted(affected))

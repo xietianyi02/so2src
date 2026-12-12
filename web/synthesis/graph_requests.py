@@ -1,0 +1,200 @@
+"""Versioned graph requests, using the ordinary provider, Atlas and validation path."""
+from functools import partial
+from pathlib import PurePosixPath
+
+import model_agent
+import model_context
+import project_layout
+import run_metrics
+import source_batches
+from source_safety import safe_source
+from synthesis import declarations
+
+
+class Requests:
+    def __init__(self, compiler, units):
+        self.compiler = compiler
+        self.work, self.graph = compiler.work, compiler.graph
+        self.units = {u.get("key", u["name"]): u for u in units}
+        self.calls = []
+        self.policy = project_layout.source_policy(compiler.plan)
+        self.reserved = {p for unit in compiler.manifest.values() for p in unit.get("sharedInlines", {}).values()}
+
+    def check(self, source, *, language, declarations=False):
+        text = safe_source(source, language=language, declarations=declarations, **self.policy)
+        if self.reserved:
+            # Only Snapshot.bind_inline may introduce the dependency. In
+            # particular the skeleton cannot pre-include a future body.
+            names = {PurePosixPath(p).name for p in self.reserved}
+            for node in source_batches.descendants(source_batches.parse(text, language), "preproc_include"):
+                name = node.child_by_field_name("path").text.decode()[1:-1]
+                if PurePosixPath(name).name in names:
+                    raise ValueError("premature inline implementation include")
+        return text
+
+    def _context(self, snapshot, file, keys, previous, feedback, *, anchors=()):
+        tu = self.compiler.tus[file]
+        units = [self.units[k] for k in keys if k in self.units]
+        omit = {t["header"] for t in self.compiler.plan} | self.reserved
+        dependencies = "".join(text.decode() for path, text in project_layout.headers(self.compiler.plan).items()
+                               if path not in omit)
+        dependencies += "".join(snapshot.shared[path].decode() for path in snapshot.inline_headers.get(file, ()))
+        translation = dict(file=file, typeDeclarations=tu["headerText"] + dependencies,
+                           otherFunctions=[dict(name=v["name"], signature=v["code"].partition("{")[0][:300])
+                                           for k, v in self.units.items() if k not in self.compiler.ordered[file]
+                                           and not v.get("local")])
+        profile = dict(self.compiler.profile, language=tu["language"], cflags=self.compiler.flags,
+                       translationUnit=translation)
+        context, lookup, _ = self.compiler.runner.generation_context(self.work, units, previous, feedback, profile)
+        context.update(model_context.graph_slice(self.graph, keys, input_version=snapshot.version(self.compiler.config),
+                                                 anchors=anchors))
+        return context, lookup
+
+    def _ask(self, snapshot, request, lookup, validate):
+        version = request["inputVersion"]
+        revision = request["graphRevision"]
+        def confirm():
+            try:
+                self.compiler.inputs.check(snapshot.included)
+                if snapshot.version(self.compiler.config) != version or self.graph["revision"] != revision:
+                    raise ValueError("stale request version")
+            except (OSError, ValueError) as exc:
+                run_metrics.schedule(self.work, "stale-response", inputVersion=version, revision=revision,
+                                     reason=str(exc)[:400])
+                raise ValueError("stale request version") from exc
+
+        def generate(context, read):
+            confirm()
+            result = model_agent.generate(context, read, log_path=self.work / "model-calls.jsonl")
+            confirm()  # Reject before the answer can become a checkpoint.
+            return result
+
+        confirm()
+        answer = source_batches.request_batch(request, validate, generate=generate, lookup=lookup,
+                        calls=self.calls, checkpoint_dir=self.work / "source-checkpoints")
+        confirm()
+        if self.calls[-1].get("checkpointHit"):
+            run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
+        return answer
+
+    def interface(self, snapshot, file, *, previous="", feedback=None):
+        keys = self.compiler.ordered[file]
+        language = self.compiler.tus[file]["language"]
+        context, lookup = self._context(snapshot, file, keys, previous, feedback or "")
+        units = [self.units[k] for k in keys if k in self.units]
+        initializers = [u for u in units if source_batches.compiler_init(u["name"])]
+        ordinary = [u for u in units if not source_batches.compiler_init(u["name"])]
+        inline = declarations.inline_owners(self.graph, keys)
+        reserved = self.compiler.manifest.get(file, {}).get("sharedInlines", {})
+        context["sharedInlineDefinitions"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
+                                             for n in inline if n["role"] not in ("constructor", "destructor")
+                                             and n["id"] not in reserved]
+        if reserved:
+            context["sharedInlineDeclarations"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
+                                                   for n in inline if n["id"] in reserved]
+        if initializers:
+            context["globalInitializers"] = initializers
+
+        def validate(answer):
+            header = self.check(answer, declarations=True, language=language)
+            if not initializers and not context["sharedInlineDefinitions"]:
+                source_batches.shared_declarations(header, language, [u["name"] for u in ordinary])
+            return header
+
+        context.update(phase="interface", action="repair-interface" if feedback else "interface",
+                       functions=source_batches.catalog_for([ordinary]))
+        return self._ask(snapshot, context, lookup, validate)
+
+    def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None):
+        language = self.compiler.tus[file]["language"]
+        context, lookup = self._context(snapshot, file, keys, "", feedback or "", anchors=anchors)
+        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders"):
+            context.pop(key, None)
+        if inline:
+            rows = [dict(name=inline["linkage"] or inline["qualified"], qualified=inline["qualified"],
+                         inlineId=inline["id"], role=inline["role"], asm="", code="")]
+        else:
+            rows = [self.units[key] for key in keys]
+        symbols = {u["name"] for u in rows}
+        required = symbols | {r["symbol"] for r in context["callSites"]}
+        raw = snapshot.files[file]
+        interface = declarations.slice_interface(snapshot.indices[file], raw, snapshot.ends[file], required, language)
+        full = snapshot.interfaces[file]
+        if interface != full:
+            context["fullInterface"] = full
+        shared = {tuple(source_batches.tokens(n)) for n in source_batches.parse(full, language).named_children}
+        implicit = source_batches.special_members(symbols) if language == "c++" and not inline else set()
+        batch = rows if inline else [u for group in source_batches.partition(rows) for u in group]
+        context.update(phase="definitions", action="shared-inline" if inline else "definitions",
+                       interface=interface, compilerEmittable=sorted(implicit), functions=batch)
+        validate = partial(source_batches.accept_bodies, names=symbols, implicit=implicit, language=language,
+                           shared=shared, check_source=self.check)
+        bodies = self._ask(snapshot, context, lookup, validate)
+        if inline:
+            return bodies[rows[0]["name"]]
+        return {k: bodies[self.units[k]["name"]] for k in keys}
+
+    def summary(self):
+        hits = sum(bool(c.get("checkpointHit")) for c in self.calls)
+        return dict(modelCalls=len(self.calls) - hits, checkpointHits=hits, accepted=True,
+                    model=self.calls[0]["model"] if self.calls else None,
+                    requests=[r for c in self.calls if not c.get("checkpointHit") for r in c.get("requests", ())])
+
+
+class RepairRequests:
+    """Derive repair examples from the last complete measured build, never a historical draft."""
+
+    def __init__(self, work, prior, turn, profile, units, mapping, source, frozen):
+        import dependency_graph
+        from synthesis import graph_objects, versions
+
+        self.work, self.prior, self.turn = work, prior, turn
+        self.graph = dependency_graph.read(work)
+        self.inputs = versions.Inputs(work, self.graph, profile)
+        self.source, self.mapping = source, mapping
+        self.anchors = graph_objects.Anchors(work, self.graph)
+        receipt = versions.compiled(work, prior)
+        self.version = run_metrics.identity(receipt)
+        latest = next((v for v in reversed(self.graph["observations"])
+                       if v["kind"] == "linked" and v["turn"] == turn), None)
+        if (not latest or latest["inputVersion"] != self.version or receipt["files"] != mapping["files"]
+                or project_layout.versions(source) != receipt["files"]):
+            raise ValueError("stale compiled inputs for graph repair")
+        if frozen and not (work / "draft-input.json").exists():
+            from function_repair import fragment
+
+            # Re-probe all keys with full sibling resolution. A previous proof
+            # or just the newly selected cluster is insufficient.
+            checks, _ = graph_objects.audit(work / "original.so", prior, self.graph, units,
+                                            receipt["selected"], {})
+            eligible = {k: v for k, v in checks.items() if k in frozen and k in mapping["interfaces"]}
+            interfaces = {}
+            for key, result in eligible.items():
+                file = result["file"]
+                ref = mapping["interfaces"][key]
+                if ref["file"] != file:
+                    raise ValueError("interface and definition belong to different files")
+                interfaces[file] = run_metrics.identity(dict(preamble=fragment(source, ref).decode(),
+                                                      inputs=receipt["headers"][file], files=receipt["files"]))
+            self.anchors.refresh(self.version, eligible, mapping["functions"], source, interfaces,
+                                 receipt["configuration"], receipt["objects"])
+            run_metrics.schedule(work, "repair-recheck", turn=turn, inputVersion=self.version,
+                                 eligible=sorted(self.anchors.items), frozen=sorted(frozen))
+
+    def confirm(self):
+        from synthesis import versions
+        try:
+            self.inputs.check({})
+            if run_metrics.identity(versions.compiled(self.work, self.prior)) != self.version:
+                raise ValueError("obsolete repair response")
+        except (ValueError, OSError) as exc:
+            run_metrics.schedule(self.work, "stale-response", turn=self.turn, reason=str(exc)[:400],
+                                 inputVersion=self.version)
+            raise ValueError("stale repair version") from exc
+
+    def context(self, key):
+        self.confirm()
+        ref = self.mapping["functions"][key]
+        anchors = self.anchors.select([key], self.source, self.version)
+        facts = model_context.graph_slice(self.graph, [key], input_version=self.version, anchors=anchors)
+        return dict(facts, action="repair-functions", editableDefinition=dict(ref, key=key), file=ref["file"])

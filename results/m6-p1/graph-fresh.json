@@ -1,0 +1,2629 @@
+{
+  "schema": 1,
+  "mode": "known-original-elf",
+  "runDate": "2026-12-13",
+  "protocol": {
+    "sourceMode": "evidence",
+    "toolFirst": true,
+    "graphVersion": 1,
+    "maxTurns": 8,
+    "functionRounds": 8,
+    "localTrialsPerFunction": 4
+  },
+  "byPhaseOmitsZeros": true,
+  "modules": {
+    "executor.py": "fd5ceced682669132a98ea709114e2e98b716d35259c212ea44f7f0221a82993",
+    "dependency_graph.py": "c1b92f9b363d1085b6d1543912810eb0bc6b688d6c85116fbc0ae8bbe3547369",
+    "evals/refine.py": "c72f8eeb3b178d682040ff063dbd8cffcf3032e43ec4978f94923a0c1eede761",
+    "run_metrics.py": "ea1cc69ca6d6e41c7810c8fcf8987aab7ae8185ecc52e04ee335e05fc36d931e",
+    "run_progress.py": "7a60c7151d9f417a24efaa929ff8e4e4725e6c8538530ea1996a7bf1e65cb13c",
+    "model_context.py": "a54fd1b727a95ab16b2c60b0b0b724e074c8cffc2b31e1e94a0720420f5af8bf",
+    "function_evidence.py": "6a5537b35aed806aa1f10c2e976e0e578c9ea46ab738c2cfffec748a77126051",
+    "clang_frontend.py": "664f35e581c32bbfcd85f3a428810d7f75b700e7f7ca476bfe09ad3bdd2d554f",
+    "stage_runtime.py": "23643d6b255400c152f1120ac38d9a11bc7b195a44bf919f155b26a5374c2701",
+    "target_paths.py": "7f9bd6beb7c806f037f4f903b4dc9cfcf5072c9c4b0420a8bf881aac47d603d9",
+    "source_safety.py": "706c47b95984ec41e4e8657750655f411706bb46c30bd73fd49e29da01780e7c",
+    "leaf_probe.py": "1013e1da2e7a7386524f515a4424ecf0a799f8aa410d4acf402b946a55ede8e5",
+    "model_agent.py": "a801df17ae92df399714f5670480e2cb74c0bb7c2990ef00d59b893429ee2cdd",
+    "diagnostics.py": "6af431858c40c2f8726efbf1da2a1d06d27f8996ad1f71e0ad74dde098c3f9c9",
+    "elf_verify.py": "06deb9046f892fb2fa8fcf355cb29f6b15ee586daee19a7c88a3c1c21500c82a",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "block_diff.py": "a4e5623192e1c46af19cc50e200191704119218cd03e419690b03831eda6254a",
+    "local_search.py": "95bf794f862c14fc471ad99eb8230a87efdf478a8e395188c235fa43c09aade7",
+    "obj_verify.py": "8b62ebbcdfd92202a097f4adf33e44bbbd41ab0c4055b41f38a08026c0e1c0a8",
+    "function_repair.py": "7c323dbabc61e33ef3c61e66fb9ae57a4810f8518666553b382c18feb812500e",
+    "source_batches.py": "b6e2c0fb2f4fa6d9f753483e44d588dde4915dbf2f08ce9a494beef845bb99d2",
+    "project_layout.py": "6ef4895c4b190cea5f6f27e66e220632aebac9569c0e16baa2099b31a233aea3",
+    "function_discovery.py": "f9215782f232cce5811da08c4de4dbf4a1418699da869ddf51b443c6a95a8df9",
+    "dwarf_header_gen.py": "85c1ab164f62e444f48ee340fe86cf5791d00756ab61fbcc07229db199caf08d",
+    "blink_toolchain.py": "910baba8566b00e8dc8da2ab0417ff7b5da6b53e7da72ffa31ccbfc9c2d7b9d4",
+    "init_evidence.py": "89cc779bf49e08c4ba92d9ad81cb4deb811ac52c28c8234359febd2fd3f15629",
+    "initializer_alignment.py": "68878dcb793d9104b21e1cb899abfa6ef9d2c06844872aa79f6bb435f4067b33",
+    "layout_align.py": "47853dc952632cce9b38c295a90a32bdb59e844c5cbb43b70320a5643f047b8a",
+    "link_gc.py": "510b1c21f866a13732984151bf27856df53db262a05abf28dfd021375c0c2d21",
+    "weak_binding.py": "42812e84a79082f13490f93b4a77c30029aa54970a19449eff607f64dcf7a352",
+    "alias_types.py": "3d838d0e833ce886bb527ed8f6221200ef7033b8e9ce9fa9c65a49ea8b589821",
+    "provider_types.py": "e0d35a984f3e4ba55d2d1a26aafd762fc4d922fbc07223786914fffbe34ce1c0",
+    "batch_dependencies.py": "3ce64e451e810b2455c25543ff04ffbb3a943207514b9f4bb6d29e6736a5d000",
+    "run_store.py": "8018f324e770468629da909fa9d1e09e2b6cfb17345af6285eec3ac91598f965",
+    "workbench.py": "0b871ca0926c26f18b1e7f568945796be9784dcc92c3ad4893c1d0bb00348caa",
+    "rebuild.py": "4572697a8733e02dc5af8ce062098ab464e5b3c025e36fd934170dea5b85d92d",
+    "independent_verify.py": "c69d6e4871cfeaab16fa32c2b9f55ba0b3b0846aeaed488b03073378575eedb2",
+    "verify_boundaries.py": "8a8a2bc506f2c53978deb5e6542994ad8f368395ef587f74836519d504558f30",
+    "verify_candidate.py": "c841c192adfc30ebc627402358715463764df245f1078a6df4d1d1d50495e2ee",
+    "source_view.py": "dc04ec93ec9544916370a979bb3eebffe59f7fa0f7c4fd93efc13cdd63b01a85",
+    "harness.py": "d5a1794a1a2cabe92b92744622a90a99ba9ea95df1935155098b37fac6ee62fa",
+    "requirements.txt": "78c9e3ac1f242be5549e24140078f0badf78742f530dd8088c90eab9c8996caa",
+    "forensics/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "forensics/constraints.py": "e8b02e95f1a2528c0688475bdb641d389baf66fd3ca79e4308b66714838017a9",
+    "forensics/dwarf.py": "0869fed6ae1c89d6d5bc92f56408eee5290546da4bb9c7166e6d194ac38ead21",
+    "forensics/graph_elf.py": "dd4d9b6a9fb3314481c392ac35b946a370af9194d7e3747ce2a3125b0db1cbde",
+    "forensics/graph_types.py": "b5c3131ea3b20118df2fccfc4196b3e8d5d478a588bfb046719adf28693a291f",
+    "forensics/ir.py": "f5fa6d1b7e3ba37b0635804feea95d597183e968f4999cc7c98a3b087443ff12",
+    "forensics/stages.py": "9fce8b7471b11d40a6deae51d27c81acb47057fbc6ae1ff806b3b7f7938204c6",
+    "forensics/target_headers.py": "6aed024423f276824581d96d491c2efff69d431adda2ee3cdbd0e03ef5841f05",
+    "toolchains/__init__.py": "fc1fca3de0236b82c6358f028e422f4ea3d230d5accb2607ab77536dab6c8f62",
+    "toolchains/build.py": "d07050710faf96a1ea4b4feba7e8a0b46924b15fdb8cc3b32c0ad109e334ae30",
+    "toolchains/fingerprint.py": "66c7d43c29bc366b0ffc9995343f5211ed522197b9bcb645f875f8bf322bf47d",
+    "permuter/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "permuter/ast_edits.py": "66fb3942a01662d5e09130d0c0ae45f99249fe918ac74e9b16a459a5347a26df",
+    "permuter/copy_paths.py": "1c0d3a7fd449e8c4d28f7a392f4202a16f7937e237f2a52016153d6e3cc51eaa",
+    "permuter/cxx_abi.py": "57e200375c91752b8607e12cbb4a05cba8fb895db399602502e6233d1f115027",
+    "permuter/emission.py": "e022524b7422525abe65b34a1484c1a8406c0a67c1889f868f1b5bc9c5acd58c",
+    "permuter/imports.py": "c74a0992216a46f5e63e8a2d7f92c877686dfe7ad48ee3d48caa107331f694a4",
+    "permuter/literal_order.py": "b801d8c6ca847ec5be1cecbd62530b0b9c8740ae0753aff774bd4d2ce2764d2e",
+    "permuter/placement.py": "fb54833670ed6b02396ce893028be881fd171723a7a9d2dbea9f7cd484b96b95",
+    "permuter/scalars.py": "3f277e48cdd5e65af9d982c94f97e9372f4804a2384e418c5341c1daeb3beeb1",
+    "permuter/stages.py": "624679e6e8b294b82b2c2937934d4eb54ac67af20085ec7993741938c4cc5779",
+    "verifier/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verifier/consumers.py": "01f52039b81add68e07fea359624d743f628014b477008154775b699893a895c",
+    "verifier/delivery.py": "3eb89d4753196218959f01abaa94a47fdbae79132092019046895c79c154b7fc",
+    "verifier/isolate.py": "be1339a6f7c8bae8738abd055a12216e710f4fdb3fa9b448e4e07e0aec1956b4",
+    "verifier/layouts.py": "afe2bd6632cee00a365876251352442b43bff8fe7b073e147875dbdbab065b51",
+    "verifier/navigation.py": "992879f2b82bdf1c44ab3a15ac5a1a4a21fce694e7105fef27aaacd498c516c1",
+    "verifier/nested.py": "6ed3a6591eb5801840e9071c9908431ac1f07e4807f8318a598edd4933ea3a58",
+    "verifier/record_bounds.py": "9b904b37e517a9202fd1b3130da009387abf1e6afdf00afe931cbaae43feda64",
+    "verifier/stages.py": "e9ac11a19608c4f57cecb0e125c12b26a54860b8016aa18ddcd0e5affed3d93a",
+    "verifier/static_init.py": "07031afe04afd443e73f9b977846817ecdbe02d154bc0cde60a981e96b2da7b6",
+    "synthesis/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "synthesis/abi_machine.py": "41ca0546076354e519e7ba4daed557edf4b1ad0712474f5c6f7c72f735b4e8fe",
+    "synthesis/abi_probe.py": "3820e9ee0b0349708765becff190d98d4d864734d87868dcae94a5c909eef78a",
+    "synthesis/cluster.py": "6a88dd2a0666fdb2f17427e026423b766e7b8824400c043b8bdc0930046ddb24",
+    "synthesis/declarations.py": "559109a90889bc2c4a3e73b0d96a3bcd11b59d2123c29874f715860384efd04c",
+    "synthesis/graph_generation.py": "4245018d015db72a39dafccf407d3adda0a21cfe921341ed656e1514130ec0ef",
+    "synthesis/graph_objects.py": "21dcb5e6a8b1d0e60a7c7fddc28c31e0d6a98701a99e4d22611e9849152f9cb6",
+    "synthesis/graph_requests.py": "aef4d9689d30b35f04793326e45217ee98149af6c6b10fd4488e0a3d0a23d737",
+    "synthesis/providers.py": "7a9057f136b0d65191074fb897166b6812bfbee8e8b9774c017ef607483a52ec",
+    "synthesis/stages.py": "03a82178c5a302a85d936eea770a1a525923037bf4b6a20e1ed08c2f63cf76d2",
+    "synthesis/trace.py": "111d4f1d1e500e0957cbe8ae21ecb127b1f3396bcfd4770d3a150547eddf2819",
+    "synthesis/versions.py": "0d1f3f1245159079dec0773271064ebaafa6510d696b21420c955b0aba7b157d"
+  },
+  "cases": [
+    {
+      "input": "pair",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "functions": 2,
+      "translationUnits": 2,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "passed",
+        "protocolSha256": "4ed6a3d0db26fc024ae01a1700a7a19d20517047b9505650a3a2da610b0b6a3c",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 25,
+          "originalInstructions": 25,
+          "searchObjectMatches": 2,
+          "boundarySha256": "501bb0dfaf014fff1de19083239034cb46ba6ea8e6521406a6b3e583c6c01d35",
+          "deliveredObjects": 2,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 52,
+          "compileTrials": 52,
+          "linkOnlyTrials": 4,
+          "replayTrials": 2,
+          "localTrials": 1,
+          "localAccepted": 1,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {
+            "object-exact": 1
+          },
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 50,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 100,
+              "successfulLinks": 3
+            },
+            "local": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "linkOnlyTrials": 1,
+              "compiledUnits": 1,
+              "successfulLinks": 1
+            },
+            "repair": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 1
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 4,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 2,
+            "total": 2,
+            "network": false,
+            "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "0615db003a81c62607d76809f02b897ac801714d059c8dfdd10aff0dfb4b3109",
+        "reportSha256": "3e518c981b197bf6209f545a2f143b0e0ed7ce989ec76e321f40dd376c812ffb",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "5e445a361736c174babecaba094034b8ef0b6b8e07a92c09d076ad686d7395f2",
+        "independentLedgerSha256": "3b0984f585803747b9de5971b1667314d5be9320314def97db519537f06bf9ca",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 25,
+          "originalInstructions": 25,
+          "matchedBytes": 64,
+          "originalBytes": 64,
+          "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+        }
+      },
+      "graph": {
+        "status": "passed",
+        "protocolSha256": "42aac186c97bc2fce5314052b13bac763f06fa5bc2846194067565588824cf03",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 25,
+          "originalInstructions": 25,
+          "searchObjectMatches": 2,
+          "boundarySha256": "b883b9853de281ce1670b2d3c93686cfdc16ec174a07c6caf3076779cc118d43",
+          "deliveredObjects": 2,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 57,
+          "compileTrials": 57,
+          "linkOnlyTrials": 4,
+          "replayTrials": 2,
+          "localTrials": 1,
+          "localAccepted": 1,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {
+            "object-exact": 1
+          },
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 3,
+              "compileTrials": 3,
+              "compiledUnits": 3
+            },
+            "definitions": {
+              "preprocessTrials": 52,
+              "compileTrials": 52,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 102,
+              "successfulLinks": 3
+            },
+            "local": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "linkOnlyTrials": 1,
+              "compiledUnits": 1,
+              "successfulLinks": 1
+            },
+            "repair": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 1
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 4,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 2,
+            "total": 2,
+            "network": false,
+            "sha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "b19c7102c9859496493111a57469122b989b627f05652a8e52b923d19c411fd6",
+        "reportSha256": "e0848a16dae5e68a6876479eee88d56a17eeefc615fa59298d6fdcba04b383b9",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "326662da20afba1563a16e2b58cdff5565247708082f885ce67882a0f24b1652",
+        "independentLedgerSha256": "3b0984f585803747b9de5971b1667314d5be9320314def97db519537f06bf9ca",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 25,
+          "originalInstructions": 25,
+          "matchedBytes": 64,
+          "originalBytes": 64,
+          "rebuiltSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6"
+        },
+        "artifacts": {
+          "dependency-graph.json": "7d44aadedb1c9f2c474a3c1471da6b000e77e4f0ae71f92f4b933603989930d2",
+          "schedule.jsonl": "1192aa77f186c87eb7dff4a8ae380b2e79ba912eb7a82caf0142e71dfab83822",
+          "cluster-ledger.jsonl": "83483a9e46688720bb91269dc86703f085174b2275218696882893b53ca72061",
+          "declaration-plan.json": "1dd47bca3e071497f1b27bfcd0d010cf591c817d21cceb342ec1409db49da20b",
+          "abi-probes.jsonl": "3349faae612cc2093f7ca8e175e1adde7da3d84726bbfaa088cf4228b0350a71"
+        },
+        "observations": {
+          "revision": 10,
+          "factsSha256": "9875823b3bb072cbeeee5c536929075323232d4bc91a08436baa92f5963ac514",
+          "entityCounts": {
+            "FuncNode": 2,
+            "BuildInputNode": 14,
+            "TypeNode": 2
+          },
+          "edges": 7,
+          "conflicts": 0,
+          "unresolved": 1,
+          "events": 49,
+          "checks": 5,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 4,
+          "clusters": 2,
+          "blocks": {}
+        },
+        "probesByKind": {
+          "sizeof": 1,
+          "alignof": 1,
+          "offsetof": 2,
+          "function-abi": 1
+        },
+        "milestones": {
+          "skeletonPassed": {
+            "turn": 1,
+            "elapsedSeconds": 0.947,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 3,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          },
+          "firstFullTU": {
+            "turn": 1,
+            "elapsedSeconds": 1.145,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 4,
+            "compileTrials": 4,
+            "linkOnlyTrials": 0,
+            "sequence": 3
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 1.351,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 5,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0,
+            "sequence": 4
+          },
+          "firstNonPlaceholderLink": {
+            "turn": 1,
+            "elapsedSeconds": 4.553,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 55,
+            "compileTrials": 55,
+            "linkOnlyTrials": 1
+          }
+        }
+      }
+    },
+    {
+      "input": "branch",
+      "originalSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+      "functions": 3,
+      "translationUnits": 2,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "5eba3416e4b22a0c850b9ef859dfe392edf0832ec62c13c450b3745e1260d9ed",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "boundarySha256": "6b8947b511850b3bfda91a582cea9ba8631246768ba7abc6490183c9b63fc952",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 50,
+          "compileTrials": 50,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 50,
+              "failedActions": 50
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "0ea2126e44e57e5dceebae48ea388593f242ea1a81241a7ebc7bac287cbba476",
+        "reportSha256": "2d256ad355aca4fbc75bae71995e729e6f0ea9df86a023f4a4d12703efe07f57",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "1f3015bd212818db4cbdd8c4d788a7366b314de3aa96d7f240d125de7956bbe5",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "8e24df7ed5a360ca676068c2010560ac5ef6aadb1041a78607c57f5118edd67f",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 15,
+          "originalInstructions": 21,
+          "searchObjectMatches": 2,
+          "boundarySha256": "d7c70ce724e53750e00dfa64fea4842a8a17f57d6d34a053437bb6abb2355dd4",
+          "deliveredObjects": 2,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 56,
+          "compileTrials": 56,
+          "linkOnlyTrials": 3,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {
+            "gate-rejected": 1
+          },
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 2,
+              "compileTrials": 2,
+              "compiledUnits": 2
+            },
+            "definitions": {
+              "preprocessTrials": 53,
+              "compileTrials": 53,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 103,
+              "successfulLinks": 3
+            },
+            "repair": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 2
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 4,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 2,
+            "total": 3,
+            "network": false,
+            "sha256": "df5723556d86d20e0afe2f4bf6717dafb476df98ef354e35bfe12d12766e67c7",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": {
+            "exact": 2,
+            "total": 3,
+            "rebuiltSha256": "526b6f6cb1d4dcefe13093622965250042d229e2c0c4d2a756f8e16a482be0ed",
+            "matchedInstructions": 15,
+            "originalInstructions": 21,
+            "manifestSha256": "e46ae15c8e1f51248f1b41837e1b9fa7937bec8951da8c0a1f26c020794b66bb"
+          }
+        },
+        "resultSha256": "7ad31d036950bba14a2f39dd7721b5c581ade38bea5f0e5732ac56e6d23649f0",
+        "reportSha256": "db5789255b04c1ba5474ff3d9db48cfb52e79f6dfd0d1397404f2b93c431eb18",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "0408b73ca7bfe3c7b6574c1d6a4f38a33c600044190e3daad3d92f2a2ce8b98c",
+        "candidateZipSha256": "ecb0e42cf8dccc02b0df0a246c19622278d0cd12858f7a41c9982f644a0da5a1",
+        "independentLedgerSha256": "a1768464fa9edf901ef1d0fd4df02e355fe7f332f115dcb0dd0a27932ccdaa91",
+        "independent": {
+          "exact": false,
+          "matchedInstructions": 12,
+          "originalInstructions": 21,
+          "matchedBytes": 15,
+          "originalBytes": 38,
+          "rebuiltSha256": "df5723556d86d20e0afe2f4bf6717dafb476df98ef354e35bfe12d12766e67c7"
+        },
+        "artifacts": {
+          "dependency-graph.json": "9ae624843c68be1ee07c1cdf90003b4b93f561697f878f38fb3776e7fc9ff603",
+          "schedule.jsonl": "fe2350c0026ae642ed4ad57bfd6e958f5499aff0f8f70c1986beaaa6a21f4010",
+          "cluster-ledger.jsonl": "db789002f538e197a915e3872683083b99eed6479d3853120ddb4afcae326d11",
+          "declaration-plan.json": "13028431e81b9cd1326cfa6ae39a78430ef080061df0b443ec88d6de7d240481",
+          "abi-probes.jsonl": "5533574a3b7eaaff47f6fb8be9f8f32c239a897b8c6701e17590ae53d5b40ef0"
+        },
+        "observations": {
+          "revision": 9,
+          "factsSha256": "ca2d341c34b070990a25645cda8556eed002ac15e01cc90fc9aa6889c606317c",
+          "entityCounts": {
+            "FuncNode": 3,
+            "BuildInputNode": 10
+          },
+          "edges": 6,
+          "conflicts": 0,
+          "unresolved": 0,
+          "events": 50,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 5,
+          "clusters": 3,
+          "blocks": {}
+        },
+        "probesByKind": {},
+        "milestones": {
+          "skeletonPassed": {
+            "turn": 1,
+            "elapsedSeconds": 0.983,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 1.206,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 3,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0,
+            "sequence": 3
+          },
+          "firstFullTU": {
+            "turn": 1,
+            "elapsedSeconds": 1.386,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 4,
+            "compileTrials": 4,
+            "linkOnlyTrials": 0,
+            "sequence": 4
+          },
+          "firstNonPlaceholderLink": {
+            "turn": 1,
+            "elapsedSeconds": 4.555,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 55,
+            "compileTrials": 55,
+            "linkOnlyTrials": 1
+          },
+          "firstBlocker": {
+            "turn": 2,
+            "elapsedSeconds": 5.18,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 56,
+            "compileTrials": 56,
+            "linkOnlyTrials": 3,
+            "stage": "source",
+            "reason": "已用尽离线源码证据"
+          }
+        }
+      }
+    },
+    {
+      "input": "notes",
+      "originalSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+      "functions": 5,
+      "translationUnits": 2,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "4963b8c5ef52c2a13ea53fb9c71329c7226e291759f280c51255b46615f8018d",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "boundarySha256": "224e82ddba157fa341499b22874604763518e71525ee74fa66c07420b69c99b0",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 50,
+          "compileTrials": 5,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "ce0f206c44fd2b168f3c5bd98479dc42f1da3d875b04295094a0b46e051c1f8c",
+        "reportSha256": "aac77b45b8b9a4d79618fbe7369482c94515e658ed720c8457203403223f6bac",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "af454de6669843b313926507eb1842d13b7820fc89b29a30bd44d3e317905b12",
+        "independent": null
+      },
+      "graph": {
+        "status": "blocked",
+        "protocolSha256": "7b819a68e759a1210db9d6d7117d52f638431f5e963dad8dc6bbfb42684fe809",
+        "ledger": {
+          "selectedAttempt": 0,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 4,
+          "compileTrials": 4,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 4,
+              "compileTrials": 4,
+              "compiledUnits": 4
+            }
+          }
+        },
+        "external": {
+          "project": null,
+          "candidate": null
+        },
+        "resultSha256": "dadac5a55e9e7b8f720fe80b1c93c92ea73b7664790bcbb87774354c50dd72b7",
+        "reportSha256": "f26fc285515afba7d2c85abe6fcf75e9e75c566d33ce72452d7a4b8fd6603dc5",
+        "sourceOfEvidence": "kuna 1.1017",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "66f2689bf9c6767a242b0ff5eab26009c159bc620410c89ec5b3e2838cd2e677",
+          "schedule.jsonl": "cad9b75cc223e77079918e62a26947e722385fed096c04f4f62dfcc5d97bb29c",
+          "declaration-plan.json": "e5410f39ebc90bb350831f60b9ca316e7f0bcf4b92ce8801c66e0b7574547634",
+          "abi-probes.jsonl": "e97ae392444bfca338e8ab3324bc7814111014eb431cf069c739419137ca5cbd"
+        },
+        "observations": {
+          "revision": 1,
+          "factsSha256": "417cf33bbba400186a672752bdb6331dc4f50d5586290aa1003681d786b1ccde",
+          "entityCounts": {
+            "FuncNode": 5,
+            "GlobalInitNode": 10,
+            "BuildInputNode": 19,
+            "InlineNode": 3,
+            "TypeNode": 5
+          },
+          "edges": 42,
+          "conflicts": 0,
+          "unresolved": 6,
+          "events": 23,
+          "checks": 16,
+          "rejectedProbes": 0,
+          "headerMeasurements": [
+            {
+              "types": 4,
+              "ok": true
+            },
+            {
+              "types": 1,
+              "ok": true
+            }
+          ],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 2,
+            "unresolved-hard-layout": 2,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {
+          "sizeof": 5,
+          "alignof": 5,
+          "offsetof": 4,
+          "bitfield": 2
+        },
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 0.728,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          }
+        }
+      }
+    },
+    {
+      "input": "stream_io",
+      "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+      "functions": 16,
+      "translationUnits": 1,
+      "profile": {
+        "name": "x86_64-linux-gnu-gcc-15.2.0",
+        "kind": "native"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "f68589804744fea74fbe921df9583506e6685bda12c827d4b1994abac532f8d0",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "boundarySha256": "ca85afbe6c13bdb5e5585dcc1b9bd9c227bc1192d651fb875675d5f667417cd4",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 100,
+          "compileTrials": 100,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 100,
+              "compileTrials": 100,
+              "failedActions": 100
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "1891e92057982f4f235c3c6d27a01dfd142fbe42bb88109a5f02d2a0159c9b50",
+        "reportSha256": "bde2c16a4d7d7f0225f511917fc44574d44df1d888dbd4975bf74b0d2bb83193",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "e00568a0f4bfb3c548439c516590d3cd16183fb26c3acd3ff00b4c295b2a5224",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "f72feb4db3007b90add379ca7d3b443f1be09f688410053026a59a0412f92926",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 7,
+          "restrictedToIndependentClusters": true,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 31,
+          "originalInstructions": 287,
+          "searchObjectMatches": 7,
+          "boundarySha256": "88459d90122623ea00cedabfa3645a73372f8faa3b7dfdb92877bfeed54826c3",
+          "deliveredObjects": 7,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 16,
+          "compileTrials": 16,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 3,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 3,
+              "compileTrials": 3,
+              "compiledUnits": 1,
+              "failedActions": 2,
+              "fallbacks": 2
+            },
+            "definitions": {
+              "preprocessTrials": 13,
+              "compileTrials": 13,
+              "compiledUnits": 10,
+              "successfulLinks": 1,
+              "failedActions": 3,
+              "fallbacks": 1
+            },
+            "isolation": {
+              "replayTrials": 1,
+              "compiledUnits": 1,
+              "successfulLinks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 7,
+            "total": 16,
+            "network": false,
+            "sha256": "bd6a298756774ed44baf508ff9a9e9a20c5d2df5114cfd830a3860a8d4bc5c51",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "e366239e93049720c487e3c5418f835736e05668da059d2108bb56762d693944",
+        "reportSha256": "aa5d0d33fc9d71b7164b1c2fc1bfbcd19b87fd406b936dbdbed34023bfc45f0d",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "e11e964483e258d9a2b165ad801437800bcbb46df3510aeef4a14f1eac09269f",
+        "independentLedgerSha256": "100151b8ada3d54c4cc11bed06c605b7f8be959bb3bc791fdfb470d3ddbc96d1",
+        "independent": {
+          "exact": false,
+          "matchedInstructions": 30,
+          "originalInstructions": 287,
+          "matchedBytes": 155,
+          "originalBytes": 1249,
+          "rebuiltSha256": "bd6a298756774ed44baf508ff9a9e9a20c5d2df5114cfd830a3860a8d4bc5c51"
+        },
+        "artifacts": {
+          "dependency-graph.json": "d38c1b5dd997e8a01f450d59aa5baee8a214d597a4fce0d2b7bcc3bfd98a3d20",
+          "schedule.jsonl": "f5b919a1bb0824b477ecd4352f1fcf42a6810384bace083e1bff403313db906b",
+          "cluster-ledger.jsonl": "3d622a8f01d9b029c01a02f0077971b9228e42ceda6d979e6a18b50d4b6b8a3b",
+          "declaration-plan.json": "643203e62b80bea14c1faa913b202dfd860ebf37dc7622222a439c0538f3c9a8",
+          "abi-probes.jsonl": "6ffe96710115e9928bc06e089c9ab5d8143f6f6d3fafd5d7b8b514f858366965"
+        },
+        "observations": {
+          "revision": 14,
+          "factsSha256": "bbde68f54505468148cdae58d4eccb499cf6e04979595ae29e6f12b9be5e03f6",
+          "entityCounts": {
+            "FuncNode": 26,
+            "BuildInputNode": 27,
+            "TypeNode": 7
+          },
+          "edges": 48,
+          "conflicts": 0,
+          "unresolved": 7,
+          "events": 112,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 10,
+          "clusters": 12,
+          "blocks": {
+            "compile-error": 2,
+            "missing-import": 3,
+            "interface-correction-unavailable": 3,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {},
+        "milestones": {
+          "firstInterfaceDeviation": {
+            "turn": 1,
+            "elapsedSeconds": 2.015,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0,
+            "generatedConsumers": 0,
+            "stage": "skeleton",
+            "reason": "compile-error"
+          },
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 2.017,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "compile-error"
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 2.647,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 4,
+            "compileTrials": 4,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          }
+        }
+      }
+    },
+    {
+      "input": "quartz_word",
+      "originalSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+      "functions": 3,
+      "translationUnits": 1,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "passed",
+        "protocolSha256": "be44e3916d215a4e5f71f0c49513ac4a43be46a6e6d949652d8b02a153bbfa9f",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 11,
+          "originalInstructions": 11,
+          "searchObjectMatches": 3,
+          "boundarySha256": "6fb5214517ebefdf67226dcfd965bf92e585a4184b2075c5b742ae560ec244de",
+          "deliveredObjects": 3,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 50,
+          "compileTrials": 50,
+          "linkOnlyTrials": 3,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 50,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 50,
+              "successfulLinks": 3
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 3,
+            "total": 3,
+            "network": false,
+            "sha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "7770d1e2fa30aacef2654713cc17a25aa9b9ab9ff65ab90c84ec4376ba1c5797",
+        "reportSha256": "abeecd244e4620797e2dc5633faaeaa11fa8931109a68c8746787d80bbf64bad",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "50799a5978d1ddd132d0eaafc70923c80f44aa289a703d55dc728c282615c4ec",
+        "independentLedgerSha256": "ef52d5c701bd9fbcb2e88935185ad44ccae5e922750ab25a1f45b871ebac9a2b",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 11,
+          "originalInstructions": 11,
+          "matchedBytes": 39,
+          "originalBytes": 39,
+          "rebuiltSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4"
+        }
+      },
+      "graph": {
+        "status": "passed",
+        "protocolSha256": "20fa5b05db77ecc2cebe11db93f0b15dfb879c1feb2704b1b28c90816a699397",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 11,
+          "originalInstructions": 11,
+          "searchObjectMatches": 3,
+          "boundarySha256": "d49cf774b894ecf941f6876abf946fd6570f58321a83f3caf4c0e1369ab78b84",
+          "deliveredObjects": 3,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 54,
+          "compileTrials": 54,
+          "linkOnlyTrials": 3,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 1
+            },
+            "definitions": {
+              "preprocessTrials": 53,
+              "compileTrials": 53,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 53,
+              "successfulLinks": 3
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 3,
+            "total": 3,
+            "network": false,
+            "sha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "e385042358874e19ef6bf15635fb654034f468adcbeded74e9ba8c3969479bf8",
+        "reportSha256": "3c697f1ef68c7d648012abc2866b5a671f01ac57d8fe718d0e8de48b9ac4c7af",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "854c3f7d481e3fabf085d66f11d17fcf00f01d15c1147d5f6aebcb8bc7f68d35",
+        "independentLedgerSha256": "ef52d5c701bd9fbcb2e88935185ad44ccae5e922750ab25a1f45b871ebac9a2b",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 11,
+          "originalInstructions": 11,
+          "matchedBytes": 39,
+          "originalBytes": 39,
+          "rebuiltSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4"
+        },
+        "artifacts": {
+          "dependency-graph.json": "71b9c0c6efc184ef3d227ac79d93c82ee9e4638382b382ec4abcdd7e68955e65",
+          "schedule.jsonl": "e7005cca5554ca63ecbded1c35a85bc00e10ef9784042c50dcd135912d4c9911",
+          "cluster-ledger.jsonl": "8e5d101a357bb6e097592dffbb24a8587d7d7de8b65e5df6407a9db93a18937a",
+          "declaration-plan.json": "4078009c64c4015252adc5343771da69799fe1f4bed87e0dfc355c4354123847",
+          "abi-probes.jsonl": "502d45f180b4fd009f7dfb100066cb0a700d77ec8b5f68a5d7b1c6cd703df373"
+        },
+        "observations": {
+          "revision": 8,
+          "factsSha256": "3bc64cbd1a5fdc976e1b8f205d24dd69ea40964c96ddb45597221b4a38ed285e",
+          "entityCounts": {
+            "FuncNode": 3,
+            "BuildInputNode": 9
+          },
+          "edges": 4,
+          "conflicts": 0,
+          "unresolved": 0,
+          "events": 44,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 4,
+          "clusters": 3,
+          "blocks": {}
+        },
+        "probesByKind": {},
+        "milestones": {
+          "skeletonPassed": {
+            "turn": 1,
+            "elapsedSeconds": 0.681,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 0.853,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          },
+          "firstFullTU": {
+            "turn": 1,
+            "elapsedSeconds": 1.182,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 4,
+            "compileTrials": 4,
+            "linkOnlyTrials": 0,
+            "sequence": 4
+          },
+          "firstNonPlaceholderLink": {
+            "turn": 1,
+            "elapsedSeconds": 3.203,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 54,
+            "compileTrials": 54,
+            "linkOnlyTrials": 1
+          }
+        }
+      }
+    },
+    {
+      "input": "sealed_leaf",
+      "originalSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+      "functions": 1,
+      "translationUnits": 1,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "passed",
+        "protocolSha256": "5a50a78cfdb9f63afa5178ac02c750c6e20a17dc660a1b0d604a79c1b7bb45e6",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 3,
+          "originalInstructions": 3,
+          "searchObjectMatches": 1,
+          "boundarySha256": "c9277ac15ccbeeab340df60fdd2aa75d45889a823bf7ee437e490b0d4c1c1a56",
+          "deliveredObjects": 1,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 50,
+          "compileTrials": 50,
+          "linkOnlyTrials": 3,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 50,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 50,
+              "successfulLinks": 3
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 1,
+            "total": 1,
+            "network": false,
+            "sha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "35de5e86b5749f9d808daf6ed6c8ff0d37a2ef0136daa4553b5a98a3739d30d5",
+        "reportSha256": "3dddb5d29b78142b7f4d3c9abf64c38d81c88e11d4246769ef88d0cc140badd9",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "2686fce51befd3cc27132b1c1275ae1856da9070bfeb93642483bed8f3c3f87a",
+        "independentLedgerSha256": "a9341b4790f882d00d367be4d45f30581f4f3b3570009fcc5dba92b6a64e0375",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 3,
+          "originalInstructions": 3,
+          "matchedBytes": 7,
+          "originalBytes": 7,
+          "rebuiltSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212"
+        }
+      },
+      "graph": {
+        "status": "passed",
+        "protocolSha256": "4297259c6a2a76f8bc7cf8cb68afc092e4e0d3e99e602f8462c28a5c2a45fd87",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 3,
+          "originalInstructions": 3,
+          "searchObjectMatches": 1,
+          "boundarySha256": "1203f548d856f04df6d7ffd254510388c6e9b91ded955df4fd9d661de0b353c2",
+          "deliveredObjects": 1,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 52,
+          "compileTrials": 52,
+          "linkOnlyTrials": 3,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 1
+            },
+            "definitions": {
+              "preprocessTrials": 51,
+              "compileTrials": 51,
+              "linkOnlyTrials": 3,
+              "compiledUnits": 51,
+              "successfulLinks": 3
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 1,
+            "total": 1,
+            "network": false,
+            "sha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "sandbox": "macOS Seatbelt"
+          },
+          "candidate": null
+        },
+        "resultSha256": "7992f878eabe5b22f3dc8b531d6d2f85251e954b78e13955292bd18940887d12",
+        "reportSha256": "94e9ab2f963c1021f22041246d3796c5cf5e53fcffc14626a255400e9f1a989d",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "69f84b5dbd44c9865e82e4f1d5f892a25e8de21d1f3fdd2d61a286e0258b3570",
+        "independentLedgerSha256": "a9341b4790f882d00d367be4d45f30581f4f3b3570009fcc5dba92b6a64e0375",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 3,
+          "originalInstructions": 3,
+          "matchedBytes": 7,
+          "originalBytes": 7,
+          "rebuiltSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212"
+        },
+        "artifacts": {
+          "dependency-graph.json": "fe4e8ad2196d19afef176216f9c89ca5a633ebfa8e1d51ca361708f2c39fad4c",
+          "schedule.jsonl": "54361562335526b1817466980fbe4cdc4d69e003738d8225a9b4cc77a9a83577",
+          "cluster-ledger.jsonl": "7bf57d86934d45900c501061219a940c99b611769ef2e5d80db80b77c80fd0db",
+          "declaration-plan.json": "d485bd6ca45faf9ad65aeac51b9276a40c42f44b80874e7d0c9a8e8c4c9b853e",
+          "abi-probes.jsonl": "ebd9887078a5fa6856cfbd9be70a1ea546425ddd6ad13d7c070d5f5597273689"
+        },
+        "observations": {
+          "revision": 6,
+          "factsSha256": "20c105555d9e58ea45ec94fc4639b23fb6951708298076b1fd4c7513ae6ecbd1",
+          "entityCounts": {
+            "FuncNode": 1,
+            "BuildInputNode": 9
+          },
+          "edges": 2,
+          "conflicts": 0,
+          "unresolved": 0,
+          "events": 32,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 2,
+          "clusters": 1,
+          "blocks": {}
+        },
+        "probesByKind": {},
+        "milestones": {
+          "skeletonPassed": {
+            "turn": 1,
+            "elapsedSeconds": 0.552,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0
+          },
+          "firstFullTU": {
+            "turn": 1,
+            "elapsedSeconds": 0.8,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 0.801,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          },
+          "firstNonPlaceholderLink": {
+            "turn": 1,
+            "elapsedSeconds": 2.89,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 52,
+            "compileTrials": 52,
+            "linkOnlyTrials": 1
+          }
+        }
+      }
+    },
+    {
+      "input": "meter_client",
+      "originalSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+      "functions": 1,
+      "translationUnits": 1,
+      "profile": {
+        "name": "host-clang-lld",
+        "kind": "host"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "db11ad9eb19a5ac86625e9ec2b846deb6f8ee61d0d902876f213d8382ba89a24",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "boundarySha256": "742000517e6b14b6e6e40014c036f8e848fe74c930692f0388289450ef76d918",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 50,
+          "compileTrials": 5,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "d3b1310c47bdfbd82a6b7c26b7dffaa2accc0406f1fc85a9cf559b2265bbc8ad",
+        "reportSha256": "54299072f778971ea4279a0f55d3095a1531aa72e2f6493ac3cf5d2efaf0e7b4",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "3475f4e140d9d711f60bafdd1652432a760439180e642474fd89169ee148d5c9",
+        "independent": null
+      },
+      "graph": {
+        "status": "blocked",
+        "protocolSha256": "72fd5499d00a3060e25c2942ab6fb0ddfe88df1cbfef8e5aee38afa22dc354fa",
+        "ledger": {
+          "selectedAttempt": 0,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {}
+        },
+        "external": {
+          "project": null,
+          "candidate": null
+        },
+        "resultSha256": "0c43ba678294c6f74e607644af0ac5979d54c0d25c4daff0f0d76447fec500d1",
+        "reportSha256": "0ddaa35f57adf10db12d5c6372bdfe9d10567ab24e2c5289e6074f785dc2b8c6",
+        "sourceOfEvidence": "kuna 1.1017",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "f4198868780a8b570748b1b3cb13ad8cf92713cff02a1734f9ed8a407104b9a9",
+          "schedule.jsonl": "3437cc362ac13c90ed1e5b6944f7cf40ee4a0c4ab16d21124559fd6d951fd654",
+          "declaration-plan.json": "7c0c79d784d3d7219c5f402ae06b4758437331a1ef38123f71ec584d0e363e69"
+        },
+        "observations": {
+          "revision": 1,
+          "factsSha256": "a25f09a48d289d24ce246b79a362c576fa3cd606968f751f0a29ca2ac28b4f31",
+          "entityCounts": {
+            "FuncNode": 2,
+            "BuildInputNode": 12
+          },
+          "edges": 3,
+          "conflicts": 0,
+          "unresolved": 0,
+          "events": 14,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 1,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {},
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 0.353,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          }
+        }
+      }
+    },
+    {
+      "input": "pinned",
+      "catalogSha256": "b126362f65e61aa5718095c8be13ee7790cd85d482607906a07797489348dea1",
+      "originalSha256": "e90d18559e4d483600d0a6424ebc03e692d929f536bf6db50d7f47a79d26826a",
+      "functions": 1,
+      "translationUnits": 1,
+      "profile": {
+        "name": "release",
+        "kind": "oci",
+        "imageId": "sha256:eafa173090aa6410889671a7a8ae6f9a6d12f9e5a185b97defc573042074c929"
+      },
+      "legacy": {
+        "status": "passed",
+        "protocolSha256": "6f2f889cb484184aad98150aa88d336f14c1a224ec793eb4479d1ca14fcfb39c",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 63,
+          "originalInstructions": 63,
+          "searchObjectMatches": 1,
+          "boundarySha256": "0861cf7d22c8b5bc150908b884cb95419fc23a16a048bb02eef8b80495cf55da",
+          "deliveredObjects": 1,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 1,
+          "compileTrials": 1,
+          "linkOnlyTrials": 0,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 1,
+              "successfulLinks": 1
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 1,
+            "total": 1,
+            "network": false,
+            "sha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "sandbox": "OCI"
+          },
+          "candidate": null
+        },
+        "resultSha256": "b432a246505c37bc9030071ce9f55d6c5a290e58ec6e017645161c13b3445f7e",
+        "reportSha256": "e93bcc307e101de445420b7be16030147ac79d11a5420f78fff7d27c17691734",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "ea1c6225a3139c58c0eed6e0bb3e883bcd5cad5547f6e7a9c550cbcf30f444be",
+        "independentLedgerSha256": "05086f312fdb69c65ed44b3b1ce8458ac9f036303365ca8aa4e2e0861e74b8e9",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 63,
+          "originalInstructions": 63,
+          "matchedBytes": 269,
+          "originalBytes": 269,
+          "rebuiltSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab"
+        }
+      },
+      "graph": {
+        "status": "passed",
+        "protocolSha256": "eb3b432a10f37259ef4e178ba5cb03b83a6f99fcb538857403b4fcd8b2ade365",
+        "ledger": {
+          "selectedAttempt": 1,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": false,
+          "matchedInstructions": 63,
+          "originalInstructions": 63,
+          "searchObjectMatches": 1,
+          "boundarySha256": "f22bf688970451447321d08bc2f594829931609a5d5f399f93a0ba2a38221fdb",
+          "deliveredObjects": 1,
+          "demotionsByBlocker": {}
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 0,
+          "replayTrials": 2,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 0,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "compiledUnits": 1
+            },
+            "definitions": {
+              "preprocessTrials": 2,
+              "compileTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 1
+            },
+            "isolation": {
+              "replayTrials": 2,
+              "compiledUnits": 2,
+              "successfulLinks": 2
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": true,
+            "exactObjects": 1,
+            "total": 1,
+            "network": false,
+            "sha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "sandbox": "OCI"
+          },
+          "candidate": null
+        },
+        "resultSha256": "84efe23e953e61459cc6a007be6c2ef04f16580b8a111867b0433333ed1d51c7",
+        "reportSha256": "d9ca748864f0bef51d32755c3b5a798d8c121d4d9f69cab6ec02d5b7b9240450",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "4916f5d8b6b0d539cdbe63bd0f3123ef0243b0aa3e615f6f6ca26b07b3b565ae",
+        "independentLedgerSha256": "05086f312fdb69c65ed44b3b1ce8458ac9f036303365ca8aa4e2e0861e74b8e9",
+        "independent": {
+          "exact": true,
+          "matchedInstructions": 63,
+          "originalInstructions": 63,
+          "matchedBytes": 269,
+          "originalBytes": 269,
+          "rebuiltSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab"
+        },
+        "artifacts": {
+          "dependency-graph.json": "3a081927481b707506c3d0a6b2dbd7626c822da7cd9072d0b2be284659c61d54",
+          "schedule.jsonl": "cde9de19ff98ad06c07d848c935cb75b63bca09d21bfdf52aefca5aa1457d4ba",
+          "cluster-ledger.jsonl": "8b6e13d4f12259e49006758c1898593f58b031b9c7b568e1aeadd9178e6105a0",
+          "declaration-plan.json": "250ad4c309876402d895454377d92bd9c9d4d3be0c966e3f5c1894ee0f108d13",
+          "abi-probes.jsonl": "de01c03a27554fd01dc7c8181d961d9dcbce883870876179ab395ecc73d6d346"
+        },
+        "observations": {
+          "revision": 6,
+          "factsSha256": "c475976495d65e7c568d67031fe68af498de12e2c0c769e3b894626e70e10141",
+          "entityCounts": {
+            "FuncNode": 1,
+            "GlobalInitNode": 1,
+            "BuildInputNode": 20
+          },
+          "edges": 2,
+          "conflicts": 0,
+          "unresolved": 1,
+          "events": 32,
+          "checks": 0,
+          "rejectedProbes": 0,
+          "headerMeasurements": [],
+          "objectChecks": 2,
+          "clusters": 1,
+          "blocks": {}
+        },
+        "probesByKind": {},
+        "milestones": {
+          "skeletonPassed": {
+            "turn": 1,
+            "elapsedSeconds": 0.673,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0
+          },
+          "firstFullTU": {
+            "turn": 1,
+            "elapsedSeconds": 1.101,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          },
+          "firstObjectProven": {
+            "turn": 1,
+            "elapsedSeconds": 1.102,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0,
+            "sequence": 2
+          },
+          "firstNonPlaceholderLink": {
+            "turn": 1,
+            "elapsedSeconds": 1.569,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 3,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "input": "orion_cpp_stripe",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "functions": 11,
+      "translationUnits": 1,
+      "profile": {
+        "name": "blink-clang-10.0.0",
+        "kind": "blink"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "79fba4af21267bf4dbb77d016a7a2562710db87c16d010a6be7de5b686b237a2",
+        "ledger": {
+          "selectedAttempt": 3,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 4012,
+          "searchObjectMatches": 0,
+          "boundarySha256": "4aba2f660ce0b3ad7bc616b51102fb56f10c099c78766a02289ed697ac6f87c7",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 51,
+          "compileTrials": 6,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "261e340e4bf06bdb8366234d527077328034dc175ef6cdc3ec1964f5d9ab8927",
+        "reportSha256": "7f2704f92d921fe565fac2f6b923c63f7d84077f268d60a7a267a9f9497a327f",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "7979156854bc18a128f352b6253d459ce36006939b8dbc119b42666485f831e6",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "f90745f57a7b812f21a0ec8c7fb243d626399bb09486cfd875fba62020d02cc2",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 4012,
+          "searchObjectMatches": 0,
+          "boundarySha256": "4aba2f660ce0b3ad7bc616b51102fb56f10c099c78766a02289ed697ac6f87c7",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 4,
+          "compileTrials": 4,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 3,
+              "compileTrials": 3,
+              "compiledUnits": 3
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "bdbf524a05bcd5353638072590a7cbe9a2d5854c97bb50b0959edb9dae0ebeaf",
+        "reportSha256": "ecfb182da9dfd8704e72cbc97308dd9aab037f1d74ad3ad44eba62b3492934c2",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "f0623f0decb84e2d8523d02353caec3c6362345ef5d87ba6b800d41775a2ba65",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "5b28c7ff7bdb8de148cd2001497ec74cda0191739fb8e3f9b7f1e32ed8474e9c",
+          "schedule.jsonl": "db2d116b043e2f4c23479b334b8ede86d21e4c339b7ba23886387bad8ee944bc",
+          "declaration-plan.json": "da53cee8577b90360f4ae514d5cfd3b9757d28515d1d21465d1a52734acd77dc",
+          "abi-probes.jsonl": "d3b891385807b0f377cdd5aafbe53f01495e2fcacbdd63cba2d408a4e51d1921"
+        },
+        "observations": {
+          "revision": 2,
+          "factsSha256": "45387dd7dfd539af45ba2d7521e462353da4088b187f06f442a20edcebb9e199",
+          "entityCounts": {
+            "FuncNode": 50,
+            "GlobalInitNode": 367,
+            "BuildInputNode": 29,
+            "InlineNode": 432,
+            "TypeNode": 112
+          },
+          "edges": 2769,
+          "conflicts": 0,
+          "unresolved": 372,
+          "events": 33,
+          "checks": 145,
+          "rejectedProbes": 0,
+          "headerMeasurements": [
+            {
+              "types": 34,
+              "ok": true
+            }
+          ],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 1,
+            "interface-identity": 1,
+            "unresolved-hard-layout": 8,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {
+          "sizeof": 34,
+          "alignof": 34,
+          "offsetof": 64,
+          "bitfield": 13
+        },
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 3.925,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          },
+          "firstInterfaceDeviation": {
+            "turn": 1,
+            "elapsedSeconds": 7.04,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0,
+            "generatedConsumers": 0,
+            "stage": "skeleton",
+            "reason": "interface-identity"
+          },
+          "initializerOnlyFallback": {
+            "turn": 1,
+            "elapsedSeconds": 14.57,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 3,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "input": "orion_cpp_flash_modules_address_agent",
+      "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "functions": 11,
+      "translationUnits": 1,
+      "profile": {
+        "name": "blink-clang-10.0.0",
+        "kind": "blink"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "1c4cb1128d02d8a35fbac32607a1d5b41492f8086defbe2aba0089f38f6ebc9b",
+        "ledger": {
+          "selectedAttempt": 3,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 3,
+          "originalInstructions": 2793,
+          "searchObjectMatches": 0,
+          "boundarySha256": "050d622447a7721fc435ff3c7663632fc3fa074a904040215f69963e97ae29f9",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 51,
+          "compileTrials": 6,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "9d4b3d24b24e9eb8e63e216b2a79092b804cc1148fcb6e59d03c6346f7ac1f22",
+        "reportSha256": "b38cb8be7bcc700dbf0519d9be1c549dc49a60cbec6d41fe0683409c6f4f7bac",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "3822632b3abef8445fe9c53d6f56051245de081da691fd51c2117dd739afb721",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "226767daba722d257d47dece3655450320ef691ccd08ca46105159f200ad6c6f",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 3,
+          "originalInstructions": 2793,
+          "searchObjectMatches": 0,
+          "boundarySha256": "050d622447a7721fc435ff3c7663632fc3fa074a904040215f69963e97ae29f9",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 2,
+              "compileTrials": 2,
+              "compiledUnits": 2
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "d66d90da26c369695ee4998fe9bad942f62af08c17974cb2217f41eaf70895c4",
+        "reportSha256": "d7f02364dcfe7805d21b465b79071ca1ad18e2b7fc81f43fe87ef69cf91601ae",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "7a35f1c32d0af4a836d30f8c83c22619f05fd8b7b5df9a2d2099929531a94ffe",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "3b1cf1d9998b8c99c0078d98992b5d27202219888ad0d956bf2a9acb0cc9bad2",
+          "schedule.jsonl": "7614ef8a125ccb980f17c7f2966b6157c1596d7076f343f8705413d1c9d37bef",
+          "declaration-plan.json": "e134d7237224f5c52e6b8693f060f3a0231b4c26089404cb351ae58a6ebcdb95",
+          "abi-probes.jsonl": "aff0f736ab2afc8c78de62955f0f7968d8c0d4ea6a1340692a7c248d83f259ec"
+        },
+        "observations": {
+          "revision": 2,
+          "factsSha256": "3ec377ab68cceb5a91028bd5e2b8b26b38121971112bb853fc15832346ee9f37",
+          "entityCounts": {
+            "FuncNode": 28,
+            "GlobalInitNode": 354,
+            "BuildInputNode": 29,
+            "InlineNode": 360,
+            "TypeNode": 81
+          },
+          "edges": 2244,
+          "conflicts": 0,
+          "unresolved": 366,
+          "events": 25,
+          "checks": 130,
+          "rejectedProbes": 0,
+          "headerMeasurements": [
+            {
+              "types": 30,
+              "ok": true
+            }
+          ],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 1,
+            "unresolved-hard-layout": 5,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {
+          "sizeof": 30,
+          "alignof": 30,
+          "offsetof": 51,
+          "bitfield": 19
+        },
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 24.791,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          },
+          "initializerOnlyFallback": {
+            "turn": 1,
+            "elapsedSeconds": 32.795,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "input": "shard",
+      "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+      "functions": 33,
+      "translationUnits": 1,
+      "profile": {
+        "name": "blink-clang-10.0.0",
+        "kind": "blink"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "20957bee7f4e323b2b557741cf68a0c257b2c99ff4866e1f08e48afca7c8dd8d",
+        "ledger": {
+          "selectedAttempt": 3,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 3732,
+          "searchObjectMatches": 0,
+          "boundarySha256": "9e2a62c7f74d3208624e298a8c958bec51c2040fd9029ca11d49040de764adfd",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 51,
+          "compileTrials": 6,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "afb2c886735cd1343a32c62dce94d438ec105a1a6d1f70621b0f6717fa101a51",
+        "reportSha256": "941fce70c511922aa88f1fe7394152b0bd6606db83a63fd630c455f1c062d5f4",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "ae93c3dd0a8593404499d3463928b18907b60768ad7a228542e7c1266481ede4",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "e7197d8eaadf2bc1e5ebc7457be8be372586dd67df7f53f9775a8cec1635b71b",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 3732,
+          "searchObjectMatches": 0,
+          "boundarySha256": "9e2a62c7f74d3208624e298a8c958bec51c2040fd9029ca11d49040de764adfd",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 2,
+              "compileTrials": 2,
+              "compiledUnits": 2
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "281d53f895a12452a9a169b1a3d0a53229920343e9b790b4149f6d11e544ec96",
+        "reportSha256": "e1ce6f90e573c8b2f191547c3e68d53ac4ab0680ddf179fb88247a8f9573c9b0",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "5cab8e8f3f56f7885ebb6b38190d7b0a5b604daf670a031e7ed50ad47475547d",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "5716b0b99b68fa8f09c25a472e41be0f65ef099a643412b4d034551215f66485",
+          "schedule.jsonl": "cddbcd6c43a8bd23c61a664dc2d09fa0807a0cb7c82817bc520aeb9c9c145063",
+          "declaration-plan.json": "fb007906134d77be50e10fef7dccbeeb86ca299621cfa1329d50e257b756a1ee",
+          "abi-probes.jsonl": "a769024fcb36432e79ff18c06ea30f30bb6c9ff55e061a6f005d1d81aac663fe"
+        },
+        "observations": {
+          "revision": 2,
+          "factsSha256": "cfee7e8b15af60a94060b51b7664293c5dcbab0a4a9828c697341ddb357a58ea",
+          "entityCounts": {
+            "FuncNode": 67,
+            "GlobalInitNode": 405,
+            "BuildInputNode": 30,
+            "InlineNode": 442,
+            "TypeNode": 1240
+          },
+          "edges": 4028,
+          "conflicts": 1,
+          "unresolved": 399,
+          "events": 38,
+          "checks": 982,
+          "rejectedProbes": 0,
+          "headerMeasurements": [
+            {
+              "types": 242,
+              "ok": true
+            }
+          ],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 1,
+            "unresolved-hard-layout": 18,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {
+          "sizeof": 242,
+          "alignof": 242,
+          "offsetof": 454,
+          "bitfield": 44
+        },
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 10.812,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          },
+          "initializerOnlyFallback": {
+            "turn": 1,
+            "elapsedSeconds": 24.767,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "input": "provider",
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "functions": 45,
+      "translationUnits": 1,
+      "profile": {
+        "name": "blink-clang-10.0.0",
+        "kind": "blink"
+      },
+      "legacy": {
+        "status": "partial",
+        "protocolSha256": "384d12e41e4f0afe2d5e98daeff8b2bac7d4840ef85be861479791c2856b1963",
+        "ledger": {
+          "selectedAttempt": 3,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 5580,
+          "searchObjectMatches": 0,
+          "boundarySha256": "3010c4a0fa964e13c276459bf742f3e414fd7b818bdc1c43bb6244851e35db37",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 51,
+          "compileTrials": 6,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "definitions": {
+              "preprocessTrials": 50,
+              "compileTrials": 5,
+              "failedActions": 5
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "10ca51a6a7a93cc488e11fed1b6d99505907a0235f3b850baa44b2c864c27c1b",
+        "reportSha256": "63964c8ad893fe7ddd801a83d44ecbeefacc4eb4867cb8e1fe80a45dbe966bd4",
+        "sourceOfEvidence": "kuna 1.1017",
+        "firstBlocker": "compile",
+        "projectZipSha256": "46555f0bfef7227a49e0b236c3a1d5494ac7699e1528537409416a4b7cb05a7d",
+        "independent": null
+      },
+      "graph": {
+        "status": "partial",
+        "protocolSha256": "78b2fe618ad77e23d04e601e3909fdfc19e9c152c31d3d20d8ad6271c2e97519",
+        "ledger": {
+          "selectedAttempt": 2,
+          "missingDefinitions": 0,
+          "restrictedToIndependentClusters": false,
+          "initializerOnlyFallback": true,
+          "matchedInstructions": 0,
+          "originalInstructions": 5580,
+          "searchObjectMatches": 0,
+          "boundarySha256": "3010c4a0fa964e13c276459bf742f3e414fd7b818bdc1c43bb6244851e35db37",
+          "deliveredObjects": 0,
+          "demotionsByBlocker": {},
+          "referenceOnly": true
+        },
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 4,
+          "compileTrials": 4,
+          "linkOnlyTrials": 0,
+          "replayTrials": 1,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "anchorRequests": 0,
+          "anchorUses": 0,
+          "frozenRegressions": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressionTrials": 0,
+          "fallbacks": 1,
+          "localOutcomes": {},
+          "byPhase": {
+            "interface": {
+              "preprocessTrials": 3,
+              "compileTrials": 3,
+              "compiledUnits": 3
+            },
+            "isolation": {
+              "preprocessTrials": 1,
+              "compileTrials": 1,
+              "replayTrials": 1,
+              "compiledUnits": 2,
+              "successfulLinks": 2,
+              "fallbacks": 1
+            }
+          }
+        },
+        "external": {
+          "project": {
+            "verified": false,
+            "returnCode": 1,
+            "reason": "reference-only"
+          },
+          "candidate": null
+        },
+        "resultSha256": "1dbd30a93963e0389e41d370dc3e03a40c0d5192bf1dcf128699fba76f477568",
+        "reportSha256": "dc0d6b099d3a504c80f3000a77a3488f32298ca75f08664c54c327675db52ef6",
+        "sourceOfEvidence": "kuna 1.1017",
+        "projectZipSha256": "3242fbfc5604c9fb395c919403a6f6a72851629397e605602390888043c3bd80",
+        "independent": null,
+        "artifacts": {
+          "dependency-graph.json": "099f47d519daf1b9541485ec67ebb75e63a1535905a413d30030addb023e154a",
+          "schedule.jsonl": "808816b8ce8293a419c268c61d76c5a71146a35c754c8644d2003beb9243a9ac",
+          "declaration-plan.json": "40c1e6f466f7cfe3fb65f3c0e3a833be5f4967c6bfdcaddceb6ed665866ffe4d",
+          "abi-probes.jsonl": "39e4e3e7637c57bb2d69e483d10c29cc87b132e7006c262db71ab56e7ee17d80"
+        },
+        "observations": {
+          "revision": 2,
+          "factsSha256": "09947b3f0d3b50df70648f2b08e43f35512e02063c1b3583f5703bd925942c5a",
+          "entityCounts": {
+            "FuncNode": 116,
+            "GlobalInitNode": 404,
+            "BuildInputNode": 29,
+            "InlineNode": 565,
+            "TypeNode": 1366
+          },
+          "edges": 5081,
+          "conflicts": 3,
+          "unresolved": 498,
+          "events": 56,
+          "checks": 998,
+          "rejectedProbes": 0,
+          "headerMeasurements": [
+            {
+              "types": 245,
+              "ok": true
+            }
+          ],
+          "objectChecks": 0,
+          "clusters": 0,
+          "blocks": {
+            "missing-offline-declaration": 1,
+            "interface-identity": 1,
+            "unresolved-hard-layout": 31,
+            "unsatisfied-dependencies": 1
+          }
+        },
+        "probesByKind": {
+          "sizeof": 245,
+          "alignof": 245,
+          "offsetof": 464,
+          "bitfield": 44
+        },
+        "milestones": {
+          "firstBlocker": {
+            "turn": 1,
+            "elapsedSeconds": 13.434,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0,
+            "stage": "source",
+            "reason": "missing-offline-declaration"
+          },
+          "firstInterfaceDeviation": {
+            "turn": 1,
+            "elapsedSeconds": 18.195,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0,
+            "generatedConsumers": 0,
+            "stage": "skeleton",
+            "reason": "interface-identity"
+          },
+          "initializerOnlyFallback": {
+            "turn": 1,
+            "elapsedSeconds": 32.331,
+            "modelCalls": 0,
+            "totalTokens": 0,
+            "W": 0,
+            "preprocessTrials": 3,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    }
+  ]
+}

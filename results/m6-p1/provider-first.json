@@ -1,0 +1,323 @@
+{
+  "schema": 1,
+  "input": "data_provider",
+  "attempt": 1,
+  "mode": "supplemental-draft-replay",
+  "sourceMode": "evidence",
+  "toolFirst": true,
+  "includedInFiveDrafts": false,
+  "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+  "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+  "draftFiles": {
+    "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+    "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+    "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+    "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+  },
+  "46e6e78": {
+    "status": "partial",
+    "selectedAttempt": 2,
+    "metrics": {
+      "modelCalls": 0,
+      "compileTrials": 16,
+      "linkOnlyTrials": 2,
+      "localTrials": 3,
+      "localAccepted": 0,
+      "frozenRegressions": 0
+    },
+    "firstSourceAgent": "离线复用历史草稿",
+    "firstAttemptFiles": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+      "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+      "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+    },
+    "matchedInstructions": 1176,
+    "originalInstructions": 5580,
+    "sameAddress": 7,
+    "searchObjectMatches": 12,
+    "deliveredObjects": 0,
+    "total": 45,
+    "external": {
+      "project": {
+        "verified": false,
+        "returnCode": 1,
+        "reason": "reference-only"
+      },
+      "candidate": {
+        "exact": 12,
+        "total": 45,
+        "rebuiltSha256": "0ba583593092a51f7635f962f02e3554369be07f0b4e049bc54ac7a08f2b58ae",
+        "matchedInstructions": 1176,
+        "originalInstructions": 5580,
+        "manifestSha256": "ed6a9bc03550a5ad8cad04e13303dc80bf2f937c7369ebb05006d9a05142a926"
+      }
+    },
+    "oldSingleStringSha256": "fe02d93944f9025f20fe55a6df3ba2d61a563733860cbcc9b8334298537cbb32",
+    "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+    "deliveryError": "调试信息与混合成员布局无法互证 DR::CBT::FileBasedAllocator"
+  },
+  "legacy": {
+    "status": "partial",
+    "selectedAttempt": 2,
+    "metrics": {
+      "modelCalls": 0,
+      "W": 0,
+      "preprocessTrials": 54,
+      "compileTrials": 12,
+      "linkOnlyTrials": 2,
+      "replayTrials": 4,
+      "localTrials": 0,
+      "localAccepted": 0,
+      "anchorRequests": 0,
+      "anchorUses": 0,
+      "frozenRegressions": 0,
+      "interfaceUnfrozen": 0,
+      "fallbacks": 2,
+      "localOutcomes": {
+        "upstream-retry": 33,
+        "upstream-resolved": 1,
+        "unlocated": 3,
+        "gate-rejected": 25,
+        "no-safe-variant": 5
+      },
+      "byPhase": {
+        "definitions": {
+          "preprocessTrials": 51,
+          "compileTrials": 9,
+          "compiledUnits": 1,
+          "successfulLinks": 1,
+          "failedActions": 8
+        },
+        "repair": {
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 2,
+          "compiledUnits": 3,
+          "successfulLinks": 4
+        },
+        "isolation": {
+          "replayTrials": 4,
+          "compiledUnits": 4,
+          "successfulLinks": 4,
+          "fallbacks": 2
+        }
+      }
+    },
+    "firstSourceAgent": "离线复用历史草稿",
+    "firstAttemptFiles": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+      "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+      "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+    },
+    "matchedInstructions": 1163,
+    "originalInstructions": 5580,
+    "sameAddress": 7,
+    "searchObjectMatches": 12,
+    "deliveredObjects": 10,
+    "total": 45,
+    "external": {
+      "project": {
+        "verified": true,
+        "exactObjects": 10,
+        "total": 45,
+        "network": false,
+        "sha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762",
+        "sandbox": "macOS Seatbelt"
+      },
+      "candidate": {
+        "exact": 12,
+        "total": 45,
+        "rebuiltSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+        "matchedInstructions": 1163,
+        "originalInstructions": 5580,
+        "manifestSha256": "d1581bee52be7586d146212a7b3b09797b057da35e41dd0b31776a7d5b3a1751"
+      }
+    },
+    "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+    "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+    "demotions": [
+      {
+        "blocker": "UNCLAIMED_OBJECT_ALIAS",
+        "object": "unit_00.o",
+        "symbol": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev",
+        "key": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev"
+      },
+      {
+        "blocker": "OBJECT_REPLAY_MISMATCH",
+        "key": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE"
+      }
+    ],
+    "layoutContradictions": [
+      {
+        "type": "DR::CBT::FileBasedAllocator",
+        "classification": "RECORD_LAYOUT_CONFLICT",
+        "tu": "src/tests/data_provider_mock.cpp",
+        "line": 319,
+        "span": [
+          12745,
+          13104
+        ],
+        "minimum": 352,
+        "observedSize": 344,
+        "dwarfSize": 400,
+        "dwarfOffsets": {
+          "_name": 0,
+          "_pool": 8,
+          "_guard": 328,
+          "_mem": 336,
+          "_num_blocks": 344,
+          "_reported": 352
+        },
+        "measured": [
+          1,
+          344,
+          [
+            [
+              "_pool",
+              0,
+              280
+            ],
+            [
+              "_freed",
+              280,
+              48
+            ],
+            [
+              "_mem",
+              328,
+              8
+            ],
+            [
+              "_guard",
+              336,
+              8
+            ]
+          ]
+        ]
+      },
+      {
+        "type": "DR::CBT::MemBasedAllocator",
+        "classification": "RECORD_LAYOUT_CONFLICT",
+        "tu": "src/tests/data_provider_mock.cpp",
+        "line": 328,
+        "span": [
+          13106,
+          13314
+        ],
+        "minimum": 424,
+        "observedSize": 528,
+        "dwarfSize": 424,
+        "dwarfOffsets": {
+          "_pool": 0,
+          "_guard": 416
+        },
+        "measured": [
+          1,
+          528,
+          [
+            [
+              "_pool",
+              0,
+              512
+            ],
+            [
+              "_mem",
+              512,
+              8
+            ],
+            [
+              "_guard",
+              520,
+              8
+            ]
+          ]
+        ]
+      }
+    ]
+  },
+  "graph": {
+    "status": "partial",
+    "selectedAttempt": 2,
+    "metrics": {
+      "modelCalls": 0,
+      "W": 0,
+      "preprocessTrials": 51,
+      "compileTrials": 10,
+      "linkOnlyTrials": 0,
+      "replayTrials": 1,
+      "localTrials": 0,
+      "localAccepted": 0,
+      "anchorRequests": 0,
+      "anchorUses": 0,
+      "frozenRegressions": 0,
+      "interfaceUnfrozen": 0,
+      "fallbacks": 1,
+      "localOutcomes": {},
+      "byPhase": {
+        "definitions": {
+          "preprocessTrials": 50,
+          "compileTrials": 9,
+          "failedActions": 9
+        },
+        "isolation": {
+          "preprocessTrials": 1,
+          "compileTrials": 1,
+          "replayTrials": 1,
+          "compiledUnits": 2,
+          "successfulLinks": 2,
+          "fallbacks": 1
+        }
+      }
+    },
+    "firstSourceAgent": "离线复用历史草稿",
+    "firstAttemptFiles": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+      "include/tu_00.h": "cb367b08b21916fb0ba4089280c1f9dc6de4e6df50ccecc3fb65b91271cabc06",
+      "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+    },
+    "matchedInstructions": 0,
+    "originalInstructions": 5580,
+    "sameAddress": 0,
+    "searchObjectMatches": 0,
+    "deliveredObjects": 0,
+    "total": 45,
+    "external": {
+      "project": {
+        "verified": false,
+        "returnCode": 1,
+        "reason": "reference-only"
+      },
+      "candidate": null
+    },
+    "compiledSha256": "43b49bc51da760406cae215fa96fef5e348dffd5a79e38880c5635619c6c5a95",
+    "deliveryError": "没有可独立复验的对象",
+    "originalDraftExcludedFromAnchors": true,
+    "compileFailure": {
+      "action": "isolate-functions",
+      "error": "src/tests/data_provider_mock.cpp:77:95: error: no type named '_Ios_Iostate' in namespace 'std'"
+    },
+    "milestones": {
+      "firstBlocker": {
+        "turn": 1,
+        "stage": "compile",
+        "reason": "历史草稿构建失败 · src/tests/data_provider_mock.cpp:77:95: error: no type named '_Ios_Iostate' in namespace 'std'",
+        "compileTrials": 9,
+        "elapsedSeconds": 74.967
+      },
+      "initializerOnlyFallback": {
+        "turn": 2,
+        "compileTrials": 9,
+        "elapsedSeconds": 74.974
+      }
+    },
+    "artifacts": {
+      "dependency-graph.json": "53011a1044ff4b659e64046c2e9b4065555a3106dae9283a81c2236488b4d70d",
+      "schedule.jsonl": "c864336a7630d7490299ef18389466aef1b51930b37274ddfdf8499d7522b061",
+      "declaration-plan.json": "40c1e6f466f7cfe3fb65f3c0e3a833be5f4967c6bfdcaddceb6ed665866ffe4d",
+      "draft-input.json": "5e18dd3e4aa86ad634ba6eb42331a700aec6a8f6c5f9b6be945dfe14de416f3e"
+    }
+  }
+}

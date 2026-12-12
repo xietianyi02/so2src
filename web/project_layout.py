@@ -168,7 +168,53 @@ def infer(elf, dwarf, units, language):
     return result
 
 
-def dependency_types(plan, paths, original=None):
+def target_layout(plan, path, profile):
+    """Render a target-specific header and a separate, addressable probe inventory."""
+    declarations = {}
+    with path.open("rb") as stream:
+        elf = ELFFile(stream)
+        if not elf.has_dwarf_info(strict=True):
+            return declarations
+        dwarf = elf.get_dwarf_info(follow_links=False)
+        for tu in plan:
+            if tu.get("cuOffset") is None:
+                continue
+            manifest = declarations[tu["source"]] = {}
+            target = dict(profile, language=tu["language"])
+            tu["headerText"], tu["unsupportedTypes"] = header(
+                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest)
+    return declarations
+
+
+def shared_inline_headers(plan, declarations, evidence):
+    """Reserve a common source header, without merging the CUs or their proofs.
+
+    A matching project path or linkage name alone cannot certify a shared
+    origin. Require the same DWARF 5 file checksum, source location, external
+    linkage, language and compiler options. Keep each concrete inline instance.
+    """
+    by_cu = {tu["cuOffset"]: tu for tu in plan if tu["language"] == "c++" and tu.get("cuOffset") is not None}
+    if len(by_cu) < 2:
+        return
+    groups = {}
+    for key, node in evidence.get("inlineDefinitions", {}).items():
+        tu = by_cu.get(node["declaration"]["cu"])
+        if (not tu or node["origin"] != "project" or not node.get("external")
+                or not all(node.get(k) for k in ("file", "fileMD5", "line", "qualified", "linkage"))):
+            continue
+        witness = [node[k] for k in ("file", "fileMD5", "line", "qualified", "linkage", "role")]
+        identity = sha256(json.dumps([*witness, tu["flags"]], ensure_ascii=True).encode()).hexdigest()
+        groups.setdefault(identity, []).append((tu, "inline:" + key))
+    for identity, users in groups.items():
+        if len({tu["source"] for tu, _ in users}) < 2:
+            continue
+        name = "include/inline_" + identity + ".hpp"
+        for tu, provider in users:
+            tu.setdefault("extraHeaders", {})[name] = "#pragma once\n"
+            declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
+
+
+def dependency_types(plan, paths, original=None, *, profile=None, declarations=None):
     """Attach independently named DWARF declarations from resolved direct DT_NEEDED libraries."""
     if not plan:
         return
@@ -198,7 +244,9 @@ def dependency_types(plan, paths, original=None):
                 for tu in plan:
                     if tu.get("cuOffset") is not None:
                         cu = dwarf.get_CU_at(tu["cuOffset"])
-                        text, tu["unsupportedTypes"] = header(cu, external=exported)
+                        target = dict(profile, language=tu["language"]) if profile else None
+                        manifest = declarations.setdefault(tu["source"], {}) if declarations is not None else None
+                        text, tu["unsupportedTypes"] = header(cu, external=exported, target=target, manifest=manifest)
                         declarations = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
                                         if PurePosixPath(n).name.startswith("so2src_factory_")]
                         prefix = "".join(f'#include "{n}"\n' for n in declarations)

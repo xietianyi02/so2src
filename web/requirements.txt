@@ -10,3 +10,4 @@ tree-sitter-cpp==0.23.4
 pcpp==1.30
 pypcode==4.1.0
 httpx==0.29.0
+z3-solver==4.13.3.0

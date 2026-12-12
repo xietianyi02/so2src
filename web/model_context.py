@@ -3,14 +3,12 @@
 import json
 import re
 
+import source_batches
+
 
 # Only match the guarded records emitted by dwarf_header_gen.LayoutTypes.publish.
 _RECORD = re.compile(
     r"^#ifndef (SO2SRC_TYPE_[0-9a-f]{24})\n#define \1\n(.*?)^#endif\n", re.M | re.S
-)
-_NAME = re.compile(
-    r"^(?:struct|union|enum(?: class)?)(?: __attribute__\(\(packed, aligned\(\d+\)\)\))? (\w+)",
-    re.M,
 )
 _INLINE_TYPES = 32_000
 
@@ -21,14 +19,12 @@ def select_types(header, evidence):
     index = {}
     for match in _RECORD.finditer(header):
         body = match[2]
-        name = _NAME.search(body)
-        if name:
-            scope = re.findall(r"^namespace (\w+) \{", body[:name.start()], re.M)
-            qualified = "::".join([*scope, name[1]])
+        declarations = list(source_batches.guarded_records(source_batches.parse(body, "c++")))
+        if len(declarations) == 1:
+            _, path, _ = declarations[0]
+            qualified = "::".join(path)
             index.setdefault(qualified, []).append(match.start())
-            records[match.start()] = (name[1], body)
-    if not records:
-        return header, {}
+            records[match.start()] = (path[-1], body)
 
     selected = set()
     remaining = _INLINE_TYPES
@@ -54,22 +50,26 @@ def select_types(header, evidence):
     return _RECORD.sub(keep, header), index
 
 
-def prepare(request, lookup):
+def prepare(request, lookup, *, overhead=0):
     """Expose omitted content as read-only Atlas text tables for this request."""
     request = dict(request)
     functions = request.get("functions", [])
     if request.get("phase") == "definitions" and "instructionTargets" in request:
-        addresses = {u["address"] for u in functions}
+        addresses = {u["address"] for u in functions if "address" in u}
         request["instructionTargets"] = {
             k: v for k, v in request["instructionTargets"].items() if k in addresses
         }
 
     texts = {}
+    if request.get("fullInterface"):
+        texts["full-interface"] = request.pop("fullInterface")
+        request["interfaceTable"] = "full-interface"
     for field in ("functions", "globalInitializers"):
         if field not in request:
             continue
         units = []
         for unit in request[field]:
+            unit = dict(unit)
             if unit.get("callEvidence"):
                 evidence = unit["callEvidence"]
                 raw = json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
@@ -129,6 +129,8 @@ def prepare(request, lookup):
             else:
                 request["translationUnit"] = dict(owner, **fields)
 
+    if request.get("graphVersion"):
+        _budget(request, texts, overhead)
     if not texts:
         return request, lookup
     tables = dict(request.get("tables", {}))
@@ -147,3 +149,146 @@ def prepare(request, lookup):
         return dict(text=text[offset:end], next=end if end < len(text) else None)
 
     return request, read
+
+
+def graph_slice(graph, keys, *, input_version, anchors=()):
+    """Ground a request in direct providers, value types and actual inline instances."""
+    targets = {"func:" + key for key in keys}
+    entities = graph["entities"]
+    signatures, records, calls, expansions = {}, {}, [], {}
+    incoming = {}
+    for edge in graph["edges"]:
+        incoming.setdefault(edge["to"], []).append(edge)
+    for target in sorted(targets):
+        fn = entities[target]
+        if "signature" in fn:
+            signatures[fn["key"]] = fn["signature"]
+        for edge in incoming.get(target, ()):
+            provider = entities[edge["from"]]
+            if provider["kind"] == "FuncNode":
+                calls.append(dict(symbol=provider["name"], key=provider.get("key"), caller=fn["key"],
+                                  certainty=edge["confidence"], **{k: edge["evidenceRef"][k]
+                                  for k in ("pc", "encoding") if k in edge["evidenceRef"]}))
+            if provider["kind"] != "InlineNode":
+                continue
+            item = expansions.setdefault(provider["id"], {
+                k: provider[k] for k in ("id", "qualified", "role", "origin", "linkage",
+                                         "templateArguments", "file", "line", "targetHeader")
+            })
+            site = edge["evidenceRef"]
+            item.setdefault("instances", []).append(dict(caller=fn["key"], **{k: site[k] for k in
+                    ("ranges", "instance", "callChain", "lsda", "scopeTree", "landingPads")}))
+    queue = [*sorted(targets), *sorted(expansions)]
+    while queue:
+        for edge in incoming.get(queue.pop(), ()):
+            node = entities[edge["from"]]
+            if node["kind"] != "TypeNode" or node["id"] in records:
+                continue
+            records[node["id"]] = {k: node[k] for k in ("qualified", "layout", "size", "alignment",
+                                    "callingConvention", "minBytes", "unknownIntervals") if k in node}
+            if edge["hard"]:
+                queue.append(node["id"])
+    return dict(graphVersion=graph["version"], graphRevision=graph["revision"],
+                originalSha256=graph["originalSha256"], inputVersion=input_version,
+                signatures=signatures, requiredTypes=records, callSites=calls,
+                inlineConstraints=list(expansions.values()), provenIdiomAnchors=list(anchors))
+
+
+def compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def _budget(request, texts, overhead):
+    """Page evidence without altering the source or inflating a token receipt.
+
+    Count the actual table handles in every estimate. The payload envelope
+    includes lookup counters and a response instruction added by model_agent.
+    """
+    if request.get("phase") not in ("definitions", "repair") or len(request.get("functions", ())) != 1:
+        return
+    limit = 5000
+    paged = []
+    budget = request["budget"] = dict(method="estimated-utf8-bytes/3", estimatedInputTokens=limit,
+                                      target=[2000, limit], paged=paged, overLimitReason=None)
+
+    def estimate():
+        tables = dict(request.get("tables", {}))
+        tables.update({k: dict(name=k, characters=len(v)) for k, v in texts.items()})
+        packet = dict(request, tables=tables)
+        size = overhead + len(compact_json(packet).encode()) + 200
+        return (size + 2) // 3
+
+    def page(owner, key, keep=0):
+        value = owner.get(key)
+        if not value:
+            return
+        raw = value if isinstance(value, str) else compact_json(value)
+        name = "full-" + key
+        if isinstance(value, (list, str)):
+            if len(value) <= keep:
+                return
+            owner[key] = value[:keep]
+        elif key == "feedback" and isinstance(value, dict) and keep:
+            if len(raw) <= keep:
+                return
+            preview = {k: value[k] for k in ("attempt", "baseline", "primary") if k in value}
+            if value.get("rejectedAttempts"):
+                preview["lastRejection"] = value["rejectedAttempts"][-1]
+            if isinstance(value.get("comparison"), dict):
+                item = value["comparison"]
+                preview["comparison"] = {k: item[k] for k in ("classification", "mismatches", "address",
+                         "matchedInstructions", "originalInstructions", "firstDifference") if k in item}
+            owner[key] = preview if len(compact_json(preview)) <= keep else dict(attempt=value.get("attempt"))
+        else:
+            owner[key] = {}
+        if name not in texts:
+            texts[name] = raw
+        if key not in paged:
+            paged.append(key)
+        owner[key + "Table"] = name
+
+    unit = request["functions"][0]
+    tu = {}
+    if "translationUnit" in request:
+        tu = request["translationUnit"] = dict(request["translationUnit"])
+    anchors = request["provenIdiomAnchors"] = list(request.get("provenIdiomAnchors", ()))
+    # Atlas has the full catalogue. Remove unrelated sections before the
+    # relevant proof. Lowest-ranked examples leave the packet first.
+    if estimate() > limit and len(request.get("tables", {})) > 4:
+        page(request, "tables")
+    if estimate() > limit:
+        for key in ("otherFunctions", "typeOffsets"):
+            page(tu, key)
+        for key in ("contract", "providerTypeEvidence", "instructionTargets"):
+            page(request, key)
+    if estimate() > limit:
+        page(tu, "typeDeclarations", 1300)
+        page(request, "feedback", 900)
+        for key in ("signatures", "requiredTypes", "callSites"):
+            page(request, key, 4)
+    if estimate() > limit:
+        for key in ("typeEvidence", "callEvidence", "variables", "types"):
+            page(unit, key)
+        page(request, "inlineConstraints", 2)
+        page(request, "interface", 1400)
+    while anchors and estimate() > limit:
+        removed = anchors.pop()
+        texts["anchor-" + removed["proofSha256"]] = compact_json(removed)
+    if estimate() > limit:
+        for key in ("asm", "code"):
+            page(unit, key, 1300)
+        for key in ("previous", "feedback"):
+            page(request, key, 900)
+    # A single nested inline scope tree or a diagnostic can be larger than
+    # the entire packet. Keep the full tree addressable, even after trimming.
+    for owner, key, keep in ((request, "inlineConstraints", 0), (request, "callSites", 0),
+                             (request, "validationError", 400), (tu, "typeDeclarations", 400),
+                             (unit, "asm", 512), (unit, "code", 512), (request, "previous", 512),
+                             (request, "interface", 512), (request, "feedback", 256),
+                             (request, "tables", 0)):
+        if estimate() <= limit:
+            break
+        page(owner, key, keep)
+    if estimate() > limit:
+        budget["overLimitReason"] = "required-context"
+    budget["estimatedInputTokens"] = estimate()

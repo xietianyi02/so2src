@@ -34,13 +34,41 @@
 
 已揭晓的样本用于回归。新一轮盲测要在开发前封存新 ELF 和 SHA-256。最早的 [holdout 协议](../../results/holdout-01/protocol.json) 使用 Apple Clang 21.0.0、`-O2 -fPIC` 和 Zig 0.14.1 中的 LLD 19.1.7 生成输入，当时使用 Qwen 还原，[首次结果](../../results/holdout-01/summary.json) 为 1 / 3。
 
+## 图调度回归
+
+[M6 P1 对照](../../results/m6-p1/README.md)分开记录已知原始 ELF 从零启动、历史草稿离线修复、既有源码包复建。陌生库盲测要另行封存输入。各组不汇总通过率。下面的命令对同一已知原库分别执行两种调度，不调用模型。
+
+```sh
+out=$(mktemp -d)
+export SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=1 SO2SRC_LOCAL_TRIALS=4
+for mode in legacy graph; do
+  SO2SRC_SCHEDULER=$mode web/.venv/bin/python -B web/harness.py \
+    --input web/evals/inputs/libpair.so --output "$out/$mode"
+done
+cat "$out/graph/summary.json"
+```
+
+`protocol.json` 保存输入和模块摘要、模式、图版本、工具优先开关与预算。更换样本时，`partial` 和 `blocked` 也应保留输出。`graph` 模式下按以下顺序检查。
+
+1. `dependency-graph.json` 的 `originalSha256`、`factsSha256` 对应原始证据。`initialDAG` 和 `frontier` 分别记录初始和当前依赖。未解析目标、冲突和候选观测分列。
+2. `declaration-plan.json` 与 `abi-probes.jsonl` 关联类型 DIE、目标头和实测结果。`cluster-ledger.jsonl` 核对输入版本、源文件范围、编译配置、对象摘要、已证明及失配函数。
+3. `schedule.jsonl` 记录就绪与阻塞、实际请求、样板使用和失效、纠错与回滚、局部搜索、冻结、依赖重链、选轮和交付撤回。`metrics.milestones` 记录首次阻塞、共享骨架通过、首个完整 TU、首次无占位完整链接、首次对象证明和首次接口偏差等事件发生时的轮次、累计时间、请求和试编数。`generatedConsumers` 是发现共同偏差前已经生成的相关定义数。未发生的事件没有对应键。`initializerOnlyFallback` 区分单独的初始化回退。
+4. 对照 `report.json`、`result.json` 和[交付复验](../verifier/README.md#从逐簇对账到交付)。`independentExact` 只表示实际复建后的独立整库匹配。没有构建件时不填成功率。离线证据和本机固定 HTTP 回答均不提供真实在线成本数据。
+
+八份既有归档的门禁在仓库根目录执行，核对每份的 `network=false` 和 `independentExact=true`。
+
+```sh
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -I web/evals/replay.py results/issue-2-m4 \
+  --suite holdout --suite medium --suite complex-cpp --suite multi-tu --suite flash_modules_address_agent
+```
+
 ## 离线复跑历史草稿
 
 [四个 C++ 库的同稿对照](../../results/cpp-replay-20261212/README.md)比较 `18253d3` 与删除草稿特判后的五次复跑，分别列出原地址指令、静态初始化、候选对象和隔离交付。若 `boundaries.error` 非空且 `exact` 为零，必须记录隔离失败原因，不能把候选命中数计入正式交付。
 
 这组重测涉及四个库、五份草稿，Stripe 的两份输入分别列出。整库通过数从 3/4 降至 1/4。另行[复建的 8 份 M4 交付包](../../results/cpp-replay-20261212/archive-replay.json)全部通过。复建旧包不会重新生成或修复候选。
 
-[refine.py](refine.py)使用完整历史编译单元草稿和原库。它校验原库 SHA-256，重新取证，核对编译单元及函数归属，取原草稿正文并用新头文件构建。将 `SO2SRC_SOURCE_MODE` 设为 `evidence` 后执行工作台的试编、修复、选轮和发布。历史模型调用不计入本次指标。此评测用于比较流程改动对相同草稿的影响，不能代表首次盲测。
+[refine.py](refine.py)使用完整历史编译单元草稿和原库。它校验原库 SHA-256，重新取证，核对编译单元及函数归属，取原草稿正文并用新头文件构建。将 `SO2SRC_SOURCE_MODE` 设为 `evidence` 后执行工作台的试编、修复、选轮和发布。`draft-input.json` 按文件列出输入草稿、辅助文件、重新推断的头与实际首轮编译正文摘要。原库与归档 SHA-256 分列。`graph` 下复用历史正文会跳过首轮生成，禁止以历史草稿作为已证样板。历史模型调用不计入本次指标。此评测用于比较流程改动对相同草稿的影响，不能代表首次盲测。
 
 按[工具链指南](../TOOLCHAINS.md#安装和验证)准备工具和 sysroot。下面以历史首轮为例。`--out` 必须是尚不存在的目录，旧任务保持原样。如果旧任务有 `dependencies/` 且没有另行指定 `SO2SRC_LIBDIR`，自动使用该目录。
 
@@ -95,6 +123,13 @@ cat "$eval_dir/summary.json"
 | `elapsedSeconds` | 从首次执行到发布快照或失败的墙钟秒数，含重启等待和必要的批内重链。多库汇总为各库之和。`wallSeconds` 单独覆盖 CLI 运行批次和包外复验。 |
 | `frozenRegressions` | 每个被拒候选中原本 `object_exact` 的函数丢失或失配各计一次。一个候选破坏两个函数计两次，`frozenRegressionTrials` 计一个。编译失败且无法比较时不算退化。 |
 | `localTrials`、`localAccepted` | 本地变体进入测量的数量与经合并保留下来的数量。候选通过仍需整库复验。 |
+
+`schema=2` 保留上述总量及前端用量分组。`byPhase` 按 `interface`、`definitions`、`local`、`repair`、`isolation` 分开汇总。一次真实请求只归入一个阶段。各阶段同时报告以下指标。
+
+- `W = uncachedInputTokens + 4 × outputTokens`，缓存输入单列。有请求缺少用量时 `W` 与 `totalTokens` 留空。模型未调用时两者为零。
+- `preprocessTrials`、`compileTrials`、`linkOnlyTrials`、`replayTrials` 分别计预处理、目标或全量编译、纯重链和独立复建。成功脚本对应的 `preprocessedUnits`、`compiledUnits` 和 `successfulLinks` 另计产出。单独复建不增加原有 `compileTrials`。
+- `fallbacks`、`failedActions`、`localOutcomes` 和 `localOperators` 记录回退、失败与局部决策。`localTrials` 预算按作业内函数共享，不能用调用轮次乘以预算。`interfaceUnfrozen` 为后续协同重修预留，P1 不允许带着旧证明退化提交。
+- `anchorRequests` 和 `anchorUses` 分别计实际附有样板的请求次数和附入项次。按 UTF-8 字节估算的输入预算与最终用量回执分列。
 
 #### 费用折算示例
 

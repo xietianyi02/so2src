@@ -82,7 +82,7 @@ class SourceStages:
                 )
         return kept, omitted, frame_pointer
 
-    def generate_source(self, work, units, previous, feedback, profile, interface=None):
+    def generation_context(self, work, units, previous, feedback, profile, interface=None):
 
         index_file = work / "index.json"
         checked = partial(safe_source, **project_layout.source_policy(
@@ -174,6 +174,12 @@ class SourceStages:
             context["translationUnit"] = profile["translationUnit"]
         if interface is not None:
             context.update(interface=interface, phase="repair")
+            if "graphContext" in profile:
+                context.update(profile["graphContext"])
+        return context, lookup, checked
+
+    def generate_source(self, work, units, previous, feedback, profile, interface=None):
+        context, lookup, checked = self.generation_context(work, units, previous, feedback, profile, interface)
         compiler_init = source_batches.compiler_init
         groups = source_batches.partition(units)
         needs_symbol_map = profile.get("translationUnit") and any(u["name"].startswith("_Z") for u in units)
@@ -230,6 +236,9 @@ class SourceStages:
         out.mkdir(exist_ok=True)
         index = read_json(work / "index.json")
         layout = index.get("translationUnits", [])
+        if turn == 1 and s.get("scheduler") == "graph":
+            from synthesis import graph_generation
+            return graph_generation.generate(self, s, work, out, index, units)
         previous = project_layout.draft(self.attempt(s), legacy_plan=layout) if s.get("turn") else {}
         checked = partial(safe_source, **project_layout.source_policy(layout))
 

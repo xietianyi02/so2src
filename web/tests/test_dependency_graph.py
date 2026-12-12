@@ -217,6 +217,27 @@ extern "C" int access(const std::vector<Point>& v, unsigned pos, int* count) {
         info = elf_verify.inspect(self.elf)
         self.assertEqual(sum(n["kind"] == "FuncNode" and not n["external"] for n in value["entities"].values()),
                          len(info["units"]))
+        if gcc:
+            from forensics import target_headers
+            import project_layout
+            from synthesis import abi_probe
+            plan = info["translationUnits"]
+            with patch.dict(os.environ, SO2SRC_TOOLCHAINS=""):
+                profile = target_headers.with_roots(toolchains.select(info), plan)
+            manifest = project_layout.target_layout(plan, self.elf, profile)
+            tu, = plan
+            tu["initializersOnly"] = True
+            self.assertIn("#include <vector>", tu["headerText"])
+            self.assertIn("#include <algorithm>", tu["headerText"])
+            self.assertNotIn("namespace std", tu["headerText"])
+            declarations = manifest[tu["source"]]
+            for n in stl:
+                self.assertTrue(any(h["declarationHeader"] == n["targetHeader"] for h in declarations["headers"]))
+            measured = abi_probe.measure(Runner.__new__(Runner), self.root, project_layout.snapshot(plan, [""]),
+                     tu, plan, profile, ["-O2"], value, declarations["types"])
+            self.assertTrue(measured["ok"], str(measured["errors"])[:800])
+            self.assertEqual({c["kind"] for c in measured["checks"] if c["name"].startswith("std::vector<")},
+                             {"sizeof", "alignof"})
         evidence = function_evidence.collect(self.elf, info["units"])
         for edge in related:
             ref = edge["evidenceRef"]

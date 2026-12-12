@@ -147,7 +147,11 @@ def _data_references(facts, unit, index, objects, factory):
             name = ref.get("symbol") or ref.get("got")
             address = ins.ip_rel_memory_address
             evidence = graph.source_ref("original.so", pc=hex(ins.ip), target=hex(address))
-            if name in objects:
+            if ins.mnemonic == Mnemonic.LEA and address in facts.by_address:
+                # Passing a callback requires its declaration and a resolvable
+                # definition at link time, even if it is never called here.
+                facts.relate(facts.by_address[address], consumer, "function-address", "signature", evidence)
+            elif name in objects:
                 choices = objects[name]
                 if "got" not in ref:
                     choices = [k for k in choices if facts.nodes[k]["address"] == address - ref["displacement"]]

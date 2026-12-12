@@ -10,7 +10,9 @@ from contextlib import closing
 from functools import partial
 from typing import TypedDict
 
+import dependency_graph
 import run_metrics
+from synthesis import trace
 from forensics.stages import EvidenceStages
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
@@ -41,6 +43,8 @@ class State(TypedDict, total=False):
     built: bool
     opt: str
     recipe: str
+    scheduler: str
+    partialGraph: dict
     diagnosis: dict
     language: str
     framePointer: bool
@@ -93,6 +97,7 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
             payload = {"error": str(e)}
             if stage == "publish":
                 payload["metrics"] = run_metrics.snapshot(self.folder(s), finish=True)
+        trace.stage(self.folder(s), stage, turn, changes, payload)
         self.store.event(
             s["job"],
             stage,
@@ -174,14 +179,21 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         "recursion_limit": 16 + 4 * (self.limit + max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8))) + 8),
                     }
                     snap = graph.get_state(config)
+                    mode = dependency_graph.scheduler()
+                    if snap.next and snap.values and snap.values.get("scheduler", "legacy") != mode:
+                        raise ValueError("检查点属于另一调度模式")
                     if not snap.values or snap.next:
                         run_metrics.begin(self.root / key)
+                        if mode == "graph":
+                            trace.begin(self.root / key, resumed=bool(snap.values), historical=hasattr(self, "draft"),
+                                        offline=os.environ.get("SO2SRC_SOURCE_MODE") == "evidence")
                     if not snap.values:
                         result = graph.invoke(
                             dict(
                                 job=key,
                                 lib=job["lib"],
                                 recipe=self.recipe_name,
+                                scheduler=mode,
                                 turn=0,
                                 status="running",
                                 best=0,
@@ -239,10 +251,13 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                 out = work / f"attempt-{turn}"
                 profile = read_json(prior/"toolchain.json")
                 state = dict(job=job["id"], lib=job["lib"], turn=turn, best=turn, profile=profile,
-                             language=profile.get("language", "c"))
+                             language=profile.get("language", "c"),
+                             scheduler="graph" if (work / "schedule.jsonl").exists() else "legacy")
                 try:
                     index = read_json(work/"index.json")
                     linked = self.dependencies(state, index["dependencies"])
+                    run_metrics.schedule(work, "dependency-relink", turn=turn, previous=inputs,
+                                         dependencies=read_json(receipt), revalidate=True)
                     out.mkdir()
                     for n in [*self.export_files(prior), "units.json"]:
                         (out/n).parent.mkdir(exist_ok=True, parents=True)
@@ -253,15 +268,20 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         measurement_phase="repair")
                     if logs[-1]["code"]:
                         raise ValueError(logs[-1]["stderr"][-400:])
-                    checked, _ = self.verify(state)
+                    trace.stage(work, "compile", turn, dict(built=True), {})
+                    checked, comparison = self.verify(state)
+                    trace.stage(work, "verify", turn, checked, comparison)
                     if checked["status"] != "matched":
                         raise ValueError(checked["reason"])
                     checked, details = self.clean(state)
+                    trace.stage(work, "clean", turn, checked, details)
                     self.store.event(job["id"], "dependency-relink", turn, checked["reason"], details)
-                    changes, _ = self.publish(dict(state, **checked))
+                    changes, payload = self.publish(dict(state, **checked))
+                    trace.stage(work, "publish", turn, changes, payload)
                     self.store.finish(job["id"], changes["status"], changes["reason"])
                 except (ValueError, KeyError, OSError) as error:
                     reason = "批内重链失败 · " + str(error)
+                    run_metrics.schedule(work, "rollback", turn=turn, action="dependency-relink", reason=reason)
                     published.update(relinkAttempt=hashes, status="partial", reason=reason,
                                      metrics=run_metrics.snapshot(work, finish=True))
                     write_json(report, published)

@@ -1,0 +1,1404 @@
+{
+  "schema": 1,
+  "mode": "synthetic-elf-loopback-http",
+  "scheduler": "graph",
+  "testModule": "web/tests/test_m6_p1_graph.py",
+  "usageIsSynthetic": true,
+  "realModelCalls": 0,
+  "cases": [
+    {
+      "test": "test_caller_receives_only_a_measured_leaf_and_folded_inline_constraints",
+      "originalSha256": "7fe6b18f4fffb504eb1dd6ee5a4c18f8b48b222613720dfc6625870c8ff3ec46",
+      "factsSha256": "5ab9575627c871e7b4fc940a6852b8bcf174e5fd5128a425df68c9827376d8bc",
+      "artifacts": {
+        "dependency-graph.json": "672b51e0f444a139b5b473522559b41d957d42e96575fc6c05d01f014a7c8010",
+        "schedule.jsonl": "ae22d9db594e5ba1c3aa8ce0a1ece06fbf222af6c0dc3987d9c159a4975217ca",
+        "cluster-ledger.jsonl": "bd3706ea9a8deaf3adfba1a0e20cedaca7594ebec4ae5725ffdde081635f9e60",
+        "abi-probes.jsonl": "504b816af29eb694ad6f5d0d8c390575c4fb4cfa05fc2ae70f0068da07c24bcd",
+        "clean/independent.json": "52525a8b1a094bc5f6e6f614ecc341fe207564803e91f8ec9a8ae75be5015cb8",
+        "delivery/boundaries.json": "415d87b6cd71fb8a3be8ead6699ab28a41947f5371b898c7a35d8a0fae08b005"
+      },
+      "metrics": {
+        "modelCalls": 3,
+        "W": 324,
+        "cachedInputTokens": 60,
+        "uncachedInputTokens": 240,
+        "outputTokens": 21,
+        "anchorUses": 1,
+        "preprocessTrials": 54,
+        "compileTrials": 54,
+        "linkOnlyTrials": 3,
+        "replayTrials": 2,
+        "interfaceUnfrozen": 0
+      },
+      "phases": {
+        "interface": {
+          "modelCalls": 1,
+          "W": 108,
+          "preprocessTrials": 2,
+          "compileTrials": 2,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "definitions": {
+          "modelCalls": 2,
+          "W": 216,
+          "preprocessTrials": 52,
+          "compileTrials": 52,
+          "linkOnlyTrials": 3,
+          "replayTrials": 0
+        },
+        "local": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "repair": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "isolation": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 2
+        }
+      },
+      "independent": {
+        "exact": true,
+        "matchedInstructions": 10,
+        "originalInstructions": 10,
+        "matchedBytes": 22,
+        "originalBytes": 22,
+        "rebuiltSha256": "d410a0d8fbe7ecb5f7f8d1e84b5d5aa8bf22bb9b5ab295124125052672d0d36d"
+      },
+      "project": {
+        "total": 2,
+        "exact": 2,
+        "wholeLibrary": true
+      },
+      "network": false,
+      "trace": [
+        {
+          "line": 8,
+          "event": "request",
+          "revision": 1,
+          "action": "interface",
+          "phase": "interface",
+          "file": "src/unit.cpp",
+          "requestId": "3e1fe5bb7ac846e98f9bf735efbeb127",
+          "inputVersion": "8604687613e516472a668f7bdd5dc94f2793ab1a68232bb92c3bb2689603457a",
+          "anchors": [],
+          "inputBytes": 4957
+        },
+        {
+          "line": 10,
+          "event": "skeleton-probe",
+          "action": "interface",
+          "file": "src/unit.cpp",
+          "ok": true,
+          "checks": 6
+        },
+        {
+          "line": 11,
+          "event": "object-check",
+          "revision": 2,
+          "action": "interface",
+          "file": "src/unit.cpp",
+          "functions": [],
+          "inputVersion": "6171c19b08f636bfaf15d05648006c7a7cdb1f6106d0bb7704792849a14194e5",
+          "objects": {
+            "src/unit.cpp": "9775fc86009d57204a27a3da19f7147b8a65c57af2ca9ea714279c3d585feeac"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 1,
+          "ledgerEntrySha256": "01e2aab0eb72712f4eb394807e4986f18a21bbd21fef6dc6c79ca87c8cbfd161"
+        },
+        {
+          "line": 13,
+          "event": "milestone",
+          "name": "skeletonPassed",
+          "modelCalls": 1,
+          "W": 108,
+          "turn": 1,
+          "elapsedSeconds": 1.1
+        },
+        {
+          "line": 15,
+          "event": "ready",
+          "revision": 2,
+          "queue": [
+            "func:leaf",
+            "func:total"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 1,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 6,
+            "waited": 0,
+            "stableKey": "func:leaf"
+          },
+          "inputVersion": "6171c19b08f636bfaf15d05648006c7a7cdb1f6106d0bb7704792849a14194e5"
+        },
+        {
+          "line": 17,
+          "event": "request",
+          "revision": 2,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/unit.cpp",
+          "requestId": "4db67895d99a4cb397a7ba3b807228d2",
+          "inputVersion": "6171c19b08f636bfaf15d05648006c7a7cdb1f6106d0bb7704792849a14194e5",
+          "anchors": [],
+          "inputBytes": 5539,
+          "estimatedInputTokens": 4571
+        },
+        {
+          "line": 19,
+          "event": "object-check",
+          "revision": 3,
+          "action": "definitions",
+          "file": "src/unit.cpp",
+          "functions": [
+            "leaf"
+          ],
+          "inputVersion": "0f753e5657adbe39cdc0dfe9268e3c49f6d6686000e71de95cafbcf6c52e060a",
+          "objects": {
+            "src/unit.cpp": "4aef765ebce4bc5f1b820e45b7e163e1653a577fd0cd47966b10ded005c18917"
+          },
+          "statuses": {
+            "leaf": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "leaf"
+          ],
+          "lost": [],
+          "ledgerSequence": 2,
+          "ledgerEntrySha256": "597b7c39b1dbe05a7c4e6a5453f1376e74555f7f8fa8014c87de92908675fe06"
+        },
+        {
+          "line": 20,
+          "event": "milestone",
+          "functions": [
+            "leaf"
+          ],
+          "name": "firstObjectProven",
+          "modelCalls": 2,
+          "W": 216,
+          "turn": 1,
+          "elapsedSeconds": 1.536
+        },
+        {
+          "line": 22,
+          "event": "ready",
+          "revision": 3,
+          "queue": [
+            "func:total"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 0,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 14,
+            "waited": 1,
+            "stableKey": "func:total"
+          },
+          "inputVersion": "0f753e5657adbe39cdc0dfe9268e3c49f6d6686000e71de95cafbcf6c52e060a"
+        },
+        {
+          "line": 24,
+          "event": "request",
+          "revision": 3,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/unit.cpp",
+          "requestId": "cfcf61ae1e054497ac9a78ef38de7328",
+          "inputVersion": "0f753e5657adbe39cdc0dfe9268e3c49f6d6686000e71de95cafbcf6c52e060a",
+          "anchors": [
+            {
+              "key": "leaf",
+              "proofSha256": "816a63021f9708961cd2f037d5faf3be14d36d0445c31d9ee907c474b42f29df"
+            }
+          ],
+          "inputBytes": 5857,
+          "estimatedInputTokens": 4677
+        },
+        {
+          "line": 25,
+          "event": "anchors-used",
+          "action": "definitions",
+          "requestId": "cfcf61ae1e054497ac9a78ef38de7328",
+          "inputVersion": "0f753e5657adbe39cdc0dfe9268e3c49f6d6686000e71de95cafbcf6c52e060a",
+          "anchors": [
+            {
+              "key": "leaf",
+              "proofSha256": "816a63021f9708961cd2f037d5faf3be14d36d0445c31d9ee907c474b42f29df"
+            }
+          ],
+          "estimatedInputTokens": 4677
+        },
+        {
+          "line": 27,
+          "event": "anchors-invalidated",
+          "reason": "definitions",
+          "inputVersion": "0f753e5657adbe39cdc0dfe9268e3c49f6d6686000e71de95cafbcf6c52e060a",
+          "proofs": {
+            "leaf": "816a63021f9708961cd2f037d5faf3be14d36d0445c31d9ee907c474b42f29df"
+          }
+        },
+        {
+          "line": 28,
+          "event": "object-check",
+          "revision": 4,
+          "action": "definitions",
+          "file": "src/unit.cpp",
+          "functions": [
+            "total"
+          ],
+          "inputVersion": "6503488f65c0726d0d8ff62e06e676862bf6b8d8caecebe88c69dfdf17274277",
+          "objects": {
+            "src/unit.cpp": "873b44ccb3b1db812e6eb44ca8560bcfa4c19247cdcf870e0481a32915747cf2"
+          },
+          "statuses": {
+            "leaf": "OBJECT_PROVEN",
+            "total": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "leaf",
+            "total"
+          ],
+          "lost": [],
+          "ledgerSequence": 3,
+          "ledgerEntrySha256": "9c7dd272f39109711161e27e4981fc5163a3275be8a06605e9c776e8abba6ab4"
+        },
+        {
+          "line": 29,
+          "event": "milestone",
+          "file": "src/unit.cpp",
+          "name": "firstFullTU",
+          "modelCalls": 3,
+          "W": 324,
+          "turn": 1,
+          "elapsedSeconds": 1.95
+        },
+        {
+          "line": 31,
+          "event": "ready",
+          "revision": 4,
+          "queue": [],
+          "reason": null,
+          "inputVersion": "6503488f65c0726d0d8ff62e06e676862bf6b8d8caecebe88c69dfdf17274277"
+        },
+        {
+          "line": 33,
+          "event": "anchors-invalidated",
+          "reason": "full-build-revalidation",
+          "inputVersion": "6503488f65c0726d0d8ff62e06e676862bf6b8d8caecebe88c69dfdf17274277",
+          "proofs": {
+            "leaf": "e2eec9447734fcc76f1b6975a002d4f41fa2e90a598e5001afbb57839c836ccd",
+            "total": "c005baacbc7973e48e0741c17f9283610fc35e4e971c7184063106298bd4c4c6"
+          }
+        },
+        {
+          "line": 35,
+          "event": "milestone",
+          "sha256": "d410a0d8fbe7ecb5f7f8d1e84b5d5aa8bf22bb9b5ab295124125052672d0d36d",
+          "name": "firstNonPlaceholderLink",
+          "modelCalls": 3,
+          "W": 324,
+          "turn": 1,
+          "elapsedSeconds": 4.586
+        },
+        {
+          "line": 37,
+          "event": "linked",
+          "inputVersion": "bd9258d0b72f101842bc3a0f139137ce173517a99699f3436b047eac2edf2470",
+          "objects": {
+            "src/unit.cpp": "873b44ccb3b1db812e6eb44ca8560bcfa4c19247cdcf870e0481a32915747cf2"
+          },
+          "turn": 1,
+          "complete": true,
+          "candidateSha256": "d410a0d8fbe7ecb5f7f8d1e84b5d5aa8bf22bb9b5ab295124125052672d0d36d"
+        },
+        {
+          "line": 39,
+          "event": "freeze",
+          "functions": [
+            "leaf",
+            "total"
+          ],
+          "turn": 1,
+          "best": 1
+        },
+        {
+          "line": 42,
+          "event": "selected",
+          "turn": 1
+        },
+        {
+          "line": 43,
+          "event": "delivery",
+          "total": 2,
+          "exact": 2
+        }
+      ]
+    },
+    {
+      "test": "test_two_shared_offsets_block_and_reprove_before_parent",
+      "originalSha256": "c6cf68a749a0db4b57dce77b7eae8dc32a97452b449fddba5b5b69c46d8e9b47",
+      "factsSha256": "d188fb5d9f7743d981bb749ae71a7e1e96079b1a9850c0caaf26055fc8437e4f",
+      "artifacts": {
+        "dependency-graph.json": "f33d56accfb7e55d473d436a24751112112a4f160259d5fe391d5c8549d88c10",
+        "schedule.jsonl": "7e16dfbd388127d42fab13222223841d812748b850511c28d55cbf666ddf8e47",
+        "cluster-ledger.jsonl": "3608a69ee60c9e191a5857cc8b6061ad8c15aa38f742262d1503e84ab7267c7f",
+        "abi-probes.jsonl": "a3ad2f939751c57b12d360797cbdd4e95f16526bc93a677dfb7126db0b02fe23",
+        "clean/independent.json": "9f1be41561c767563e12d63b7ad379491cc4f25ee8af5882da5d940125f502d0",
+        "delivery/boundaries.json": "01559af642e5e9b48f19e6bed5de44d9ce9554a73bee4ae3bb260d63df4210da"
+      },
+      "metrics": {
+        "modelCalls": 5,
+        "W": 540,
+        "cachedInputTokens": 100,
+        "uncachedInputTokens": 400,
+        "outputTokens": 35,
+        "anchorUses": 2,
+        "preprocessTrials": 56,
+        "compileTrials": 56,
+        "linkOnlyTrials": 3,
+        "replayTrials": 2,
+        "interfaceUnfrozen": 0
+      },
+      "phases": {
+        "interface": {
+          "modelCalls": 2,
+          "W": 216,
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "definitions": {
+          "modelCalls": 3,
+          "W": 324,
+          "preprocessTrials": 53,
+          "compileTrials": 53,
+          "linkOnlyTrials": 3,
+          "replayTrials": 0
+        },
+        "local": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "repair": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "isolation": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 2
+        }
+      },
+      "independent": {
+        "exact": true,
+        "matchedInstructions": 22,
+        "originalInstructions": 22,
+        "matchedBytes": 62,
+        "originalBytes": 62,
+        "rebuiltSha256": "376cb3945e1278979201335bff943791d57873da01bcb40d6ee2022ccb2b871f"
+      },
+      "project": {
+        "total": 3,
+        "exact": 3,
+        "wholeLibrary": true
+      },
+      "network": false,
+      "trace": [
+        {
+          "line": 8,
+          "event": "request",
+          "revision": 1,
+          "action": "interface",
+          "phase": "interface",
+          "file": "src/unit.c",
+          "requestId": "01e44ad00975410fa0327e0ab916e842",
+          "inputVersion": "9c0b8944a301005f8adc295e7378af2cdf5489834b573319c1ac2842dd8f5afe",
+          "anchors": [],
+          "inputBytes": 2975
+        },
+        {
+          "line": 10,
+          "event": "skeleton-probe",
+          "action": "interface",
+          "file": "src/unit.c",
+          "ok": true,
+          "checks": 0
+        },
+        {
+          "line": 11,
+          "event": "object-check",
+          "revision": 2,
+          "action": "interface",
+          "file": "src/unit.c",
+          "functions": [],
+          "inputVersion": "0d915ab1aa6a31cb4e7647210e33db4886f960a916d52f1ab6ca1247edde25c7",
+          "objects": {
+            "src/unit.c": "09490f490337bc56788a5c395fe4e0694b8792bb6095a0ec86204059810419ea"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 1,
+          "ledgerEntrySha256": "e918bb840ae1f5a8d672ad398b66d85d1423cd6b36415da3d503b12d46061844"
+        },
+        {
+          "line": 12,
+          "event": "milestone",
+          "name": "skeletonPassed",
+          "modelCalls": 1,
+          "W": 108,
+          "turn": 1,
+          "elapsedSeconds": 0.861
+        },
+        {
+          "line": 14,
+          "event": "ready",
+          "revision": 2,
+          "queue": [
+            "func:get_a",
+            "func:get_b",
+            "func:parent"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 1,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 6,
+            "waited": 0,
+            "stableKey": "func:get_a"
+          },
+          "inputVersion": "0d915ab1aa6a31cb4e7647210e33db4886f960a916d52f1ab6ca1247edde25c7"
+        },
+        {
+          "line": 16,
+          "event": "request",
+          "revision": 2,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/unit.c",
+          "requestId": "4861476419cb4860bfc7b81b26fc2c1d",
+          "inputVersion": "0d915ab1aa6a31cb4e7647210e33db4886f960a916d52f1ab6ca1247edde25c7",
+          "anchors": [],
+          "inputBytes": 3885,
+          "estimatedInputTokens": 4019
+        },
+        {
+          "line": 18,
+          "event": "object-check",
+          "revision": 3,
+          "action": "definitions",
+          "file": "src/unit.c",
+          "functions": [
+            "get_a"
+          ],
+          "inputVersion": "21fb7c640cf115b74f6b7e3c701d4639da829b8a4f8ddcbb6c4e2bc2d18f0822",
+          "objects": {
+            "src/unit.c": "cf95905e282ee54520d6e77d0a56c2739565e7931e31085d363de9e6c7d200db"
+          },
+          "statuses": {
+            "get_a": "REPAIR"
+          },
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 2,
+          "ledgerEntrySha256": "c63614f46c5088bb237e72adde0520e67138ddc219cf75cb48fac9fda10f032e"
+        },
+        {
+          "line": 19,
+          "event": "ready",
+          "revision": 3,
+          "queue": [
+            "func:get_b",
+            "func:parent"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 1,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 13,
+            "waited": 1,
+            "stableKey": "func:get_b"
+          },
+          "inputVersion": "21fb7c640cf115b74f6b7e3c701d4639da829b8a4f8ddcbb6c4e2bc2d18f0822"
+        },
+        {
+          "line": 21,
+          "event": "request",
+          "revision": 3,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/unit.c",
+          "requestId": "3b78c33d04b546e5b75c7b736a020c7a",
+          "inputVersion": "21fb7c640cf115b74f6b7e3c701d4639da829b8a4f8ddcbb6c4e2bc2d18f0822",
+          "anchors": [],
+          "inputBytes": 4062,
+          "estimatedInputTokens": 4078
+        },
+        {
+          "line": 23,
+          "event": "object-check",
+          "revision": 4,
+          "action": "definitions",
+          "file": "src/unit.c",
+          "functions": [
+            "get_b"
+          ],
+          "inputVersion": "de2427c23e0fb62b262583d9be28c4e8c579faefdda0e84f7785b52cae261a18",
+          "objects": {
+            "src/unit.c": "87e5cb064489d3ee125a99e2ff03c2e17f217e7485ea251aa61fa7c4fbc8da80"
+          },
+          "statuses": {
+            "get_a": "REPAIR",
+            "get_b": "REPAIR"
+          },
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 3,
+          "ledgerEntrySha256": "da144602207511695da9bde6cb1ff88365672c2136475de2c1974c6d2db5a6ad"
+        },
+        {
+          "line": 24,
+          "event": "milestone",
+          "file": "src/unit.c",
+          "name": "firstInterfaceDeviation",
+          "reason": "shared-member-offset",
+          "generatedConsumers": 2,
+          "modelCalls": 3,
+          "W": 324,
+          "turn": 1,
+          "elapsedSeconds": 1.782
+        },
+        {
+          "line": 25,
+          "event": "blocked",
+          "revision": 4,
+          "functions": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "reason": "shared-member-offset",
+          "temporary": true,
+          "conflict": {
+            "reason": "shared-member-offset",
+            "provider": [
+              "src/unit.c",
+              null,
+              "Box",
+              0
+            ],
+            "member": "value",
+            "expected": [
+              4,
+              4,
+              false
+            ],
+            "actual": [
+              0,
+              4,
+              false
+            ],
+            "consumers": [
+              "get_a",
+              "get_b"
+            ],
+            "evidenceRefs": [
+              {
+                "key": "get_a",
+                "file": "src/unit.c",
+                "field": "value",
+                "type": "Box",
+                "record": null,
+                "declaration": 0,
+                "fieldOffset": 36,
+                "argument": 0,
+                "originalPc": "0x12b0",
+                "objectOffset": "0x0"
+              },
+              {
+                "key": "get_b",
+                "file": "src/unit.c",
+                "field": "value",
+                "type": "Box",
+                "record": null,
+                "declaration": 0,
+                "fieldOffset": 36,
+                "argument": 0,
+                "originalPc": "0x12c0",
+                "objectOffset": "0x0"
+              }
+            ]
+          }
+        },
+        {
+          "line": 26,
+          "event": "milestone",
+          "functions": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "name": "firstBlocker",
+          "reason": "shared-member-offset",
+          "modelCalls": 3,
+          "W": 324,
+          "turn": 1,
+          "elapsedSeconds": 1.784
+        },
+        {
+          "line": 27,
+          "event": "repair-interface",
+          "revision": 4,
+          "file": "src/unit.c",
+          "functions": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "generatedConsumers": 2,
+          "inputVersion": "de2427c23e0fb62b262583d9be28c4e8c579faefdda0e84f7785b52cae261a18"
+        },
+        {
+          "line": 28,
+          "event": "request",
+          "revision": 4,
+          "action": "repair-interface",
+          "phase": "interface",
+          "file": "src/unit.c",
+          "requestId": "d16f9ffc60b842d8bd86b179f795a7f7",
+          "inputVersion": "de2427c23e0fb62b262583d9be28c4e8c579faefdda0e84f7785b52cae261a18",
+          "anchors": [],
+          "inputBytes": 3880
+        },
+        {
+          "line": 30,
+          "event": "skeleton-probe",
+          "action": "repair-interface",
+          "file": "src/unit.c",
+          "ok": true,
+          "checks": 0
+        },
+        {
+          "line": 32,
+          "event": "object-check",
+          "revision": 5,
+          "action": "repair-interface",
+          "file": "src/unit.c",
+          "functions": [
+            "get_a",
+            "get_b"
+          ],
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab",
+          "objects": {
+            "src/unit.c": "0f26ad2ffc840f09f26033e74bab8506f5cde20a43941bb57c7dc37867a29794"
+          },
+          "statuses": {
+            "get_a": "OBJECT_PROVEN",
+            "get_b": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "get_a",
+            "get_b"
+          ],
+          "lost": [],
+          "ledgerSequence": 4,
+          "ledgerEntrySha256": "5bad726a9c6e05d4097b9d2c724a9aa4bae85964ca1a1db25ef33b137e319a97"
+        },
+        {
+          "line": 33,
+          "event": "milestone",
+          "functions": [
+            "get_a",
+            "get_b"
+          ],
+          "name": "firstObjectProven",
+          "modelCalls": 4,
+          "W": 432,
+          "turn": 1,
+          "elapsedSeconds": 2.412
+        },
+        {
+          "line": 35,
+          "event": "resumed",
+          "revision": 5,
+          "file": "src/unit.c",
+          "functions": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "reason": "recompiled-and-reproved",
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab"
+        },
+        {
+          "line": 36,
+          "event": "ready",
+          "revision": 5,
+          "queue": [
+            "func:parent"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 0,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 30,
+            "waited": 2,
+            "stableKey": "func:parent"
+          },
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab"
+        },
+        {
+          "line": 38,
+          "event": "request",
+          "revision": 5,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/unit.c",
+          "requestId": "3539e26da7d643c495169bd9f283c5dd",
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab",
+          "anchors": [
+            {
+              "key": "get_a",
+              "proofSha256": "8a5fe40b6af237a3f55154d1aff79a10cd1b748990148abd1b7456fbc210eeed"
+            },
+            {
+              "key": "get_b",
+              "proofSha256": "7f7db693f2450d8af083508241101e1984da205c831b49da35596337da820a28"
+            }
+          ],
+          "inputBytes": 6315,
+          "estimatedInputTokens": 4829
+        },
+        {
+          "line": 39,
+          "event": "anchors-used",
+          "action": "definitions",
+          "requestId": "3539e26da7d643c495169bd9f283c5dd",
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab",
+          "anchors": [
+            {
+              "key": "get_a",
+              "proofSha256": "8a5fe40b6af237a3f55154d1aff79a10cd1b748990148abd1b7456fbc210eeed"
+            },
+            {
+              "key": "get_b",
+              "proofSha256": "7f7db693f2450d8af083508241101e1984da205c831b49da35596337da820a28"
+            }
+          ],
+          "estimatedInputTokens": 4829
+        },
+        {
+          "line": 41,
+          "event": "anchors-invalidated",
+          "reason": "definitions",
+          "inputVersion": "beb05c58fbcc304ca04c5228049511ac943a998a89a7d6c39787ed1994a8caab",
+          "proofs": {
+            "get_a": "8a5fe40b6af237a3f55154d1aff79a10cd1b748990148abd1b7456fbc210eeed",
+            "get_b": "7f7db693f2450d8af083508241101e1984da205c831b49da35596337da820a28"
+          }
+        },
+        {
+          "line": 42,
+          "event": "object-check",
+          "revision": 6,
+          "action": "definitions",
+          "file": "src/unit.c",
+          "functions": [
+            "parent"
+          ],
+          "inputVersion": "7963d572defcb962a3ab85f0b9401ed274fa0400873d75b20dc8963b735f0d0a",
+          "objects": {
+            "src/unit.c": "38e2215dd473527d2e69264f342f9ac88387cc84f848dec45a76d58ff82acdbe"
+          },
+          "statuses": {
+            "get_a": "OBJECT_PROVEN",
+            "get_b": "OBJECT_PROVEN",
+            "parent": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "lost": [],
+          "ledgerSequence": 5,
+          "ledgerEntrySha256": "073e41e8b600fbeaa402241a47be7aa836a7cb87a158dab44ad0a92eb7cb77b4"
+        },
+        {
+          "line": 43,
+          "event": "milestone",
+          "file": "src/unit.c",
+          "name": "firstFullTU",
+          "modelCalls": 5,
+          "W": 540,
+          "turn": 1,
+          "elapsedSeconds": 2.78
+        },
+        {
+          "line": 45,
+          "event": "ready",
+          "revision": 6,
+          "queue": [],
+          "reason": null,
+          "inputVersion": "7963d572defcb962a3ab85f0b9401ed274fa0400873d75b20dc8963b735f0d0a"
+        },
+        {
+          "line": 47,
+          "event": "anchors-invalidated",
+          "reason": "full-build-revalidation",
+          "inputVersion": "7963d572defcb962a3ab85f0b9401ed274fa0400873d75b20dc8963b735f0d0a",
+          "proofs": {
+            "get_a": "ba8144a8cff120efd91e93b8cbfd04cccec771c2c8b748cb1334dc2b582df002",
+            "get_b": "e281b0a84e4c4b2ca9d520ed3876149922d7e82118be351f5846639da5bd985c",
+            "parent": "4a7bbac06a639ead250c8ab921fba5a804e12977917e91547b3e3f6719660514"
+          }
+        },
+        {
+          "line": 49,
+          "event": "milestone",
+          "sha256": "376cb3945e1278979201335bff943791d57873da01bcb40d6ee2022ccb2b871f",
+          "name": "firstNonPlaceholderLink",
+          "modelCalls": 5,
+          "W": 540,
+          "turn": 1,
+          "elapsedSeconds": 5.363
+        },
+        {
+          "line": 51,
+          "event": "linked",
+          "inputVersion": "d0efa143bcd9a866bfb0e01d481df5949691438bd87b81f9822e468dcc243485",
+          "objects": {
+            "src/unit.c": "38e2215dd473527d2e69264f342f9ac88387cc84f848dec45a76d58ff82acdbe"
+          },
+          "turn": 1,
+          "complete": true,
+          "candidateSha256": "376cb3945e1278979201335bff943791d57873da01bcb40d6ee2022ccb2b871f"
+        },
+        {
+          "line": 53,
+          "event": "freeze",
+          "functions": [
+            "get_a",
+            "get_b",
+            "parent"
+          ],
+          "turn": 1,
+          "best": 1
+        },
+        {
+          "line": 56,
+          "event": "selected",
+          "turn": 1
+        },
+        {
+          "line": 57,
+          "event": "delivery",
+          "total": 3,
+          "exact": 3
+        }
+      ]
+    },
+    {
+      "test": "test_cross_tu_inline_header_has_one_body_and_separate_caller_proofs",
+      "originalSha256": "39131befc1255be40b5b1ad932e8d3f4d772fccaa86432f8798b79fd67955e6b",
+      "factsSha256": "1047b535b20a437656e230495b1dd4183da4e2e53d1c4c2ff53bf820df59b9ea",
+      "artifacts": {
+        "dependency-graph.json": "a3530e72ada1660731bc22fd9445f677b8e0ea7d1ef3624d82c606d9e9e1a85e",
+        "schedule.jsonl": "ac2d41ca458c8bb2c5675948cdc59769ae5d392e711994df82ae51676190ca73",
+        "cluster-ledger.jsonl": "250dbc74972dbcf3ec0c1b31f91bc85d774a44fe50659cc4cf73790ce0b90818",
+        "abi-probes.jsonl": "661e4464577d4f9920f4706c02a73077aeaabacffc93a2208d53d7ead39e31f9",
+        "clean/independent.json": "1297a7bed9015456ba695d39152926819586a4675ab18b22877176a351a75adb",
+        "delivery/boundaries.json": "c99112dda68983cfe34b400ec024c41e980294f7f2bfd7ef2c41431ba02c18a0"
+      },
+      "metrics": {
+        "modelCalls": 5,
+        "W": 540,
+        "cachedInputTokens": 100,
+        "uncachedInputTokens": 400,
+        "outputTokens": 35,
+        "anchorUses": 0,
+        "preprocessTrials": 60,
+        "compileTrials": 60,
+        "linkOnlyTrials": 3,
+        "replayTrials": 2,
+        "interfaceUnfrozen": 0
+      },
+      "phases": {
+        "interface": {
+          "modelCalls": 2,
+          "W": 216,
+          "preprocessTrials": 8,
+          "compileTrials": 8,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "definitions": {
+          "modelCalls": 3,
+          "W": 324,
+          "preprocessTrials": 52,
+          "compileTrials": 52,
+          "linkOnlyTrials": 3,
+          "replayTrials": 0
+        },
+        "local": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "repair": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 0
+        },
+        "isolation": {
+          "modelCalls": 0,
+          "W": 0,
+          "preprocessTrials": 0,
+          "compileTrials": 0,
+          "linkOnlyTrials": 0,
+          "replayTrials": 2
+        }
+      },
+      "independent": {
+        "exact": true,
+        "matchedInstructions": 14,
+        "originalInstructions": 14,
+        "matchedBytes": 30,
+        "originalBytes": 30,
+        "rebuiltSha256": "d8ac01efba7bee3b8900fb5860e349f431aeaf09be32ac2626140ca78f9ccc0f"
+      },
+      "project": {
+        "total": 2,
+        "exact": 2,
+        "wholeLibrary": true
+      },
+      "network": false,
+      "trace": [
+        {
+          "line": 8,
+          "event": "request",
+          "revision": 1,
+          "action": "interface",
+          "phase": "interface",
+          "file": "src/low.cpp",
+          "requestId": "292b1f8a7d7a464787d5d081bac812e2",
+          "inputVersion": "97d694669a082dc693cb8980c49809cd48f356e15ae11269e9aff51eb73315f0",
+          "anchors": [],
+          "inputBytes": 3470
+        },
+        {
+          "line": 10,
+          "event": "skeleton-probe",
+          "action": "interface",
+          "file": "src/low.cpp",
+          "ok": true,
+          "checks": 1
+        },
+        {
+          "line": 11,
+          "event": "object-check",
+          "revision": 2,
+          "action": "interface",
+          "file": "src/low.cpp",
+          "functions": [],
+          "inputVersion": "0010b79b573119bdd4a5751297c45029745e6fefc9858e0cddddc4e410ac8d4b",
+          "objects": {
+            "src/low.cpp": "f331a366c6c3979d6c499b1200f780c545be428850b2fea7f3e8b3658dc19375"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 1,
+          "ledgerEntrySha256": "f27b1be3d3a5ec8d5637f44ea79e58e726a49de5ae4733969efeb599ac4850ff"
+        },
+        {
+          "line": 13,
+          "event": "request",
+          "revision": 2,
+          "action": "interface",
+          "phase": "interface",
+          "file": "src/high.cpp",
+          "requestId": "16becada908a44ff9d1c600fcd2b7769",
+          "inputVersion": "0010b79b573119bdd4a5751297c45029745e6fefc9858e0cddddc4e410ac8d4b",
+          "anchors": [],
+          "inputBytes": 3491
+        },
+        {
+          "line": 15,
+          "event": "skeleton-probe",
+          "action": "interface",
+          "file": "src/high.cpp",
+          "ok": true,
+          "checks": 1
+        },
+        {
+          "line": 16,
+          "event": "object-check",
+          "revision": 3,
+          "action": "interface",
+          "file": "src/high.cpp",
+          "functions": [],
+          "inputVersion": "a81bf6856d510b43b672755f469fb417540195a51f8d48d61a83b9ef0aab9b79",
+          "objects": {
+            "src/low.cpp": "f331a366c6c3979d6c499b1200f780c545be428850b2fea7f3e8b3658dc19375",
+            "src/high.cpp": "f34f3f732dbed22159d0874344025afc7cc5866b758aa67b7419f8829525b263"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 2,
+          "ledgerEntrySha256": "54e8ecba256abba2e7082f61a3188ca1c8c3908fc845647732061480ee201a9f"
+        },
+        {
+          "line": 17,
+          "event": "request",
+          "revision": 3,
+          "action": "shared-inline",
+          "phase": "definitions",
+          "file": "src/low.cpp",
+          "requestId": "a35f915655944d7daddc358d183210a8",
+          "inputVersion": "a81bf6856d510b43b672755f469fb417540195a51f8d48d61a83b9ef0aab9b79",
+          "anchors": [],
+          "inputBytes": 3516,
+          "estimatedInputTokens": 3896
+        },
+        {
+          "line": 19,
+          "event": "skeleton-probe",
+          "action": "shared-inline",
+          "file": "src/low.cpp",
+          "ok": true,
+          "checks": 1
+        },
+        {
+          "line": 20,
+          "event": "object-check",
+          "revision": 4,
+          "action": "shared-inline",
+          "file": "src/low.cpp",
+          "functions": [],
+          "inputVersion": "a48f83e54646067e335c78d2d74a87a43dae6503ee73d4f96f897d7667bec4c5",
+          "objects": {
+            "src/low.cpp": "f331a366c6c3979d6c499b1200f780c545be428850b2fea7f3e8b3658dc19375",
+            "src/high.cpp": "f34f3f732dbed22159d0874344025afc7cc5866b758aa67b7419f8829525b263"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 3,
+          "ledgerEntrySha256": "430b79f1f3c75818a574a84b52454ec19701338bbbab3bf5f88eddaa8ba12bef"
+        },
+        {
+          "line": 21,
+          "event": "inline-header",
+          "revision": 4,
+          "provider": "inline:0:25",
+          "file": "src/low.cpp",
+          "functions": [
+            "low"
+          ],
+          "header": "include/inline_6be0aa59a3e99ff3bdcd3301e3de50ffe8958d863736eafca745b9e61f6caf61.hpp",
+          "reused": false,
+          "sha256": "fd6046d8fa4295405a5b370cebf80b7ca63259419f1990c68319e262f31950bd"
+        },
+        {
+          "line": 23,
+          "event": "skeleton-probe",
+          "action": "shared-inline",
+          "file": "src/high.cpp",
+          "ok": true,
+          "checks": 1
+        },
+        {
+          "line": 24,
+          "event": "object-check",
+          "revision": 5,
+          "action": "shared-inline",
+          "file": "src/high.cpp",
+          "functions": [],
+          "inputVersion": "d7f76870f9b0310351e171a5aad55211d24797cafe82001f42ad5fcf42f86c9b",
+          "objects": {
+            "src/low.cpp": "f331a366c6c3979d6c499b1200f780c545be428850b2fea7f3e8b3658dc19375",
+            "src/high.cpp": "f34f3f732dbed22159d0874344025afc7cc5866b758aa67b7419f8829525b263"
+          },
+          "statuses": {},
+          "proven": [],
+          "lost": [],
+          "ledgerSequence": 4,
+          "ledgerEntrySha256": "661855b5bd1032683d9590c5541f828556d597f4471b40b81cbedba84d931aad"
+        },
+        {
+          "line": 25,
+          "event": "inline-header",
+          "revision": 5,
+          "provider": "inline:75:9a",
+          "file": "src/high.cpp",
+          "functions": [
+            "high"
+          ],
+          "header": "include/inline_6be0aa59a3e99ff3bdcd3301e3de50ffe8958d863736eafca745b9e61f6caf61.hpp",
+          "reused": true,
+          "sha256": "fd6046d8fa4295405a5b370cebf80b7ca63259419f1990c68319e262f31950bd"
+        },
+        {
+          "line": 26,
+          "event": "milestone",
+          "name": "skeletonPassed",
+          "modelCalls": 3,
+          "W": 324,
+          "turn": 1,
+          "elapsedSeconds": 2.597
+        },
+        {
+          "line": 28,
+          "event": "ready",
+          "revision": 5,
+          "queue": [
+            "func:high",
+            "func:low"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 0,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 14,
+            "waited": 0,
+            "stableKey": "func:high"
+          },
+          "inputVersion": "d7f76870f9b0310351e171a5aad55211d24797cafe82001f42ad5fcf42f86c9b"
+        },
+        {
+          "line": 30,
+          "event": "request",
+          "revision": 5,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/high.cpp",
+          "requestId": "44712e9d77a14f84975d96022453d12d",
+          "inputVersion": "d7f76870f9b0310351e171a5aad55211d24797cafe82001f42ad5fcf42f86c9b",
+          "anchors": [],
+          "inputBytes": 5803,
+          "estimatedInputTokens": 4659
+        },
+        {
+          "line": 32,
+          "event": "object-check",
+          "revision": 6,
+          "action": "definitions",
+          "file": "src/high.cpp",
+          "functions": [
+            "high"
+          ],
+          "inputVersion": "b02094ccf49d504acacbf4d66d8fdbde5efd84178a92cd60e1c4d9f0e5309de8",
+          "objects": {
+            "src/low.cpp": "f331a366c6c3979d6c499b1200f780c545be428850b2fea7f3e8b3658dc19375",
+            "src/high.cpp": "2dae2fe7629fb4a36a7d02550d7accf9787fa0055a53c2294051a1eb70bd92af"
+          },
+          "statuses": {
+            "high": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "high"
+          ],
+          "lost": [],
+          "ledgerSequence": 5,
+          "ledgerEntrySha256": "f1ffd44c4111ef830429a0dc6a41337c1c9e18ef1814a062566787fcf8a47e61"
+        },
+        {
+          "line": 33,
+          "event": "milestone",
+          "file": "src/high.cpp",
+          "name": "firstFullTU",
+          "modelCalls": 4,
+          "W": 432,
+          "turn": 1,
+          "elapsedSeconds": 3.006
+        },
+        {
+          "line": 34,
+          "event": "milestone",
+          "functions": [
+            "high"
+          ],
+          "name": "firstObjectProven",
+          "modelCalls": 4,
+          "W": 432,
+          "turn": 1,
+          "elapsedSeconds": 3.007
+        },
+        {
+          "line": 36,
+          "event": "ready",
+          "revision": 6,
+          "queue": [
+            "func:low"
+          ],
+          "reason": {
+            "unblocks": 0,
+            "consumers": 0,
+            "pendingProviders": 0,
+            "confirmed": 1,
+            "estimatedCost": 14,
+            "waited": 1,
+            "stableKey": "func:low"
+          },
+          "inputVersion": "b02094ccf49d504acacbf4d66d8fdbde5efd84178a92cd60e1c4d9f0e5309de8"
+        },
+        {
+          "line": 38,
+          "event": "request",
+          "revision": 6,
+          "action": "definitions",
+          "phase": "definitions",
+          "file": "src/low.cpp",
+          "requestId": "5420b9a455424c4dbb19e1dc71558016",
+          "inputVersion": "b02094ccf49d504acacbf4d66d8fdbde5efd84178a92cd60e1c4d9f0e5309de8",
+          "anchors": [],
+          "inputBytes": 5780,
+          "estimatedInputTokens": 4651
+        },
+        {
+          "line": 40,
+          "event": "anchors-invalidated",
+          "reason": "definitions",
+          "inputVersion": "b02094ccf49d504acacbf4d66d8fdbde5efd84178a92cd60e1c4d9f0e5309de8",
+          "proofs": {
+            "high": "0dfadb52408fb3a2ca8f8857279cd47422d750e6b4dcbea95a6648e6b8f9ff73"
+          }
+        },
+        {
+          "line": 41,
+          "event": "object-check",
+          "revision": 7,
+          "action": "definitions",
+          "file": "src/low.cpp",
+          "functions": [
+            "low"
+          ],
+          "inputVersion": "f538963a7f109b544655ba91552a899d5e957188accd8675b25044adaaa0e5fb",
+          "objects": {
+            "src/low.cpp": "a22398e108d41b49222de8f0350b689191f1223c8db2f46fc9896c6058ee8018",
+            "src/high.cpp": "2dae2fe7629fb4a36a7d02550d7accf9787fa0055a53c2294051a1eb70bd92af"
+          },
+          "statuses": {
+            "high": "OBJECT_PROVEN",
+            "low": "OBJECT_PROVEN"
+          },
+          "proven": [
+            "high",
+            "low"
+          ],
+          "lost": [],
+          "ledgerSequence": 6,
+          "ledgerEntrySha256": "335d13f586b46c6c89c5d0f8e1248f8039a10ad75f5988f0c061619dbcac5a17"
+        },
+        {
+          "line": 43,
+          "event": "ready",
+          "revision": 7,
+          "queue": [],
+          "reason": null,
+          "inputVersion": "f538963a7f109b544655ba91552a899d5e957188accd8675b25044adaaa0e5fb"
+        },
+        {
+          "line": 45,
+          "event": "anchors-invalidated",
+          "reason": "full-build-revalidation",
+          "inputVersion": "f538963a7f109b544655ba91552a899d5e957188accd8675b25044adaaa0e5fb",
+          "proofs": {
+            "high": "f90dbb9e4d082e8bf9b160a1a6d2dc32dced71ef690578bfacf5238ddcdab6ee",
+            "low": "29d412b41b4705c3be3c55036b9bf3ad003cf3c4cb5f2350e1f3590b598480a5"
+          }
+        },
+        {
+          "line": 47,
+          "event": "milestone",
+          "sha256": "d8ac01efba7bee3b8900fb5860e349f431aeaf09be32ac2626140ca78f9ccc0f",
+          "name": "firstNonPlaceholderLink",
+          "modelCalls": 5,
+          "W": 540,
+          "turn": 1,
+          "elapsedSeconds": 7.223
+        },
+        {
+          "line": 49,
+          "event": "linked",
+          "inputVersion": "c18011b425896c11a53b5b34fa321d68e880075c50bdf68d824891a3d49f15c9",
+          "objects": {
+            "src/low.cpp": "a22398e108d41b49222de8f0350b689191f1223c8db2f46fc9896c6058ee8018",
+            "src/high.cpp": "2dae2fe7629fb4a36a7d02550d7accf9787fa0055a53c2294051a1eb70bd92af"
+          },
+          "turn": 1,
+          "complete": true,
+          "candidateSha256": "d8ac01efba7bee3b8900fb5860e349f431aeaf09be32ac2626140ca78f9ccc0f"
+        },
+        {
+          "line": 51,
+          "event": "freeze",
+          "functions": [
+            "high",
+            "low"
+          ],
+          "turn": 1,
+          "best": 1
+        },
+        {
+          "line": 54,
+          "event": "selected",
+          "turn": 1
+        },
+        {
+          "line": 55,
+          "event": "delivery",
+          "total": 2,
+          "exact": 2
+        }
+      ]
+    }
+  ]
+}

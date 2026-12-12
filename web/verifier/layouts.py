@@ -9,7 +9,7 @@ from forensics.constraints import analyze
 from verify_boundaries import key
 import clang_frontend
 import source_batches
-from verifier import consumers, record_bounds
+from verifier import consumers, nested, record_bounds
 
 HEADER = "include/so2src_boundaries.h"
 
@@ -121,11 +121,14 @@ def _prefix(view, fields, identity, exact):
 
 
 def _records(raw, lang):
-    tree = source_batches.parse(raw.decode(), lang)
-    for kind in ("struct_specifier", "class_specifier", "union_specifier"):
-        for rec in source_batches.descendants(tree, kind):
+    # Visit definitions inside another definition of the same kind too.
+    pending = [source_batches.parse(raw.decode(), lang)]
+    while pending:
+        rec = pending.pop()
+        if rec.type in ("struct_specifier", "class_specifier", "union_specifier"):
             if rec.child_by_field_name("name") and rec.child_by_field_name("body"):
                 yield rec
+        pending.extend(reversed(rec.named_children))
 
 
 def _simple(assessment, rec, info, view, exact, raw, lang):
@@ -164,12 +167,21 @@ def guard_records(source, layout, exact, *, original, profile, plan, facts):
     records, mixed, identities = {}, defaultdict(list), {}
     units = {tu["source"]: tu for tu in plan}
     used = consumers.used_records(facts)
+    owners = {r["container"] for r in facts["records"].values() if r.get("container")}
+    direct = {e["from"] for e in facts["edges"] if e["kind"] != "field-value"}
     for uid, info in facts["records"].items():
         views = [by_group[g] for g in sorted(set(info.get("groups", ()))) if g in by_group]
-        if not views and not (uid in used and (info["methods"] and info["fields"] or info["bases"])):
-            continue
         file, owner = info["file"], info["tu"]
         lang = units[owner]["language"]
+        # A folded sizeof, a by-value argument or an inlined member read
+        # may have no surviving register-based access. Check the owning
+        # aggregate and any independently consumed nested records.
+        contained = info.get("container")
+        aggregate = (lang == "c++" and not info["methods"] and
+                     (uid in owners and (views or any(f["embedded"] for f in info["fields"]))
+                      or contained and (views or uid in direct)))
+        if not views and not (uid in used and (aggregate or info["methods"] and info["fields"] or info["bases"])):
+            continue
         if (file, lang) not in records:
             raw = (source / file).read_bytes()
             records[file, lang] = raw, list(_records(raw, lang))
@@ -185,6 +197,8 @@ def guard_records(source, layout, exact, *, original, profile, plan, facts):
             # A template argument is a separate layout. It is never safe to
             # patch its primary template or silently use a different specialization.
             result.reject(record_bounds.evidence(info, views), "TEMPLATE_LAYOUT_UNPROVEN")
+        elif aggregate:
+            nested.check(result, source, units[owner], profile, original, rec, info, views, facts["records"])
         elif info["methods"] and info["fields"] or info["bases"] or len(views) > 1:
             identities[owner, rec.id] = info
             mixed[owner].append((rec, views))

@@ -8,7 +8,7 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 import posixpath
 
-from dwarf_header_gen import RECORDS, attribute, spelling
+from dwarf_header_gen import QUALIFIERS, RECORDS, attribute, spelling
 
 
 def ref(die):
@@ -64,6 +64,45 @@ def text(value):
 
 def linkage(die):
     return text(inherited(die, "linkage_name") or inherited(die, "MIPS_linkage_name"))
+
+
+def lifetime_symbols(symbol, role, *, declaration=False):
+    """Map a unified DWARF lifetime declaration to complete and base ABI entries."""
+    values = {symbol} if symbol else set()
+    if symbol and role in ("constructor", "destructor"):
+        code = "C" if role == "constructor" else "D"
+        # The source declaration covers C1/C2 or D1/D2. Never use this
+        # equivalence for resolving a specific call or comparing objects.
+        for variant in ("1", "2", "4") if declaration else ("4",):
+            owner, marker, args = symbol.rpartition(code + variant + "E")
+            if marker:
+                values.update(owner + code + n + "E" + args for n in ("1", "2"))
+    return values
+
+
+def transfer_kind(member):
+    """Identify a special member from its owning record and argument type DIEs."""
+    if (member.tag != "DW_TAG_subprogram" or attribute(member, "artificial")
+            or attribute(member, "defaulted") == 1 or attribute(member, "deleted")):
+        return None
+    if role(member) == "destructor":
+        return "destructor"
+    if role(member) != "constructor":
+        return None
+    param = next((target(p) for p in member.iter_children()
+                  if p.tag == "DW_TAG_formal_parameter" and not attribute(p, "artificial")), None)
+    if not param or param.tag not in ("DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"):
+        return None
+    seen = set()
+    typ = target(param)
+    while typ and typ.tag in QUALIFIERS:
+        if typ.offset in seen:
+            return None
+        seen.add(typ.offset)
+        typ = target(typ)
+    if typ and typ.offset == member.get_parent().offset:
+        return "copy" if param.tag == "DW_TAG_reference_type" else "move"
+    return None
 
 
 def template_arguments(die):
@@ -177,6 +216,20 @@ class SourceFiles:
                 except (OSError, RuntimeError):
                     continue
         return None
+
+    def line_digest(self, die):
+        """Optional DWARF 5 producer checksum. Never open a project path from debug info."""
+        node = next((n for n in chain(die) if "DW_AT_decl_file" in n.attributes), None)
+        if node is None or node.cu["version"] < 5:
+            return
+        index = attribute(node, "decl_file")
+        if not self.file(node, index):
+            return
+        entries = self.tables[node.cu.cu_offset].header.get("file_names") or ()
+        if 0 <= index < len(entries):
+            values = entries[index].get("DW_LNCT_MD5")
+            if values and len(values) == 16 and any(values):
+                return bytes(values).hex()
 
     def declaration(self, die):
         history = list(chain(die))

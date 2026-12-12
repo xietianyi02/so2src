@@ -34,6 +34,8 @@ def describe(die):
     base = dict(name=debug.qualified(die), indirect=via, modifiers=path, typeRef=debug.ref(die))
     if die.tag in RECORDS:
         base["record"] = type_id(die)
+    elif die.tag == "DW_TAG_base_type":
+        base.update(encoding=attribute(die, "encoding"), size=attribute(die, "byte_size"))
     return base
 
 
@@ -44,7 +46,9 @@ def _offset(die):
 
 def _method(die):
     return dict(name=spelling(die), role=debug.role(die), linkage=debug.linkage(die),
+                transferKind=debug.transfer_kind(die),
                 virtuality=attribute(die, "virtuality"), artificial=bool(attribute(die, "artificial")),
+                defaulted=attribute(die, "defaulted"), deleted=bool(attribute(die, "deleted")),
                 parameters=[describe(debug.target(p)) for p in die.iter_children()
                             if p.tag == "DW_TAG_formal_parameter" and not attribute(p, "artificial")],
                 **debug.ref(die))

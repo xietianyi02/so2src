@@ -221,6 +221,8 @@ def _unit(tu, profile, inputs, keys):
                 value(typ, uid, "field-value", child)
                 bit = child.get_field_offsetof()
                 fields.append(dict(name=child.spelling, offset=bit // 8, size=typ.get_size(),
+                                   embedded=identity(typ.get_declaration()) if typ.kind == T.RECORD else None,
+                                   kind=typ.kind.name, bitfield=child.is_bitfield() or bit < 0 or bool(bit % 8),
                                    scalar=typ.kind in INTEGER | {T.FLOAT, T.DOUBLE} and bit >= 0 and bit % 8 == 0
                                    and not child.is_bitfield(), span=bounds(child)))
             elif child.kind == C.CXX_BASE_SPECIFIER:
@@ -229,6 +231,7 @@ def _unit(tu, profile, inputs, keys):
             elif child.kind in FUNCTIONS:
                 methods = True
         records[uid] = dict(id=uid, name=node.spelling, qualified=qualified(node), fields=fields,
+                            container=identity(node.semantic_parent) if node.semantic_parent.kind in RECORDS else None,
                             methods=methods, bases=bases, size=node.type.get_size(), align=node.type.get_align(),
                             span=bounds(node), kind=node.kind.name, **location(node))
 
@@ -392,4 +395,8 @@ def used_records(facts):
 
 
 if __name__ == "__main__":
-    print(json.dumps(_collect(**json.load(sys.stdin))))
+    try:
+        print(json.dumps(_collect(**json.load(sys.stdin))))
+    except ValueError as error:
+        # Return the actual candidate diagnostic, not the host's traceback.
+        raise SystemExit(str(error)) from None

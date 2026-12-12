@@ -15,11 +15,12 @@ def spelling(die, default=""):
     return attribute(die, "name", default.encode()).decode(errors="replace")
 
 
-def scope(die):
+def scope(die, *, nested=False):
     names = []
     parent = die.get_parent()
     while parent and parent.tag not in ("DW_TAG_compile_unit", "DW_TAG_type_unit"):
-        if parent.tag != "DW_TAG_namespace" or not re.fullmatch(r"[A-Za-z_]\w*", spelling(parent), re.ASCII):
+        if (parent.tag != "DW_TAG_namespace" and not (nested and parent.tag in RECORDS)
+                or not re.fullmatch(r"[A-Za-z_]\w*", spelling(parent), re.ASCII)):
             return None
         names.append(spelling(parent))
         parent = parent.get_parent()
@@ -41,6 +42,8 @@ QUALIFIERS = {"DW_TAG_typedef", "DW_TAG_const_type", "DW_TAG_volatile_type", "DW
 
 
 class LayoutTypes:
+    target_layout = False
+
     def __init__(self, prefix, external=None):
         self.external = external or {}
         self.prefix = prefix
@@ -53,7 +56,7 @@ class LayoutTypes:
 
     def name(self, die):
         if die.offset not in self.names:
-            names = scope(die)
+            names = scope(die, nested=self.target_layout)
             name = spelling(die, self.prefix + format(die.offset, "x"))
             if names is None or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
                 return None
@@ -78,7 +81,12 @@ class LayoutTypes:
                 return None
             names, name = label
             tag = tag_name(die)
-            self.forwards[tuple([*names, name])] = wrapped(names, f"{tag} {name};")
+            if self.target_layout and die.get_parent().tag in RECORDS:
+                parent = die.get_parent()
+                if parent.offset not in self.active and not self.resolve(parent):
+                    return None
+            else:
+                self.forwards[tuple([*names, name])] = wrapped(names, f"{tag} {name};")
             return tag + " " + "::".join([*names, name])
         if die.tag in QUALIFIERS or die.tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
             target = die.get_DIE_from_attribute("DW_AT_type") if "DW_AT_type" in die.attributes else None
@@ -123,7 +131,10 @@ class LayoutTypes:
             result = ret + " "
         virtual = attribute(die, "virtuality", 0)
         prefix = "virtual " if virtual else "" if instance or name in (owner, "~"+owner) else "static "
-        line = f"    {prefix}{result}{name}({', '.join(params)}){quals}" + (" = 0;" if virtual == 2 else ";")
+        suffix = " = 0;" if virtual == 2 else ";"
+        if self.target_layout and attribute(die, "deleted"):
+            suffix = " = delete;"
+        line = f"    {prefix}{result}{name}({', '.join(params)}){quals}" + suffix
         slot = None
         loc = attribute(die, "vtable_elem_location")
         if isinstance(loc, (list, bytes)):
@@ -234,6 +245,10 @@ class LayoutTypes:
                 access = {1:"public", 2:"protected", 3:"private"}.get(attribute(child, "accessibility"), "public")
                 bases.append(access + (" virtual " if attribute(child, "virtuality") else " ") + base[0].split(" ", 1)[-1])
             if child.tag == "DW_TAG_subprogram" and not attribute(child, "artificial"):
+                if self.target_layout and attribute(child, "defaulted") == 1:
+                    # In-class defaulted special members use the compiler's own
+                    # triviality rules. A user-provided declaration changes ABI.
+                    continue
                 method = self.method(child, name)
                 if not method and attribute(child, "virtuality"):
                     return None
@@ -245,6 +260,11 @@ class LayoutTypes:
             methods[index] = method
         fields, checks, seen = [], [], set()
         cpp = attribute(die.cu.get_top_DIE(), "language") in {0x04,0x11,0x19,0x1a,0x21,0x2a,0x2b}
+        # A macro invocation in a class body is ambiguous to a parser that
+        # indexes the delivered header before preprocessing. The declaration
+        # is necessarily C++ here. Keep the actual compile-time assertion.
+        assertion = ("static_assert" if self.target_layout and cpp and die.get_parent().tag in RECORDS
+                     else "SO2SRC_ASSERT")
         check_type = name if cpp else "so2src_layout_" + sha256("::".join([*names,name]).encode()).hexdigest()[:16]
         cursor = 0  # bit position within this packed representation
         alignment = 1
@@ -258,7 +278,7 @@ class LayoutTypes:
             count, bits = divmod(stop-cursor, 8)
             if count:
                 fields.append(f"    unsigned char opaque_{cursor//8:x}[{count}]; /* Opaque Span */")
-                checks.append(f'SO2SRC_ASSERT(__builtin_offsetof({check_type}, opaque_{cursor//8:x}) == {cursor//8}, "opaque offset");')
+                checks.append(f'{assertion}(__builtin_offsetof({check_type}, opaque_{cursor//8:x}) == {cursor//8}, "opaque offset");')
             if bits:
                 fields.append(f"    unsigned char pad_bit_{stop-bits} : {bits};")
             cursor = stop
@@ -303,19 +323,30 @@ class LayoutTypes:
                 fields.append(f"    {typ} {member_name} : {bits};")
             else:
                 fields.append(f"    {typ} {member_name}{suffix};")
-                checks.append(f'SO2SRC_ASSERT(__builtin_offsetof({check_type}, {member_name}) == {start//8}, "member offset");')
+                checks.append(f'{assertion}(__builtin_offsetof({check_type}, {member_name}) == {start//8}, "member offset");')
             alignment = max(alignment, gcd(align, start//8) if bits is None else align)
             cursor = max(cursor, stop)
         if not fields and not natural and size > 1:
             return None
         if union and cursor < size*8:
             fields.append(f"    unsigned char storage[{size}];")
-        elif not union and not natural:
+        elif not union and not natural and (fields or not (self.target_layout and cpp)):
             padding(size*8)
         alignment = attribute(die, "alignment", gcd(alignment, size))
         if not isinstance(alignment, int) or alignment < 1 or alignment & (alignment-1) or size % alignment:
             return None
+        if self.target_layout and natural:
+            alignment = attribute(die, "alignment", None)
+            if not alignment:
+                inherited = [self.target(child)[3] for child in children if child.tag == "DW_TAG_inheritance"]
+                alignment = gcd(size, max([8 if slots else 1, *inherited, alignment_hint(die)]))
         attributes = "" if natural else f" __attribute__((packed, aligned({alignment})))"
+        if self.target_layout and cpp and attribute(die, "calling_convention") == 5:
+            # DW_CC_pass_by_value with an explicit copy, move or destructor
+            # requires trivial ABI. Still check the actual generated transfers.
+            from forensics import dwarf
+            if any(dwarf.transfer_kind(child) for child in children):
+                attributes += " __attribute__((trivial_abi))"
         inheritance = " : " + ", ".join(bases) if bases else ""
         if natural:
             def inherited_nonstandard(record, seen):
@@ -329,9 +360,9 @@ class LayoutTypes:
             if inherited_nonstandard(die, set()):
                 checks = []
             else:
-                checks = [line.replace("SO2SRC_ASSERT(", f"SO2SRC_ASSERT(!__is_standard_layout({check_type}) || ")
+                checks = [line.replace(f"{assertion}(", f"{assertion}(!__is_standard_layout({check_type}) || ")
                           for line in checks]
-        checks.insert(0, f'SO2SRC_ASSERT(sizeof({tag} {name}) == {size}, "record size");')
+        checks.insert(0, f'{assertion}(sizeof({tag} {name}) == {size}, "record size");')
         aliases = [f"typedef {tag} {name} {check_type};"] if not cpp and len(checks) > 1 else []
         nested = {}
         if cpp:
@@ -339,7 +370,11 @@ class LayoutTypes:
                 child_name = spelling(child)
                 if child.tag in RECORDS and re.fullmatch(r"[A-Za-z_]\w*", child_name, re.ASCII) and child_name != name:
                     nested[child_name] = f"    {tag_name(child)} {child_name};"
-        self.publish(die, "\n".join([f"{tag}{attributes} {name}{inheritance} {{", *nested.values(), *fields, *methods, "};", *aliases, *checks]))
+        components = list(nested.values())
+        if cpp and self.target_layout:
+            components.extend(self.nested_definitions(die, children))
+        self.publish(die, "\n".join([f"{tag}{attributes} {name}{inheritance} {{", *components,
+                                      *fields, *methods, "};", *aliases, *checks]))
         return tag + " " + "::".join([*names, name]), "", size, alignment
 
 
@@ -354,17 +389,151 @@ def _scalar_alias(die):
     if die.tag != "DW_TAG_base_type":
         return None
     name = spelling(die)
-    if re.fullmatch(r"(?:(?:signed|unsigned) )?(?:char|short(?: int)?|int|long(?: long)?(?: int)?|__int128)"
-                    r"|(?:short|long(?: long)?) (?:signed|unsigned)(?: int)?|bool|float|(?:long )?double"
-                    r"|wchar_t|char16_t|char32_t", name):
+    if (attribute(die, "encoding") in (2, 4, 5, 6, 7, 8, 16) and name and
+            all(word in {"signed", "unsigned", "char", "short", "int", "long", "__int128", "bool",
+                         "_Bool", "float", "double", "wchar_t", "char16_t", "char32_t"} for word in name.split())):
         return name
 
 
-def header(cu, prefix="so2src_", external=None, exported=None):
-    layouts = LayoutTypes(prefix, external)
+def alignment_hint(die, active=frozenset()):
+    """An alignment inferred from layout is a hypothesis until a target probe."""
+    if die is None or die.offset in active:
+        return 1
+    active = active | {die.offset}
+    if explicit := attribute(die, "alignment"):
+        return explicit
+    if die.tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
+        return die.cu["address_size"]
+    if die.tag in QUALIFIERS | {"DW_TAG_array_type", "DW_TAG_enumeration_type"}:
+        if "DW_AT_type" in die.attributes:
+            return alignment_hint(die.get_DIE_from_attribute("DW_AT_type"), active)
+    size = attribute(die, "byte_size", 1)
+    if die.tag not in RECORDS:
+        return min(16, size & -size) or 1
+    align = 1
+    for item in die.iter_children():
+        if (item.tag in ("DW_TAG_member", "DW_TAG_inheritance") and not attribute(item, "declaration")
+                and "DW_AT_type" in item.attributes):
+            natural = alignment_hint(item.get_DIE_from_attribute("DW_AT_type"), active)
+            offset = attribute(item, "data_member_location")
+            align = max(align, gcd(natural, offset) if type(offset) is int else natural)
+    return gcd(size, align)
+
+
+class TargetLayouts(LayoutTypes):
+    """Keep nested declarations in their owners and system definitions in their actual headers."""
+
+    target_layout = True
+
+    def __init__(self, cu, prefix, external, profile):
+        super().__init__(prefix, external)
+        from forensics.dwarf import SourceFiles
+
+        self.files = SourceFiles(cu.dwarfinfo, profile)
+        self.profile = profile
+        self.includes, self.nested, self.origins = {}, {}, {}
+        self.records, self.missing = {}, {}
+
+    def resolve(self, die):
+        # A CU can describe a user of Outer::Nested before Outer itself.
+        # Publishing just Nested does not make its qualified name visible.
+        # Enter through the enclosing definition, even for a by-value use.
+        if self.profile["language"] == "c++" and die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
+            parent = die.get_parent()
+            if parent.tag in RECORDS and parent.offset not in self.active:
+                if not self.resolve(parent):
+                    return None
+                return self.types.get(die.offset)
+        return super().resolve(die)
+
+    def system(self, die):
+        from forensics import dwarf, target_headers
+
+        if die.offset in self.origins:
+            return self.origins[die.offset]
+        decl = self.files.declaration(die)
+        if decl["origin"] not in ("system", "standard-library"):
+            self.origins[die.offset] = False
+            return False
+        target = target_headers.public_header(decl, self.profile)
+        self.origins[die.offset] = None
+        if not target:
+            self.missing[die.offset] = decl["file"]
+            return None
+        # Multiple implementation headers may map to the very same public
+        # include. Preserve the witness of each declaration independently.
+        self.includes[(target["include"], target["declarationHeader"]["path"])] = target
+        qualified = dwarf.qualified(die)
+        if (die.tag not in RECORDS or not target_headers.safe_qualified(qualified)
+                or die.get_parent().tag in RECORDS or spelling(die).startswith("_")):
+            return None
+        name = qualified if decl["namespace"] else tag_name(die) + " " + qualified
+        self.origins[die.offset] = name
+        return name
+
+    def signature_type(self, die):
+        if die.tag in RECORDS:
+            system = self.system(die)
+            if system is not False:
+                return system
+        return super().signature_type(die)
+
+    def describe(self, die):
+        if die.tag not in RECORDS | {"DW_TAG_enumeration_type"}:
+            return super().describe(die)
+        system = self.system(die)
+        size = attribute(die, "byte_size")
+        if system is not False:
+            if not system or not size:
+                return None
+            result = system, "", size, alignment_hint(die)
+            name = system
+        else:
+            result = super().describe(die)
+            if not result or die.tag not in RECORDS or not size:
+                return result
+            name = result[0] if self.profile["language"] == "c" else result[0].split(" ", 1)[-1]
+        self.records[die.offset] = dict(name=name, die=die.offset, cu=die.cu.cu_offset, size=size,
+                                         alignment=attribute(die, "alignment"), alignmentHint=result[3],
+                                         system=bool(system), callingConvention=attribute(die, "calling_convention"))
+        return result
+
+    def publish(self, die, text):
+        if die.get_parent().tag in RECORDS:
+            self.nested[die.offset] = text
+        else:
+            super().publish(die, text)
+
+    def nested_definitions(self, parent, children):
+        for child in children:
+            if child.tag in RECORDS | {"DW_TAG_enumeration_type"} and attribute(child, "byte_size"):
+                self.resolve(child)
+        # Resolve() visits providers first. Preserve that order for siblings.
+        owned = {child.offset for child in children}
+        return [text for offset, text in self.nested.items() if offset in owned]
+
+    def manifest(self, cu):
+        # A nested type inside an unsupported enclosing class is not visible.
+        visible = []
+        for offset, row in self.records.items():
+            node = cu.dwarfinfo.get_DIE_from_refaddr(offset)
+            while node.get_parent().tag in RECORDS:
+                node = node.get_parent()
+            if row["system"] or node.offset in self.definitions:
+                visible.append(row)
+        return dict(headers=list(self.includes.values()), types=visible,
+                    unresolvedHeaders=[dict(die=k, file=v) for k, v in self.missing.items()])
+
+
+def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None):
+    layouts = (TargetLayouts(cu, prefix, external, target)
+               if cu and target is not None else LayoutTypes(prefix, external))
     unsupported = []
     aliases = {}
     for die in cu.iter_DIEs() if cu else ():
+        if layouts.target_layout and die.tag == "DW_TAG_inlined_subroutine":
+            from forensics.dwarf import chain
+            layouts.system(list(chain(die))[-1])
         if die.tag == "DW_TAG_typedef" and exported is None:
             names = scope(die)
             name = spelling(die)
@@ -379,6 +548,10 @@ def header(cu, prefix="so2src_", external=None, exported=None):
                 names, name = layouts.names[offset]
                 exported["::".join([*names, name])] = spec
     lines = ["#pragma once"]
+    if layouts.target_layout:
+        if manifest is not None:
+            manifest.update(layouts.manifest(cu))
+        lines.extend(f"#include <{path}>" for path in sorted({k for k, _ in layouts.includes}))
     for key, types in aliases.items():
         if (len(types) == 1 and None not in types and key not in layouts.forwards
                 and "::".join(key) not in layouts.claimed):

@@ -55,16 +55,36 @@ def append(path, entry):
         stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def schedule(work, event, **details):
+    if work is not None and (work / "schedule.jsonl").is_file():
+        append(work / "schedule.jsonl", dict(schema=1, event=event, time=time(), **details))
+
+
 def record(work, kind, **details):
     if work is not None:
         append(work / "activity.jsonl", dict(kind=kind, time=time(), **details))
+        if kind in ("localTrial", "localAccepted", "localDecision", "frozen", "fallback", "interfaceUnfrozen"):
+            schedule(work, kind, **details)
+
+
+def milestone(work, name, *, turn=1, **details):
+    if not (work / "schedule.jsonl").is_file():
+        return
+    prior = snapshot(work)
+    if prior is None or name in prior["milestones"]:
+        return
+    costs = {key: prior[key] for key in ("elapsedSeconds", "modelCalls", "totalTokens", "uncachedInputTokens",
+             "cachedInputTokens", "outputTokens", "W", "preprocessTrials", "compileTrials", "linkOnlyTrials")}
+    row = dict(name=name, turn=turn, **costs, **details)
+    record(work, "milestone", **row)
+    schedule(work, "milestone", **row)
 
 
 def begin(work):
     work.mkdir(parents=True, exist_ok=True)
     # Isolate an unterminated tail left by a killed worker before appending
     # more records. Keep all completed records and the original start time.
-    for name in ("activity.jsonl", "model-calls.jsonl"):
+    for name in ("activity.jsonl", "model-calls.jsonl", "schedule.jsonl", "cluster-ledger.jsonl", "abi-probes.jsonl"):
         path = work / name
         if path.is_file() and path.stat().st_size:
             with path.open("ab+") as stream:
@@ -124,7 +144,8 @@ def requests(work, activity, *, running):
                                    usage_row.get("cachedInputTokens", 0))
         # Only diagnostic metadata, never the raw response or error text.
         data = {k: entry[k] for k in ("requestId", "state", "model", "provider", "phase", "file", "lookupRound",
-                "attempt", "time", "started", "elapsedSeconds", "timeoutSeconds", "functions") if k in entry}
+                "attempt", "time", "started", "elapsedSeconds", "timeoutSeconds", "functions",
+                "inputBytes", "anchors", "inputVersion", "budget", "action") if k in entry}
         if receipt is not None:
             uncached = receipt["inputTokens"] - receipt["cachedInputTokens"]
             data.update(receipt, uncachedInputTokens=uncached, W=uncached + 4 * receipt["outputTokens"],
@@ -224,6 +245,12 @@ def snapshot(work, *, finish=False, details=False, running=True):
                   localOutcomes=dict(Counter(r["reason"] for r in activity if r.get("kind") == "localDecision")),
                   localOperators=dict(Counter(r.get("operator", "legacy") for r in activity
                                               if r.get("kind") == "localTrial")))
+    result["milestones"] = {}
+    for r in activity:
+        if r.get("kind") == "milestone":
+            result["milestones"].setdefault(r["name"], {k: v for k, v in r.items() if k not in ("kind", "name")})
+    result["anchorRequests"] = sum(bool(c.get("anchors")) for c in calls)
+    result["anchorUses"] = sum(len(c.get("anchors", ())) for c in calls)
     if finish:
         tmp = work / "metrics.json.new"
         tmp.write_text(json.dumps(result, indent=2))
@@ -252,7 +279,7 @@ def read(work, *, details=False, running=True):
 def aggregate(rows):
     items = [r["metrics"] for r in rows if r.get("metrics")]
     totals = {"measuredLibraries": len(items)}
-    for k in (*FIELDS, "reportedTokens"):
+    for k in (*FIELDS, "reportedTokens", "anchorRequests", "anchorUses"):
         values = [m.get(k) for m in items]
         totals[k] = (round(sum(values), 3) if len(items) == len(rows) and None not in values else None)
     if items and len(items) == len(rows):

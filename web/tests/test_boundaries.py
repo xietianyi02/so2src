@@ -169,6 +169,68 @@ extern "C" Left *opaque(Left *p){return p;}
         self.assertIn("DWARF size", (self.export / self.src).read_text())
         self.external_proof(2)
 
+    def test_nested_record_requires_all_leaf_offsets_even_for_identical_code(self):
+        truth = """
+struct Frame { struct Slot { int left; int right; }; Slot value; };
+extern "C" int read(Frame *p){return p->value.right;}
+extern "C" Frame *opaque(Frame *p){return p;}
+"""
+        draft = truth.replace("int left; int right;", "int right; int left;").replace("value.right", "value.left")
+        self.prepare_cpp(truth, draft, flags=["-g", "-fstandalone-debug"])
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (2, 1), ledger.get("error"))
+        cause, = ledger["demotions"]
+        self.assertEqual((cause["key"], cause["classification"]), ("read", "RECORD_LAYOUT_CONFLICT"))
+        self.assertEqual(ledger["memory"]["unprovenRecords"][0]["conflict"], "Frame::Slot")
+        self.external_proof(1)
+
+    def test_nested_record_rejects_layout_without_original_debug(self):
+        code = """
+struct Frame { struct Slot { int left; int right; }; Slot value; };
+extern "C" int read(Frame *p){return p->value.right;}
+extern "C" Frame *opaque(Frame *p){return p;}
+"""
+        self.prepare_cpp(code, code)
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (2, 1), ledger.get("error"))
+        cause, = ledger["demotions"]
+        self.assertEqual((cause["key"], cause["classification"]), ("read", "DWARF_LAYOUT_UNAVAILABLE"))
+        self.external_proof(1)
+
+    def test_constant_folded_size_does_not_certify_a_conflicting_nested_type(self):
+        truth = """
+struct Frame { struct Slot { int left; int right; }; Slot value; };
+extern "C" unsigned extent(){return sizeof(Frame);}
+extern "C" Frame *opaque(Frame *p){return p;}
+"""
+        draft = truth.replace("int left; int right;", "int right; int left;")
+        self.prepare_cpp(truth, draft, flags=["-g", "-fstandalone-debug", "-fno-eliminate-unused-debug-types"])
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (2, 1), ledger.get("error"))
+        cause, = ledger["demotions"]
+        self.assertEqual((cause["key"], cause["type"], cause["classification"]),
+                         ("extent", "Frame", "RECORD_LAYOUT_CONFLICT"))
+        self.assertIn("size-or-alignment", [e["kind"] for e in cause["uses"]])
+        self.external_proof(1)
+
+    def test_nested_layout_probe_uses_canonical_types_and_complete_scopes(self):
+        truth = """
+namespace ns {struct Frame { struct Slot { int left; int right; }; Slot value; };}
+extern "C" int read(ns::Frame *p){return p->value.right;}
+extern "C" int direct(ns::Frame::Slot *p){return p->left;}
+"""
+        draft = truth.replace("int left; int right;", "typedef int Scalar; Scalar left; Scalar right;")
+        draft = draft.replace("Slot value;", "using Cell=Slot; Cell value;")
+        draft = draft.replace("*p){return p", "*frame){int unused; return frame")
+        self.prepare_cpp(truth, draft, flags=["-g", "-fstandalone-debug"])
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (2, 2), ledger.get("error"))
+        rows = {r["type"]: r for r in ledger["memory"]["provenRecords"]}
+        self.assertEqual(set(rows), {"ns::Frame", "ns::Frame::Slot"})
+        self.assertEqual(set(rows["ns::Frame"]["measured"]), set(rows))
+        self.assertIn("nested record layout", (self.export / self.src).read_text())
+        self.external_proof(2)
+
     def test_dynamic_global_storage_is_independently_verified(self):
         template = """
 extern "C" int compute(int);

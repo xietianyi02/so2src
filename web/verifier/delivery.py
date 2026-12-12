@@ -146,6 +146,8 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
         return bool(lost)
 
     try:
+        if not (source / "build-manifest.json").is_file():
+            raise ValueError("候选没有生成构建清单，无法独立复验")
         spec = read_json(source / "build-manifest.json")
         files = list(spec["inputs"])
         for name, expected in spec["inputs"].items():

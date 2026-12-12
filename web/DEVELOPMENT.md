@@ -36,15 +36,45 @@
 
 ## 生成与局部修复
 
+### 选择生成顺序
+
+`SO2SRC_SCHEDULER` 只接受 `legacy`（默认）和 `graph`。同一任务恢复时保持原模式。两种模式使用相同的文件快照、目标工具链与独立验收。在仓库根目录安装依赖并单独运行离线图调度回归。
+
+```sh
+web/.venv/bin/python -m pip install -r web/requirements.txt
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/tests -v \
+  -k test_dependency_graph -k test_m6_p1_graph
+```
+
+[事实图测试](tests/test_dependency_graph.py)需要本机 Clang 与交叉 GCC/G++。[生成测试](tests/test_m6_p1_graph.py)编译微型原库，使用进程内 `127.0.0.1` 固定响应，验证接口拒绝、纠错、正常与异常清理、样板回流和禁网终审。工具链安装见[目标环境](TOOLCHAINS.md#安装和验证)。单库离线命令和产物见[图调度回归](evals/README.md#图调度回归)。
+
+#### 从原库证据到骨架
+
+1. [取证阶段](forensics/stages.py)在 `graph` 模式生成 `dependency-graph.json` 与 `declaration-plan.json`。[事实图](dependency_graph.py)以原库摘要、CU 与 DIE、原函数键定位实体。`factsSha256` 覆盖输入和原始事实。`revision` 随候选观测追加，冲突保留来源。软调用关系影响排序，未满足、已确认的硬依赖才参与 Tarjan 缩点。`sccs[].reasons` 记录放行数、调用者、置信度、代价、等待及稳定键。
+2. [类型生成](dwarf_header_gen.py)沿声明文件与作用域解析项目类型，区分前向声明和按值提供者。对系统类型，[目标头定位](forensics/target_headers.py)保留实现文件和公共头的证据，目标编译器的依赖文件再确认实际包含项。禁止以宿主 STL 代替未找到的目标版本。构造与析构在骨架中仅声明。带内联证据的项目定义在类型检查后按使用 TU 提供，正常和异常路径复用同一实现。跨 CU 的 C++ 实例只有在项目文件路径、DWARF 5 行表文件校验值、声明行、外部链接身份和编译参数都相同时才尝试[共用内联头](project_layout.py)。生成一个定义后，分别在各 TU 验证声明归属、实际包含及发射的对象。`inline-header` 记录各自的提供者、文件版本及复用结果。同名类型和 CU 内部链接不会因此合并。
+3. [骨架编译](synthesis/cluster.py)核对 Clang 声明身份、可见性、全局存储及实际符号。目标编译器在单独目录编译 [ABI 探针](synthesis/abi_probe.py)。布局常量由 pyelftools 0.32 从目标文件读取。适用时检查成员偏移与 C 链接签名。小型非平凡对象检查参数、返回槽和特殊成员的调用重定位。位域同时检查读、写以及相邻位保持。
+4. [探针解释器](synthesis/abi_machine.py)只静态分析临时辅助函数。iced-x86 1.21.0 解码 x86-64 SysV，pypcode 4.1.0 使用 SLEIGH 提升指令，z3-solver 4.13.3.0 对寄存器、对象和栈的位向量等式求反例。仅在反例不可满足时确认。分歧控制流、未知访存、尚不支持的传参类别和求解超时保留失败诊断。探针不会执行目标代码或进入正式编译输入。
+5. `abi-probes.jsonl` 区分实际测量与缺乏可测类型或签名。无可用离线定义时仍可单独测量类型头。`header-measurement` 只供定位，不能计为共享骨架就绪。`skeletonPassed` 还要求各 TU 通过、硬依赖无阻塞。
+
+#### 逐簇对账与失效
+
+[生成器](synthesis/graph_generation.py)只请求当前就绪簇，用原地址顺序复位定义。每次写回即以实参完整编译当前 TU，读取同一版本的兄弟对象并让 [obj_verify](obj_verify.py)重审已生成的函数。`cluster-ledger.jsonl` 提供动作、源文件版本、声明、参数摘要、真实对象摘要、符号及重定位差异。`PENDING` 表示缺少单独发射或解析依据，`REPAIR` 进入差异队列。`OBJECT_PROVEN` 只表示当前对象对账通过。新增定义会影响内联或发射，后续必须再次证明。
+
+[共享偏差检测](synthesis/graph_objects.py)将多个使用者的访存差异与同一 TU 的字段声明、实参位置关联。相同偏移本身不够。发现共同偏差时暂停消费闭包并尝试一次 `repair-interface`。重新检查骨架和已有定义，任何冻结证明丢失都回滚。P1 中跨 TU 硬环、证据不足和纠错失败会留下阻塞记录。能独立复验的子集标为 `partialGraph`。完整生成后仍须全量编译、链接和独立终审。
+
+[版本检查](synthesis/versions.py)覆盖原库、证据表、配置、依赖、快照、实际包含闭包和目标文件。请求发出前、回复写入检查点前及复用时检查输入，拒绝过期响应。批内临时依赖换成真实重建库时记录新旧摘要并重新链接和验收。`schedule.jsonl` 串起就绪队列、阻塞、纠错、对账、样板失效、局部试验、选轮和交付撤回。
+
 ### 分批与模型输入
 
-[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。[分批器](source_batches.py)按单元内函数清单顺序累加反汇编、反编译、调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
+`legacy` 模式的[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。[分批器](source_batches.py)按单元内函数清单顺序累加反汇编、反编译、调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
 
 [跨文件声明](source_batches.py)在首轮尝试用 DWARF 还原多翻译单元的普通 C 链接签名和前向声明。名称、函数入口、参数数量及跨文件类型必须一致。函数体来自 Kuna。缺少证据时按原流程处理。见[小库离线实测与复验命令](../results/issue-3-m5/README.md#小库离线实测)。
 
 [模型请求](model_context.py)对超过 32,000 字符的 DWARF 头文件按类型名和依赖筛选生成的定义，随请求附上完整定义的位置索引。单函数变量清单超过 4,096 字符时也转为分页查询。编译和复建始终使用完整头文件。函数定义批次仅携带本批次的指令引用目标。[ELF Atlas](../elf-inspector/native_fields.py)在进程内提供字段查询，生成器无需连接另一个 Atlas 服务。
 
-`source-checkpoints/` 保存通过源码检查的共享声明与函数定义。同一任务恢复时，按请求、模型配置和提示词摘要查找并再次校验。新批次独立生成。`model-calls.jsonl` 记录请求阶段、文件、函数地址、尝试序号、耗时、用量和错误等元数据，不保存请求正文。
+`graph` 模式下，[定义与修复请求](synthesis/graph_requests.py)按调用点、内联来源、实例区间和 LSDA 清理约束裁剪上下文。`provenIdiomAnchors` 优先附入本库当前版本中同 TU 的已证被调用者或同类方法，最多三项。样板只读，证明属于完整定义。单函数首包目标 2,000–5,000 输入 Token，按 UTF-8 字节数除以 3 估计，优先移出低相关样板，完整证据可分页，超限原因写入 `budget`。实际输入和缓存按供应方回执计量。
+
+`source-checkpoints/` 保存通过源码检查的共享声明与函数定义。同一任务恢复时，按请求、模型配置和提示词摘要查找并再次校验。图模式另核对原库、图版本、完整输入版本与回答摘要。单纯追加观测导致的修订序号变化不会重发相同请求。复用回答后仍重新编译、对账，不继承旧对象证明。新批次独立生成。`model-calls.jsonl` 记录请求阶段、文件、函数地址、尝试序号、耗时、用量和错误等元数据，不保存请求正文。
 
 ### 编译失败与地址错位
 
@@ -171,7 +201,7 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -v \
 完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。只跑离线回归时，按完整测试名排除这一项，其他用例照常发现并报告环境跳过项。[固定套件、基线与历史结果](evals/README.md)
 
 ```sh
-web/.venv/bin/python -B - <<'PYTEST'
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B - <<'PYTEST'
 import unittest
 
 def offline(suite):
@@ -190,16 +220,20 @@ node --test web/tests/*.mjs
 
 ### 静态检查
 
-开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端语法检查和内置测试。用 Ruff 0.14.10 检查定界、源码浏览、进度与计量模块，保留独立入口在导入前设置模块搜索路径的写法。
+开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端语法检查和内置测试。M6 P1 使用 Ruff 0.17.7 检查未定义名称、无效引用与解析错误。
 
 ```sh
-node --check web/static/workbench.js
-node --check web/static/jobs.js
-node --check web/static/sources.js
-node --check web/static/usage.js
+for f in web/static/*.js; do node --check "$f" || exit 1; done
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_run_progress.py -v
 node --test web/tests/usage.test.mjs
-web/.venv/bin/python -m pip install ruff==0.14.10
+web/.venv/bin/python -m pip install ruff==0.17.7
+web/.venv/bin/ruff check --select F,E9 web/*.py web/permuter/*.py web/verifier/*.py \
+  web/toolchains/*.py web/forensics/*.py web/synthesis/*.py web/tests/*.py web/evals/*.py
+```
+
+历史模块的附加样式检查可按需执行。
+
+```sh
 web/.venv/bin/ruff check --ignore E402 web/permuter web/function_repair.py web/local_search.py \
   web/initializer_alignment.py web/layout_align.py web/link_gc.py web/weak_binding.py \
   web/tests/test_initializer_alignment.py web/tests/test_placement.py web/tests/test_tool_first.py \

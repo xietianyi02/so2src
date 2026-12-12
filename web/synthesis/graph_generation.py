@@ -1,0 +1,443 @@
+"""Serial graph-mode definition generation. Every accepted cluster has fresh target objects."""
+from collections import defaultdict
+import os
+
+import dependency_graph as graph
+import model_agent
+import project_layout
+import run_metrics
+import source_batches
+from stage_runtime import read_json
+from synthesis import cluster, declarations, graph_objects
+from synthesis.graph_requests import Requests
+
+
+def _diagnostic(error, keys):
+    if isinstance(error, cluster.Rejected):
+        return error.diagnostic
+    return dict(primary=dict(reason="interface-identity", message=str(error)[:1000]), affected=sorted(keys))
+
+
+def _proven(snapshot):
+    return {k for k, row in snapshot.checks.items() if row["status"] == "OBJECT_PROVEN"}
+
+
+class Generation:
+    def __init__(self, runner, state, work, info, units):
+        self.runner, self.state, self.work = runner, state, work
+        self.graph = graph.read(work)
+        plan = read_json(work / "declaration-plan.json")
+        if (plan["originalSha256"] != info["sha256"] or plan["factsSha256"] != self.graph["factsSha256"]
+                or run_metrics.identity(info) != self.graph["sources"]["index.json"]["contentSha256"]):
+            raise ValueError("stale declaration plan")
+        self.compiler = cluster.Compiler(runner, work, info, self.graph, state["profile"], plan["units"])
+        self.offline = os.environ.get("SO2SRC_SOURCE_MODE") == "evidence"
+        self.requests = Requests(self.compiler, units)
+        self.nodes = self.graph["entities"]
+        self.ready = set()
+        self.held = set()
+        self.attempted = set()
+        self.waiting = defaultdict(int)
+        self.deviations = set()
+        self.repair_queue = set()
+        self.reasons = []
+        self.current = cluster.Snapshot()
+        self.current.render(self.compiler.plan, self.compiler.ordered)
+        self.anchors = graph_objects.Anchors(work, self.graph)
+        self.ledger = self.work / "cluster-ledger.jsonl"
+        self.sequence = sum(1 for _ in run_metrics._rows(self.ledger))
+        self.groups = [[self.requests.units[k] for k in self.compiler.ordered[tu["source"]]
+                       if k in self.requests.units] for tu in self.compiler.plan]
+        self.drafts = (cluster.evidence_interfaces(work, self.compiler.plan, self.groups) if self.offline else {})
+        self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
+
+    def log(self, event, **fields):
+        run_metrics.schedule(self.work, event, revision=self.graph["revision"], **fields)
+
+    def version(self):
+        return self.current.version(self.compiler.config)
+
+    def obstacle(self, keys, reason, *, pending=False, diagnostic=None):
+        affected = sorted(keys)
+        self.anchors.suspend(affected, reason)
+        if not pending:
+            self.held.update(affected)
+        self.reasons.append(reason)
+        self.log("blocked", reason=reason, functions=affected, temporary=pending, diagnostic=diagnostic)
+        run_metrics.milestone(self.work, "firstBlocker", stage="source", reason=reason, functions=affected)
+
+    def commit(self, trial, file, keys, action):
+        previous, current = self.current, self.version()
+        if previous.objects.get(file) is not None:
+            self.anchors.invalidate(action)
+        self.current = trial
+        version = self.version()
+        self.sequence += 1
+        objects = trial.object_digests()
+        interfaces = trial.interface_digests()
+        proofs = sorted(_proven(trial))
+        losses = sorted(_proven(previous) - set(proofs))
+        record = dict(sequence=self.sequence, action=action, file=file, functions=sorted(keys),
+                      priorVersion=current, inputVersion=version, configuration=self.compiler.config,
+                      objectSha256=objects[file], objects=objects, files=project_layout.versions(trial.files),
+                      interfaces=interfaces, sourceRanges=trial.spans, observations=trial.checks,
+                      includedHeaders=trial.included[file], declaration=declarations.digest_interface(
+                          trial.indices[file], trial.files, self.compiler.tus[file], trial.ends[file],
+                          {self.compiler.names[k] for k in self.compiler.ordered[file]}),
+                      conflicts=trial.conflicts, lost=losses, proven=proofs, placeholders=[])
+        run_metrics.append(self.ledger, record)
+        evidence = dict(source="candidate", artifact=self.ledger.name, sequence=self.sequence,
+                        sha256=run_metrics.identity(record), inputVersion=version)
+        graph.observe(self.graph, action, evidence=evidence, conflicts=trial.conflicts,
+                      file=file, functions=sorted(keys), objectSha256=objects[file],
+                      statuses={k: v["status"] for k, v in trial.checks.items()})
+        self.log("object-check", action=action, file=file, functions=sorted(keys), inputVersion=version,
+                 evidenceRef=evidence, objects=objects, lost=losses, proven=proofs,
+                 statuses={k: v["status"] for k, v in trial.checks.items()})
+        if self.complete_file(trial, file):
+            run_metrics.milestone(self.work, "firstFullTU", file=file, sequence=self.sequence)
+        if proofs:
+            run_metrics.milestone(self.work, "firstObjectProven", functions=proofs, sequence=self.sequence)
+        self.repair_queue = {k for k, row in trial.checks.items() if row["status"] != "OBJECT_PROVEN"}
+        eligible = {k: row for k, row in trial.checks.items() if k not in self.held}
+        self.anchors.refresh(version, eligible, trial.spans, trial.files, interfaces,
+                             self.compiler.config, objects)
+        graph.save(self.work, self.graph)
+
+    def absent(self, snapshot):
+        """A compiler-emitted symbol is present only when the target actually emits it."""
+        keys = self.compiler.names.keys()
+        selected = self.compiler.selected(snapshot)
+        invisible = {k for k in selected if not snapshot.definitions.get(k)
+                     and snapshot.checks.get(k, {}).get("reason") == "not-uniquely-emitted"}
+        return (keys - selected) | invisible | self.held
+
+    def complete_file(self, snapshot, file):
+        return not self.absent(snapshot).intersection(self.compiler.ordered[file])
+
+    def measure_headers(self, file):
+        """Keep target layout evidence even when no offline body has a usable signature."""
+        manifest = self.compiler.manifest.get(file, {})
+        if not manifest.get("types") and not manifest.get("headers"):
+            return
+        # A disposable header build cannot make a TU ready, supply a sibling
+        # object, or prove that this library's signature set is complete.
+        trial = self.current.edit(file, interface="")
+        try:
+            self.compiler.build(trial, file, skeleton=True, action="headers-only",
+                                withheld=self.compiler.ordered[file])
+        except ValueError as exc:
+            self.log("header-measurement", file=file, ok=False, diagnostic=_diagnostic(exc, ()))
+        else:
+            self.log("header-measurement", file=file, ok=True, types=len(manifest.get("types", ())))
+
+    def skeleton(self, file):
+        keys = self.compiler.ordered[file]
+        previous, feedback = "", None
+        if self.offline:
+            previous, bodies = self.drafts[file]
+            missing = [k for k in keys if k not in bodies]
+            if missing:
+                self.obstacle(graph_objects.closure(self.graph, missing), "missing-offline-declaration",
+                              diagnostic=dict(primary=dict(reason="missing-offline-declaration",
+                                    message="No unambiguous decompiled signature or initializer"), affected=missing))
+        applied = set()
+        # One model correction. Offline, each removal must shrink the set,
+        # and the target may suggest a system include only once.
+        for attempt in range(len(keys) + 2 if self.offline else 2):
+            active = sorted(set(keys) - self.held)
+            if not active:
+                return
+            action = "repair-interface" if attempt else "interface"
+            self.log(action, file=file, inputVersion=self.version(), functions=active, feedback=feedback)
+            trial = None
+            try:
+                if not self.offline:
+                    previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
+                trial = self.current.edit(file, interface=previous)
+                self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held)
+                self.commit(trial, file, (), action)
+                self.ready.add(file)
+                if attempt:
+                    self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
+                return
+            except ValueError as exc:
+                feedback = _diagnostic(exc, active)
+                reason = feedback["primary"]["reason"]
+                run_metrics.milestone(self.work, "firstInterfaceDeviation", generatedConsumers=0,
+                                      file=file, reason=reason, stage="skeleton")
+                self.log("skeleton-rejected", action=action, file=file, diagnostic=feedback)
+                if self.offline and trial and file in trial.files:
+                    if not applied and feedback.get("includeFixes"):
+                        applied.update(feedback["includeFixes"])
+                        previous = "".join(f"#include <{h}>\n" for h in sorted(applied)) + previous
+                        self.obstacle(active, reason, pending=True, diagnostic=feedback)
+                    else:
+                        retired = set()
+                        if self.compiler.tus[file]["language"] == "c":
+                            previous, retired = declarations.rejected_prototypes(trial.files[file], file, feedback,
+                                                         {k: self.compiler.names[k] for k in active})
+                        if not retired:
+                            self.obstacle(active, reason, diagnostic=feedback)
+                            return
+                        self.obstacle(graph_objects.closure(self.graph, retired), reason, diagnostic=feedback)
+                else:
+                    retry = not self.offline and not attempt
+                    self.obstacle(active, reason, pending=retry, diagnostic=feedback)
+                    if not retry:
+                        return
+                run_metrics.record(self.work, "fallback", phase="interface", reason=reason)
+
+    def target_header(self, node, file):
+        """Match the actual target depfile to the declaration witness and public include."""
+        witness = node.get("targetHeader")
+        if not witness:
+            return None
+        included = set(self.current.included.get(file, {}).values())
+        headers = self.compiler.manifest.get(file, {}).get("headers", ())
+        return next((h for h in headers if h["declarationHeader"] == witness
+                     and {h["sha256"], witness["sha256"]} <= included), None)
+
+    def inlines(self):
+        """Materialize a shared project implementation once, outside declaration-only probes."""
+        missing = set()
+        consumers = defaultdict(set)
+        for edge in self.graph["edges"]:
+            if edge["kind"] in ("inline", "cleanup") and edge["hard"]:
+                consumers[edge["from"]].add(self.nodes[edge["to"]]["key"])
+        for identifier, users in sorted(consumers.items()):
+            node = self.nodes[identifier]
+            files = {self.nodes[graph.function(k)]["tu"] for k in users}
+            for file in sorted(files & self.ready):
+                own = sorted(users.intersection(self.compiler.ordered[file]))
+                index = self.current.indices[file]
+                if node["origin"] in ("system", "standard-library"):
+                    if header := self.target_header(node, file):
+                        self.log("target-header", provider=identifier, file=file, functions=own, header=header)
+                        continue
+                elif declarations.inline_present(index, node):
+                    self.log("inline-visible", provider=identifier, functions=own, file=file)
+                    continue
+                if node["origin"] != "project" or self.offline:
+                    missing.add(identifier)
+                    self.obstacle(own, "unresolved-inline-provider")
+                    continue
+                try:
+                    header = self.compiler.manifest.get(file, {}).get("sharedInlines", {}).get(identifier)
+                    reuse = header in self.current.shared
+                    body = None if reuse else self.requests.bodies(self.current, file, own, (), inline=node)
+                    if header:
+                        trial = self.current.edit(file)
+                        trial.bind_inline(file, header, body)
+                    else:
+                        text = self.current.interfaces[file].rstrip() + "\n\n" + body
+                        trial = self.current.edit(file, interface=text)
+                    self.compiler.build(trial, file, skeleton=True, action="shared-inline")
+                    if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
+                        raise ValueError("inline definition does not resolve to its declaration")
+                    self.commit(trial, file, (), "shared-inline")
+                    if header:
+                        self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
+                                 header=header, sha256=project_layout.versions(trial.shared)[header])
+                except ValueError as exc:
+                    missing.add(identifier)
+                    self.obstacle(own, "unresolved-inline-provider", diagnostic=_diagnostic(exc, own))
+        return missing
+
+    def refresh(self):
+        generated = self.compiler.selected(self.current)
+        done = self.facts_ready | {graph.function(k) for k in generated - self.held}
+        blocked = self.unavailable | {graph.function(k) for k in self.held}
+        graph.refresh(self.graph, satisfied=done, blocked=blocked, waiting=self.waiting)
+        groups = {s["id"]: s for s in self.graph["sccs"]}
+        ready = [k for k in self.graph["readyQueue"] if k.startswith("func:")]
+        self.log("ready", queue=ready, blocked=self.graph["blocked"], inputVersion=self.version(),
+                 reason=groups[ready[0]]["reasons"] if ready else None)
+        graph.save(self.work, self.graph)
+        if not ready:
+            return []
+        for key in ready:
+            self.waiting[key] += 1
+        return [self.nodes[n]["key"] for n in groups[ready[0]]["members"]]
+
+    def prepare(self):
+        for file in self.compiler.tus:
+            self.skeleton(file)
+            if self.offline and file not in self.ready:
+                self.measure_headers(file)
+        missing = self.inlines()
+        visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
+                   for r in self.compiler.manifest.get(f, {}).get("types", ())}
+        self.unavailable = set(missing)
+        # A successful probe of an outer size cannot substitute for a
+        # missing by-value provider. Follow only confirmed hard dependencies.
+        needs = defaultdict(set)
+        for edge in self.graph["edges"]:
+            if edge["hard"] and not edge["satisfied"]:
+                needs[edge["to"]].add(edge["from"])
+        for key in self.compiler.names:
+            target = graph.function(key)
+            pending = list(needs[target])
+            checked, missing = set(), set()
+            while pending:
+                identifier = pending.pop()
+                if identifier in checked:
+                    continue
+                checked.add(identifier)
+                node = self.nodes[identifier]
+                if node["kind"] == "FuncNode":
+                    continue
+                if node["kind"] == "TypeNode":
+                    system = node.get("origin") in ("standard-library", "system")
+                    file = self.nodes[target]["tu"]
+                    if (node["layout"] != "dwarf-exact" or
+                            system and not self.target_header(node, file) or
+                            not system and identifier not in visible):
+                        missing.add(identifier)
+                pending.extend(needs[identifier] - checked)
+            if missing:
+                self.unavailable.update(missing)
+                self.obstacle([key], "unresolved-hard-layout", diagnostic=dict(providers=sorted(missing)))
+        self.facts_ready = {n for n, value in self.nodes.items()
+                            if value["kind"] != "FuncNode" or value.get("external")} - self.unavailable
+        # Never satisfy a missing type by treating a use lower bound as an exact layout.
+        if len(self.ready) == len(self.compiler.plan) and not self.held and not self.unavailable:
+            run_metrics.milestone(self.work, "skeletonPassed", files=sorted(self.ready))
+            self.log("skeleton-passed", files=sorted(self.ready), inputVersion=self.version(), placeholders=[])
+
+    def correct(self, file, keys, diagnostic, *, proposal=None):
+        """One reversible interface-only correction. No edits to a frozen body."""
+        root = run_metrics.identity([file, diagnostic])
+        affected = graph_objects.closure(self.graph, keys)
+        run_metrics.milestone(self.work, "firstInterfaceDeviation", file=file,
+                              reason=diagnostic["primary"]["reason"], stage="definitions",
+                              generatedConsumers=len(set(affected) & self.current.definitions.keys()))
+        self.obstacle(affected, diagnostic["primary"]["reason"], pending=True, diagnostic=diagnostic)
+        self.log("repair-interface", file=file, root=root, functions=affected, inputVersion=self.version(),
+                 generatedConsumers=len(set(affected) & self.current.definitions.keys()))
+        if self.offline or root in self.deviations:
+            self.obstacle(affected, "interface-correction-unavailable")
+            return False
+        self.deviations.add(root)
+        previous = self.current.interfaces[file]
+        try:
+            revised = self.requests.interface(self.current, file, previous=previous, feedback=diagnostic)
+            if revised.strip() == previous.strip():
+                raise ValueError("unchanged shared interface")
+            # Probe the corrected declarations alone. Keep sibling objects and
+            # every real definition isolated from the temporary probe objects.
+            skeleton = self.current.edit(file, interface=revised)
+            skeleton.definitions = {k: v for k, v in skeleton.definitions.items() if k not in self.compiler.ordered[file]}
+            self.compiler.build(skeleton, file, skeleton=True, action="repair-interface")
+            trial = self.current.edit(file, interface=revised, bodies=proposal)
+            self.compiler.build(trial, file, changed=keys, action="repair-interface")
+            lost = _proven(self.current) - _proven(trial)
+            if lost:
+                raise ValueError("lost object proof " + ", ".join(sorted(lost)))
+            if not proposal and not set(keys) <= _proven(trial):
+                raise ValueError("shared deviations remain unproved")
+            if any(set(issue["consumers"]).intersection(keys) for issue in trial.conflicts):
+                raise ValueError("unresolved shared interface deviation")
+            self.commit(trial, file, keys, "repair-interface")
+            self.log("resumed", file=file, root=root, reason="recompiled-and-reproved",
+                     inputVersion=self.version(), functions=affected)
+            return True
+        except ValueError as exc:
+            self.log("rollback", file=file, root=root, inputVersion=self.version(), reason=str(exc)[:600])
+            run_metrics.record(self.work, "fallback", phase="interface", reason="repair-interface-rejected")
+            self.obstacle(affected, "interface-correction-rejected", diagnostic=_diagnostic(exc, keys))
+            return False
+
+    def generate(self, keys):
+        files = {self.nodes[graph.function(k)]["tu"] for k in keys}
+        if len(files) != 1:
+            self.obstacle(keys, "cross-tu-hard-cycle")
+            return
+        file, = files
+        version = self.version()
+        anchors = self.anchors.select(keys, self.current.files, version)
+        self.log("cluster-start", file=file, functions=keys, inputVersion=version,
+                 eligibleAnchors=[a["key"] for a in anchors])
+        lang = self.compiler.tus[file]["language"]
+        checked = self.requests.check
+        try:
+            if self.offline:
+                bodies = {k: source_batches.definition(checked(self.drafts[file][1][k], language=lang),
+                                                       self.compiler.names[k], lang, set()) for k in keys}
+            else:
+                if set(keys) - self.requests.units.keys():
+                    raise ValueError("missing original function evidence")
+                bodies = self.requests.bodies(self.current, file, keys, anchors)
+            if self.version() != version:
+                raise ValueError("obsolete cluster proposal")
+            trial = self.current.edit(file, bodies=bodies)
+            self.compiler.build(trial, file, changed=keys)
+        except cluster.Rejected as exc:
+            diagnostic = exc.diagnostic
+            self.log("cluster-rejected", file=file, functions=keys, diagnostic=diagnostic)
+            if diagnostic["primary"]["reason"] in ("declaration-conflict", "missing-import",
+                                                   "missing-data-definition", "layout-assertion"):
+                self.correct(file, keys, diagnostic, proposal=bodies)
+            else:
+                self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
+            return
+        except ValueError as exc:
+            self.obstacle(keys, "invalid-definition", diagnostic=_diagnostic(exc, keys))
+            return
+        self.commit(trial, file, keys, "definitions")
+        for issue in trial.conflicts:
+            if set(keys).intersection(issue["consumers"]):
+                users = issue["consumers"]
+                self.correct(file, users, dict(primary=dict(reason=issue["reason"],
+                             message="Shared ABI or field-offset discrepancy"), conflict=issue, affected=users))
+                break
+
+    def run(self, out):
+        self.log("configuration", configuration=self.compiler.config, flags=self.compiler.flags,
+                 toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
+                 target=self.compiler.inputs.target)
+        self.prepare()
+        while keys := self.refresh():
+            if self.attempted.intersection(keys):
+                raise ValueError("graph did not advance")
+            self.attempted.update(keys)
+            self.generate(keys)
+        selected = self.compiler.selected(self.current)
+        missing = sorted(self.absent(self.current))
+        self.log("generation-complete", functions=sorted(selected), missing=missing,
+                 repairQueue=sorted(self.repair_queue), inputVersion=self.version())
+        payload = dict(agent="graph", functions=sorted(selected), missing=missing,
+                       modelCall=None if self.offline else self.requests.summary())
+        if missing:
+            self.obstacle(missing, "unsatisfied-dependencies")
+            reason = self.reasons[0] if self.reasons else "unsatisfied-dependencies"
+            # Only try a partial build when an independent component has an
+            # actual measurement. No unverified placeholders or candidate.zip.
+            subset = selected - set(graph_objects.closure(self.graph, missing))
+            if not subset.intersection(_proven(self.current)):
+                return dict(status="blocked", halt=True, reason="未完成共享接口或定义 · " + reason), payload
+            partial = self.current.edit(None)
+            partial.definitions = {k: v for k, v in partial.definitions.items() if k in subset}
+            partial.render(self.compiler.plan, self.compiler.ordered)
+            plan = self.compiler.publish_source(partial, out, subset=subset)
+            files = [tu["source"] for tu in plan]
+            withheld = sorted(self.compiler.names.keys() - subset)
+            self.anchors.invalidate("partial-build-revalidation")
+            self.log("partial-build", functions=sorted(subset), withheld=withheld, files=files)
+            run_metrics.record(self.work, "fallback", phase="definitions", reason="independent-clusters")
+            return dict(turn=1, opt="-O2", diagnosis={}, language=self.compiler.info["language"],
+                        framePointer=False, status="running", reason="仅复验无阻塞且已有对象证据的定义",
+                        partialGraph=dict(files=files, missing=withheld, reason=reason)), payload
+        self.compiler.publish_source(self.current, out)
+        self.anchors.invalidate("full-build-revalidation")
+        info = self.compiler.info
+        payload.update(sha256=project_layout.fingerprint(self.current.files), configuration=self.compiler.config)
+        return dict(turn=1, opt="-O2", diagnosis={}, language=info["language"], framePointer=False,
+                    status="running", reason="共享接口和逐簇目标文件对账完成"), payload
+
+
+def generate(runner, state, work, out, info, units):
+    try:
+        return Generation(runner, state, work, info, units).run(out)
+    except model_agent.ModelUnavailable as exc:
+        return dict(status="blocked", halt=True, reason=str(exc)), dict(error=str(exc), requests=exc.requests)
