@@ -227,7 +227,7 @@ class VerificationStages:
         turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
         out = self.attempt(state,turn)
         out.mkdir()
-        project_layout.materialize(out,project_layout.SEPARATOR.join(snippets),plan)
+        project_layout.materialize(out, project_layout.snapshot(plan, snippets), plan)
         profile = state["profile"]
         flags = list(profile.get("cflags", ()))
         if not any(f.startswith("-O") for f in flags):

@@ -56,12 +56,12 @@ class ToolFirst(unittest.TestCase):
                     dict(toolchain=dict(language="c++")), None, generate, safe_source)
         tu = dict(source="src/t.cpp", language="c++", object="unit_00.o", addresses=[16],
                   header="include/t.h", headerText="#pragma once\n", flags=[])
-        project_layout.materialize(self.root, body, [tu])
+        project_layout.materialize(self.root, project_layout.snapshot([tu], [body]), [tu])
         logs = self.runner.build_files(self.root, "", "-O2", "c++", project=[tu])
         self.assertEqual(logs[-1]["code"], 0, logs)
         mapping = source_map(self.root, [dict(name=name, address=16)], "c++")
-        lo, hi = mapping["functions"][name]
-        self.assertEqual(body.encode()[lo:hi].decode(), fragment)
+        lo, hi = mapping["functions"][name]["span"]
+        self.assertEqual((self.root / tu["source"]).read_bytes()[lo:hi].decode(), fragment)
         for bad in ('asm("nop");', '#include "/etc/passwd"', '__attribute__((naked)) void g();'):
             with self.assertRaises(ValueError):
                 safe_source(fragment + "\n" + bad, language="c++")

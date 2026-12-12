@@ -13,7 +13,16 @@ def representatives(units):
     return [ordered[i * (leaves - 1) // 4] for i in range(5)]
 
 
-def translation_unit(source, selected, language):
+def translation_unit(source, selected, language, plan=()):
+    """Reduce independent C TUs in place in a copy of the source snapshot."""
+    result = source.copy()
+    for tu in plan or [dict(source="candidate.c", language=language)]:
+        name = tu["source"]
+        result[name] = _reduce(source[name], selected, tu["language"])
+    return result
+
+
+def _reduce(source, selected, language):
     # Qualified C++ names, overloads and template instantiation need their TU context.
     if language != "c":
         return source

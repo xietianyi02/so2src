@@ -22,11 +22,11 @@ class ProbeStages:
         original = out.parent / "original.so"
         leaves = leaf_probe.representatives(units)
         selected = {u.get("key", u["name"]) for u in leaves}
-        full_source = project_layout.draft(out)
+        full_source = project_layout.draft(out, legacy_plan=project)
         if len(project) > 1:
             micro_source = full_source
         else:
-            micro_source = leaf_probe.translation_unit(full_source, selected, profile.get("language", "c"))
+            micro_source = leaf_probe.translation_unit(full_source, selected, profile.get("language", "c"), project)
         candidates = list(toolchains.variants(profile))
         # If a strong signal is only visible in a caller outside the leaf set,
         # the observed option remains first among otherwise equal leaf scores.
@@ -42,12 +42,12 @@ class ProbeStages:
                 folder = Path(temp) / str(number)
                 folder.mkdir()
                 start = monotonic()
-                project_layout.materialize(folder, micro_source.decode(), project)
+                project_layout.materialize(folder, micro_source, project)
                 logs = build(folder, list(options), stage="object")
                 narrowed = micro_source != full_source
                 if narrowed and logs[-1]["code"]:
                     # An omitted body can be required by a compiler attribute or macro.
-                    project_layout.materialize(folder, full_source.decode(), project)
+                    project_layout.materialize(folder, full_source, project)
                     logs = build(folder, list(options), stage="object")
                     narrowed = False
                 record = {"flags": list(options), "stage": "object", "reducedSource": narrowed,
@@ -96,7 +96,7 @@ class ProbeStages:
                 record["stage"] = "link"
                 start = monotonic()
                 if record["reducedSource"]:
-                    project_layout.materialize(folder, full_source.decode(), project)
+                    project_layout.materialize(folder, full_source, project)
                     logs = build(folder, record["flags"], stage="full")
                 elif record.get("earlyLink"):
                     logs = linked
@@ -122,7 +122,7 @@ class ProbeStages:
             generated = ["build.sh", "linked.json", "toolchain.json", "candidate.o", "candidate.so", "headers.d"]
             if project:
                 generated.extend(["project.json", "CMakeLists.txt"])
-                project_layout.materialize(out, full_source.decode(), project)
+                project_layout.materialize(out, full_source, project)
                 generated.extend(tu["object"] for tu in project)
                 generated.extend(str(Path(tu["object"]).with_suffix(".d")) for tu in project)
             for name in generated:

@@ -765,7 +765,11 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     if not project:
         return
     old, new = evidence(original), evidence(candidate)
-    parts = project_layout.parts(raw.decode(), project)
+    parts = project_layout.texts(raw, project)
+
+    def updated(bodies):
+        return project_layout.replace_sources(raw, project, bodies)
+
     symbols = {name for sec in old["order"].values() for _, name in sec}
     discarded = discard_unused_results(
         candidate.parent, parts, project, (original, candidate), symbols, profile
@@ -773,19 +777,19 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     if discarded:
         yield (
             "按初始化账本保留工厂调用并丢弃未使用的返回值",
-            project_layout.SEPARATOR.join(discarded).encode(),
+            updated(discarded),
             config,
         )
     startup = initializer_alignment.trial(candidate.parent, parts, project, (original, candidate), profile)
     if startup:
         yield (
             "按初始化写入与尾调用修正 C++ 静态初始化",
-            project_layout.SEPARATOR.join(startup).encode(),
+            updated(startup),
             config,
         )
     members = emit_inline_members(candidate.parent, parts, project, old, new, profile)
     if members:
-        yield ("生成原库中的内联构造或析构变体", project_layout.SEPARATOR.join(members).encode(), config)
+        yield ("生成原库中的内联构造或析构变体", updated(members), config)
     if units:
         from permuter import copy_paths, cxx_abi, placement
         args = original, candidate.parent, profile, units, project, raw, config, old, new
@@ -797,29 +801,29 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
             yield ("保留函数体和调用绑定，仅重排独立输入节", *trial)
         imports = old["bindings"].keys() & new["bindings"].keys()
         for label, edited in copy_paths.trials(candidate.parent, project, parts, profile, imports):
-            yield label, project_layout.SEPARATOR.join(edited).encode(), config
+            yield label, updated(edited), config
         abi = cxx_abi.trial(original, candidate.parent, project, parts, profile, config, old, new)
         if abi:
             edited, options = abi
-            yield "按 C++ 导入签名和弱定义对齐调用", project_layout.SEPARATOR.join(edited).encode(), options
+            yield "按 C++ 导入签名和弱定义对齐调用", updated(edited), options
         if config.get("layout", {}).get("linkScript"):
             from permuter import emission
             order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
             for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
                                                             config, old, units, prelink=order):
-                yield label, project_layout.SEPARATOR.join(edited).encode(), settings
+                yield label, updated(edited), settings
             if order:
                 yield "按原库函数顺序安排链接器扫描的输入重定位", raw, order
     tls = tls_binding_trial(parts, project, old, new)
     if tls:
-        yield ("按动态重定位对齐线程局部变量绑定", project_layout.SEPARATOR.join(tls).encode(), config)
+        yield ("按动态重定位对齐线程局部变量绑定", updated(tls), config)
     if profile["kind"] == "blink":
         mixed = operator_bindings(candidate.parent, parts, project, old["bindings"], new["bindings"], profile)
         if mixed:
             edited, files, flags = mixed
             yield (
                 "按 C++ 重载声明对齐导入绑定",
-                project_layout.SEPARATOR.join(edited).encode(),
+                updated(edited),
                 dict(
                     config,
                     layout=dict(
@@ -862,23 +866,23 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                     both, combined_config = combined
                     yield (
                         "按混合导入和弱引用对齐 GOT 与 PLT",
-                        project_layout.SEPARATOR.join(both).encode(),
+                        updated(both),
                         combined_config,
                     )
                 yield (
                     "按编译器导入声明内联绑定 " + cc_flag,
-                    project_layout.SEPARATOR.join(edited).encode(),
+                    updated(edited),
                     settings,
                 )
         weak = weak_binding.trial(parts, project, old, new, config, folder=candidate.parent, profile=profile)
         if weak:
             edited, settings = weak
-            yield "按弱导入保留 GOT 判空和 PLT 调用", project_layout.SEPARATOR.join(edited).encode(), settings
+            yield "按弱导入保留 GOT 判空和 PLT 调用", updated(edited), settings
     flags, edited = bindings_for_sources(parts, project, old["bindings"], new["bindings"])
     if flags:
         yield (
             "按逐符号导入绑定试编",
-            project_layout.SEPARATOR.join(edited).encode(),
+            updated(edited),
             dict(config, layout=dict(config.get("layout", {}), unitFlags=flags)),
         )
     if not before_body_repair:
@@ -899,19 +903,19 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                 edited, header = pool
                 yield (
                     "合并验证加载段、C++ 声明顺序和常量池",
-                    project_layout.SEPARATOR.join(edited).encode(),
+                    updated(edited),
                     dict(sections, layout=dict(sections["layout"], pool=header)),
                 )
             if grouped != parts:
                 yield (
                     "按 ELF 加载段和 C++ 声明顺序重链",
-                    project_layout.SEPARATOR.join(grouped).encode(),
+                    updated(grouped),
                     sections,
                 )
             if aliases:
                 yield (
                     "同时对齐加载段和别名声明顺序",
-                    project_layout.SEPARATOR.join(aliases).encode(),
+                    updated(aliases),
                     sections,
                 )
             yield "按 ELF 加载段合成节排序脚本", raw, sections
@@ -921,18 +925,18 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                 edited = link_gc.defer_members(renamed, project, old, new, folder=candidate.parent, profile=profile) or renamed
                 yield (
                     "按别名修正方法输入节并合并相同析构变体",
-                    project_layout.SEPARATOR.join(edited).encode(),
+                    updated(edited),
                     settings,
                 )
             yield (
                 "用原始参数类型恢复虚表中的方法符号",
-                project_layout.SEPARATOR.join(renamed).encode(),
+                updated(renamed),
                 config,
             )
         if aliases:
-            yield "延后别名声明以对齐 GOT 顺序", project_layout.SEPARATOR.join(aliases).encode(), config
+            yield "延后别名声明以对齐 GOT 顺序", updated(aliases), config
         if deferred:
-            yield "按函数展开表顺序发射内联析构函数", project_layout.SEPARATOR.join(deferred).encode(), config
+            yield "按函数展开表顺序发射内联析构函数", updated(deferred), config
     collected = link_gc.trial(original, candidate, profile, config, old, new)
     if collected:
         collected["layout"]["objects"] = link_order(project, old["init"])
@@ -953,7 +957,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         edited, header = pool
         yield (
             "按原库字符串偏移合成常量池",
-            project_layout.SEPARATOR.join(edited).encode(),
+            updated(edited),
             dict(config, layout=dict(config.get("layout", {}), pool=header)),
         )
     if config.get("layout", {}).get("order"):

@@ -119,11 +119,18 @@ def archive_sources(archive, dest):
                 output.write(raw)
 
         copy("project.json")
+        headers = set()
         for tu in rebuild.project_units(dest):
             name = tu["source"]
             if not (rebuild.valid_input(name) and name.startswith("src/") and name.endswith((".cpp", ".c"))):
                 raise ValueError("无效的草稿路径 " + name)
             copy(name)
+            for header in ([tu["header"]] if "header" in tu else []) + list(tu.get("extraHeaders", ())):
+                if not (rebuild.valid_input(header) and header.startswith("include/") and header.endswith((".h", ".hpp"))):
+                    raise ValueError("无效的草稿路径 " + header)
+                if header not in headers:
+                    copy(header)
+                    headers.add(header)
             if tu.get("language") == "c++":
                 helper = helper_name(tu["object"], "c++")
                 if helper in inputs:
@@ -142,18 +149,20 @@ class DraftRunner(Runner):
         ]:
             raise ValueError("本次取证与草稿的编译单元或函数归属不一致")
         source = project_layout.draft(self.draft)
-        digest = sha256(source).hexdigest()
-        parts = project_layout.parts(source.decode(), project)
-        for i, tu in enumerate(project):
+        digest = project_layout.fingerprint(source)
+        # Re-run header inference. Keep the exact archived inputs separately
+        # from the bytes actually compiled under the current evidence.
+        source = {**project_layout.headers(project), **{tu["source"]: source[tu["source"]] for tu in project}}
+        for tu in project:
             if tu["language"] != "c++":
                 continue
             helper = self.draft / helper_name(tu["object"], "c++")
             if helper.is_file() and not helper.is_symlink():
-                parts[i] = restore_imports(parts[i], helper.read_text())
-        source = project_layout.SEPARATOR.join(parts).encode()
+                name = tu["source"]
+                source[name] = restore_imports(source[name].decode(), helper.read_text()).encode()
         out = self.attempt(s, 1)
         out.mkdir()
-        project_layout.materialize(out, source.decode(), project)
+        project_layout.materialize(out, source, project)
         if self.from_archive:
             if {a for tu in old for a in tu["addresses"]} != {u["address"] for u in info["units"]}:
                 raise ValueError("归档草稿没有覆盖全部取证函数")
@@ -162,7 +171,7 @@ class DraftRunner(Runner):
             names = read_json(self.draft / "units.json")
         write_json(out / "units.json", names)
         return dict(turn=1, language=info["language"], opt="-O2"), dict(
-            agent="离线复用历史草稿", draftSha256=digest, sha256=sha256(source).hexdigest(), functions=names
+            agent="离线复用历史草稿", draftSha256=digest, sha256=project_layout.fingerprint(source), functions=names
         )
 
 

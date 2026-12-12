@@ -75,6 +75,8 @@ def snapshot(part, tu, folder, profile):
     # A binding trial may already have reordered several definitions. Never
     # reuse the previous TU's byte offsets for the new spelling.
     prefix = b"" if tu.get("explicitHeader") or not tu.get("header") else f'#include "{Path(tu["header"]).name}"\n'.encode()
+    if prefix and body.startswith(prefix):
+        prefix = b""
     with TemporaryDirectory() as name:
         temp = Path(name)
         for key in ("include", "layout-pool.h"):

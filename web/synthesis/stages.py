@@ -1,9 +1,7 @@
 """Select evidence, assemble the model context and materialize source attempts."""
 
-import difflib
 import json
 import os
-import re
 import sys
 from functools import partial
 from hashlib import sha256
@@ -204,7 +202,7 @@ class SourceStages:
                 request = dict(request, previous=proposal, validationError=str(exc))
 
     def generate_project(self, work, units, previous, feedback, profile, plan):
-        parts = project_layout.parts(previous, plan) if previous else [""] * len(plan)
+        parts = project_layout.texts(previous, plan) if previous else [""] * len(plan)
         dependencies = "".join(text for tu in plan for n,text in tu.get("extraHeaders", {}).items() if Path(n).name.startswith(("dep_", "so2src_factory_")))
         drafts, calls = [], []
         index = {int(u["address"], 16): u for u in units}
@@ -216,13 +214,9 @@ class SourceStages:
                                            for u in units if int(u["address"], 16) not in tu["addresses"]])
             body, call = self.generate_source(work, own, prior, feedback,
                                               dict(profile, language=tu["language"], translationUnit=context))
-            if project_layout.SEPARATOR in body:
-                raise ValueError("候选含有保留的单元分隔符")
-            if tu["language"] == "c" and any(not re.search(r"\b"+re.escape(u["name"])+r"\s*\(", body) for u in own):
-                raise ValueError("候选缺少编译单元中的函数 " + tu["source"])
             drafts.append(body.strip() + "\n")
             calls.append(dict(call, file=tu["source"]))
-        return project_layout.SEPARATOR.join(drafts), dict(calls[0], translationUnits=calls,
+        return project_layout.snapshot(plan, drafts), dict(calls[0], translationUnits=calls,
                                                             batches=sum(c["batches"] for c in calls))
 
     def source(self, s):
@@ -234,24 +228,26 @@ class SourceStages:
         turn = s.get("turn", 0) + 1
         out = self.attempt(s, turn)
         out.mkdir(exist_ok=True)
-        previous = (
-            project_layout.draft(self.attempt(s)).decode() if s.get("turn") else ""
-        )
-        layout = read_json(work / "index.json").get("translationUnits", [])
+        index = read_json(work / "index.json")
+        layout = index.get("translationUnits", [])
+        previous = project_layout.draft(self.attempt(s), legacy_plan=layout) if s.get("turn") else {}
         checked = partial(safe_source, **project_layout.source_policy(layout))
-        def validate(text):
-            if len(layout) <= 1:
-                return checked(text, language=language, declarations=bool(layout and layout[0].get("initializersOnly")))
-            return project_layout.SEPARATOR.join(
-                checked(part, language=tu["language"], declarations=tu.get("initializersOnly", False)) for part, tu in
-                zip(project_layout.parts(text, layout), layout, strict=True))
+
+        def validate(source):
+            result = source.copy()
+            for tu in layout or [dict(source="candidate.c", language=language)]:
+                name = tu["source"]
+                result[name] = checked(source[name].decode(), language=tu["language"],
+                                       declarations=tu.get("initializersOnly", False)).encode()
+            return result
+
         by_address = {int(u["address"], 16): u for u in units}
         groups = [[by_address[a] for a in tu["addresses"] if a in by_address] for tu in layout] or [units]
         def evidence_draft(visibility):
-            return project_layout.SEPARATOR.join("\n".join(
+            return project_layout.snapshot(layout, ("\n".join(
                 ("static " if visibility and u.get("local") and not u["code"].lstrip().startswith("static ") else
                  '__attribute__((visibility("hidden"))) ' if visibility and u.get("hidden") else "") + u["code"]
-                for u in group) for group in groups)
+                for u in group) for group in groups))
         baseline = evidence_draft(False)
         agent = "Kuna 原生 C"
         note = ""
@@ -272,33 +268,26 @@ class SourceStages:
             write_json(out / "unresolved.json", unresolved)
         requested = units
         span = None
-        source_map = None
         interface = None
         if plan.get("action") == "check-cxx-declarations":
             language = "c++"
         if plan.get("action") == "repair-function":
-            prior = self.attempt(s) / "candidate.c"
-            map_path = prior.with_name("source-map.json")
-            if map_path.is_file():
-                saved = read_json(map_path)
-                if saved["sha256"] == sha256(previous.encode()).hexdigest():
-                    source_map = saved
-                    span = saved["functions"].get(plan["name"])
-                    interface = previous.encode()[:saved["sharedBytes"]].decode()
-            if not span and prior.is_file():
-                span = diagnostics.function_span(execute, prior, language, plan["name"],
-                                                 s.get("profile"))
-            requested = [u for u in units if u["name"] == plan["name"]]
-            if not span or not requested:
-                # The diagnostic AST may be unavailable with a target-specific sysroot.
-                # Retain the entire translation unit and use the original compiler to validate it.
-                span, requested = None, units
+            from function_repair import source_map, fragment
+            saved = source_map(self.attempt(s), index["units"], language)
+            key = plan["name"]
+            requested = [u for u in units if u.get("key", u["name"]) == key]
+            if saved["files"] == project_layout.versions(previous) and len(requested) == 1:
+                span = saved["functions"].get(key)
+                if span:
+                    interface = fragment(previous, saved["interfaces"][key]).decode()
+            if not span:
+                requested = units
             baseline = previous
         drafts = None
         if turn == 1 and run_metrics.enabled() and len(layout) > 1:
             drafts = source_batches.dwarf_drafts(work / "original.so", layout, groups)
         if drafts:
-            baseline = project_layout.SEPARATOR.join(drafts)
+            baseline = project_layout.snapshot(layout, drafts)
             agent = "Kuna 函数体与 DWARF 跨文件声明"
         elif plan.get("action") == "resolve-imports":
             baseline = previous
@@ -325,7 +314,8 @@ class SourceStages:
                                                                   s.get("profile", {}), layout)
                 else:
                     generated, model_call = self.generate_source(
-                        work, requested, previous.encode()[slice(*span)].decode() if span else previous,
+                        work, requested, fragment(previous, span).decode() if span else
+                        previous.get(project_layout.paths(layout)[0], b"").decode(),
                         s.get("feedback", ""), dict(s.get("profile", {}), language=language), interface)
             except model_agent.CodexUnavailable as exc:
                 return dict(
@@ -334,23 +324,22 @@ class SourceStages:
                     reason=str(exc),
                 ), dict(agent=os.environ.get("SO2SRC_MODEL_PROVIDER", "codex"), error=str(exc), requests=exc.requests)
             try:
-                proposal = checked(generated, language=language) if span else validate(generated)
-                if span and interface is not None:
-                    shared = source_batches.shared_declarations(interface, language, ())
-                    proposal = source_batches.definition(proposal, plan["name"], language, shared)
-                elif not span:
-                    source_map = model_call.pop("sourceMap", None) if len(layout) <= 1 else None
-                if language == "c" and any(
-                    not re.search(r"\b" + re.escape(u["name"]) + r"\s*\(", proposal)
-                    for u in requested
-                ):
-                    raise ValueError("模型候选缺少已选函数")
                 if span:
-                    raw = previous.encode()
-                    baseline = (
-                        raw[: span[0]] + proposal.encode() + raw[span[1] :]
-                    ).decode()
+                    from function_repair import splice
+                    shared = source_batches.shared_declarations(interface, language, ())
+                    proposal = source_batches.definition(checked(generated, language=language),
+                                                         requested[0]["name"], language, shared)
+                    baseline, _ = splice(previous, saved, {key: proposal.encode()})
                 else:
+                    proposal = validate(generated if isinstance(generated, dict)
+                                        else project_layout.snapshot(layout, [generated]))
+                    for tu, group in zip(layout or [dict(source="candidate.c", language=language)], groups, strict=True):
+                        if tu["language"] == "c":
+                            tree = source_batches.parse(proposal[tu["source"]].decode(), "c")
+                            declared = {source_batches.declarator_name(n) for n in
+                                        source_batches.descendants(tree, "function_definition")}
+                            if any(u["name"] not in declared for u in group):
+                                raise ValueError("模型候选缺少已选函数 " + tu["source"])
                     baseline = proposal
                 model_call["accepted"] = True
                 agent = " · ".join(filter(None, [model_call.get("provider", "OpenAI Codex"), model_call["model"], model_call.get("auth")]))
@@ -364,14 +353,9 @@ class SourceStages:
         names = [u.get("key", u["name"]) for u in units]
         if previous and (span or plan.get("action") == "resolve-imports"):
             names = read_json(self.attempt(s) / "units.json")
-        if span and not source_map and previous == baseline and requested[0]["code"]:
-            native = checked(requested[0]["code"], language=language)
-            raw = previous.encode()
-            baseline = (raw[: span[0]] + native.encode() + raw[span[1] :]).decode()
-            agent = "函数诊断 · 比较反编译定义"
         if (
             turn > 1
-            and previous.strip() == baseline.strip()
+            and previous == baseline
             and language == s.get("language", "c")
             and plan.get("action") != "resolve-imports"
         ):
@@ -382,40 +366,31 @@ class SourceStages:
         write_json(out / "units.json", names)
         source = validate(baseline)
         project_layout.materialize(out, source, layout)
-        if len(layout) > 1 and model_call and model_call.get("accepted") and not span:
-            from function_repair import source_map as index_definitions
-            source_map = index_definitions(out, read_json(work / "index.json")["units"], language)
-            offset = 0
-            parts = project_layout.parts(source, layout)
-            for tu, call, part in zip(layout, model_call["translationUnits"], parts, strict=True):
-                local = call.get("sourceMap", {})
-                for addr in tu["addresses"]:
-                    u = by_address[addr]
-                    key = u.get("key", u["name"])
-                    if u["name"] in local.get("functions", {}):
-                        lo, hi = local["functions"][u["name"]]
-                        source_map["functions"][key] = [offset+lo, offset+hi]
-                        source_map["interfaces"][key] = [offset, offset+local["sharedBytes"]]
-                offset += len(part.encode()) + len(project_layout.SEPARATOR.encode())
-        fingerprint = sha256(source.encode()).hexdigest()
-        if source_map and (not span or model_call and model_call.get("accepted")):
-            if span:
-                delta = len(source.encode()) - len(previous.encode())
-                for bounds in source_map["functions"].values():
-                    if bounds[0] >= span[1]:
-                        bounds[0] += delta
-                        bounds[1] += delta
-                source_map["functions"][plan["name"]][1] = span[1] + delta
-            source_map["sha256"] = fingerprint
-            write_json(out / "source-map.json", source_map)
-        if layout:
-            before = project_layout.parts(previous, layout) if previous else [""] * len(layout)
-            after = project_layout.parts(source, layout)
-            changesets = zip((u["source"] for u in layout), before, after, strict=True)
-        else:
-            changesets = [("candidate.c", previous, source)]
-        diff = "".join(line for name, old, new in changesets for line in difflib.unified_diff(
-            old.splitlines(True), new.splitlines(True), fromfile=f"r{turn-1}/{name}", tofile=f"r{turn}/{name}"))
+        fingerprint = project_layout.fingerprint(source)
+        if model_call and model_call.get("accepted") and not span:
+            from function_repair import location, source_map
+            mapped = source_map(out, index["units"], language)
+            # Fallback for dialects the host Clang cannot index. Authenticate
+            # the exact generated bytes before accepting the explicit spans.
+            for file, call, group in zip(project_layout.paths(layout),
+                                         model_call.get("translationUnits", [model_call]), groups, strict=True):
+                local = call.get("sourceMap")
+                if not local or file not in mapped["unresolved"]:
+                    continue
+                body = source[file]
+                prefix = len(body) - local["length"]
+                if prefix < 0 or sha256(body[prefix:]).hexdigest() != local["sha256"]:
+                    continue
+                for unit in group:
+                    key = unit.get("key", unit["name"])
+                    bounds = local["functions"].get(unit["name"])
+                    if bounds:
+                        lo, hi = bounds
+                        mapped["functions"][key] = location(file, mapped["files"], prefix + lo, prefix + hi)
+                        mapped["interfaces"][key] = location(file, mapped["files"], 0, prefix + local["sharedBytes"])
+                        mapped["pinned"].append(key)
+            write_json(out / "source-map.json", mapped)
+        diff = project_layout.diff(previous, source, turn)
         changes = dict(
             turn=turn,
             opt=opt,

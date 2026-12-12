@@ -140,7 +140,7 @@ class BuildStages:
         auxiliary = layout_align.auxiliary_files(directory)
         if project:
             if not (directory / "project.json").exists():
-                project_layout.materialize(directory, project_layout.draft(directory).decode(), project)
+                project_layout.materialize(directory, project_layout.draft(directory, legacy_plan=project), project)
             write(directory / "CMakeLists.txt", project_layout.cmake(project, auxiliary))
         compile_lines, preprocess_lines = [], []
         for tu in units:
@@ -396,7 +396,7 @@ class BuildStages:
             index = read_json(self.folder(s) / "index.json")
             diagnosis = diagnostics.build_failure(
                 logs,
-                project_layout.draft(out).decode(),
+                project_layout.draft(out),
                 s.get("language", "c"),
                 index["dependencies"],
             )

@@ -136,7 +136,7 @@ def proposal(original, folder, profile, units, project, raw, config, old, new, *
             flags.append(flag)
     # ICF must not coalesce distinct functions with identical bodies.
     ldflags = [f for f in settings["ldflags"] if not f.startswith("--icf=")]
-    parts = project_layout.parts(raw.decode(), project)
+    parts = project_layout.texts(raw, project)
     if not layout_only:
         if "-mconstructor-aliases" not in flags:
             flags.append("-mconstructor-aliases")
@@ -156,7 +156,7 @@ def proposal(original, folder, profile, units, project, raw, config, old, new, *
         if optional:
             parts, settings = optional
     settings["placeInputs"] = True
-    return project_layout.SEPARATOR.join(parts).encode(), settings
+    return project_layout.replace_sources(raw, project, parts), settings
 
 
 def place(original, folder, project, settings):

@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import difflib
 import os
 import shutil
 
@@ -84,110 +83,136 @@ def improves(before, after):
     return new != old and all(x <= y for x, y in zip(new, old))
 
 
+def location(path, files, start, end):
+    return dict(file=path, sha256=files[path], span=[start, end])
+
+
+def fragment(source, record):
+    path = record["file"]
+    start, end = record["span"]
+    raw = source.get(path)
+    if (raw is None or sha256(raw).hexdigest() != record["sha256"]
+            or not 0 <= start <= end <= len(raw)):
+        raise ValueError("过期或越界的源码范围 " + path)
+    return raw[start:end]
+
+
 def source_map(out, units, language):
+    """Re-index physical files. Never carry a range through a changed include environment."""
     path = out / "source-map.json"
     source = project_layout.draft(out)
-    fingerprint = sha256(source).hexdigest()
-    plan = project_units(out)
-    cpp = any(tu["language"] == "c++" for tu in plan) if plan else language == "c++"
+    files = project_layout.versions(source)
+    fingerprint = project_layout.fingerprint(source)
+    plan = project_units(out) or [dict(language=language, source="candidate.c",
+                                      addresses=[u.get("address") for u in units])]
     saved = read_json(path) if path.is_file() else {}
-    valid = saved.get("sha256") == fingerprint
-    if valid and (not cpp or saved.get("cppRangeVersion") == 2):
-        return saved
-    snippets = project_layout.parts(source.decode(), plan) if plan else [source.decode()]
-    spans, regions, duplicate, pinned = {}, {}, set(), set()
-    complete = True
-    offset = 0
-    for i, snippet in enumerate(snippets):
-        tu = plan[i] if plan else dict(language=language, addresses=[u.get("address") for u in units])
+    profile = read_json(out / "toolchain.json") if (out / "toolchain.json").is_file() else {}
+    valid = (saved.get("schema") == 2 and saved.get("files") == files
+             and saved.get("sha256") == fingerprint)
+    spans, regions, duplicate, pinned, unresolved = {}, {}, set(), set(), []
+    for tu in plan:
+        file = tu["source"]
+        raw = source[file]
         names = {}
         for unit in units:
             if unit.get("address") in tu["addresses"]:
                 names.setdefault(unit["name"], []).append(unit.get("key", unit["name"]))
-        raw = snippet.encode()
-        header_end = len(raw)
         records = []
         if tu["language"] == "c++":
-            profile = read_json(out / "toolchain.json") if (out / "toolchain.json").is_file() else {}
-            current = tu if plan else dict(tu, source="candidate.c")
-            roots = clang_frontend.tree(out, current, profile)
-            complete &= bool(roots)
-            prefix = (out / current["source"]).stat().st_size - len(raw)
-            records = clang_frontend.definitions(roots, prefix, raw)
-            # A pre-build map can carry explicit fragment boundaries. Never
-            # infer overloaded names from an incomplete syntax tree.
-            if not roots and valid:
-                for key, (lo, hi) in saved.get("functions", {}).items():
-                    if offset <= lo < hi <= offset + len(raw):
-                        spans[key] = [lo, hi]
-                        header_end = min(header_end, lo - offset)
-                        pinned.add(key)
+            roots = clang_frontend.tree(out, tu, profile)
+            records = clang_frontend.definitions(roots, 0, raw)
+            if not roots:
+                unresolved.append(file)
+                # Explicit per-symbol fragments from generation are usable only
+                # against the same bytes and only if Clang could not parse this TU.
+                if valid:
+                    for name, keys in names.items():
+                        if len(keys) != 1:
+                            continue
+                        ref = saved.get("functions", {}).get(keys[0])
+                        if ref and ref["file"] == file and fragment(source, ref):
+                            records.append((name, *ref["span"], True))
         else:
-            tree = source_batches.parse(snippet, tu["language"])
+            tree = source_batches.parse(raw.decode(), tu["language"])
             for node in source_batches.descendants(tree, "function_definition"):
                 records.append((source_batches.declarator_name(node), node.start_byte,
                                 node.end_byte, node.parent.type != "translation_unit"))
+        header_end = min((row[1] for row in records), default=len(raw))
         for name, start, end, fixed in records:
-            header_end = min(header_end, start)
             if len(names.get(name, ())) != 1:
                 continue
             key = names[name][0]
             if key in spans:
                 duplicate.add(key)
-            spans[key] = [offset + start, offset + end]
+            spans[key] = location(file, files, start, end)
             if fixed:
                 pinned.add(key)
         for keys in names.values():
             for key in keys:
-                regions[key] = [offset, offset + header_end]
-        offset += len(snippet.encode()) + len(project_layout.SEPARATOR.encode())
+                regions[key] = location(file, files, 0, header_end)
     for name in duplicate:
         spans.pop(name)
-    result = dict(sha256=fingerprint, functions=spans, interfaces=regions,
-                  sharedBytes=min((a for a, b in spans.values()), default=len(source)))
-    if cpp:
-        result["pinned"] = sorted(pinned - duplicate)
-        if complete:
-            result["cppRangeVersion"] = 2
+        regions.pop(name)
+    result = dict(schema=2, sha256=fingerprint, files=files, functions=spans,
+                  interfaces=regions, pinned=sorted(pinned - duplicate), unresolved=unresolved)
     if valid and "frozen" in saved:
         result["frozen"] = saved["frozen"]
     return result
 
 
+def _validate(source, mapping):
+    if (mapping.get("schema") != 2 or mapping["files"] != project_layout.versions(source)
+            or mapping["sha256"] != project_layout.fingerprint(source)):
+        raise ValueError("过期的源码映射，请先重新解析编译单元")
+
+
+def _updated(source, mapping, functions, interfaces):
+    files = project_layout.versions(source)
+    def rebase(records):
+        return {key: location(ref["file"], files, *ref["span"]) for key, ref in records.items()}
+    return dict(mapping, files=files, sha256=project_layout.fingerprint(source),
+                functions=rebase(functions), interfaces=rebase(interfaces))
+
 
 def splice(raw, mapping, replacements, order=None):
-    """Splice only indexed definitions, keeping intervening declarations and comments."""
-    parts = []
-    spans = {}
-    cursor = length = 0
-    slots = sorted(mapping["functions"], key=lambda name: mapping["functions"][name][0])
-    for slot, name in zip(slots, order or slots, strict=True):
-        start, end = mapping["functions"][slot]
-        left, right = mapping["functions"][name]
-        gap = raw[cursor:start]
-        body = replacements.get(name, raw[left:right])
-        parts.extend((gap, body))
-        length += len(gap)
-        spans[name] = [length, length + len(body)]
-        length += len(body)
-        cursor = end
-    parts.append(raw[cursor:])
-    source = b"".join(parts)
-    updated = dict(mapping, functions=spans, sha256=sha256(source).hexdigest())
-    if "interfaces" in mapping:
-        # Each interface precedes its TU's first body. Earlier units can grow
-        # when an edit is accepted, even if this TU's own text was untouched.
-        from bisect import bisect_right
-        ends, deltas = [], [0]
-        for slot, name in zip(slots, order or slots, strict=True):
-            old_start, old_end = mapping["functions"][slot]
-            start, end = spans[name]
-            ends.append(old_end)
-            deltas.append(deltas[-1] + (end-start) - (old_end-old_start))
-        updated["interfaces"] = {name: [p+deltas[bisect_right(ends, p)] for p in bounds]
-                                 for name, bounds in mapping["interfaces"].items()}
-    return source, updated
-
+    """Splice only indexed definitions. A qualified edit must belong to that TU."""
+    _validate(raw, mapping)
+    spans = mapping["functions"].copy()
+    edits = {}
+    for target, body in replacements.items():
+        key = target[1] if isinstance(target, tuple) else target
+        if (key not in spans or key in edits or not isinstance(body, bytes)
+                or isinstance(target, tuple) and spans[key]["file"] != target[0]):
+            raise ValueError(f"源码编辑与声明身份不符 {target!r}")
+        body.decode()
+        edits[key] = body
+    source = raw.copy()
+    if order and set(order) - raw.keys():
+        raise ValueError("重排目标文件不存在")
+    for file in {ref["file"] for ref in spans.values()}:
+        slots = sorted((n for n, ref in spans.items() if ref["file"] == file),
+                       key=lambda key: spans[key]["span"])
+        names = (order or {}).get(file, slots)
+        if (sorted(names) != sorted(slots)
+                or any(a != b and a in mapping.get("pinned", ()) for a, b in zip(slots, names))):
+            raise ValueError("不可跨文件或移动固定定义")
+        if names == slots and not edits.keys() & set(slots):
+            continue
+        cursor = 0
+        data = bytearray()
+        for slot, name in zip(slots, names, strict=True):
+            start, end = mapping["functions"][slot]["span"]
+            if cursor > start or start >= end:
+                raise ValueError("定义范围重叠")
+            data.extend(raw[file][cursor:start])
+            body = fragment(raw, mapping["functions"][name])
+            begin = len(data)
+            data.extend(edits.get(name, body))
+            spans[name] = dict(spans[name], span=[begin, len(data)])
+            cursor = end
+        data.extend(raw[file][cursor:])
+        source[file] = bytes(data)
+    return source, _updated(source, mapping, spans, mapping["interfaces"])
 
 
 def initializer_difference(row):
@@ -223,16 +248,14 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
     import model_agent
     from elf_verify import inspect
 
-    index = project.index(unit)
-    parts = project_layout.parts(raw.decode(), project)
-    offset = sum(len(part.encode()) + len(project_layout.SEPARATOR.encode()) for part in parts[:index])
-    stop = offset + len(parts[index].encode())
-    spans = [lo for lo, _ in mapped["functions"].values() if offset <= lo < stop]
-    if not spans:
+    _validate(raw, mapped)
+    file = unit["source"]
+    spans = [ref["span"][0] for ref in mapped["functions"].values() if ref["file"] == file]
+    # Keep the generated project include outside the editable preamble.
+    offset = len(project_layout.include(unit)) if raw[file].startswith(project_layout.include(unit)) else 0
+    if not spans or min(spans) <= offset:
         return
     stop = min(spans)
-    if offset == stop:
-        return
     original = read_json(work / "init-evidence.json")
     path = prior / "candidate.so"
     candidate = init_evidence.collect(path, inspect(path)["units"])
@@ -264,7 +287,7 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
             dict(initializers={address: dict(fn, events=reduced)}, relativeTables=[]), [address]
         )
 
-    old = raw[offset:stop]
+    old = raw[file][offset:stop]
     request = dict(
         phase="initializer-preamble",
         symbol=symbol,
@@ -275,7 +298,7 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
         rejectedAttempts=history,
         file=unit["source"],
         requiredHeaders=list(unit.get("extraHeaders", {})),
-        typeDeclarations=unit["headerText"],
+        typeDeclarations=raw[unit["header"]].decode(),
     )
     text, call = model_agent.generate(request, log_path=work / "model-calls.jsonl")
     replacement = (
@@ -286,7 +309,7 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
         .rstrip()
         + b"\n\n"
     )
-    source = raw[:offset] + replacement + raw[stop:]
+    source = {**raw, file: raw[file][:offset] + replacement + raw[file][stop:]}
     delta = len(replacement) - len(old)
 
     def shift(pos):
@@ -294,13 +317,11 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
             return offset + len(replacement.rstrip())
         return pos + delta if pos >= stop else pos
 
-    mapped = dict(
-        mapped,
-        sha256=sha256(source).hexdigest(),
-        sharedBytes=shift(mapped["sharedBytes"]),
-        functions={k: [shift(a), shift(b)] for k, (a, b) in mapped["functions"].items()},
-        interfaces={k: [shift(a), shift(b)] for k, (a, b) in mapped.get("interfaces", {}).items()},
-    )
+    def adjusted(refs):
+        return {key: dict(ref, span=list(map(shift, ref["span"]))) if ref["file"] == file else ref
+                for key, ref in refs.items()}
+
+    mapped = _updated(source, mapped, adjusted(mapped["functions"]), adjusted(mapped["interfaces"]))
     return source, mapped, call
 
 
@@ -322,18 +343,17 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
                                                       units=units if run_metrics.enabled() else ()):
         yield label, source, mapping, options
     by_address = {u.get("key", u["name"]): u["address"] for u in units}
-    slots = sorted(mapping["functions"], key=lambda n: mapping["functions"][n][0])
-    # Reorder only within each compiled file.
-    order = []
-    cursor = 0
-    for part in raw.split(project_layout.SEPARATOR.encode()):
-        local = [n for n in slots if cursor <= mapping["functions"][n][0] < cursor+len(part)]
-        fixed = set(mapping.get("pinned", ()))
+    order = {}
+    fixed = set(mapping.get("pinned", ()))
+    for file in sorted({ref["file"] for ref in mapping["functions"].values()}):
+        spans = mapping["functions"]
+        local = sorted((n for n in spans if spans[n]["file"] == file), key=lambda n: spans[n]["span"])
         movable = iter(sorted((n for n in local if n not in fixed), key=lambda n: by_address[n]))
-        order.extend(n if n in fixed else next(movable) for n in local)
-        cursor += len(part) + len(project_layout.SEPARATOR.encode())
+        names = [n if n in fixed else next(movable) for n in local]
+        if names != local:
+            order[file] = names
     ordered, remapped = splice(raw, mapping, {}, order)
-    if slots != order:
+    if order:
         yield "定义按原库地址排序", ordered, remapped, config
     with original.open("rb") as a, candidate.open("rb") as b:
         old, new = ELFFile(a), ELFFile(b)
@@ -355,8 +375,7 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
         )
     replacements = {}
     for name in (expected ^ actual) & remapped["functions"].keys():
-        start, end = remapped["functions"][name]
-        body = ordered[start:end]
+        body = fragment(ordered, remapped["functions"][name])
         visibility = b"default" if name in expected else b"hidden"
         if b'visibility("' not in body:
             replacements[name] = (
@@ -398,26 +417,33 @@ def repair_round(runner, state):
     previous = read_json(prior / "verify.json")
     rows = {u.get("key", u["name"]): u for u in previous["units"][: len(units)]}
     language = state.get("language", "c")
-    mapping = source_map(prior, units, language)
-    raw = project_layout.draft(prior)
     profile = state["profile"]
     built = read_json(prior / "toolchain.json")
     config = dict(flags=built["selectedFlags"], ldflags=built.get("ldflags", []), layout=built.get("layout", {}))
     original = work / "original.so"
     libraries = runner.library_dir(prior)
     linked = read_json(prior / "linked.json")
-    frozen = set(mapping.get("frozen", []))
+    frozen = {name for name, row in rows.items() if row.get("object_exact")}
     history = {k: list(v) for k, v in state.get("rejectedAttempts", {}).items()}
     rounds = dict(state.get("functionRounds", {}))
     tried_layout = list(state.get("layoutTrials", []))
     selected = state["diagnosis"].get("names", [])
     project = info.get("translationUnits", [])
     owners = {a: tu for tu in project for a in tu["addresses"]}
+    raw = project_layout.draft(prior, legacy_plan=project)
+    if project and not project_units(prior):
+        # Convert older single-file attempts at the load boundary only.
+        with TemporaryDirectory(dir=out) as temporary:
+            project_layout.materialize(Path(temporary), raw, project)
+            write_json(Path(temporary) / "toolchain.json", built)
+            mapping = source_map(Path(temporary), units, language)
+    else:
+        mapping = source_map(prior, units, language)
 
     def measure(source, options, target=None):
         with TemporaryDirectory(dir=out) as temporary:
             folder = Path(temporary)
-            project_layout.materialize(folder, source.decode(), project)
+            project_layout.materialize(folder, source, project)
             args = (
                 folder,
                 info["soname"],
@@ -500,39 +526,32 @@ def repair_round(runner, state):
             improves(quality(rows[n]), quality(measured[n])) for n in names
         )
 
-    # Build at most one AST per physical TU per round. The draft is a
-    # concatenation, but Clang offsets are local to a file including its header.
+    # Context offsets are absolute within the single file Clang parsed.
     from threading import Lock
     trees, tree_lock = {}, Lock()
-    materialized = project_units(prior)
 
     def context_for(unit, start):
-        tu = unit if materialized else {"language": language, "source": "candidate.c"}
+        tu = unit or {"language": language, "source": "candidate.c"}
         path = tu["source"]
         with tree_lock:
             if path not in trees:
-                offset = 0
-                body = raw
-                if materialized:
-                    for owner, part in zip(materialized, project_layout.parts(raw.decode(), materialized), strict=True):
-                        body = part.encode()
-                        if owner["source"] == path:
-                            break
-                        offset += len(body) + len(project_layout.SEPARATOR.encode())
-                source = (prior / path).read_bytes()
-                roots = clang_frontend.tree(prior, tu, built) if source.endswith(body) else []
-                trees[path] = roots, len(source) - len(body) - offset
-            roots, shift = trees[path]
-        return roots, shift + start
+                if (prior / path).is_file() and (prior / path).read_bytes() == raw[path]:
+                    trees[path] = clang_frontend.tree(prior, tu, built)
+                else:
+                    with TemporaryDirectory(dir=out) as temp:
+                        project_layout.materialize(Path(temp), raw, project)
+                        trees[path] = clang_frontend.tree(Path(temp), tu, built)
+        return trees[path], start
 
     def repair(name):
         unit = owners.get(int(rows[name]["address"], 16), {})
         lang = unit.get("language", language)
-        lo, hi = mapping.get("interfaces", {}).get(name, [0, mapping["sharedBytes"]])
-        shared = raw[lo:hi].decode()
+        shared = fragment(raw, mapping["interfaces"][name]).decode()
         before = quality(rows[name])
         failures = []
-        start, end = mapping["functions"][name]
+        ref = mapping["functions"][name]
+        start, end = ref["span"]
+        current_body = raw[ref["file"]][start:end]
         context = dict(
             comparison=rows[name],
             rejectedAttempts=history.get(name, []),
@@ -556,7 +575,7 @@ def repair_round(runner, state):
                     if fingerprint in known:
                         continue
                     known.add(fingerprint)
-                    if fragment == raw[start:end]:
+                    if fragment == current_body:
                         summary = dict(before, reason="定义未改变")
                     else:
                         if local:
@@ -591,7 +610,7 @@ def repair_round(runner, state):
             return best
 
         variants = (dict(source=code.decode(), hypothesis=label) for label, code in
-                    local_search.candidates(raw[start:end], lang, rows[name],
+                    local_search.candidates(current_body, lang, rows[name],
                         context=context_for(unit, start) if local_search.enabled(rows[name]) else None))
         best = evaluate(variants, local=True)
         if best or offline:
@@ -601,7 +620,7 @@ def repair_round(runner, state):
             proposal, call = runner.generate_source(
                 work,
                 [evidence[name]],
-                raw[start:end].decode(),
+                current_body.decode(),
                 context,
                 dict(profile, language=lang, cflags=config["flags"]),
                 shared,
@@ -716,8 +735,8 @@ def repair_round(runner, state):
             if not acceptable(combined, edits):
                 # Shared-TU optimization can couple otherwise independent edits.
                 merged = {}
-                for name, fragment in edits.items():
-                    trial = dict(merged, **{name: fragment})
+                for name, replacement in edits.items():
+                    trial = dict(merged, **{name: replacement})
                     trial_source, trial_map = splice(raw, mapping, trial)
                     report, error = measure(trial_source, config)
                     if acceptable(report, trial):
@@ -740,7 +759,7 @@ def repair_round(runner, state):
                             dict(
                                 attempt=turn,
                                 hypothesis=hypothesis,
-                                code_sha256=sha256(fragment).hexdigest(),
+                                code_sha256=sha256(replacement).hexdigest(),
                                 resulting_diff_summary=dict(
                                     summary,
                                     reason=error or "合并后回退或已冻结函数变化",
@@ -776,7 +795,7 @@ def repair_round(runner, state):
                             dict(
                                 attempt=turn,
                                 stage="initializer",
-                                code_sha256=sha256(trial).hexdigest(),
+                                code_sha256=project_layout.fingerprint(trial),
                                 resulting_diff_summary=error or "未改善",
                             )
                         )
@@ -787,7 +806,10 @@ def repair_round(runner, state):
     for name in accepted:
         if calls.get(name, {}).get("provider") == "local":
             run_metrics.record(work, "localAccepted", turn=turn, function=name)
-    project_layout.materialize(out, source.decode(), project)
+    project_layout.materialize(out, source, project)
+    if mapped["files"] != project_layout.versions(source):
+        # Layout operators can also change declarations, invalidating all old spans.
+        mapped = source_map(out, units, language)
     write_json(out / "source-map.json", mapped)
     write_json(out / "units.json", read_json(prior / "units.json"))
     write_json(out / "repair-build.json", options)
@@ -799,11 +821,7 @@ def repair_round(runner, state):
         layoutTrials=tried_layout,
     )
     write_json(out / "repair.json", record)
-    diff = "".join(
-        difflib.unified_diff(
-            raw.decode().splitlines(True), source.decode().splitlines(True)
-        )
-    )
+    diff = project_layout.diff(raw, source, turn)
     changes = dict(
         turn=turn,
         diagnosis={},

@@ -1,11 +1,13 @@
 """Infer translation-unit ownership and materialize a reproducible multi-file project."""
 
 from bisect import bisect_right
-from pathlib import PurePosixPath
+from hashlib import sha256
+import difflib
+from pathlib import Path, PurePosixPath
 import json
 import re
 
-from rebuild import project_units
+from rebuild import project_units, valid_input
 
 from elftools.elf.elffile import ELFFile
 from elftools.dwarf.descriptions import describe_form_class
@@ -13,8 +15,7 @@ from elftools.dwarf.ranges import BaseAddressEntry
 from dwarf_header_gen import attribute, header
 from toolchains import recorded_flags
 
-# Private edit-buffer separator. Never passed to a compiler or included in an export.
-SEPARATOR = "\n/* --- so2src translation unit --- */\n"
+Snapshot = dict[str, bytes]
 CPP = {0x04, 0x11, 0x19, 0x1a, 0x21, 0x2a, 0x2b}
 
 
@@ -211,11 +212,140 @@ def dependency_types(plan, paths, original=None):
         plan[0]["dependencyTypes"] = evidence
 
 
-def parts(source, plan):
-    texts = source.split(SEPARATOR)
-    if len(texts) != len(plan):
+def _path(name):
+    if (not isinstance(name, str) or "\\" in name or "\0" in name
+            or not valid_input(name) or PurePosixPath(name).suffix not in {".c", ".cpp", ".h", ".hpp"}):
+        raise ValueError(f"无效的工程路径 {name!r}")
+    return name
+
+
+def _checked_file(folder, name):
+    path = folder / _path(name)
+    if path.resolve() != folder.resolve() / name:
+        raise ValueError("工程文件不能经过符号链接 " + name)
+    return path
+
+
+def paths(plan):
+    names = [tu["source"] for tu in plan] or ["candidate.c"]
+    if any(not _path(name).endswith((".c", ".cpp")) for name in names):
+        raise ValueError("无效的编译单元路径")
+    if len(names) != len(set(names)):
+        raise ValueError("编译单元路径重复")
+    return [_path(n) for n in names]
+
+
+def inputs(plan):
+    names = paths(plan)
+    for tu in plan:
+        for name in (tu["header"], *tu.get("extraHeaders", ())):
+            if not _path(name).startswith("include/") or not name.endswith((".h", ".hpp")):
+                raise ValueError("头文件必须位于 include/ " + name)
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def include(tu):
+    return f'#include "{PurePosixPath(tu["header"]).relative_to("include")}"\n'.encode()
+
+
+def leading_header(body):
+    match = re.match(rb'\s*(?:(?://[^\n]*\n|/\*.*?\*/)\s*)*#\s*include\s*"([^"]+)"', body, re.S)
+    return match[1].decode() if match else None
+
+
+def _bytes(text):
+    if isinstance(text, str):
+        return text.encode()
+    if not isinstance(text, bytes):
+        raise TypeError("工程文件需要 UTF-8 字节")
+    text.decode()
+    return text
+
+
+def headers(plan):
+    result = {}
+    for tu in plan:
+        for key, value in [(tu["header"], tu["headerText"]), *tu.get("extraHeaders", {}).items()]:
+            data = _bytes(value)
+            if result.setdefault(_path(key), data) != data:
+                raise ValueError("同一头文件有冲突内容 " + key)
+    return result
+
+
+def snapshot(plan, bodies) -> Snapshot:
+    """Assemble new TUs once. Thereafter offsets refer to the exact bytes compiled."""
+    inputs(plan)
+    source = headers(plan)
+    for name, body in zip(paths(plan), bodies, strict=True):
+        source[name] = _bytes(body)
+    for tu in plan:
+        name = tu["source"]
+        header = str(PurePosixPath(tu["header"]).relative_to("include"))
+        if leading_header(source[name]) != header:
+            source[name] = include(tu) + source[name]
+    return source
+
+
+def texts(source: Snapshot, plan):
+    return [source[name].decode() for name in paths(plan)]
+
+
+def replace_sources(source: Snapshot, plan, bodies) -> Snapshot:
+    """Apply per-TU transformations without regenerating any project header."""
+    return {**source, **{name: _bytes(body) for name, body in zip(paths(plan), bodies, strict=True)}}
+
+
+def versions(source: Snapshot):
+    return {_path(name): sha256(data).hexdigest() for name, data in source.items()}
+
+
+def fingerprint(source: Snapshot):
+    return sha256(json.dumps(versions(source), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def diff(previous: Snapshot, source: Snapshot, turn):
+    return "".join(
+        line for name in sorted(previous.keys() | source.keys())
+        for line in difflib.unified_diff(
+            previous.get(name, b"").decode().splitlines(True), source.get(name, b"").decode().splitlines(True),
+            fromfile=f"r{turn-1}/{name}", tofile=f"r{turn}/{name}")
+    )
+
+
+def load_legacy_snapshot(data, plan, *, order=None, digests=None) -> Snapshot:
+    """One-way import of a pre-project checkpoint. Never guess unlabelled TU order."""
+    separator = b"\n/* --- so2src translation unit --- */\n"
+    if isinstance(plan, Path):
+        root = plan.parent if plan.name == "project.json" else plan
+        project = project_units(root)
+        inputs(project)
+        plan = [dict(tu, headerText=_checked_file(root, tu["header"]).read_bytes(),
+                     extraHeaders={k: _checked_file(root, k).read_bytes() for k in tu.get("extraHeaders", ())})
+                for tu in project]
+    parts = _bytes(data).split(separator)
+    names = paths(plan)
+    if len(parts) != len(names):
         raise ValueError("编译单元数与工程清单不一致")
-    return texts
+    if order is not None and list(order) != names:
+        raise ValueError("编译单元路径顺序不符")
+    owned = {str(PurePosixPath(tu["header"]).relative_to("include")) for tu in plan}
+    for tu, body in zip(plan, parts):
+        expected = str(PurePosixPath(tu["header"]).relative_to("include"))
+        actual = leading_header(body)
+        if actual != expected:
+            # Old drafts could omit an implicitly inserted header. A second
+            # independent order witness is necessary for multiple such units.
+            if (actual in owned or tu.get("explicitHeader")
+                    or (len(plan) > 1 and order is None and not digests)):
+                raise ValueError("旧草稿头文件前缀或单元顺序不符 " + tu["source"])
+    result = snapshot(plan, parts)
+    if digests is not None:
+        actual = versions(result)
+        if not set(names) <= digests.keys() or any(actual.get(k) != v for k, v in digests.items()):
+            raise ValueError("旧草稿文件摘要不符")
+    return result
 
 
 def source_policy(plan):
@@ -224,50 +354,44 @@ def source_policy(plan):
     return dict(controlled_headers=headers, data_sections=plan[0].get("dataSections") if plan else None)
 
 
-def draft(folder):
+def draft(folder, *, legacy_plan=()) -> Snapshot:
     plan = project_units(folder)
-    if not plan:  # Runs checkpointed before project-based source generation.
-        return (folder / "candidate.c").read_bytes()
-    texts = []
-    for unit in plan:
-        contents = (folder / unit["source"]).read_text()
-        include = f'#include "{PurePosixPath(unit["header"]).name}"\n'
-        if unit.get("explicitHeader"):
-            texts.append(contents)
-            continue
-        if not contents.startswith(include):
-            raise ValueError("工程源文件缺少登记的头文件 " + unit["source"])
-        texts.append(contents[len(include):])
-    return SEPARATOR.join(texts).encode()
+    if plan and (folder / "candidate.c").is_file() and not any(
+            _checked_file(folder, n).exists() for n in paths(plan)):
+        return load_legacy_snapshot(_checked_file(folder, "candidate.c").read_bytes(), folder)
+    if not plan and legacy_plan:
+        return load_legacy_snapshot(_checked_file(folder, "candidate.c").read_bytes(), legacy_plan)
+    source = {n: _bytes(_checked_file(folder, n).read_bytes()) for n in inputs(plan)}
+    for tu in plan:
+        if not tu.get("explicitHeader") and not source[tu["source"]].startswith(include(tu)):
+            raise ValueError("工程源文件缺少登记的头文件 " + tu["source"])
+    return source
 
 
-def materialize(folder, source, plan):
-    if not plan:
-        (folder / "candidate.c").write_text(source)
-        return
-    explicit = {}
-    for unit, body in zip(plan, parts(source, plan), strict=True):
-        path, hdr = folder / unit["source"], folder / unit["header"]
+def materialize(folder, source: Snapshot, plan):
+    names = inputs(plan)
+    if not isinstance(source, dict) or set(names) != source.keys():
+        raise ValueError("快照文件与工程清单不一致")
+    files = {n: _checked_file(folder, n) for n in names}
+    if (folder / "project.json").is_symlink():
+        raise ValueError("工程清单不能是符号链接")
+    for data in source.values():
+        if not isinstance(data, bytes):
+            raise TypeError("工程快照必须逐文件保存字节")
+        data.decode()
+    for name, path in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
-        hdr.parent.mkdir(exist_ok=True)
-        hdr.write_text(unit["headerText"])
-        leading = re.match(r'\s*(?:(?://[^\n]*\n|/\*.*?\*/)\s*)*#\s*include\s*"([^"]+)"', body, re.S)
-        explicit[unit["source"]] = bool(leading and leading[1] == hdr.name)
-        path.write_text(body if explicit[unit["source"]] else f'#include "{hdr.name}"\n' + body)
+        path.write_bytes(source[name])
+    if not plan:
+        return
     manifest = {"units": []}
     for tu in plan:
         row = {k: v for k, v in tu.items() if k != "headerText"}
-        row["explicitHeader"] = explicit[tu["source"]]
+        row["explicitHeader"] = True
         if "extraHeaders" in tu:
-            for name, contents in tu["extraHeaders"].items():
-                (folder / name).write_text(contents)
             row["extraHeaders"] = list(tu["extraHeaders"])
         manifest["units"].append(row)
     (folder / "project.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
-
-
-def inputs(plan):
-    return [path for tu in plan for path in (tu["source"], tu["header"], *tu.get("extraHeaders", ()))]
 
 
 def cmake(plan, auxiliary=()):

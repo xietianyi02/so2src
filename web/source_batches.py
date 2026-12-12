@@ -342,9 +342,11 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
         spans[name] = [start, offset]
         parts.append(part)
     hits = sum(bool(c.get("checkpointHit")) for c in calls)
-    return "\n\n".join(parts) + "\n", dict(
+    source = "\n\n".join(parts) + "\n"
+    return source, dict(
         calls[0], batches=len(groups), interfaceCalls=interface_calls, modelCalls=len(calls)-hits,
         checkpointHits=hits, requests=[r for c in calls if not c.get("checkpointHit") for r in c.get("requests", [])],
         compilerEmitted=[name for name in symbols if definitions[name] is None],
-        sourceMap=dict(sharedBytes=len(parts[0].encode()), functions=spans),
+        sourceMap=dict(sharedBytes=len(parts[0].encode()), functions=spans,
+                       length=len(source.encode()), sha256=sha256(source.encode()).hexdigest()),
         evidenceQueries=[q for c in calls for q in c.get("evidenceQueries", [])])

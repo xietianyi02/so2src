@@ -110,10 +110,10 @@ int inspect() { return T::preserved; }
         draft = self.compile(second + first, "candidate.so")
         before, after = map(layout_align.evidence, (original, draft))
         config = dict(flags=["-O2"], ldflags=[], layout={})
-        args = original, self.root, toolchains.HOST, [], [self.tu], (second + first).encode(), config, before
+        args = original, self.root, toolchains.HOST, [], [self.tu], {"unit.cpp": (second + first).encode()}, config, before
         self.assertIsNone(placement.proposal(*args, before, layout_only=True))
         text, settings = placement.proposal(*args, after, layout_only=True)
-        self.assertEqual(text.decode(), second + first)
+        self.assertEqual(text["unit.cpp"].decode(), second + first)
         self.assertTrue(placement.place(original, self.root, [self.tu], settings))
         layout_align.materialize(self.root, settings["layout"])
         fixed = self.link("fixed.so", *settings["ldflags"])

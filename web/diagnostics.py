@@ -19,7 +19,8 @@ def build_failure(logs, source, language, dependencies):
             needed=dependencies,
             symbols=re.findall(r"undefined symbol: ([^\n]+)", logs[-1]["stderr"]),
         )
-    if language == "c" and "::" in source:
+    sources = source.values() if isinstance(source, dict) else (source.encode(),)
+    if language == "c" and any(b"::" in data for data in sources):
         return dict(action="check-cxx-declarations", error=error)
     if logs[-1]["code"] in (124, 127):
         return dict(action="inspect-toolchain", error=error)

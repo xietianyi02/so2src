@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import shutil
@@ -196,10 +197,10 @@ class ObjectRepairRegression(unittest.TestCase):
         src = "/* 单元 */\nint a(void){return 1;}\nint b(void){return 2;}\n"
         (self.root / "candidate.c").write_text(src)
         mapping = source_map(self.root, [dict(name="a"), dict(name="b")], "c")
-        raw = src.encode()
+        raw = {"candidate.c": src.encode()}
         new, adjusted = splice(raw, mapping, {"a": b"int a(void){return 103;}"})
-        lo, hi = adjusted["functions"]["b"]
-        self.assertEqual(new[lo:hi], b"int b(void){return 2;}")
+        lo, hi = adjusted["functions"]["b"]["span"]
+        self.assertEqual(new["candidate.c"][lo:hi], b"int b(void){return 2;}")
 
     def test_batch_repair_freezes_rolls_back_and_reuses_hypotheses(self):
         runner = Runner.__new__(Runner)
@@ -238,11 +239,11 @@ class ObjectRepairRegression(unittest.TestCase):
                 hypothesis=f"constant {k}", model="fixture"
             )
 
-        with patch.object(runner, "generate_source", side_effect=propose):
+        with patch.dict(os.environ, SO2SRC_SOURCE_MODE=""), patch.object(runner, "generate_source", side_effect=propose):
             changes, _ = runner.source(state)
             state.update(changes)
             second = runner.attempt(state)
-            self.assertIn("return x+8;", draft(second).decode())
+            self.assertIn("return x+8;", next(data.decode() for name, data in draft(second).items() if name.endswith(".c")))
             (failed,) = state["rejectedAttempts"]["b"]
             self.assertEqual(failed["hypothesis"], "constant 9")
             self.assertEqual(failed["resulting_diff_summary"]["stage"], "object")
@@ -261,7 +262,7 @@ class ObjectRepairRegression(unittest.TestCase):
             self.assertEqual(requests["b"]["rejectedAttempts"], [failed])
             self.assertIn(
                 "return x+2;",
-                draft(runner.attempt(dict(state, **changes))).decode(),
+                next(data.decode() for name, data in draft(runner.attempt(dict(state, **changes))).items() if name.endswith(".c")),
             )
 
     def test_all_exact_objects_trigger_verified_layout_repair(self):

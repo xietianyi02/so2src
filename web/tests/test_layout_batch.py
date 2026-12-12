@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -105,7 +106,7 @@ class LayoutAndBatch(unittest.TestCase):
         def generate(work, units, *args):
             return sources[units[0]["name"]], dict(model="test", batches=1)
 
-        with patch.object(runner, "generate_source", side_effect=generate):
+        with patch.dict(os.environ, SO2SRC_SOURCE_MODE=""), patch.object(runner, "generate_source", side_effect=generate):
             runner.work(until_empty=True)
         jobs = ws.store.summaries()
         self.assertEqual([j["state"] for j in jobs], ["passed", "passed"], jobs)
@@ -149,7 +150,7 @@ class LayoutAndBatch(unittest.TestCase):
         other = {"kind": "host", "allowUndefined": True}
         trial = list(
             layout_align.trials(
-                text.encode(), dict(flags=["-O2"], ldflags=[]), original, original, other, plan
+                project_layout.snapshot(plan, [text]), dict(flags=["-O2"], ldflags=[]), original, original, other, plan
             )
         )
         self.assertTrue(any("order" in s["layout"] for _, _, s in trial))
@@ -158,7 +159,7 @@ class LayoutAndBatch(unittest.TestCase):
         for i, (_, body, config) in enumerate(trial):
             out = self.root / str(i)
             out.mkdir()
-            project_layout.materialize(out, body.decode(), plan)
+            project_layout.materialize(out, body, plan)
             logs = r.build_files(
                 out,
                 "one.so",
@@ -399,8 +400,7 @@ static int value = [] { return outer(inner(42)); }();"""
         self.assertEqual(init_evidence.unused_factory_results(original, candidate), {})
 
     def test_compiler_initializer_repair_preserves_indexed_bodies(self):
-        from hashlib import sha256
-        from function_repair import initializer_preamble
+        from function_repair import fragment, initializer_preamble, location
 
         preamble = 'extern "C" int create(int);\nstatic int value = create(1);'
         previous = preamble.replace("create(1)", "create(27)")
@@ -427,17 +427,22 @@ static int value = [] { return outer(inner(42)); }();"""
         (self.root / "init-evidence.json").write_text(json.dumps(ledger))
         symbol = next(iter(ledger["initializers"].values()))["name"]
         start = len(previous) + 2
-        mapping = dict(sharedBytes=start - 2, functions={"get": [start, start + len(body)]})
+
         unit = dict(
             source="src/module.cpp", header="include/tu.h", language="c++", headerText="#pragma once\n"
         )
-        raw = (previous + "\n\n" + body).encode()
+        raw = project_layout.snapshot([unit], [previous + "\n\n" + body])
+        start += len(project_layout.include(unit))
+        files = project_layout.versions(raw)
+        mapping = dict(schema=2, files=files, sha256=project_layout.fingerprint(raw),
+                       functions={"get": location(unit["source"], files, start, start + len(body))},
+                       interfaces={"get": location(unit["source"], files, 0, start - 2)})
         with patch("model_agent.generate", return_value=(preamble, {})) as generate:
             edited, index, _ = initializer_preamble(
                 self.root, self.root, [unit], unit, raw, mapping, symbol, {}, []
             )
         packet = generate.call_args.args[0]
         self.assertNotEqual(packet["expected"], packet["observed"])
-        self.assertEqual(edited[slice(*index["functions"]["get"])], body.encode())
-        self.assertEqual(index["sha256"], sha256(edited).hexdigest())
-        self.assertEqual(index["sharedBytes"], len(preamble))
+        self.assertEqual(fragment(edited, index["functions"]["get"]), body.encode())
+        self.assertEqual(index["sha256"], project_layout.fingerprint(edited))
+        self.assertEqual(index["interfaces"]["get"]["span"][1], len(project_layout.include(unit)) + len(preamble))

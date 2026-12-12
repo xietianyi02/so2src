@@ -35,7 +35,7 @@ I other(I x){return x+42;}
 I twice(I x){return x+x;}
 I selected(I x){return twice(x)+1;}
 """
-        micro = leaf_probe.translation_unit(source, {"selected"}, "c")
+        micro = leaf_probe.translation_unit({"candidate.c": source}, {"selected"}, "c")["candidate.c"]
         self.assertIn(b"I other(I x);", micro)
         self.assertNotIn(b"x+42", micro)
         self.assertIn(b"return x+x", micro)
