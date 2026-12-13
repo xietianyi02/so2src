@@ -1,3 +1,4 @@
+import { modelSummary, modelView } from "./models.js";
 import { tickClocks } from "./usage.js";
 import { showSource } from "./sources.js";
 import { runViews } from "./jobs.js";
@@ -145,8 +146,8 @@ async function refreshWorkspace() {
   if (seq !== latestWorkspaceRequest) return false;
   const changed =
     !data ||
-    JSON.stringify([next.jobs, next.batches, next.libraries, next.exports]) !==
-      JSON.stringify([data.jobs, data.batches, data.libraries, data.exports]);
+    JSON.stringify([next.jobs, next.batches, next.libraries, next.exports, next.model]) !==
+      JSON.stringify([data.jobs, data.batches, data.libraries, data.exports, data.model]);
   data = next;
   return changed;
 }
@@ -157,6 +158,7 @@ const navGroups = [
       ["overview", "总览", "layout-dashboard"],
       ["batches", "批次管理", "layers-3"],
       ["libraries", "输入库", "database"],
+      ["models", "模型设置", "sliders-horizontal"],
     ],
   ],
   [
@@ -409,7 +411,7 @@ function batch(id) {
       link("返回批次", "#batches", "arrow-left"),
     ) +
     `<section class="panel">${panelhead("批次进度", "workflow", runUI.tag(b.status))}
-    ${b.status === "draft" ? `<p class="section-body">已选择 ${b.libs.length} 个输入库。</p>${btn("开始运行", "start-batch", "play", true)}` : runUI.list(jobsFor(b.id))}
+    ${b.status === "draft" ? `<p class="section-body">已选择 ${b.libs.length} 个输入库。当前使用 ${esc(modelSummary(data.model))}。</p>${btn("开始运行", "start-batch", "play", true)}` : runUI.list(jobsFor(b.id))}
     </section>${runUI.metrics(b.metrics)}<section class="panel full-gap">${panelhead("批次输入", "database")}${table(b.libs.map((id) => data.libraries.find((l) => l.id === id)).filter(Boolean))}</section>`
   );
 }
@@ -743,6 +745,12 @@ function render() {
   $("#crumb").textContent = titles[parent] || "总览";
   document.title = `${titles[parent] || "工作台"} · so2src`;
   nav(parent);
+  if (page === "models") {
+    modelView(view, data.model, { esc, icon, icons, pagehead, panelhead, request, changed: settings => {
+      data.model = settings;
+    }});
+    return;
+  }
   const pages = {
     overview,
     libraries,
@@ -816,7 +824,7 @@ function newBatch() {
   submitting = false;
   modal(
     "创建批次",
-    `<p class="subnote">通用还原通过已登录的 ChatGPT 账号将函数证据提交给 OpenAI Codex。编译和验证在本机完成。</p><label class="field-label full-gap" for="batch-name">批次名称</label><input id="batch-name" class="input" maxlength="96" value="还原批次 ${String(data.batches.length + 1).padStart(2, "0")}">
+    `<p class="subnote">当前使用 ${esc(modelSummary(data.model))}。${data.model.offline ? "" : "运行会向所选服务发送函数证据和源码。"}编译和验证在本机完成。</p><label class="field-label full-gap" for="batch-name">批次名称</label><input id="batch-name" class="input" maxlength="96" value="还原批次 ${String(data.batches.length + 1).padStart(2, "0")}">
  <div class="label-row full-gap"><label class="field-label" for="pick-filter">输入库</label><button class="linkbtn" data-action="pick-all">选择筛选结果</button></div>
  <div class="filter">${icon("search")}<input id="pick-filter" placeholder="按文件名筛选"></div><div class="pickbox" id="pickbox"></div><p id="modal-error" role="alert" class="error"></p>`,
     `<small id="pick-count"></small><button class="btn" id="save-batch" data-action="save-batch">保存草稿</button><button class="btn primary" id="start-selected" data-action="start-selected">开始运行</button>`,
@@ -838,6 +846,7 @@ async function saveBatch(start = false) {
         name: $("#batch-name").value.trim(),
         libs: [...chosen],
         requestId,
+        modelRevision: data.model.revision,
         start,
       }),
     });
@@ -1004,7 +1013,7 @@ document.addEventListener("click", (event) => {
           await request("/api/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: route().id }),
+            body: JSON.stringify({ id: route().id, modelRevision: data.model.revision }),
           });
           await refreshWorkspace();
           render();

@@ -810,3 +810,38 @@ dialog::backdrop { background: var(--scrim); }
   .pipe { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pipe .stage::after { display: none; }
 }
+
+/* Model settings */
+.model-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); align-items: start; gap: var(--gap); }
+.model-options, .model-line { display: grid; gap: 0.75rem; }
+.model-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.model-options label {
+  cursor: pointer;
+  padding: 0.875rem;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+.model-options label:has(:checked) { background: var(--tint); border-color: var(--accent); color: var(--accent); }
+.model-options input { float: right; margin: 0.25rem 0 0 0.25rem; }
+.model-options span { display: flex; gap: 0.45rem; align-items: center; font-weight: 650; font-size: 0.92rem; }
+.model-options small, #model-fields small { display: block; color: var(--label-2); font-weight: 400; font-size: 0.8rem; }
+.model-options small { margin-top: 0.35rem; }
+#model-fields { display: grid; gap: var(--gap); margin: 1.5rem 0 1rem; }
+#model-fields label { display: grid; min-width: 0; gap: 0.35rem; font-size: 0.875rem; font-weight: 620; }
+#model-fields input, #model-fields select { min-width: 0; width: 100%; font-weight: 400; }
+.model-line { grid-template-columns: minmax(0, 1fr) minmax(8rem, 30%); }
+.model-line label:only-child { grid-column: 1 / -1; }
+#forget-model { justify-self: start; margin-top: -0.875rem; color: var(--danger); }
+#model-info { overflow-wrap: anywhere; }
+#model-info p { margin-bottom: 0.875rem; color: var(--label-2); font-size: 0.875rem; }
+#model-info p:last-child { margin-bottom: 0; }
+#model-info .linkbtn { display: flex; justify-content: start; padding: 0; }
+#model-info hr { border: none; border-top: 1px solid var(--line); margin: 1rem 0; }
+#model-result:not(:empty) { margin-top: 1rem; overflow-wrap: anywhere; }
+.model-success { color: var(--positive); font-size: 0.875rem; }
+@container (max-width: 63rem) { .model-layout { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 40rem) {
+  .model-options, .model-line { grid-template-columns: minmax(0, 1fr); }
+  .model-options label { padding: 0.625rem 0.875rem; }
+}

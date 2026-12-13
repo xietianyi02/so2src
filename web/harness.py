@@ -328,7 +328,7 @@ def main():
             sourceMode="evidence" if offline else model_agent.provider(),
             localTrialsPerFunction=local_search.budget() if run_metrics.enabled() else 0,
             model=None if offline else model_agent.configuration()[1],
-            reasoningEffort=None if offline or model_agent.provider() != "codex" else model_agent.REASONING_EFFORT,
+            reasoningEffort=None if offline else model_agent.reasoning_effort(),
             maxTurns=Runner.limit,
             functionRounds=max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", "8"))),
             suiteSha256=sha256(args.suite) if args.suite else None,

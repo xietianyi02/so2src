@@ -288,7 +288,7 @@ def request_batch(request, validate, *, checkpoint_dir, generate, lookup, calls)
         content = request
         if versioned:
             content = {k: v for k, v in request.items() if k != "graphRevision"}
-        identity = (model_agent.provider(), model_agent.configuration(), model_agent.REASONING_EFFORT,
+        identity = (model_agent.provider(), model_agent.configuration(), model_agent.reasoning_effort(),
                     model_agent.instructions(request), content)
         key = sha256(json.dumps(identity, ensure_ascii=False, sort_keys=versioned).encode()).hexdigest()
         checkpoint = checkpoint_dir / (key + ".json")

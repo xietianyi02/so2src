@@ -26,7 +26,7 @@ function savedRates(key) {
 // Public API text token equivalent only. ChatGPT login does not supply a bill.
 // https://developers.openai.com/api/docs/models/gpt-6.2-sol (2026-12-12)
 export function quote(g, custom = savedRates(rateKey(g))) {
-  const standard = g.provider === "codex" && g.model === "gpt-6.2-sol";
+  const standard = ["codex", "openai"].includes(g.provider) && g.model === "gpt-6.2-sol";
   const long = g.longContext ?? g.inputTokens > 272000;
   const rates = custom || (standard ? (long ? [4, 0.2, 15] : [2, 0.1, 10]) : null);
   const counts = [g.uncachedInputTokens ?? g.inputTokens - g.cachedInputTokens, g.cachedInputTokens, g.outputTokens];
@@ -160,7 +160,7 @@ function pricingView(groups, esc) {
   }).join("");
   return `<details class="usage-more" data-event="rates"><summary>计价方式与自定义单价</summary>
     <p>每 100 万 Token 的美元单价。普通输入 = 输入总数 − 缓存输入。各项数量分别乘单价，再按请求求和。</p>
-    <p>Codex 的 GPT-6.2 Sol 按 <a href="https://developers.openai.com/api/docs/models/gpt-6.2-sol" target="_blank" rel="noopener noreferrer">OpenAI 标准 API 参考价</a>（2026-12-12）折算。单次输入超过 272,000 时按长上下文费率，不累计跨请求长度。未单列缓存写入、加速或套餐优惠。</p>
+    <p>Codex 和 OpenAI 直连的 GPT-6.2 Sol 按 <a href="https://developers.openai.com/api/docs/models/gpt-6.2-sol" target="_blank" rel="noopener noreferrer">OpenAI 标准 API 参考价</a>（2026-12-13）折算。单次输入超过 272,000 时按长上下文费率，不累计跨请求长度。未单列缓存写入、加速或套餐优惠。</p>
     <p>自定义单价仅保存在当前浏览器，对该服务的同名模型统一生效，覆盖默认长短上下文费率。</p>${rows}</details>`;
 }
 

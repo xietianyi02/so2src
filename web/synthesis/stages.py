@@ -19,6 +19,7 @@ from elf_verify import (
 )
 from source_safety import safe_source
 from stage_runtime import ROOT, execute, read_json, write_json
+from synthesis import model_settings
 
 sys.path.insert(0, str(ROOT.parent / "elf-inspector"))
 from native_fields import inspect_file
@@ -331,7 +332,7 @@ class SourceStages:
                     status="partial" if s.get("best") else "blocked",
                     halt=True,
                     reason=str(exc),
-                ), dict(agent=os.environ.get("SO2SRC_MODEL_PROVIDER", "codex"), error=str(exc), requests=exc.requests)
+                ), dict(agent=model_settings.current().provider, error=str(exc), requests=exc.requests)
             try:
                 if span:
                     from function_repair import splice

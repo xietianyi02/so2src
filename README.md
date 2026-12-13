@@ -29,7 +29,7 @@
 web/.venv/bin/python -B web/workbench.py
 ```
 
-在[输入库](http://127.0.0.1:8780/#libraries)选择或导入 `.so`，创建批次并开始运行。默认生成器通过 Codex 向 OpenAI 发送所选函数证据、候选源码和修复反馈。仅用本机工具时，在启动命令前加 `SO2SRC_SOURCE_MODE=evidence`，并准备 Kuna。也可以直接运行[单库离线示例](web/README.md#从一个-so-导出源码并独立复验)。
+在[输入库](http://127.0.0.1:8780/#libraries)选择或导入 `.so`，创建批次并开始运行。在[模型设置](http://127.0.0.1:8780/#models)选择本机 Codex（默认）、OpenAI API 或兼容接口。[设置说明](web/README.md#在工作台切换模型)介绍如何保存项目密钥和测试连接。运行会向所选服务发送函数证据、候选源码和修复反馈。仅用本机工具时，在启动命令前加 `SO2SRC_SOURCE_MODE=evidence`，并准备 Kuna。也可以直接运行[单库离线示例](web/README.md#从一个-so-导出源码并独立复验)。
 
 运行中，从[批次管理](http://127.0.0.1:8780/#batches)进入「单库运行」。进度条显示当前文件或当前一组试验的完成比例，[剩余时间](web/README.md#进度和剩余时间)会标明适用范围。展开「还原开销」下的[逐次请求明细](web/README.md#用量和费用)，可核对普通输入、缓存输入、输出和估算费用。
 

@@ -1,17 +1,13 @@
 """Provider-independent generation, response schemas and bounded evidence lookups."""
 import json
 import os
-from pathlib import Path
-import shutil
 import subprocess as subprocess  # Kept for CLI integration callers.
 
 import model_context
-from synthesis.providers import (ModelUnavailable, codex_session, http_config, http_session, invoke as invoke)
+from synthesis import model_settings
+from synthesis.providers import ModelUnavailable, codex_session, http_session, invoke as invoke
 
 CodexUnavailable = ModelUnavailable
-BUNDLED = Path(
-    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
-)
 INSTRUCTIONS = """Recover the supplied functions for Linux x86-64 as one compilable translation unit in the supplied toolchain language.
 In C++ preserve ABI linkage for both plain C imports and Itanium C++ symbols.
 Preserve each supplied ELF symbol name, function order, instruction widths and behavior.
@@ -82,9 +78,6 @@ definitions with distinct hypotheses for the compiler to measure. Each must impl
 observed behavior, with the same function signature. Do not repeat a rejected edit."""
 
 
-REASONING_EFFORT = "high"
-
-
 def instructions(request):
     if not request.get("graphVersion"):
         return INSTRUCTIONS
@@ -147,25 +140,17 @@ def setting(name, default, minimum):
 
 
 def provider():
-    key = os.environ.get("SO2SRC_MODEL_PROVIDER", "codex")
-    if key not in ("codex", "http"):
-        raise ModelUnavailable("SO2SRC_MODEL_PROVIDER 仅支持 codex 或 http")
-    return key
+    return model_settings.current().validate().provider
 
 
 def configuration():
-    if provider() == "http":
-        return http_config()
-    model = os.environ.get("SO2SRC_CODEX_MODEL") or "gpt-6.2-sol"
-    if not isinstance(model, str) or not model.startswith("gpt-"):
-        raise CodexUnavailable(
-            "请将 SO2SRC_CODEX_MODEL 设置为 ChatGPT 登录可用的 GPT 模型"
-        )
-    return (
-        os.environ.get("SO2SRC_CODEX") or shutil.which("codex") or str(BUNDLED),
-        model,
-    )
+    profile = model_settings.current().validate()
+    return profile.address(), profile.model
 
+
+def reasoning_effort():
+    profile = model_settings.current()
+    return None if profile.provider == "http" else profile.effort
 
 
 def schema_for(phase):
@@ -209,8 +194,8 @@ def validate(data, spec):
 
 def generate(request, lookup=None, *, log_path=None):
     attempts = []
-    address, model = configuration()
-    backend = http_session if provider() == "http" else codex_session
+    profile = model_settings.current().validate()
+    address, model = profile.address(), profile.model
     timeout = setting("SO2SRC_CODEX_TIMEOUT", 1200, 1)
     retries = setting("SO2SRC_CODEX_RETRIES", 1, 0)
     phase = request.get("phase")
@@ -220,7 +205,12 @@ def generate(request, lookup=None, *, log_path=None):
     request, lookup = model_context.prepare(request, lookup, overhead=overhead)
     field = {"definitions": "definitions", "cluster": "edits"}.get(phase, "source")
     try:
-        with backend(address, model, system, REASONING_EFFORT) as (send, metadata):
+        if profile.provider == "codex":
+            session = codex_session(address, model, system, profile.effort)
+        else:
+            session = http_session(address, model, system, profile.effort, token=model_settings.api_key(profile),
+                                   official=profile.provider == "openai")
+        with session as (send, metadata):
             history = []
             for step in range(5):
                 if step == 4:

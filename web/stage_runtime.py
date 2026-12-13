@@ -42,6 +42,7 @@ def execute(argv, cwd, stdin=None, timeout=60, env=None):
     child_env = dict(os.environ, HF_HUB_OFFLINE="1", TOKENIZERS_PARALLELISM="false")
     child_env.update(env or {})
     child_env.pop("SO2SRC_MODEL_API_KEY", None)
+    child_env.pop("OPENAI_API_KEY", None)
     try:
         p = subprocess.run(
             argv,

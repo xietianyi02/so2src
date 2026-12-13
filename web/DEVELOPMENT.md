@@ -112,6 +112,20 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/
 
 已有可构建候选且队列停滞时，调度器按[临时隔离预检](verifier/README.md#停滞预检)的三项摘要去重。有新证据且尚有预算时才唤醒修复。举例来说，原构造函数被隔离成陷阱后，可能和自动插入的加载期陷阱同时出现在初始化表里。此时调度器用实际槽位和函数区间定位需要恢复的定义，保留原有的唯一性要求。重放次数单列为 `replayTrials`，成功重放的编译单元与链接计入动作的 `compiledUnits` 和 `successfulLinks`。正式发布始终从选中的最佳候选重新开始。即使无法恢复原构造函数，[正式隔离器](verifier/README.md#加载期陷阱的唯一性)仍会核对已注册的隔离桩能否独立承担加载期保护。
 
+### 工作台的模型设置
+
+[本机服务](workbench.py)在启动工作线程前加载[工作区配置](synthesis/model_settings.py)。`GET /api/model` 返回不含凭据的当前配置和版本。`POST /api/model` 仅接受本机同源 JSON，请求带版本号。切换服务和提交批次共享锁，防止配置在入队时改变。密钥按工作区、服务和 API 根地址隔离，只有对应适配器在发送请求前取用。网页不能指定 Codex 可执行文件。命令行评测不会安装工作台配置。
+
+[模型适配器](synthesis/providers.py)通过 httpx 0.29.0 发送 JSON。OpenAI 直连使用 [Responses 结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs)，逐项区分推理、消息、拒绝和不完整输出。在解析生成内容前读取用量，输出中的推理 Token 不重复相加。接口失败只保留状态和已知错误类别。[配置与复验](README.md#在工作台切换模型)说明钥匙串和用量边界。
+
+验证命令从仓库根目录执行。测试使用内存凭据、模拟上游和本机环回服务，含从新编小库到独立验收的完整链路。
+
+```sh
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_model_settings.py -v
+node --test web/tests/usage.test.mjs
+node --check web/static/models.js
+```
+
 ### 分批与模型输入
 
 `legacy` 模式的[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。[分批器](source_batches.py)按单元内函数清单顺序累加反汇编、反编译、调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
@@ -253,7 +267,7 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -v \
   -k test_executor -k test_section_verification -k test_reverse_batch_scheduling \
   -k test_cyclic_sources -k test_local_names_cross_unit -k test_batch_repair_freezes \
   -k test_tool_first -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle \
-  -k test_boundaries -k test_model_requests -k test_m5_completion -k test_codex_rejects_api_key_login \
+  -k test_boundaries -k test_model_requests -k test_model_settings -k test_m5_completion -k test_codex_rejects_api_key_login \
   -k test_run_progress
 ```
 

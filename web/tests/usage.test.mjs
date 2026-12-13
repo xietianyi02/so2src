@@ -23,6 +23,13 @@ test("price tiers, custom rates, and unpriced providers", () => {
   assert.equal(custom.usd.toFixed(6),"1.329955");
 });
 
+test("OpenAI direct uses the published model tiers independently of custom HTTP rates", () => {
+  const direct = {...example, provider:"openai"};
+  assert.deepEqual(quote(direct).rates, [2, 0.1, 10]);
+  assert.deepEqual(quote({...direct, inputTokens:272001}).rates, [4, 0.2, 15]);
+  assert.equal(quote({...direct, model:"other"}), null);
+});
+
 test("separate large and small prompts before summing reference charges", () => {
   const groups = [
     {...example, calls:3, inputTokens:310000, longContext:false},

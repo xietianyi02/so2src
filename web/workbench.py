@@ -30,6 +30,8 @@ from run_store import RunStore
 from instruction_view import render as instruction_view
 from toolchains import default_data
 from executor import Runner
+from synthesis import model_settings
+from synthesis.providers import ModelUnavailable
 
 
 def stamp():
@@ -207,6 +209,11 @@ class Workspace:
 
 
 class Handler(AtlasHandler):
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
+        super().end_headers()
+
     def copyfile(self, source, outputfile):
         try:
             super().copyfile(source, outputfile)
@@ -244,6 +251,10 @@ class Handler(AtlasHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         ws = self.server.workspace
+        if url.path == "/api/model":
+            if self.local_request():
+                self.json_response(self.server.models.public())
+            return
         if url.path == "/api/source":
             if not self.local_request():
                 return
@@ -344,6 +355,7 @@ class Handler(AtlasHandler):
                         exports=list(source_view.archives(ws.data)),
                         directory=ws.label,
                         executor="langgraph",
+                        model=self.server.models.public(),
                         sample=self.server.sample,
                     )
                 )
@@ -386,12 +398,14 @@ class Handler(AtlasHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in ("/api/batches", "/api/import", "/api/start"):
+        if url.path not in ("/api/batches", "/api/import", "/api/start", "/api/model"):
             return super().do_POST()
         if not self.local_request():
             return
         if self.headers.get("Origin") != f"http://127.0.0.1:{self.server.server_port}":
             return self.send_error(403)
+        if url.path == "/api/model":
+            return self.change_model()
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if url.path == "/api/import":
@@ -411,16 +425,38 @@ class Handler(AtlasHandler):
                     return self.send_error(400)
                 fields = json.loads(self.rfile.read(length))
                 ws = self.server.workspace
-                if url.path == "/api/start":
-                    with closing(sqlite3.connect(ws.db)) as db, db:
-                        ws.enqueue(db, fields["id"])
-                    result = {"id": fields["id"]}
-                else:
-                    result = ws.create_batch(fields)
+                with self.server.models.lock:
+                    if ("modelRevision" in fields and fields["modelRevision"] != self.server.models.revision):
+                        raise ValueError("模型设置已更新，请刷新页面并重新确认")
+                    if url.path == "/api/start":
+                        with closing(sqlite3.connect(ws.db)) as db, db:
+                            ws.enqueue(db, fields["id"])
+                        result = {"id": fields["id"]}
+                    else:
+                        result = ws.create_batch(fields)
                 self.server.runner.wake.set()
             self.json_response(result, 201)
         except Exception as error:
             self.json_response({"error": str(error) or "输入文件无效"}, 422)
+
+    def change_model(self):
+        def busy():
+            return any(j["state"] in ("queued", "running") for j in self.server.workspace.store.summaries())
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if (self.path != "/api/model" or not 0 < length <= 16384 or
+                    self.headers.get_content_type() != "application/json"):
+                return self.send_error(400)
+            fields = json.loads(self.rfile.read(length))
+            models = self.server.models
+            result = models.change(fields, busy)
+            self.json_response(dict(result, settings=models.public()))
+        except ModelUnavailable as error:
+            self.json_response({"error": str(error)}, 422)
+        except Exception:
+            # Do not echo submitted data, keyring diagnostics or upstream error bodies.
+            self.json_response({"error": "模型设置操作失败，请检查字段和本机存储权限"}, 422)
 
 
 def sample_result():
@@ -459,6 +495,7 @@ def main():
         server.library = workspace.library
         server.sample = sample_result()
         server.initial_file = None
+        server.models = model_settings.workbench = model_settings.WorkbenchModels(workspace.data)
         server.runner = Runner(workspace)
         server.runner.start()
         print(f"so2src workbench http://127.0.0.1:{server.server_port}/", flush=True)

@@ -212,9 +212,11 @@ def codex_session(cli, model, instructions, effort):
         raise ModelUnavailable(f"Codex {model} 无法完成调用 · {type(exc).__name__}: {exc}") from None
 
 
-def http_config():
-    base = os.environ.get("SO2SRC_MODEL_BASE_URL", "").rstrip("/")
-    model = os.environ.get("SO2SRC_MODEL_NAME", "").strip()
+OPENAI_BASE = "https://api.openai.com/v1"
+
+
+def http_config(base, model):
+    base = base.rstrip("/")
     try:
         url = urlsplit(base)
         _ = url.port
@@ -222,11 +224,10 @@ def http_config():
         raise ModelUnavailable("SO2SRC_MODEL_BASE_URL 格式不正确") from None
     loopback = url.hostname in {"localhost", "127.0.0.1", "::1"}
     if (
-        any(c.isspace() or c == chr(92) for c in base)
+        any(c.isspace() or not c.isprintable() or c in "\\?#" for c in base)
         or not url.hostname
         or url.username is not None
-        or url.query
-        or url.fragment
+        or "sk-" in url.path
         or not (url.scheme == "https" or (loopback and url.scheme == "http"))
     ):
         raise ModelUnavailable("SO2SRC_MODEL_BASE_URL 需要 HTTPS 或本机 HTTP 地址，不能包含密钥")
@@ -235,42 +236,107 @@ def http_config():
     return base, model
 
 
+def _api_failure(response):
+    """Only return known diagnostics. Remote errors can echo credentials or prompts."""
+    status = response.status_code
+    try:
+        error = response.json()["error"]
+        code = error.get("code") or error.get("type")
+    except (ValueError, KeyError, AttributeError, TypeError):
+        code = None
+    if code in ("credit_balance_exhausted", "insufficient_quota"):
+        detail = "请检查项目所属组织的余额和用量限额"
+    elif code == "model_not_found":
+        detail = "模型不存在或当前项目没有使用权限"
+    else:
+        detail = {
+            400: "请检查模型、推理强度和结构化输出支持",
+            401: "密钥无效或已过期",
+            403: "请检查项目权限和模型访问权限",
+            404: "请检查接口地址和模型名称",
+            429: "请求受限，请检查速率限制和可用额度",
+        }.get(status, "服务拒绝请求或暂不可用")
+    return f"HTTP {status} · {detail}"
+
+
+def _read_response(result, entry, official):
+    usage = result.get("usage")
+    if isinstance(usage, dict):
+        if official:
+            details = usage.get("input_tokens_details") or {}
+            entry["usage"] = run_metrics.token_counts(
+                usage.get("input_tokens"), usage.get("output_tokens"),
+                details.get("cached_tokens") if isinstance(details, dict) else None,
+            )
+        else:
+            details = usage.get("prompt_tokens_details") or {}
+            entry["usage"] = run_metrics.token_counts(
+                usage.get("prompt_tokens"), usage.get("completion_tokens"),
+                details.get("cached_tokens", 0) if isinstance(details, dict) else 0,
+            )
+    if not official:
+        return json.loads(result["choices"][0]["message"]["content"])
+
+    if result.get("status") != "completed" or result.get("error"):
+        raise ModelUnavailable("OpenAI 未完成响应，请检查模型或输出上限")
+    texts = []
+    for item in result["output"]:
+        if item["type"] == "reasoning":
+            continue
+        if item["type"] != "message" or item.get("role") != "assistant" or item.get("status") != "completed":
+            raise ModelUnavailable("OpenAI 返回意外的消息类型或未完成的消息")
+        for part in item["content"]:
+            if part["type"] == "refusal":
+                raise ModelUnavailable("OpenAI 拒绝了本次请求")
+            if part["type"] != "output_text":
+                raise ModelUnavailable("OpenAI 返回了非文本内容")
+            texts.append(part["text"])
+    if len(texts) != 1:
+        raise ModelUnavailable("OpenAI 未返回唯一的结构化结果")
+    return json.loads(texts[0])
+
+
 @contextmanager
-def http_session(base, model, instructions, effort):
-    """Explicit endpoint only. No credentials from the desktop login, redirects or silent fallback."""
+def http_session(base, model, instructions, effort, *, token, official=False, probe=False):
+    """The official key can only be sent to OpenAI. No redirects or provider fallback."""
     import httpx
 
-    token = os.environ.get("SO2SRC_MODEL_API_KEY")
+    if official and (base != OPENAI_BASE or not token):
+        raise ModelUnavailable("OpenAI 直连需要项目 API Key，请在模型设置中填写或设置 OPENAI_API_KEY")
+    if token and (not token.isascii() or not token.isprintable() or any(c.isspace() for c in token)):
+        raise ModelUnavailable("API Key 格式无效，请检查空格或换行")
+    provider = "openai" if official else "http"
+    endpoint = base + ("/responses" if official else "/chat/completions")
     headers = {"Authorization": "Bearer " + token} if token else {}
     with httpx.Client(headers=headers, follow_redirects=False, trust_env=False) as client:
 
         def send(spec, payload, request, step, attempts, timeout, retries, log_path):
-            body = dict(
-                model=model,
-                messages=[dict(role="system", content=instructions), dict(role="user", content=payload)],
-                response_format=dict(
-                    type="json_schema", json_schema=dict(name="restoration", strict=True, schema=spec)
-                ),
-            )
+            schema = dict(name="restoration", strict=True, schema=spec)
+            if official:
+                body = dict(model=model, instructions=instructions, input=payload, store=False,
+                            reasoning=dict(effort=effort), text=dict(format=dict(type="json_schema", **schema)))
+                if probe:
+                    body["max_output_tokens"] = 512
+            else:
+                body = dict(model=model, messages=[dict(role="system", content=instructions),
+                                                   dict(role="user", content=payload)],
+                            response_format=dict(type="json_schema", json_schema=schema))
+                if probe:
+                    body["max_tokens"] = 512
             for retry in range(retries + 1):
-                entry = _start("http", model, request, step, retry, payload, timeout, attempts, log_path)
+                entry = _start(provider, model, request, step, retry, payload, timeout, attempts, log_path)
+                if official:
+                    entry["reasoningEffort"] = effort
                 started = monotonic()
                 try:
-                    response = client.post(base + "/chat/completions", json=body, timeout=timeout)
+                    response = client.post(endpoint, json=body, timeout=timeout)
                     entry["httpStatus"] = response.status_code
                     if not response.is_success:
-                        entry["error"] = f"HTTP {response.status_code}"
-                        raise ModelUnavailable("模型服务返回 " + entry["error"])
-                    result = response.json()
-                    usage = result.get("usage")
-                    if isinstance(usage, dict):
-                        details = usage.get("prompt_tokens_details") or {}
-                        entry["usage"] = run_metrics.token_counts(
-                            usage.get("prompt_tokens"),
-                            usage.get("completion_tokens"),
-                            details.get("cached_tokens", 0) if isinstance(details, dict) else 0,
-                        )
-                    return json.loads(result["choices"][0]["message"]["content"])
+                        raise ModelUnavailable(_api_failure(response))
+                    return _read_response(response.json(), entry, official)
+                except ModelUnavailable as exc:
+                    entry["error"] = str(exc)
+                    raise
                 except httpx.TimeoutException:
                     entry["error"] = "TimeoutExpired"
                     if retry == retries:
@@ -289,4 +355,8 @@ def http_session(base, model, instructions, effort):
                 finally:
                     _finish(entry, started, log_path)
 
-        yield send, dict(provider="OpenAI-compatible HTTP", model=model, auth="Bearer" if token else "无密钥")
+        metadata = dict(provider="OpenAI Responses" if official else "OpenAI-compatible HTTP",
+                        model=model, auth="Bearer" if token else "无密钥")
+        if official:
+            metadata["reasoningEffort"] = effort
+        yield send, metadata

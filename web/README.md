@@ -12,9 +12,9 @@
 | 看还要等多久、核对模型开销 | [进度和剩余时间](#进度和剩余时间) · [用量和费用](#用量和费用) |
 | 不启动服务，在终端还原一个样例 | [安装 Python 依赖和 Kuna](#安装与部署) → [离线还原与复验](#从一个-so-导出源码并独立复验) |
 | 重启工作台或定位磁盘文件 | [执行图与持久化](#执行图与持久化) · [常见问题](#常见问题) |
-| 配置并行数、试编预算或模型服务 | [运行配置](#运行配置) · [工具链选择](TOOLCHAINS.md#工具链选择顺序) |
+| 配置模型服务、并行数或试编预算 | [切换模型](#在工作台切换模型) · [运行配置](#运行配置) · [工具链选择](TOOLCHAINS.md#工具链选择顺序) |
 
-**数据去向**　默认模式通过已登录 ChatGPT 的 Codex CLI 向 OpenAI 提交函数符号、反汇编和反编译文本、类型与依赖信息、所查询的 ELF 字段、候选源码和诊断反馈。编译与验收在本机或配置的容器中执行。仅使用本地反编译结果时，在启动服务或命令前设置 `SO2SRC_SOURCE_MODE=evidence`。这种模式需要完整的反编译源码，证据不足会阻塞，也无法用模型补写函数。
+**数据去向**　工作台默认使用已登录 ChatGPT 的本机 Codex CLI。在线运行会向所选服务发送函数符号、反汇编和反编译文本、类型与依赖信息、所查询的 ELF 字段、候选源码和诊断反馈。编译与验收在本机或配置的容器中执行。仅使用本地反编译结果时，在启动服务或命令前设置 `SO2SRC_SOURCE_MODE=evidence`。这种模式需要完整的反编译源码，证据不足会阻塞，也无法用模型补写函数。
 
 ## 安装与部署
 
@@ -44,7 +44,7 @@ curl -fL --retry 3 https://github.com/Noelo-Lab/kuna/releases/download/v1.1017/k
 
 只浏览已发布工程、运行独立验证器或使用 `SO2SRC_SOURCE_MODE=evidence` 时可以跳过本节。
 
-默认生成器按 `SO2SRC_CODEX`、`PATH`、ChatGPT 桌面应用随附的 CLI 依次查找 Codex。实测版本为 `codex-cli 0.177.3`。首次使用时，若下方检查显示尚未登录，运行 `"$cli" login` 并选择 ChatGPT。执行器检查登录方式，单独配置 API 密钥无法通过此检查。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
+默认生成器按 `SO2SRC_CODEX`、`PATH`、ChatGPT 桌面应用随附的 CLI 依次查找 Codex。本机终端实测 `codex-cli 0.177.3`，登录服务调用桌面应用随附的 `codex-cli 0.177.4`。首次使用时，若下方检查显示尚未登录，运行 `"$cli" login` 并选择 ChatGPT。执行器检查登录方式，单独配置 API 密钥无法通过此检查。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
 
 ```sh
 cli=$(cd web && .venv/bin/python -B -c 'from model_agent import configuration; print(configuration()[0])')
@@ -66,6 +66,24 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B web/workbench.py --port 8781
 ```
 
 上例打开 [127.0.0.1:8781](http://127.0.0.1:8781/#libraries)。临时工作区看不到默认工作区的历史结果。输入目录优先使用 `--library-dir` 或 `SO2SRC_LIBRARY_DIR`，否则查找目标根目录下的 `vast/lib`，找不到时使用 `web/static/sample`。目标根目录依次取 `SO2SRC_SYSROOT`、仓库下的 `sysroot`、仓库内唯一同时含 `usr/lib64` 和 `vast/lib` 的一级目录。存在多个候选时需要显式设置根目录。另开实例时同时更换端口和数据目录，每个工作区只能有一个执行器进程。
+
+### 在工作台切换模型
+
+打开[模型设置](http://127.0.0.1:8780/#models)，选服务、填写模型名，需要时调整推理强度。可先点「测试连接」，再点「保存并启用」。测试不会保存密钥或切换服务，保存本身不发起任何模型请求。排队和运行中的任务结束后才能切换。创建批次和启动草稿时会显示当前服务。
+
+| 服务 | 怎么填 | 测试内容 |
+| --- | --- | --- |
+| 本机 Codex | 使用本机 CLI 的 ChatGPT 登录，无需 Key。默认 `gpt-6.2-sol`、`high`。 | 只检查登录方式和 CLI 版本。实际生成时才知道账号能否使用所填模型。 |
+| OpenAI API | 填写目标组织的项目 API Key，需有 Responses 写权限。地址固定为 `https://api.openai.com/v1/responses`。 | 向该模型发送一次简短的结构化请求，最多 512 个输出 Token，不重试。 |
+| 兼容接口 | 填 API 根地址、模型名称和可选的 Bearer 密钥。只选你信任的服务。 | 向 `/chat/completions` 发送一次相同任务，服务须支持严格 JSON Schema。 |
+
+两种 API 测试只发送固定测试文本，可能消耗相应服务的额度。工作台使用 [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) 时设置 `store=false`。测试不会读取库或候选源码。实际还原会发送证据和修复反馈，遇到认证、额度、拒绝或协议错误时不会自动切换服务。
+
+**使用 Pro 赠送的 API 额度**　先在[组织账单](https://platform.openai.com/settings/organization/billing/overview)的 Credit grants 核实剩余金额和有效期，再在同一个组织下[创建项目密钥](https://platform.openai.com/api-keys)，选择「OpenAI API」。无需切换本机 Codex 登录。赠金只适用于绑定的 API 组织，用完可能继续消耗付费余额。Codex 登录和通过密钥运行 Codex 均不使用这笔赠金。[OpenAI 额度说明](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
+
+**密钥和设置**　页面只向本机服务提交密钥，后端用 `keyring 25.7.0` 写入 macOS 钥匙串或 Linux Secret Service。安装命令见[安装与部署](#安装与部署)。系统凭据服务不可用时，保存密钥会失败。工作区的 `model-settings.json` 记录服务、模型、推理强度、兼容地址和随机引用。页面只显示密钥是否已保存，重新填写可替换。要删除旧密钥，先启用另一个服务，切回原服务面板，点「删除已保存的密钥」。本机删除不会吊销平台上的密钥。更换兼容服务地址需重新填写密钥。
+
+工作台首次保存前读取启动环境。保存后以工作区设置为准，重启后仍保留。`SO2SRC_SOURCE_MODE=evidence` 始终优先，禁止在线配置和测试。独立命令行和评测进程只读自己的环境，不读取页面保存的密钥。
 
 ### macOS 登录时自动启动
 
@@ -120,7 +138,7 @@ curl -fsS http://127.0.0.1:8780/api/workspace | web/.venv/bin/python -c 'import 
 2. 核对「已计价部分」下的次数。例如，4 次调用里有 1 次等待中，其余 3 次都有用量和单价，页面只估算这 3 次。缺少单价的请求仍计入已知 Token。
 3. 需要更改单价时，展开「计价方式与自定义单价」，按每百万 Token 填入三项美元单价并点击「应用单价」。同一服务类型和模型的长短上下文都使用这组单价，历史记录也会重新折算。单价保存在当前浏览器的工作台站点中，点击「恢复默认」可清除。
 
-默认 Codex 模型按 [GPT-6.2 Sol 标准 API 价](https://developers.openai.com/api/docs/models/gpt-6.2-sol)折算，HTTP 服务和其他模型需自行设置单价。ChatGPT 登录返回的用量不含实际账单，最终扣费以账户账单为准。
+Codex 和 OpenAI API 直连使用 `gpt-6.2-sol` 时按 [GPT-6.2 Sol 标准 API 价](https://developers.openai.com/api/docs/models/gpt-6.2-sol)折算，兼容接口和其他模型需自行设置单价。ChatGPT 登录返回的用量不含实际账单，最终扣费以账户账单为准。
 
 一个批次的所有库都完成且都有计量记录时，批次页显示累计值。并行库的耗时可能重叠。旧任务缺少原始记录时不显示相应数据。[费用示例与计量口径](evals/README.md#开销与开关对照)
 
@@ -177,18 +195,20 @@ web/.venv/bin/python -I web/verify_boundaries.py web/evals/inputs/libquartz_word
 | `SO2SRC_TOOL_FIRST` | 默认 `1`，启用调用点取证、基本块与调用顺序诊断、确定性局部搜索、重复编译错误复用及布局锚定试验。设为 `0` 做对照。两组共用源码安全检查、Clang 范围索引、同址终审及计量。 |
 | `SO2SRC_LOCAL_TRIALS` | 默认每轮每函数最多试 4 个不同的本地变体，最大 32。只有结构诊断筛选出的近似函数才会进入局部搜索。设为 0 不会关闭编译参数与布局试验。 |
 | `SO2SRC_KUNA` | 指向 Kuna 可执行文件。未设置时依次查找 `PATH` 和默认数据目录下的工具。 |
-| `SO2SRC_MODEL_PROVIDER` | 默认 `codex`。设为 `http` 后向你配置的服务发送相同的还原证据和反馈，失败时不会切换服务。 |
+| `SO2SRC_MODEL_PROVIDER` | 默认 `codex`。可选 `openai` 官方直连或 `http` 兼容接口。 |
+| `OPENAI_API_KEY`、`SO2SRC_MODEL_NAME` | `openai` 模式的项目密钥和模型名。默认 `gpt-6.2-sol`，不使用兼容接口的密钥或地址。 |
 | `SO2SRC_MODEL_BASE_URL`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_API_KEY` | HTTP 服务的 API 根地址（例如 `http://127.0.0.1:8000/v1`）、模型名和可选 Bearer 密钥。远端仅允许 HTTPS。服务要支持 `POST /chat/completions` 和严格 JSON Schema。 |
-| `SO2SRC_CODEX`、`SO2SRC_CODEX_MODEL` | 可指定 CLI 路径和 ChatGPT 登录可用的 `gpt-` 模型。默认 `gpt-6.2-sol`，推理强度固定为 `high`。 |
+| `SO2SRC_CODEX`、`SO2SRC_CODEX_MODEL` | 可指定 CLI 路径和 ChatGPT 登录可用的 `gpt-` 模型。默认 `gpt-6.2-sol`，命令行使用 `high`，网页可以设置推理强度。 |
 | `SO2SRC_CODEX_TIMEOUT` | 单次 `codex exec` 的超时秒数，默认 1200，取正整数。登录和版本检查各自保留 15 秒上限。HTTP 沿用此值作为连接与读写超时。 |
 | `SO2SRC_CODEX_RETRIES` | 每次模型请求超时后的额外尝试次数，默认 1，设为 0 可关闭。保留本轮 Atlas 查询结果，只重试超时的请求。登录失败或 CLI 返回错误时直接报告。 |
 | `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时仅使用本机证据和工具，禁止调用生成模型。 |
 | `SO2SRC_TOOLCHAINS`、`SO2SRC_SYSROOT`、`SO2SRC_LIBDIR` | 分别指定工具链记录、目标系统根目录和动态依赖目录。详见[工具链配置](TOOLCHAINS.md)。 |
 
-**HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `SO2SRC_MODEL_API_KEY`。需要认证时通过前台进程的环境提供密钥。超时重试沿用 `SO2SRC_CODEX_RETRIES`，不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。
+**HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `OPENAI_API_KEY` 或 `SO2SRC_MODEL_API_KEY`。需要认证时使用模型设置页面，或通过前台进程的环境提供密钥。超时重试沿用 `SO2SRC_CODEX_RETRIES`，不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。
 
 ```sh
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m5_completion.py -v
+web/.venv/bin/python -B -m unittest discover -s web/tests -p test_model_settings.py -v
 ```
 
 ## 执行图与持久化
