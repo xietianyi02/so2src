@@ -19,9 +19,11 @@ import elf_verify
 import graph_fixture
 import model_agent
 import run_metrics
+import source_batches
 import test_m6_p1_graph as p1
 import verify_boundaries
 from evals import s3_smoke
+from source_safety import safe_source
 from stage_runtime import read_json, write_json
 from synthesis import completeness, model_budget
 
@@ -87,6 +89,63 @@ class Admission(unittest.TestCase):
                 "usage": usage if known else None,
             },
         )
+
+    @staticmethod
+    def batch(field, entries, *, paging):
+        value = {
+            field: entries,
+            "queries": [{"table": "facts", "offset": 0, "limit": 1}] if paging else [],
+        }
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(value)}}],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 9},
+            },
+        )
+
+    def test_all_blank_slots_with_queries_request_a_page_instead_of_a_definition(self):
+        self.start()
+        for phase, field, key in (("definitions", "definitions", "symbol"), ("cluster", "edits", "id")):
+            with self.subTest(phase=phase):
+                blank = [{key: "entry", "source": ""}, {key: "next", "source": "   "}]
+                body = [
+                    {key: "entry", "source": "int entry() { return 3; }"},
+                    {key: "next", "source": "int next() { return 4; }"},
+                ]
+                self.replies.extend([self.batch(field, blank, paging=True), self.batch(field, body, paging=False)])
+                answer, meta = model_agent.generate(
+                    {"phase": phase}, lambda *_: {"text": "private-page"}, log_path=self.log
+                )
+                self.assertEqual(answer, body)
+                self.assertEqual([r["lookupRound"] for r in meta["requests"]], [1, 2])
+                self.assertEqual(len(meta["evidenceQueries"]), 1)
+                self.assertNotIn("private-page", self.log.read_text())
+        self.assertEqual(model_budget.summary(self.work)["rawTokens"], 236)
+
+    def test_paging_cannot_hide_empty_or_partial_source_from_validation(self):
+        self.start()
+        blank = {"symbol": "one", "source": ""}
+        real = {"symbol": "two", "source": "int two() { return 2; }"}
+        for entries, paging in (([blank], False), ([real, blank], True)):
+            self.replies.append(self.batch("definitions", entries, paging=paging))
+            answer, _ = model_agent.generate(
+                {"phase": "definitions"}, lambda *_: self.fail("unexpected lookup"), log_path=self.log
+            )
+            self.assertEqual(answer, entries)
+            with self.assertRaises(ValueError):
+                source_batches.accept_bodies(
+                    answer, {"one", "two"}, set(), "c", set(), safe_source
+                )
+        self.assertEqual(len(self.sent), 2)
+
+    def test_blank_slot_lookup_obeys_the_existing_hard_stop(self):
+        self.start(calls=1)
+        self.replies.append(self.batch("definitions", [{"symbol": "entry", "source": ""}], paging=True))
+        with self.assertRaisesRegex(model_budget.Stop, "maxModelCalls"):
+            model_agent.generate({"phase": "definitions"}, lambda *_: {}, log_path=self.log)
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(model_budget.summary(self.work)["rawTokens"], 59)
 
     def test_protocol_caps_and_atlas_charged_before_send(self):
         limits = read_json(Path(__file__).resolve().parents[2] / "results/m6-p3/protocol.json")["limits"]

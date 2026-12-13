@@ -9,6 +9,7 @@ import re
 import subprocess
 from threading import Lock
 
+import blink_toolchain
 import toolchains
 
 
@@ -100,11 +101,25 @@ def arguments(folder, tu, profile):
         args.append("-nostdlibinc")
     if lang == "c++" and profile.get("kind") == "blink":
         args += ["-std=c++14"]
-    for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
-        args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
+    includes = [Path(profile["root" if scope == "toolchain" else "sysroot"]) / name
+                for scope, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]]
     if profile.get("kind") != "oci":
-        for root in profile.get("targetIncludeRoots", ()):
-            args += ["-isystem", str(root)]
+        includes.extend(Path(root) for root in profile.get("targetIncludeRoots", ()))
+    if profile.get("kind") == "blink" and profile.get("root"):
+        version = profile.get("compiler", "").removeprefix("clang ")
+        guest = blink_toolchain.builtin_headers(Path(profile["root"]), version)
+        if version and guest in includes:
+            # The host AST parser needs its own compiler intrinsics. Keep all other
+            # ordered roots, including the target libc and C++ library. Do not fall
+            # back to any implicit host system directories.
+            native = subprocess.check_output([args[0], "-print-resource-dir"], text=True, timeout=10).strip()
+            resource = Path(native) / "include"
+            if not resource.is_absolute() or not resource.is_dir():
+                raise ValueError("Clang resource headers unavailable")
+            args.append("-nostdinc")
+            includes = [resource if root == guest else root for root in includes]
+    for root in dict.fromkeys(includes):
+        args += ["-isystem", str(root)]
     if profile.get("kind") == "sysroot":
         args += ["--sysroot=" + profile["sysroot"]]
     flags = list(profile.get("selectedFlags", profile.get("cflags", ())))

@@ -329,6 +329,38 @@ def codegen_diagnostics(schedule, units, baseline, ledger):
     }
 
 
+def helper_diagnostics(schedule, units, baseline):
+    """A compiler probe can explain an entry. Only a measured project recheck can publish it."""
+    names = {
+        u.get("key", u["name"]): row["id"]
+        for u, row in zip(units, baseline["functions"], strict=True)
+    }
+    probes, committed = {}, set()
+    for event in schedule:
+        kind = event["event"]
+        if kind == "compiler-helper-probe":
+            for key in event["functions"]:
+                if key in probes or key not in names or event["relocations"][key] <= 0:
+                    raise ValueError("inconsistent compiler probe")
+                probes[key] = event
+        if kind in ("interface", "cluster-start") and probes.keys() & set(event["functions"]):
+            raise ValueError("attempt to synthesize a compiler helper explicitly")
+        if kind == "object-check" and event["action"] == "compiler-helper-recheck":
+            for key in event["functions"]:
+                if (
+                    key not in probes or key in committed or key not in event["proven"] or event["lost"]
+                    or probes[key]["probeObjectSha256"] in event["objects"].values()
+                ):
+                    raise ValueError("unsubstantiated helper measurement")
+                committed.add(key)
+        if kind == "generation-complete" and probes.keys() & set(event["functions"]) != committed:
+            raise ValueError("compiler probe counted without a real object")
+    return {
+        names[key]: {"probeRelocations": event["relocations"][key], "confirmedInProject": key in committed}
+        for key, event in probes.items()
+    }
+
+
 def summarize(root, protocol, modules, pin, baseline, *, gate=None):
     meta = read(root / "protocol.json")
     limits = protocol["limits"]
@@ -397,8 +429,10 @@ def summarize(root, protocol, modules, pin, baseline, *, gate=None):
         }
         extra["progress"] = progress_summary(folder, schedule, index["units"], baseline)
         ledger = read(folder / "src/boundaries.json")
-        if gate == "codegen":
+        if gate in ("codegen", "helpers"):
             extra["progress"].update(codegen_diagnostics(schedule, index["units"], baseline, ledger))
+        if gate == "helpers":
+            extra["progress"]["compilerHelpers"] = helper_diagnostics(schedule, index["units"], baseline)
         extra["progress"]["observations"] = [
             {
                 "id": base["id"],
@@ -592,7 +626,7 @@ def report(roots, *, gate=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--gate", choices=("progress", "codegen"), help="match the specified S3 offline run")
+    parser.add_argument("--gate", choices=("progress", "codegen", "helpers"), help="match the specified S3 offline run")
     parser.add_argument("jobs", nargs="+", type=Path, help="completed private harness output directories")
     args = parser.parse_args()
     print(json.dumps(report(args.jobs, gate=args.gate), ensure_ascii=False, indent=2))

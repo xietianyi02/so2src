@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import blink_toolchain
+import clang_frontend
 import dependency_graph
 import elf_verify
 import graph_fixture
@@ -43,6 +45,44 @@ class CodeGeneration(graph_fixture.Loopback, unittest.TestCase):
         self.assertEqual(
             [entry["key"] for entry in delivered if entry["status"] == "EXACT_OBJECT"], ["standalone"]
         )
+
+    def test_frontend_uses_matching_resource_headers_without_replacing_target_roots(self):
+        root = self.root / "compiler"
+        builtin = blink_toolchain.builtin_headers(root, "17.1.2")
+        builtin.mkdir(parents=True)
+        (builtin / "stddef.h").write_text("#error incompatible frontend resource\n")
+        api = self.root / "sdk"
+        api.mkdir()
+        header = api / "public_api.h"
+        header.write_text("#include <stddef.h>\ntypedef size_t api_size;\n")
+        profile = {
+            "kind": "blink",
+            "root": str(root),
+            "sysroot": str(self.root),
+            "compiler": "clang 17.1.2",
+            "includes": [["toolchain", str(builtin.relative_to(root))], ["sysroot", "sdk"]],
+            "targetIncludeRoots": [str(builtin), str(api)],
+        }
+        original = deepcopy(profile)
+        tu = {"source": "unit.cpp", "language": "c++"}
+        text = b"#include <public_api.h>\napi_size length(void);\n"
+        (self.root / tu["source"]).write_bytes(text)
+        args = clang_frontend.arguments(self.root, tu, profile)
+        self.assertNotIn(str(builtin), args)
+        self.assertIn("-nostdinc", args)
+        self.assertIn(str(api), args)
+        self.assertIsNotNone(declarations.index(self.root, {tu["source"]: text}, tu, profile))
+        self.assertEqual(profile, original)
+        self.assertIn(str(builtin.relative_to(root)), blink_toolchain.shell(dict(profile, loader="guest")))
+        header.write_text("#error invalid target declaration\n")
+        failure = {}
+        self.assertIsNone(declarations.index(self.root, {tu["source"]: text}, tu, profile, failure=failure))
+        self.assertIn("invalid target declaration", failure["stderr"])
+        with (
+            patch("clang_frontend.subprocess.check_output", return_value=""),
+            self.assertRaisesRegex(ValueError, "resource headers"),
+        ):
+            clang_frontend.arguments(self.root, tu, profile)
 
     def test_missing_host_ast_preserves_real_diagnostic_and_fails_closed(self):
         text = b"int inconsistent(int); void inconsistent(int);"

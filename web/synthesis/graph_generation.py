@@ -8,7 +8,7 @@ import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json
-from synthesis import cluster, cold_start, declaration_state, declarations, graph_objects, model_budget
+from synthesis import cluster, cold_start, compiler_helpers, declaration_state, declarations, graph_objects, model_budget
 from synthesis.graph_requests import Requests
 
 
@@ -425,6 +425,40 @@ class Generation:
             self.waiting[key] += 1
         return [self.nodes[n]["key"] for n in groups[ready[0]]["members"]]
 
+    def prepare_helpers(self):
+        for file, possible in compiler_helpers.candidates(self.graph, self.compiler.tus).items():
+            with self.action("compiler-helper-probe", file, possible):
+                self.compiler.inputs.check(self.current.included)
+                matched = compiler_helpers.classify(self.compiler, file, possible)
+                self.compiler.inputs.check(self.current.included)
+            self.requests.compiler_helpers.update(matched)
+            self.held.update(matched)
+
+    def finish_helpers(self):
+        """Only a new build of the real, unmodified TU can discharge a deferred helper."""
+        for key, callers in sorted(self.requests.compiler_helpers.items()):
+            file = self.nodes[graph.function(key)]["tu"]
+            index = self.current.indices.get(file)
+            measured = any(k not in self.held and self.current.checks.get(k, {}).get("objectComparisonSha256")
+                           for k in callers)
+            if not measured or not index or self.compiler.names[key] in index["functions"]:
+                self.obstacle([key], "missing-implicit-provider")
+                continue
+            try:
+                with self.action("compiler-helper-recheck", file, [key]):
+                    trial = self.current.edit(file, bodies={key: None})
+                    self.compiler.build(trial, file, changed=[key], action="compiler-helper-recheck")
+                    if (trial.files != self.current.files or key in trial.spans
+                            or self.compiler.names[key] in trial.indices[file]["functions"]
+                            or not (_proven(self.current) | {key}) <= _proven(trial)):
+                        raise ValueError("implicit entry or existing proofs not reproduced in actual TU")
+                    self.held.remove(key)
+                    self.commit(trial, file, [key], "compiler-helper-recheck")
+            except ValueError as exc:
+                self.obstacle([key], "missing-implicit-provider", diagnostic=_diagnostic(exc, [key]))
+        if self.requests.compiler_helpers:
+            self.record_skeleton()
+
     def prepare(self):
         if self.offline:
             # Establish the cross-TU cut before probing even the first caller.
@@ -433,6 +467,7 @@ class Generation:
                        for k in keys if k not in self.drafts[file].bodies}
             targets = declaration_state.targets(self.graph, missing)
         else:
+            self.prepare_helpers()
             # A registered, compiler-generated startup is not an ordinary
             # function definition. Compile independent definitions first.
             deferred = {self.nodes[e["to"]]["key"] for e in self.graph["edges"]
@@ -829,6 +864,7 @@ class Generation:
             reason = exc.reason if isinstance(exc, model_budget.Stop) else "provider-unavailable"
             self.log("generation-stopped", reason=reason, inputVersion=self.version())
             self.obstacle(self.absent(self.current), reason)
+        self.finish_helpers()
         missing = sorted(self.absent(self.current))
         selected = self.compiler.selected(self.current).difference(missing)
         for key, state in self.graph["declarationStates"].items():

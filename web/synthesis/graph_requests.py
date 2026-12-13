@@ -16,6 +16,7 @@ class Requests:
         self.compiler = compiler
         self.work, self.graph = compiler.work, compiler.graph
         self.emitted = cold_start.emitted_inlines(self.graph)
+        self.compiler_helpers = {}
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
         self.policy = project_layout.source_policy(compiler.plan)
@@ -59,6 +60,10 @@ class Requests:
             }
         context.update(model_context.graph_slice(self.graph, keys, input_version=snapshot.version(self.compiler.config),
                                                  anchors=anchors))
+        generated = [self.compiler.names[k] for k, callers in self.compiler_helpers.items()
+                     if set(keys).intersection(callers)]
+        if generated:
+            context["compilerGeneratedCalls"] = sorted(generated)
         return context, lookup
 
     def _ask(self, snapshot, request, lookup, validate):

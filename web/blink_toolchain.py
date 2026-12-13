@@ -16,6 +16,11 @@ def needed(path):
         return [t.needed for t in dyn.iter_tags("DT_NEEDED")] if dyn else []
 
 
+def builtin_headers(root, compiler):
+    """The resource headers are an implementation detail of this Clang, not the target libc."""
+    return root / "conda/lib/clang" / compiler / "include"
+
+
 def discover(info, default):
     evidence = " ".join(info["producers"] + info["comments"])
     cc = re.search(r"clang version (\d+\.\d+\.\d+)", evidence)
@@ -73,7 +78,7 @@ def discover(info, default):
             pending.append(match)
     includes = []
     for scope_, base, directory in [
-        ("toolchain", root, root / "conda/lib/clang" / cc[1] / "include"),
+        ("toolchain", root, builtin_headers(root, cc[1])),
         ("sysroot", sysroot, sysroot / "usr/include"),
         ("toolchain", root, root / "crt/usr/include"),
     ]:
