@@ -1,0 +1,89 @@
+{
+  "schema": 2,
+  "study": "m6-p3-blind-01",
+  "registeredOn": "2026-12-13",
+  "referenceCommit": "8f9d1673d0840cc73b819fbf78b212e30ea149c4",
+  "population": {
+    "count": 3,
+    "format": "Linux x86-64 ET_DYN, defined C++ function with Itanium linkage, Clang 10.0.0 and LLD 10.0.0",
+    "exclusions": "Exclude any historical filename, alias (including SONAME) or SHA-256 across Git objects, workspace jobs/imports and retained evaluations including archives. Require unique allowed dependency resolution. No code, type or outcome inspection.",
+    "selection": "One selection only. Preserve the private salt and ordered assignments of priorSeal. Recheck the stricter eligibility and independence rules on the source pool at S1. Order unique SHA-256 digests by SHA-256(salt bytes || digest bytes), greedily skipping either direction of transitive DT_NEEDED reachability. Fail closed on any assignment change. Never open sealed samples during development.",
+    "allowed": "One original per new empty workspace, direct DT_NEEDED files and pinned toolchain/runtime/headers only. No drafts, debug sidecars, prior builds, workspace caches, target-specific recipes or checkpoints.",
+    "failurePolicy": "Keep every assigned input and failure. Never replace an input or pool blind results with known ELF, draft replays, development fixtures or source archive rebuilds."
+  },
+  "arms": [
+    "legacy",
+    "graph"
+  ],
+  "order": "Alternate first arm by sealed case index, beginning with legacy. Sequential arms and cases. One frozen implementation revision shared by both arms.",
+  "provider": "codex",
+  "model": "gpt-6.2-sol",
+  "reasoning": "high",
+  "transport": "Ephemeral Codex CLI, ChatGPT login, read-only without shell, tools, user config, web or resumable conversation. No warm-up calls. Server-side cache reuse is uncontrolled, record observed cached input per request.",
+  "limits": {
+    "workers": 1,
+    "maxConcurrentRequests": 1,
+    "maxTurns": 8,
+    "functionRounds": 8,
+    "localTrials": 4,
+    "lookupPages": 4,
+    "requestTimeoutSeconds": 1200,
+    "timeoutRetries": 1,
+    "maxModelCalls": 64,
+    "maxRawTokens": 1800000
+  },
+  "stop": "Hard caps per job (one library and arm), including authorized known C++ cold starts. Reserve a call and the full input including cached tokens plus maximum output before every attempt, retry or page. Persist across resumes. No admission on insufficient balance, unknown usage or reaching either limit. Stop at independently verified whole-library success, terminal failure or the turn limit. Isolate and externally reverify proved work even at cutoff. Retain failures and all usage.",
+  "quality": {
+    "population": "All three assignments on both arms, including failures. No whole-pass prerequisite. Absent proof never counts as success. Missing measurements are null and cannot establish noninferiority.",
+    "order": [
+      "whole_library_passed",
+      "verified_EXACT_OBJECT_count",
+      "verified_EXACT_OBJECT_union_bytes",
+      "efficiency"
+    ],
+    "proof": "Unchanged terminal checks and independent clean rebuild for whole pass. Count distinct original function keys from isolated external verification of delivered EXACT_OBJECT only. Union original instruction intervals per library, deduplicating aliases. Exclude candidates, search proofs and EXACT_LIBRARY from object totals.",
+    "comparison": "Compare graph against legacy lexicographically on the first three fields per library. Keep all component deltas. Report W and referenceCost comparisons only when all three libraries have equal or better quality individually. Never average away regressions."
+  },
+  "accounting": {
+    "identity": "requestId across starts and receipts within each job, conflicting duplicates are invalid",
+    "totalTokens": "inputTokens + outputTokens",
+    "W": "inputTokens - cachedInputTokens + 4 * outputTokens",
+    "reduction": "1 - sum(graph.W) / sum(legacy.W)",
+    "referenceCost": "Sum per-request standard text equivalents. Price uncached input, cached input and output separately. Exclude cache writes, subscription benefits and surcharges. Report the monetary reduction separately.",
+    "unproven": "Missing cases, usage, prices or quality evidence, inconsistent versions, mismatched configuration or nonpositive denominators invalidate the corresponding claim.",
+    "targetPercentFutureExperimentOnly": 70
+  },
+  "pricing": {
+    "model": "gpt-6.2-sol",
+    "provider": "codex",
+    "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+    "asOf": "2026-12-13",
+    "currency": "USD",
+    "unitTokens": 1000000,
+    "service": "Standard text",
+    "longWhenInputTokensAbove": 272000,
+    "short": {
+      "uncachedInput": 2,
+      "cachedInput": 0.1,
+      "output": 10
+    },
+    "long": {
+      "uncachedInput": 4,
+      "cachedInput": 0.2,
+      "output": 15
+    },
+    "basis": "Fixed reference schedule inherited from priorSeal, not observed billing."
+  },
+  "development": "No blind execution in S1-S5. Isolate known ELF and direct dependencies from the business pool. Keep offline evidence, historical drafts, loopback and synthetic results separate. Real cold starts require explicit authorization and hard limits.",
+  "release": "Commit the blind inventory and protocol before any tuning. Freeze implementation and verify all commitments before staging the first blind job. Do not disclose blind inputs to the tuning process.",
+  "priorSeal": {
+    "base": "1a615d650edf70cb7766b4e4a65fe5c3c0616d74",
+    "createdAt": "2026-12-13T12:09:27.850509+00:00",
+    "protocolSha256": "bdb6458ace845ca4aa908b1224a279b61385daf254841db4d07229952b3f3994",
+    "selectorSha256": "9b03bed658f1aa2adfd73903e6feb1b1d5556670fe2a2187474a27a1ae2b70a9",
+    "manifestSha256": "d387b7f964cda9911ef85e394bfd5930d9c2b6b389ef8e8ae4fda8c82746bced",
+    "eligible": 46,
+    "count": 3,
+    "commit": "8bb54144862f780be3d23e051a43852564053755"
+  }
+}

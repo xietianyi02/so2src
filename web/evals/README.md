@@ -36,6 +36,14 @@
 
 ## 图调度回归
 
+[M6 P3 封存与逐函数基线](../../results/m6-p3/README.md)已固定三个陌生库。S2 至 S5 的开发、测试及预检使用已知输入隔离目录。不要再次执行 `seal`，不要将原业务池挂给工作台或夹具。以下设置仅作用于当前终端。其他机器先按基线说明从已知冷启动回执生成隔离目录。
+
+```sh
+export SO2SRC_SYSROOT="$HOME/Library/Application Support/so2src-workbench/development/m6-p3"
+export SO2SRC_LIBRARY_DIR="$SO2SRC_SYSROOT/vast/lib" SO2SRC_LIBDIR="$SO2SRC_SYSROOT/usr/lib64"
+export SO2SRC_SOURCE_MODE=evidence
+```
+
 [M6 P1 对照](../../results/m6-p1/README.md)分开记录已知原始 ELF 从零启动、历史草稿离线修复、既有源码包复建。陌生库盲测要另行封存输入。各组不汇总通过率。下面的命令对同一已知原库分别执行两种调度，不调用模型。
 
 ```sh
