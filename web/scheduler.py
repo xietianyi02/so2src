@@ -12,7 +12,7 @@ import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json, write_json
-from synthesis import graph_generation, precheck, trial_build, versions
+from synthesis import co_repair, graph_generation, precheck, shared_causes, trial_build, versions
 from synthesis.action_ledger import Ledger, writes
 from synthesis.graph_requests import RepairRequests
 from verifier import consumers
@@ -111,6 +111,7 @@ class Repair:
         self.ledger = Ledger(self.work, self.turn, self.profile, self.config, self.deps)
         self.trials = trial_build.Trials(self)
         self.calls, self.measured = {}, {}
+        self.attempted_roots, self.blocked_interfaces = set(), set()
         self.issues = []
         self.search, self.lines, self.tree = functions.search_window(
             runner, state, self.info, self.prior, self.raw, self.mapping, self.rows, self.history, self.measure,
@@ -119,7 +120,7 @@ class Repair:
             self.facts = consumers.scan(self.prior, self.raw, self.built, self.units, self.project)
         except (ValueError, OSError, consumers.LibClangABIError) as exc:
             self.facts = {}
-            run_metrics.schedule(self.work, "incomplete-consumer-index", reason=str(exc)[:400])
+            run_metrics.schedule(self.work, "incomplete-consumer-index", reason=str(exc)[:512])
 
     def measure(self, source, options, *args, **kwargs):
         report, error = self.trials.measure(source, options, *args, **kwargs)
@@ -218,6 +219,10 @@ class Repair:
                 action.finish("rejected", error or "no-library-improvement")
 
     def local(self, name):
+        if name in self.blocked_interfaces:
+            run_metrics.record(self.work, "localDecision", turn=self.turn, function=name,
+                               reason="unresolved-shared-interface")
+            return
         evidence = dict(key=name, comparison=run_metrics.identity(self.rows[name]),
                         quality=functions.quality(self.rows[name]), precheck=self.issues)
         with self.ledger.action("repair-function", [name], evidence, self.raw, model=not self.offline,
@@ -280,6 +285,8 @@ class Repair:
         queue = self.queue()
         if queue and (result := self.layout(True)):
             return result
+        if queue and (result := co_repair.attempt(self, shared_causes.discover(self))):
+            return result
         for group in queue:
             for key in group:
                 if result := self.local(key):
@@ -295,6 +302,8 @@ class Repair:
         if next_turn:
             self.turn = self.ledger.turn = next_turn
         self.issues = self.preflight()
+        if result := co_repair.attempt(self, self.issues):
+            return result
         wake = {key for issue in self.issues for key in (*issue["consumers"], *issue.get("affectedProviders", ()))
                 if key in self.rows} - self.frozen
         if wake:

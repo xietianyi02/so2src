@@ -99,7 +99,7 @@ def _signatures(graph, functions, records, cpp):
         yield key, name, result, ", ".join(params) or "void"
 
 
-def generate(tu, records, graph, version, functions=()):
+def generate(tu, records, graph, version, functions=(), *, constraints=()):
     """Measurements are constants in the target object, not host AST estimates."""
     cpp = tu["language"] == "c++"
     prefix = "so2src_abi_" + version[:16]
@@ -107,6 +107,29 @@ def generate(tu, records, graph, version, functions=()):
     lines = []
     by_value = {e["from"] for e in graph["edges"] if e["requires"] == "by-value-abi"}
     helpers = []
+    # When the type DIE is unavailable the field declaration, width and
+    # displacement can still be unique. A minimum never asserts an exact size.
+    for i, fact in enumerate(constraints):
+        name = fact["qualified"]
+        if not all(s.isascii() and s.isidentifier() for s in name.split("::")):
+            raise ValueError("unrenderable record identity")
+        keyword = {"STRUCT_DECL": "struct", "CLASS_DECL": "class", "UNION_DECL": "union"}[fact["kind"]]
+        typ = f"{prefix}_access_{i}"
+        lines.append(f"typedef {keyword} {name} {typ};")
+        def access(kind, expression, value, member=None, **extra):
+            constants.append(expression)
+            expected.append(dict(type=fact["record"], name=name, member=member, kind=kind,
+                                 expected=value, **extra))
+        access("sizeof", f"sizeof({typ})", fact.get("size"), minimum=fact.get("minimum", 1))
+        access("alignof", f"__alignof__({typ})", fact.get("alignment"))
+        for field, value in sorted(fact["offsets"].items()):
+            if not field.isascii() or not field.isidentifier() or type(value) is not int or value < 0:
+                raise ValueError("unrenderable field identity")
+            access("offsetof", f"__builtin_offsetof({typ}, {field})", value, field)
+        for field, width in sorted(fact.get("widths", {}).items()):
+            if field not in fact["offsets"]:
+                raise ValueError("missing field identity")
+            access("field-size", f"sizeof((({typ} *)0)->{field})", width, field)
     for i, item in enumerate(records):
         identifier = "type:{cu:x}:{die:x}".format(**item)
         node = graph["entities"].get(identifier)
@@ -189,6 +212,8 @@ def inspect_object(path, spec):
             actual = int.from_bytes(raw[i*8:i*8+8], "little")
             expected = entry["expected"]
             valid = expected == actual if expected is not None else actual > 0 and (actual & (actual - 1)) == 0
+            if "minimum" in entry:
+                valid = actual >= entry["minimum"] and (expected is None or expected == actual)
             row = dict(entry, actual=actual, ok=valid)
             observations.append(row)
             if not valid:
@@ -212,15 +237,17 @@ def inspect_object(path, spec):
     return observations, errors
 
 
-def measure(runner, work, source, tu, plan, profile, flags, graph, records, *, functions=()):
+def measure(runner, work, source, tu, plan, profile, flags, graph, records, *, functions=(), constraints=(),
+            frame_pointer=False):
     """Compile only this TU with the exact target arguments and temporary helpers."""
     file = tu["source"]
     version = run_metrics.identity(dict(sources=project_layout.versions(source), tu=file, flags=flags,
-                                        facts=graph["factsSha256"], profile=profile))
+                                        facts=graph["factsSha256"], profile=profile, constraints=constraints,
+                                        framePointer=frame_pointer))
     row = dict(file=file, version=version, phase="interface", placeholders=[], helpers=[],
                checks=[], errors=[], ok=False, sourceSha256=project_layout.fingerprint(source))
     try:
-        suffix, spec = generate(tu, records, graph, version, functions)
+        suffix, spec = generate(tu, records, graph, version, functions, constraints=constraints)
         if not spec["expected"]:
             row.update(ok=True, noConcreteRecords=True, noSignatureProbe=True)
             return row
@@ -230,7 +257,8 @@ def measure(runner, work, source, tu, plan, profile, flags, graph, records, *, f
         with TemporaryDirectory(dir=work, prefix="abi-") as tmp:
             directory = Path(tmp)
             project_layout.materialize(directory, trial, plan)
-            logs = runner.build_files(directory, "", "-O2", tu["language"], profile=profile, flags=flags,
+            logs = runner.build_files(directory, "", "-O2", tu["language"], frame_pointer=frame_pointer,
+                                      profile=profile, flags=flags,
                                       stage="object", project=plan, target_object=tu["object"],
                                       measurement_phase="interface", metrics_dir=work)
             if logs[-1]["code"]:

@@ -391,7 +391,8 @@ class Generation:
                 # every real definition isolated from the temporary probe objects.
                 skeleton = self.current.edit(file, interface=revised)
                 skeleton.definitions = {k: v for k, v in skeleton.definitions.items() if k not in self.compiler.ordered[file]}
-                self.compiler.build(skeleton, file, skeleton=True, action="repair-interface")
+                self.compiler.build(skeleton, file, skeleton=True, action="repair-interface",
+                                    conflict=diagnostic.get("conflict"))
                 trial = self.current.edit(file, interface=revised, bodies=proposal)
                 self.compiler.build(trial, file, changed=keys, action="repair-interface")
                 lost = _proven(self.current) - _proven(trial)
@@ -454,6 +455,15 @@ class Generation:
         for issue in trial.conflicts:
             if set(keys).intersection(issue["consumers"]):
                 users = issue["consumers"]
+                if _proven(trial):
+                    # The permanent loss budget needs a complete linked
+                    # denominator. Only finish the unmodified baseline here.
+                    self.anchors.invalidate("shared-deviation")
+                    self.log("deferred-interface", file=file, issue=issue, inputVersion=self.version(),
+                             reason="requires-linked-baseline", frozen=sorted(_proven(trial)))
+                    run_metrics.milestone(self.work, "firstInterfaceDeviation", file=file,
+                                          reason=issue["reason"], stage="definitions", generatedConsumers=len(users))
+                    break
                 self.correct(file, users, dict(primary=dict(reason=issue["reason"],
                              message="Shared ABI or field-offset discrepancy"), conflict=issue, affected=users))
                 break

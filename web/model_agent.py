@@ -88,6 +88,13 @@ REASONING_EFFORT = "high"
 def instructions(request):
     if not request.get("graphVersion"):
         return INSTRUCTIONS
+    if request.get("editableRecord"):
+        return INSTRUCTIONS.split("When phase is interface", 1)[0] + """
+The action is repair-interface. Return only the complete corrected record declaration in source,
+ending with its semicolon. Use the declaration's local name. The enclosing namespace, other
+declarations, bodies, and includes remain locked. Preserve all existing inline implementations.
+Base changes on the target ABI, field witnesses and access widths. Access spans are lower bounds.
+"""
     return INSTRUCTIONS.replace("Do not emit function bodies.", """
 The interface may contain only documented project inline implementations requested in
 sharedInlineDefinitions. For sharedInlineDeclarations provide only declarations. A common

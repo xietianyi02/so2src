@@ -247,6 +247,7 @@ def snapshot(work, *, finish=False, details=False, running=True):
                   localOperators=dict(Counter(r.get("operator", "legacy") for r in activity
                                               if r.get("kind") == "localTrial")))
     result["milestones"] = {}
+    result["interfaceUnfrozenEvents"] = [r for r in activity if r.get("kind") == "interfaceUnfrozen"]
     for r in activity:
         if r.get("kind") == "milestone":
             result["milestones"].setdefault(r["name"], {k: v for k, v in r.items() if k not in ("kind", "name")})

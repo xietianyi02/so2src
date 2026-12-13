@@ -13,7 +13,7 @@ import project_layout
 import run_metrics
 from source_safety import safe_source
 from stage_runtime import read_json
-from synthesis import graph_objects, versions
+from synthesis import graph_objects, linked_checks, versions
 from synthesis.action_ledger import writes
 from verifier import consumers
 
@@ -162,7 +162,7 @@ class Trials:
         return scope
 
     def measure(self, source, options, target=None, *, baseline=None, phase="repair", collect=False,
-                action=None, inspect=None, force=()):
+                action=None, inspect=None, force=(), loss_scope=None):
         """Discard every temporary tree. Only an explicitly selected patch can become an attempt."""
         job = self.job
         job.requests.confirm()
@@ -189,10 +189,16 @@ class Trials:
             if place and not placement.place(job.original, folder, job.project, settings):
                 raise Rejected(dict(stage="object", reason="no-placeable-input"))
             if target or collect:
-                selected = job.frozen | ({target} if target else set())
+                selected = set(job.rows) if collect else job.frozen | {target}
                 objects = obj_verify.probe(job.original, folder / "candidate.o", job.units, selected)
                 broken = lost(objects, job.frozen)
                 evidence.update(objectLosses=broken)
+                if loss_scope is not None and not set(broken) <= loss_scope:
+                    raise Rejected(dict(stage="object", reason="outside-consumer-closure", brokenFrozen=broken))
+                if collect:
+                    evidence.update(objectDigests={t["source"]: versions.version(folder / t["object"])
+                                                   for t in job.project},
+                                    objectPasses=sorted(k for k, row in objects.items() if row["object_exact"]))
                 diagnostic = dict(stage="object", brokenFrozen=broken)
                 if target and not collect:
                     row = objects.get(target)
@@ -222,12 +228,25 @@ class Trials:
                 report = measured(job.original, folder, job.units)
                 rows = {v["key"]: v for v in report["units"][:len(job.units)]}
                 broken = lost(rows, job.frozen)
+                failures = linked_checks.failures(job.original, folder / "candidate.so", job.units, report)
+                if failures:
+                    raise Rejected(dict(stage="linked", reason="linked-proof-conflict", failures=failures,
+                                        brokenFrozen=sorted(set(failures) & job.frozen)))
+                evidence.update(linkedChecks=True)
                 evidence.update(linkedLosses=broken)
+                if loss_scope is not None and not set(broken) <= loss_scope:
+                    raise Rejected(dict(stage="linked", reason="outside-consumer-closure", brokenFrozen=broken))
                 if broken and not collect:
                     raise Rejected(dict(stage="linked", brokenFrozen=broken))
                 if inspect:
                     inspect(folder, report)
-                report["trial"] = dict(evidence, scope=scope, settings=settings,
+                if collect:
+                    current = {t["source"]: versions.version(folder / t["object"]) for t in job.project}
+                    if (current != evidence["objectDigests"] or project_layout.draft(folder) != source or
+                            versions.version(folder / "candidate.so") != report["candidateSha256"] or
+                            set(evidence["objectPasses"]) != {k for k, row in rows.items() if row.get("object_exact")}):
+                        raise Rejected(dict(stage="linked", reason="inconsistent-objects-or-inputs"))
+                report["trial"] = dict(evidence, scope=scope, settings=settings, safetyChecked=True,
                                        snapshotSha256=project_layout.fingerprint(source))
                 job.requests.confirm()
                 return report, None

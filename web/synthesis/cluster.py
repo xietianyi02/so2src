@@ -333,7 +333,7 @@ class Compiler:
                 and all(p in trial.files and sha256(trial.files[p]).hexdigest() == digest
                         for p, digest in proof["local"].items()))
 
-    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=()):
+    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None):
         tu = self.tus[file]
         self.inputs.check(trial.included)
         trial.render(self.plan, self.ordered)
@@ -352,8 +352,22 @@ class Compiler:
                                              allow_lifetime=action == "shared-inline",
                                              reserved=self.manifest.get(file, {}).get("sharedInlines", {}))
                 records = self.manifest.get(file, {}).get("types", [])
+                constraints = []
+                if conflict and conflict["reason"] == "shared-member-offset":
+                    from verifier import consumers
+                    facts = consumers.scan(directory, list(trial.files), dict(self.profile, selectedFlags=self.flags),
+                                           self.info["units"], [tu])
+                    names = {r["type"] for r in conflict["evidenceRefs"]}
+                    matches = [r for r in facts["records"].values() if r["qualified"] in names and
+                               any(f["name"] == conflict["member"] for f in r["fields"])]
+                    if len(matches) != 1:
+                        raise ValueError("ambiguous shared declaration for probe")
+                    record, = matches
+                    offset, width, _ = conflict["expected"]
+                    constraints.append(dict(qualified=record["qualified"], kind=record["kind"], record=record["id"],
+                        minimum=offset + width, offsets={conflict["member"]: offset}, widths={conflict["member"]: width}))
                 result = abi_probe.measure(self.runner, self.work, trial.files, tu, plan, self.profile,
-                                           self.flags, self.graph, records, functions=active)
+                                           self.flags, self.graph, records, functions=active, constraints=constraints)
                 run_metrics.schedule(self.work, "skeleton-probe", file=file, action=action, ok=result["ok"],
                                      version=result["version"], checks=len(result["checks"]),
                                      probeObjectSha256=result.get("probeObjectSha256"), placeholders=[],

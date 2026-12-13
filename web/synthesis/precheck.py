@@ -49,6 +49,17 @@ def _diagnose(job, root, issues):
                                        profile=profile, plan=plan, facts=facts)
     for failure in assessment.unproven:
         paths = consumers.users(facts, failure["record"], calls="inline")
+        if failure["classification"] == "RECORD_LAYOUT_CONFLICT":
+            # Pointer arithmetic need not leave a MemberExpr. Join its
+            # original accesses to the canonical argument group, never to a
+            # type name alone. This is scheduling evidence only.
+            for view in layout["views"]:
+                if view["scope"] not in failure["views"]:
+                    continue
+                for src in view["sources"]:
+                    if src["fields"]:
+                        paths.setdefault(src["key"], [dict(kind="original-access", argument=src["argument"],
+                            scope=view["scope"], evidence=src["fields"])])
         issues.append(dict(stage="layout", reason=failure["classification"], consumers=sorted(paths),
                            uses=paths, **failure))
         selected.difference_update(paths)

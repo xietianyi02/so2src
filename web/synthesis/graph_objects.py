@@ -35,7 +35,7 @@ def _gap(old, new, fn, index):
         if left and right and left[0][2:] != right[0][2:]:
             continue
         record = params[pos].get("record") if pos < len(params) else None
-        owner = (fn["tu"], record, ref["owner"], ref["declaration"])
+        owner = ref.get("sharedIdentity") or (fn["tu"], record, ref["owner"], ref["declaration"])
         before = left[0][1:] if left else None
         after = right[0][1:] if right else None
         kind = "shared-member-offset" if before and after else "shared-parameter-abi"
