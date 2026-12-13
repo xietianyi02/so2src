@@ -2,46 +2,23 @@
 from collections import defaultdict
 from functools import lru_cache
 from tempfile import TemporaryDirectory
-from hashlib import sha256
 import os
 from pathlib import Path, PurePosixPath
+import re
+import shutil
 import subprocess
 
+import blink_toolchain
 from forensics import dwarf
 import toolchains
 
 
-@lru_cache(maxsize=32)
-def _search(command, language):
-    # Query only a catalogued compiler. Never open an absolute producer path.
-    env = _environment()
-    try:
-        run = subprocess.run([*command, "-x", language, "-E", "-v", "-"], input="", env=env,
-                             text=True, errors="replace", capture_output=True, timeout=15, check=True)
-    except (subprocess.SubprocessError, OSError):
-        return ()
-    listing = run.stderr.partition("#include <...> search starts here:")[2].partition("End of search list.")[0]
-    return tuple(str(p.resolve()) for line in listing.splitlines()
-                 if (p := Path(line.strip())).is_absolute() and p.is_dir() and p != Path(p.anchor))
-
-
-def with_roots(profile, plan):
-    kind = profile["kind"]
-    if kind == "host":
-        command = [toolchains.host_clang(), "--target=x86_64-unknown-linux-gnu", "-nostdlibinc"]
-    elif kind in ("native", "sysroot"):
-        command = [profile["cc"]]
-        if kind == "sysroot":
-            command.append("--sysroot=" + profile["sysroot"])
-    else:
-        # Blink has explicit search roots. OCI headers exist only inside its
-        # image and require a successful target compilation for attribution.
-        return profile
-    command.extend(f for f in profile.get("cflags", ()) if f in ("-nostdinc", "-nostdinc++", "-nostdlibinc")
-                   or f.startswith("-stdlib="))
-    roots = list(dict.fromkeys(p for lang in sorted({u["language"] for u in plan}, reverse=True)
-                               for p in _search(tuple(command), lang)))
-    return dict(profile, targetIncludeRoots=roots)
+def flags(profile):
+    """Keep the preprocessor, dialect and ABI switches on all three probes."""
+    return tuple(f for f in profile.get("selectedFlags", profile.get("cflags", ()))
+                 if f.startswith(("-std=", "-stdlib=", "-D", "-U", "-O", "-march=", "-msse", "-mavx"))
+                 or f in ("-nostdinc", "-nostdinc++", "-nostdlibinc", "-fno-exceptions", "-fno-rtti",
+                          "-fshort-enums", "-fshort-wchar", "-fPIC", "-fpic", "-pthread", "-ffreestanding"))
 
 
 def _environment():
@@ -57,31 +34,60 @@ def _valid_header(name):
             and str(path) == name and all(c in "_./+-" or c.isalnum() for c in name))
 
 
-@lru_cache(maxsize=16)
-def _parents(roots, standard, public):
-    """Reverse index of the target header tree from preprocessing directives.
+def _driver(profile, language):
+    """Return a reusable command prefix, including the actual guest driver."""
+    kind = profile.get("kind", "host")
+    options = flags(profile)
+    if kind == "blink":
+        shell = blink_toolchain.shell(profile)
+        return ("/bin/sh", "-ec", shell + 'guest_cc "$@"', "probe", language, profile["cc"],
+                *blink_toolchain.compile_flags(options, language), "-x", language)
+    if kind in ("native", "sysroot", "oci"):
+        cmd = [profile["cc"]]
+        if kind == "sysroot":
+            cmd.append("--sysroot=" + profile["sysroot"])
+    elif kind == "host":
+        cmd = [toolchains.host_clang(), "--target=x86_64-unknown-linux-gnu", "-nostdlibinc"]
+        for path in profile.get("targetIncludeRoots", ()):
+            cmd.extend(["-isystem", str(Path(path).resolve())])
+    else:
+        raise ValueError("target header driver unavailable")
+    return (*cmd, *options, "-x", language)
 
-    -dI preserves direct inclusions even if the destination's guard has
-    already fired. Only use this graph to propose public names. The target
-    compiler separately checks accessibility and sizes in the selected set.
-    """
-    args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", "c++",
-            "-E", "-dI", "-nostdinc", "-Wno-everything", standard]
-    for root in roots:
-        args.extend(["-isystem", str(root)])
-    src = "".join(f"#include <{name}>\n" for name in public)
+
+def _guest_environment(profile):
+    if profile.get("kind") == "blink":
+        return (("SO2SRC_BLINK_ROOT", profile["root"]), ("SO2SRC_SYSROOT", profile["sysroot"]))
+    return ()
+
+
+def _run(command, env, source):
     with TemporaryDirectory() as tmp:
         try:
-            proc = subprocess.run([*args, "-"], cwd=tmp, env=_environment(), input=src,
-                                  text=True, errors="replace", capture_output=True, timeout=30)
-        except (OSError, subprocess.SubprocessError):
-            return {}
+            return subprocess.run(command, cwd=tmp, env=dict(_environment(), **dict(env)), input=source,
+                                  text=True, errors="replace", capture_output=True, timeout=90)
+        except (subprocess.SubprocessError, OSError):
+            return None
+
+
+@lru_cache(maxsize=32)
+def _search(command, env):
+    run = _run([*command, "-E", "-v", "-"], env, "")
+    if not run or run.returncode:
+        return ()
+    listing = run.stderr.partition("#include <...> search starts here:")[2].partition("End of search list.")[0]
+    return tuple(str(p.resolve()) for line in listing.splitlines()
+                 if (p := Path(line.strip())).is_absolute() and p.is_dir() and p != Path(p.anchor))
+
+
+def _edges(roots, lines):
+    """-dI preserves direct edges even where an include guard has fired."""
     parents = defaultdict(set)
     by_depth = sorted(roots, key=lambda p: len(p.parts), reverse=True)
     current = None
-    for line in proc.stdout.splitlines():
+    for line in lines:
         if line.startswith("# "):
-            path = line.partition('"')[2].partition('"')[0]
+            path = os.path.normpath(line.partition('"')[2].partition('"')[0])
             current = next((path[len(str(r)) + 1:] for r in by_depth if path.startswith(str(r) + "/")), None)
         elif current and line.startswith("#include "):
             item = line.removeprefix("#include ").strip()
@@ -89,7 +95,7 @@ def _parents(roots, standard, public):
                 child = item[1:].partition(">")[0]
             elif item.startswith('"'):
                 name = item[1:].partition('"')[0]
-                child = str(PurePosixPath(current).parent / name)
+                child = os.path.normpath(str(PurePosixPath(current).parent / name))
             else:
                 continue
             if _valid_header(child):
@@ -98,12 +104,96 @@ def _parents(roots, standard, public):
 
 
 @lru_cache(maxsize=16)
-def _installed(roots):
+def _parents(roots, command, env, public):
+    src = "".join(f"#include <{name}>\n" for name in public)
+    proc = _run([*command, "-E", "-dI", "-"], env, src)
+    # An installed but unavailable header may diagnose in a given dialect.
+    # Even complete output is just a hint. Verify every candidate separately.
+    return _edges(roots, proc.stdout.splitlines()) if proc else {}
+
+
+def container(profile):
+    ident = profile.get("imageId", "")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", ident):
+        raise ValueError("unlocked target header image")
+    args = [shutil.which("docker") or "docker", "run", "--rm", "-i", "--network=none", "--pull=never",
+            "--read-only", "--tmpfs", "/tmp", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+            "-e", "LC_ALL=C", "-w", "/tmp"]
+    if profile.get("platform"):
+        args += ["--platform", profile["platform"]]
+    return (*args, ident)
+
+
+# One container for search order, file witnesses and direct edges. No host
+# mounts or producer-provided paths. The shell receives the driver as argv.
+_OCI_INDEX = r"""
+unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH
+"$@" -E -v - </dev/null >/dev/null 2>search
+sed -n '/^#include <\.\.\.> search starts here:/,/^End of search list\./p' search |
+    sed -n 's/^ *\(\/.*\)$/\1/p' |
+    while IFS= read -r dir; do
+        [ -d "$dir" ] && [ "$dir" != / ] || continue
+        printf 'R %s\n' "$dir"
+        find "$dir" -type f -size -16777217c -exec sha256sum {} +
+        for file in "$dir"/*; do
+            [ -f "$file" ] && [ ! -L "$file" ] || continue
+            printf '%s\n' "${file##*/}" >>names
+        done
+    done
+test -s names || exit 0
+case "$0" in
+    c++) pattern='^[a-zA-Z][a-zA-Z_0-9]*$' ;;
+    *) pattern='^[a-zA-Z][a-zA-Z_0-9]*\.h$' ;;
+esac
+grep -E "$pattern" names | sort -u | head -512 | sed 's/.*/#include <&>/' >all
+echo EDGES
+"$@" -E -dI - <all 2>/dev/null | grep '^#' || :
+"""
+
+
+@lru_cache(maxsize=16)
+def _oci_index(runtime, command, language):
+    proc = _run([*runtime, "sh", "-ec", _OCI_INDEX, language, *command], (), "")
+    if not proc or proc.returncode:
+        return (), {}, {}
+    listing = iter(proc.stdout.splitlines())
+    roots, digests = [], {}
+    for line in listing:
+        if line == "EDGES":
+            break
+        if line.startswith("R /"):
+            roots.append(PurePosixPath(os.path.normpath(line[2:])))
+        elif re.fullmatch(r"[0-9a-f]{64}  /.+", line):
+            digests[os.path.normpath(line[66:])] = line[:64]
+    return tuple(roots), digests, _edges(roots, listing)
+
+
+def image_index(profile, lang):
+    return _oci_index(container(profile), _driver(profile, lang), lang)
+
+
+def with_roots(profile, plan):
+    languages = sorted({u["language"] for u in plan} or {profile.get("language", "c")}, reverse=True)
+    if profile["kind"] == "oci":
+        found = (str(r) for lang in languages for r in image_index(profile, lang)[0])
+    else:
+        found = (p for lang in languages for p in _search(_driver(profile, lang), _guest_environment(profile)))
+    return dict(profile, targetIncludeRoots=list(dict.fromkeys(found)), targetHeaderLanguages=languages)
+
+
+def _public(name, lang):
+    value = name.removesuffix(".h") if lang == "c" else name
+    return (not name.startswith("_") and value.isascii() and value.isidentifier()
+            and (lang != "c" or name.endswith(".h")))
+
+
+@lru_cache(maxsize=16)
+def _installed(roots, lang):
     names = set()
     for root in roots:
         try:
-            names.update(f.name for f in root.iterdir() if not f.name.startswith("_") and f.name.isidentifier()
-                         and f.name.isascii() and f.is_file() and f.resolve().is_relative_to(root))
+            names.update(f.name for f in root.iterdir() if _public(f.name, lang)
+                         and f.is_file() and f.resolve().is_relative_to(root))
         except (OSError, RuntimeError):
             continue
     return frozenset(names)
@@ -112,11 +202,15 @@ def _installed(roots):
 def _public_path(path, profile, roots):
     if len(path.parts) == 1 and not path.name.startswith("_"):
         return path.name
-    names = _installed(roots)
-    if not names or len(names) > 512:
-        return None
-    standard = next((f for f in profile.get("cflags", ()) if f.startswith("-std=")), "-std=c++14")
-    parents = _parents(roots, standard, tuple(sorted(names)))
+    lang = profile.get("language", "c++")
+    if profile.get("kind") == "oci":
+        paths, files, parents = image_index(profile, lang)
+        names = {p.name for f in files if (p := PurePosixPath(f)).parent in paths and _public(p.name, lang)}
+    else:
+        names = _installed(roots, lang)
+        if not names or len(names) > 512:
+            return None
+        parents = _parents(roots, _driver(profile, lang), _guest_environment(profile), tuple(sorted(names)))
     frontier, seen = {str(path)}, set()
     # A multiarch subdirectory may itself be an include root. Retain the
     # include spelling only when both paths resolve to the very same file.
@@ -129,7 +223,8 @@ def _public_path(path, profile, roots):
         if candidates:
             # Multiple public headers can include a common implementation
             # header. Prefer a matching path component at equal distance.
-            return min(candidates, key=lambda n: (n not in path.stem.split("_"), n))
+            tokens = path.stem.replace("-", "_").split("_")
+            return min(candidates, key=lambda n: (PurePosixPath(n).stem not in tokens, n))
         seen.update(frontier)
         frontier = {p for child in frontier for p in parents.get(child, ())} - seen
 
@@ -142,22 +237,17 @@ def public_header(declaration, profile):
         return None
     path = PurePosixPath(witness["path"])
     roots = tuple(dict.fromkeys(r for _, r in dwarf.header_roots(profile)))
-    if declaration["origin"] == "standard-library":
+    if declaration["origin"] == "standard-library" or path.parts[0] == "bits":
         name = _public_path(path, profile, roots)
-    elif path.parts[0] in ("bits", "ext", "backward") or path.parts[0].startswith("_"):
+    elif path.parts[0] in ("ext", "backward") or path.parts[0].startswith("_"):
         return None
     else:
         name = str(path)
     if not name or not _valid_header(name):
         return None
     for root in roots:
-        try:
-            header = (root / name).resolve()
-            if header.is_relative_to(root) and header.is_file() and header.stat().st_size <= 16 << 20:
-                return dict(include=name, sha256=sha256(header.read_bytes()).hexdigest(),
-                            declarationHeader=witness, file=declaration["file"])
-        except (OSError, RuntimeError):
-            continue
+        if digest := dwarf.header_digest(profile, root, name):
+            return dict(include=name, sha256=digest, declarationHeader=witness, file=declaration["file"])
     return None
 
 

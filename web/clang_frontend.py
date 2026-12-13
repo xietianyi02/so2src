@@ -102,8 +102,9 @@ def arguments(folder, tu, profile):
         args += ["-std=c++14"]
     for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
         args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
-    for root in profile.get("targetIncludeRoots", ()):
-        args += ["-isystem", str(root)]
+    if profile.get("kind") != "oci":
+        for root in profile.get("targetIncludeRoots", ()):
+            args += ["-isystem", str(root)]
     if profile.get("kind") == "sysroot":
         args += ["--sysroot=" + profile["sysroot"]]
     flags = list(profile.get("selectedFlags", profile.get("cflags", ())))

@@ -2,35 +2,24 @@
 
 from hashlib import sha256
 from pathlib import Path
-import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
-import blink_toolchain
-import clang_frontend
 from forensics import target_headers
 
 
-def _command(profile, folder):
-    language = profile["language"]
-    kind = profile.get("kind", "host")
-    flags = [f for f in profile.get("cflags", ()) if f.startswith(("-std=", "-D", "-U"))
-             or f in ("-fno-rtti", "-fno-exceptions", "-fshort-enums", "-fshort-wchar")]
-    filename = "names.cpp" if language == "c++" else "names.c"
-    action = ["-fsyntax-only", "-w", "-x", language, filename]
-    if kind == "blink":
-        args = ["guest_cc", language, profile["cc"], *blink_toolchain.compile_flags(flags, language),
-                "-ferror-limit", "0", *action]
-        return filename, ["/bin/sh", "-ec", blink_toolchain.shell(profile) + shlex.join(args)]
-    if kind in ("native", "sysroot"):
-        args = [profile["cc"], *flags, "-fdiagnostics-color=never"]
-        if kind == "sysroot":
-            args.append("--sysroot=" + profile["sysroot"])
-        return filename, [*args, *action]
-    if kind == "host":
-        args = clang_frontend.arguments(folder, dict(language=language), profile)
-        return filename, [*args, "-ferror-limit=0", "-fno-color-diagnostics", *action]
-    raise ValueError("target syntax probe unavailable")
+def _command(profile):
+    lang = profile["language"]
+    name = "names.cpp" if lang == "c++" else "names.c"
+    cmd = target_headers._driver(profile, lang)
+    if profile.get("kind") == "oci":
+        # Supply only the generated probe, never mount a project or a host path.
+        cmd = [*target_headers.container(profile), "sh", "-ec", 'cat >"$1"; shift; exec "$@"', "check", name, *cmd]
+    if profile.get("kind") == "blink":
+        cmd = [*cmd, "-ferror-limit", "0"]
+    else:
+        cmd = [*cmd, "-fdiagnostics-color=never"]
+    return name, [*cmd, "-fsyntax-only", "-w", name]
 
 
 def _statement(i, spec, cpp):
@@ -41,7 +30,9 @@ def _statement(i, spec, cpp):
     checks = [f"typedef {name} {alias};"]
     keyword = "static_assert" if cpp else "_Static_assert"
     for op, expected in (("sizeof", size), ("__alignof__", align)):
-        if type(expected) is int and expected > 0:
+        if not expected:
+            checks.append(f'{keyword}({op}({alias}) >= 0, "target-{op}");')
+        elif type(expected) is int and expected > 0:
             checks.append(f'{keyword}({op}({alias}) == {expected}, "target-{op}");')
     return " ".join(checks)
 
@@ -68,7 +59,7 @@ def check(profile, includes, types, forwards=()):
             if not keys:
                 break
             try:
-                name, args = _command(profile, folder)
+                name, args = _command(profile)
                 lines = [_statement(i, spec, profile["language"] == "c++") for i, spec in enumerate(keys)]
                 data = ("\n".join(prefix + lines) + "\n").encode("ascii")
                 (folder / name).write_bytes(data)
@@ -76,6 +67,7 @@ def check(profile, includes, types, forwards=()):
                 if profile.get("kind") == "blink":
                     env.update(SO2SRC_SYSROOT=profile["sysroot"], SO2SRC_BLINK_ROOT=profile["root"])
                 result = subprocess.run(args, cwd=tmp, env=env, text=True, capture_output=True,
+                                        input=data.decode() if profile.get("kind") == "oci" else None,
                                         errors="replace", timeout=90)
             except (subprocess.SubprocessError, OSError, KeyError, ValueError) as exc:
                 records.append(dict(ok=False, types=len(keys), error=type(exc).__name__))

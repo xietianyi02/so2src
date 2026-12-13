@@ -131,8 +131,8 @@ def _opaque_input(arg, stable, raw, prefix):
             and all(_safe_argument(a, raw, prefix) for a in arguments))
 
 
-def _site(call, decl, raw, prefix, stable=None):
-    ref = direct_callee(call)
+def _site(call, decl, raw, prefix, stable=None, *, ref=None):
+    ref = ref or direct_callee(call)
     target, *args = children(call)
     if (not ref or ref.get("nonOdrUseReason") or ref["referencedDecl"]["id"] != decl["id"] or not canonical(decl)
             or canonical(ref) != canonical(decl) or canonical(ref["referencedDecl"]) != canonical(decl)
@@ -256,3 +256,85 @@ def wrapper(binding, language):
     edits = [(binding.end, binding.end, ("\n" + c + proto + ";").encode())]
     edits.extend((start, end, (qualifier + name).encode()) for start, end in binding.calls)
     return edits, [target, helper]
+
+
+def _decl_files(roots):
+    """Expand Clang JSON's elided filenames in *serialization* order.
+
+    includedFrom is the includer, never the location of the spelling. Do
+    not infer ownership from an offset that happens to fit several files.
+    """
+    current = None
+    stack = list(reversed(roots))
+    while stack:
+        node = stack.pop()
+        locations = [node.get("loc", {}), *node.get("range", {}).values()]
+        files = set()
+        for loc in locations:
+            for site in [loc.get("spellingLoc", loc), loc.get("expansionLoc", {})]:
+                current = site.get("file", current)
+                if "offset" in site:
+                    files.add(current)
+        if (node.get("kind") in _CALLABLE and len(files) == 1 and current
+                and all("offset" in loc for loc in locations)):
+            yield node, current
+        stack.extend(reversed(children(node)))
+
+
+def project_prototypes(source, tu, symbols, owned, folder, profile):
+    """Only a declaration attribute can be edited. Never forward a method."""
+    if not symbols or not folder:
+        return {}
+    import project_layout
+
+    try:
+        paths = {path for path in owned if path in source and
+                 project_layout._checked_file(folder, path).read_bytes() == source[path]}
+        main = tu["source"]
+        if project_layout._checked_file(folder, main).read_bytes() != source[main]:
+            return {}
+    except (ValueError, OSError):
+        return {}
+    roots, _ = snapshot(source[main].decode(), tu, folder, profile or {})
+    locations = {node["id"]: path for node, path in _decl_files(roots)
+                 if (path in paths or path == main and node["kind"] == "CXXMethodDecl")
+                 and node.get("mangledName") in symbols}
+    if not locations:
+        return {}
+    declarations_by_name, refs, calls = defaultdict(dict), defaultdict(set), defaultdict(list)
+    for node in nodes(roots):
+        if node.get("kind") in _CALLABLE and node.get("mangledName") in symbols:
+            declarations_by_name[node["mangledName"]][node["id"]] = node
+        if node.get("kind") == "DeclRefExpr":
+            refs[node.get("referencedDecl", {}).get("id")].add(node["id"])
+        if node.get("kind") == "CallExpr" and children(node):
+            ref = unwrap(children(node)[0])
+            if ref.get("kind") == "DeclRefExpr":
+                calls[ref.get("referencedDecl", {}).get("id")].append((node, ref))
+
+    result = {}
+    for symbol, decls in declarations_by_name.items():
+        if len(decls) != 1:
+            continue
+        (did, decl), = decls.items()
+        file = locations.get(did)
+        method = decl["kind"] == "CXXMethodDecl"
+        if (not file or (file != main) != ("includedFrom" in decl["loc"])
+                or not decl.get("isUsed") or decl.get("previousDecl") or not calls[did]
+                or decl["kind"] not in ("FunctionDecl", "CXXMethodDecl")
+                or (decl.get("storageClass") == "static") != method
+                or decl.get("variadic") or decl.get("inline") or not decl.get("name", "").isidentifier()
+                or decl.get("explicitlyDefaulted") or decl.get("explicitlyDeleted")
+                or any(c.get("kind") != "ParmVarDecl" for c in children(decl))
+                or any("offset" not in pos for n in nodes([decl]) for pos in n.get("range", {}).values())
+                or refs[did] != {ref["id"] for _, ref in calls[did]}
+                or any(not _site(call, decl, source[main], 0, ref=ref) for call, ref in calls[did])):
+            continue
+        loc, raw = decl["loc"], source[file]
+        start, end = decl["range"]["begin"], decl["range"]["end"]
+        pos = loc["offset"]
+        if (0 <= start["offset"] <= pos <= end["offset"] < len(raw)
+                and raw[pos:pos + loc["tokLen"]] == decl["name"].encode()
+                and terminated(end["offset"] + end["tokLen"], raw)):
+            result[symbol] = file, pos
+    return result

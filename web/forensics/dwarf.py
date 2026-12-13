@@ -140,6 +140,12 @@ def role(declaration):
 
 def header_roots(profile):
     """Only catalogued target search roots can supply a file witness."""
+    if profile.get("kind") == "oci":
+        for root in profile.get("targetIncludeRoots", ()):
+            path = PurePosixPath(root)
+            if path.is_absolute() and path != PurePosixPath("/") and ".." not in path.parts:
+                yield "includes", path
+        return
     for kind in ("cxxIncludes", "includes"):
         for origin, rel in profile.get(kind, ()):
             key = "root" if origin == "toolchain" else "sysroot"
@@ -154,8 +160,26 @@ def header_roots(profile):
         yield "includes", (Path(profile["sysroot"]) / "usr/include").resolve()
 
 
+def header_digest(profile, root, rel):
+    """Resolve a target-relative witness without ever opening an image path on the host."""
+    if profile.get("kind") == "oci":
+        from forensics.target_headers import image_index
+        for lang in profile.get("targetHeaderLanguages", [profile.get("language", "c")]):
+            roots, files, _ = image_index(profile, lang)
+            if root in roots and (digest := files.get(str(root / rel))):
+                return digest
+        return None
+    try:
+        candidate = (root / rel).resolve()
+        if candidate.is_relative_to(root) and candidate.is_file() and candidate.stat().st_size <= 16 << 20:
+            return sha256(candidate.read_bytes()).hexdigest()
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
 class SourceFiles:
     def __init__(self, dwarf, profile=None):
+        self.profile = profile or {}
         self.dwarf = dwarf
         self.roots = tuple(dict.fromkeys(header_roots(profile or {})))
         self.tables = {}
@@ -209,13 +233,8 @@ class SourceFiles:
                 rel = PurePosixPath(*parts[i+len(anchor):])
                 if not rel.parts or rel.is_absolute() or ".." in rel.parts:
                     continue
-                try:
-                    candidate = (root / rel).resolve()
-                    if (candidate.is_relative_to(root) and candidate.is_file()
-                            and candidate.stat().st_size <= 16 << 20):
-                        return dict(path=str(rel), root=kind, sha256=sha256(candidate.read_bytes()).hexdigest())
-                except (OSError, RuntimeError):
-                    continue
+                if digest := header_digest(self.profile, root, rel):
+                    return dict(path=str(rel), root=kind, sha256=digest)
         return None
 
     def _standard_header(self, path):
@@ -235,13 +254,9 @@ class SourceFiles:
                 rel = PurePosixPath(*parts[i+3:])
                 if not rel.parts or ".." in rel.parts or rel.is_absolute():
                     continue
-                try:
-                    file = (root / rel).resolve()
-                    if file.is_relative_to(root) and file.is_file() and file.stat().st_size <= 16 << 20:
-                        candidates.append(dict(path=str(rel), root=kind, sha256=sha256(file.read_bytes()).hexdigest(),
-                                               match="target-relative", producerDirectory=parts[i+2]))
-                except (OSError, RuntimeError, ValueError):
-                    continue
+                if digest := header_digest(self.profile, root, rel):
+                    candidates.append(dict(path=str(rel), root=kind, sha256=digest,
+                                           match="target-relative", producerDirectory=parts[i+2]))
         if candidates and len({(c["path"], c["sha256"]) for c in candidates}) == 1:
             return candidates[0]
 

@@ -288,30 +288,36 @@ def bindings_for_sources(parts, project, original, candidate, *, folder=None, pr
     return next(_flag_trials(modes), {}), list(parts)
 
 
-def _annotated_bindings(parts, project, original, modes, folder, profile):
-    """A separate mixed-binding trial. Edit only owned and checked prototypes."""
-    flags, updates = {}, {}
-    for tu, body, refs, changed in modes:
+def _annotated_bindings(parts, project, original, modes, folder, profile, source=None):
+    """Coalesce attributes by spelling location, including shared headers."""
+    flags, updates = {}, defaultdict(set)
+    owned = {path for tu in project for path in (tu.get("header"), *tu.get("editableHeaders", ())) if path}
+    for tu, body, refs, _ in modes:
         got = {n for n in refs if original[n] == {"got"}}
-        if not got or got == refs or not changed.keys() & got:
+        if not got or not any(original[n] == {"plt"} for n in refs):
             continue
         resolved = import_ast.resolve(body, tu, got, folder=folder, profile=profile)
-        if not resolved:
-            continue
-        data = body.encode()
-        for pos in sorted({v.identifier for v in resolved.values()}, reverse=True):
-            data = data[:pos] + b"__attribute__((noplt)) " + data[pos:]
-        flags[tu["object"]] = ["-fplt"]
-        updates[tu["object"]] = data.decode()
+        edits = {(tu["source"], v.identifier) for v in resolved.values()}
+        if source is not None:
+            declarations = import_ast.project_prototypes(source, tu, got, owned, folder, profile)
+            edits.update(declarations.values())
+        if edits:
+            flags[tu["object"]] = ["-fplt"]
+            for file, pos in edits:
+                updates[file].add(pos)
     if flags:
-        return flags, [updates.get(tu["object"], part) for part, tu in zip(parts, project, strict=True)]
+        trial = dict(source) if source is not None else {tu["source"]: b.encode()
+                                                        for tu, b in zip(project, parts, strict=True)}
+        for file, positions in updates.items():
+            trial[file] = apply(trial[file], [(pos, pos, b"__attribute__((noplt)) ") for pos in positions])
+        return flags, trial if source is not None else project_layout.texts(trial, project)
 
 
-def binding_trials(parts, project, original, candidate, *, folder=None, profile=None):
+def binding_trials(parts, project, original, candidate, *, folder=None, profile=None, source=None):
     modes = list(_binding_modes(parts, project, original, candidate, folder, profile))
     for flags in _flag_trials(modes):
-        yield flags, list(parts)
-    annotated = _annotated_bindings(parts, project, original, modes, folder, profile)
+        yield flags, dict(source) if source is not None else list(parts)
+    annotated = _annotated_bindings(parts, project, original, modes, folder, profile, source)
     if annotated:
         yield annotated
 
@@ -833,15 +839,15 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
             edited, settings = weak
             yield "按弱导入保留 GOT 判空和 PLT 调用", updated(edited), settings
     for flags, edited in binding_trials(parts, project, old["bindings"], new["bindings"],
-                                       folder=candidate.parent, profile=profile):
+                                       folder=candidate.parent, profile=profile, source=raw):
         layout = config.get("layout", {})
         merged = dict(layout.get("unitFlags", {}))
         for obj, options in flags.items():
             keep = [f for f in merged.get(obj, ()) if f not in ("-fplt", "-fno-plt")]
             merged[obj] = keep + options
         option = " ".join(f"{obj} {flags[obj][0]}" for obj in sorted(flags))
-        label = "按逐符号导入绑定试编 " if edited != parts else "按 TU 导入引用试编 "
-        yield label + option, updated(edited), dict(config, layout=dict(layout, unitFlags=merged))
+        label = "按逐符号导入绑定试编 " if edited != raw else "按 TU 导入引用试编 "
+        yield label + option, edited, dict(config, layout=dict(layout, unitFlags=merged))
     if not before_body_repair:
         sections = link_gc.sections_trial(original, candidate, profile, config, old, new)
         if sections:
