@@ -8,7 +8,7 @@ import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json
-from synthesis import cluster, declarations, graph_objects
+from synthesis import cluster, declaration_state, declarations, graph_objects
 from synthesis.graph_requests import Requests
 
 
@@ -54,6 +54,8 @@ class Generation:
         self.drafts = (cluster.evidence_interfaces(work, self.compiler.plan, self.groups, self.graph)
                        if self.offline else {})
         self.graph["pendingFunctions"] = {}
+        self.graph["declarationStates"] = declaration_state.inventory(self.graph, self.compiler.names)
+        self.signatures = set()
         self.activated = {}
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
 
@@ -81,12 +83,14 @@ class Generation:
         reason = "missing-offline-declaration"
         pending = self.graph["pendingFunctions"]
         nodes = {}
-        for key, origin in graph_objects.dependents(self.graph, causes, declarations=True).items():
+        for key, origin in graph_objects.dependents(self.graph, causes, declarations=True, signatures=self.signatures).items():
             identifier = graph.function(key)
             if identifier in pending:
                 continue
             node = self.nodes[identifier]
-            nodes[identifier] = dict(status="PENDING", file=node["tu"], key=key, reason=reason,
+            body_only = causes.get(key) == "offline-body-unavailable" and (key, node["tu"]) in self.signatures
+            nodes[identifier] = dict(status="PENDING", file=node["tu"], key=key,
+                                     reason="offline-body-unavailable" if body_only else reason,
                                      detail=causes[key] if key in causes else "pending-provider",
                                      signatureRef=node.get("signatureRef"), **origin)
         if not nodes:
@@ -95,14 +99,20 @@ class Generation:
         keys = {n["key"] for n in nodes.values()}
         self.compiler.pending.update(keys)
         self.repair_queue.difference_update(keys)
-        self.log("pending", reason=reason, nodes=nodes)
-        self.obstacle(keys, reason, diagnostic=diagnostic)
+        for cause in sorted({n["reason"] for n in nodes.values()}):
+            affected = {i: n for i, n in nodes.items() if n["reason"] == cause}
+            self.log("pending", reason=cause, nodes=affected)
+            self.obstacle([n["key"] for n in affected.values()], cause, diagnostic=diagnostic)
 
     def commit(self, trial, file, keys, action):
         previous, current = self.current, self.version()
         if previous.objects.get(file) is not None:
             self.anchors.invalidate(action)
         self.current = trial
+        if file in trial.declaration_probes:
+            functions, probe = trial.declaration_probes[file]
+            declaration_state.reconcile(self.graph, file, self.compiler.manifest.get(file, {}), functions,
+                                        trial.indices[file], probe)
         version = self.version()
         self.sequence += 1
         objects = trial.object_digests()
@@ -147,22 +157,30 @@ class Generation:
     def complete_file(self, snapshot, file):
         return not self.absent(snapshot).intersection(self.compiler.ordered[file])
 
-    def measure_headers(self, file):
-        """Keep target layout evidence even when no offline body has a usable signature."""
+    def measure_headers(self, file, required):
+        """Compile the frozen header, preserving a separate declaration proof for each TU."""
         manifest = self.compiler.manifest.get(file, {})
-        if not manifest.get("types") and not manifest.get("headers"):
+        tu = self.compiler.tus[file]
+        ordinary = declaration_state.prototypes(self.graph, required, manifest, tu["language"]) if self.offline else {}
+        if not ordinary and not manifest.get("types") and not manifest.get("headers"):
             return
-        # A disposable header build cannot make a TU ready, supply a sibling
-        # object, or prove that this library's signature set is complete.
-        trial = self.current.edit(file, interface="")
-        try:
-            with self.action("headers-only", file, (), manifest.get("headers", [])):
-                self.compiler.build(trial, file, skeleton=True, action="headers-only",
-                                    withheld=self.compiler.ordered[file])
-        except ValueError as exc:
-            self.log("header-measurement", file=file, ok=False, diagnostic=_diagnostic(exc, ()))
-        else:
-            self.log("header-measurement", file=file, ok=True, types=len(manifest.get("types", ())))
+        # Declarations can fail without invalidating unrelated declarations from the header.
+        for proposals in ([ordinary, {}] if ordinary else [{}]):
+            trial = self.current.edit(file, interface="\n".join(proposals.values()))
+            keys = sorted(k for k in required if k in proposals or self.nodes[graph.function(k)].get("memberOf"))
+            try:
+                with self.action("headers-only", file, (), manifest.get("headers", [])):
+                    probe = self.compiler.build(trial, file, skeleton=True, action="headers-only",
+                                                withheld=self.compiler.ordered[file], declaration_keys=keys)
+            except ValueError as exc:
+                self.log("header-measurement", file=file, ok=False, diagnostic=_diagnostic(exc, ()))
+                continue
+            declaration_state.reconcile(self.graph, file, manifest, keys, trial.indices[file], probe)
+            if proposals:
+                self.drafts[file].preamble.extend(proposals.values())
+            self.log("header-measurement", file=file, ok=True, types=len(manifest.get("types", ())),
+                     declarationVersion=probe["version"])
+            return
 
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
@@ -184,7 +202,9 @@ class Generation:
                     else:
                         previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
                     trial = self.current.edit(file, interface=previous)
-                    self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held)
+                    checked = sorted(k for k, owner in self.signatures if owner == file)
+                    self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held,
+                                        declaration_keys=checked)
                     self.commit(trial, file, (), action)
                     self.ready.add(file)
                     self.activated[file] = set(active)
@@ -305,12 +325,22 @@ class Generation:
             missing = {k: self.drafts[file].failures.get(k, "no-offline-evidence")
                        for file, keys in self.compiler.ordered.items()
                        for k in keys if k not in self.drafts[file].bodies}
-            if missing:
-                self.defer(missing)
+            targets = declaration_state.targets(self.graph, missing)
+        else:
+            targets = {f: {k for k in keys if self.nodes[graph.function(k)].get("memberOf")}
+                       for f, keys in self.compiler.ordered.items()}
+        for file, required in sorted(targets.items()):
+            if required:
+                self.measure_headers(file, required)
+        self.signatures = declaration_state.confirmed(self.graph)
+        if self.offline and missing:
+            for key in missing:
+                if (key, self.graph["declarationStates"][key]["file"]) in self.signatures:
+                    missing[key] = "offline-body-unavailable"
+            self.defer(missing)
+        graph.save(self.work, self.graph)
         for file in self.compiler.tus:
             self.skeleton(file)
-            if self.offline and file not in self.ready:
-                self.measure_headers(file)
         # A later TU may disprove a prototype referenced by a previously
         # measured sibling. Rebuild its reduced interface before generating
         # any definitions. Each iteration removes at least one active key.
@@ -328,6 +358,8 @@ class Generation:
         missing = self.inlines()
         visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                    for r in self.compiler.manifest.get(f, {}).get("types", ())}
+        opaque = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
+                  for r in self.compiler.manifest.get(f, {}).get("types", ()) if r.get("opaqueSlot")}
         self.unavailable = set(missing)
         # A successful probe of an outer size cannot substitute for a
         # missing by-value provider. Follow only confirmed hard dependencies.
@@ -354,7 +386,7 @@ class Generation:
                     file = self.nodes[target]["tu"]
                     if (node["layout"] != "dwarf-exact" or
                             system and not self.target_header(node, file) or
-                            not system and identifier not in visible):
+                            not system and identifier not in visible or identifier in opaque):
                         missing.add(identifier)
                 pending.extend(needs[identifier] - checked)
             if missing:
@@ -402,6 +434,7 @@ class Generation:
                     raise ValueError("shared deviations remain unproved")
                 if any(set(issue["consumers"]).intersection(keys) for issue in trial.conflicts):
                     raise ValueError("unresolved shared interface deviation")
+                trial.declaration_probes.update(skeleton.declaration_probes)
                 self.commit(trial, file, keys, "repair-interface")
                 self.log("resumed", file=file, root=root, reason="recompiled-and-reproved",
                          inputVersion=self.version(), functions=affected)
@@ -476,6 +509,10 @@ class Generation:
         populate(self)
         selected = self.compiler.selected(self.current)
         missing = sorted(self.absent(self.current))
+        for key, state in self.graph["declarationStates"].items():
+            if key not in missing:
+                state["implementation"] = "generated"
+        graph.save(self.work, self.graph)
         self.log("generation-complete", functions=sorted(selected), missing=missing,
                  repairQueue=sorted(self.repair_queue), inputVersion=self.version())
         payload = dict(agent="graph", functions=sorted(selected), missing=missing,
@@ -486,7 +523,9 @@ class Generation:
             reason = self.reasons[0] if self.reasons else "unsatisfied-dependencies"
             # Only try a partial build when an independent component has an
             # actual measurement. No unverified placeholders or candidate.zip.
-            subset = selected - set(graph_objects.closure(self.graph, missing))
+            # Declarations suffice when compiling a caller. A partial link
+            # still cannot depend on a withheld definition, even via PLT.
+            subset = selected - set(graph_objects.dependents(self.graph, missing, declarations=True))
             if not subset.intersection(_proven(self.current)):
                 return dict(status="blocked", halt=True, reason="未完成共享接口或定义 · " + reason), payload
             partial = self.current.edit(None)

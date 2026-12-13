@@ -53,16 +53,21 @@ class LayoutTypes:
         self.forwards = {}
         self.names = {}
         self.claimed = {}
+        self.interface = None
 
     def name(self, die):
         if die.offset not in self.names:
             names = scope(die, nested=self.target_layout)
             name = spelling(die, self.prefix + format(die.offset, "x"))
             if names is None or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
-                return None
+                if not self.interface or not (special := self.interface.specialization(die)):
+                    return None
+                names, name = special
             qualified = "::".join([*names, name])
             if not attribute(die, "declaration"):
                 if qualified in self.claimed and self.claimed[qualified] != die.offset:
+                    if self.interface and die.offset in self.interface.specializations:
+                        return None
                     name += "_" + format(die.offset, "x")
                 self.claimed[qualified] = die.offset
             self.names[die.offset] = (names, name)
@@ -86,7 +91,8 @@ class LayoutTypes:
                 if parent.offset not in self.active and not self.resolve(parent):
                     return None
             else:
-                self.forwards[tuple([*names, name])] = wrapped(names, f"{tag} {name};")
+                prefix = "template<> " if self.interface and die.offset in self.interface.specializations else ""
+                self.forwards[tuple([*names, name])] = wrapped(names, f"{prefix}{tag} {name};")
             return tag + " " + "::".join([*names, name])
         if die.tag in QUALIFIERS or die.tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
             target = die.get_DIE_from_attribute("DW_AT_type") if "DW_AT_type" in die.attributes else None
@@ -100,6 +106,21 @@ class LayoutTypes:
         return spec[0] if spec and not spec[1] else None
 
     def method(self, die, owner):
+        if self.interface:
+            line = self.interface.method(die, owner)
+        else:
+            line = self._legacy_method(die, owner)
+        if not line:
+            return None
+        slot = None
+        loc = attribute(die, "vtable_elem_location")
+        if isinstance(loc, (list, bytes)):
+            ops = DWARFExprParser(die.cu.structs).parse_expr(loc)
+            if len(ops) == 1 and ops[0].op_name == "DW_OP_constu":
+                slot = ops[0].args[0]
+        return line, slot
+
+    def _legacy_method(self, die, owner):
         name = spelling(die)
         if not re.fullmatch(r"~?[A-Za-z_]\w*", name, re.ASCII):
             return None
@@ -135,13 +156,7 @@ class LayoutTypes:
         if self.target_layout and attribute(die, "deleted"):
             suffix = " = delete;"
         line = f"    {prefix}{result}{name}({', '.join(params)}){quals}" + suffix
-        slot = None
-        loc = attribute(die, "vtable_elem_location")
-        if isinstance(loc, (list, bytes)):
-            ops = DWARFExprParser(die.cu.structs).parse_expr(loc)
-            if len(ops) == 1 and ops[0].op_name == "DW_OP_constu":
-                slot = ops[0].args[0]
-        return line, slot
+        return line
 
     def resolve(self, die):
         if die.offset in self.active or die.offset in self.types:
@@ -236,16 +251,29 @@ class LayoutTypes:
         names, name = label
         bases, methods, slots = [], [], []
         children = list(die.iter_children())
+        if self.interface:
+            children.extend(self.interface.supplements.get(die.offset, {}).values())
         natural = any(c.tag == "DW_TAG_inheritance" or attribute(c, "virtuality") for c in children)
         for child in children:
             if child.tag == "DW_TAG_inheritance":
                 base = self.target(child)
                 if not base:
                     return None
+                if self.interface:
+                    # Our explicit padding occupies the entire base. A derived
+                    # field in reusable tail padding needs a different C++ layout.
+                    at = attribute(child, "data_member_location")
+                    offsets = [attribute(c, "data_member_location") for c in children
+                               if c.tag == "DW_TAG_member" and not attribute(c, "declaration")]
+                    if (type(at) is int and base[2] > 1
+                            and any(type(n) is int and at <= n < at + base[2] for n in offsets)):
+                        return None
                 access = {1:"public", 2:"protected", 3:"private"}.get(attribute(child, "accessibility"), "public")
                 bases.append(access + (" virtual " if attribute(child, "virtuality") else " ") + base[0].split(" ", 1)[-1])
             if child.tag == "DW_TAG_subprogram" and not attribute(child, "artificial"):
                 if self.target_layout and attribute(child, "defaulted") == 1:
+                    if self.interface:
+                        self.interface.method(child, name)
                     # In-class defaulted special members use the compiler's own
                     # triviality rules. A user-provided declaration changes ABI.
                     continue
@@ -283,14 +311,20 @@ class LayoutTypes:
                 fields.append(f"    unsigned char pad_bit_{stop-bits} : {bits};")
             cursor = stop
 
-        for member in die.iter_children():
-            if attribute(member, "artificial"):
-                continue
-            if member.tag != "DW_TAG_member" or attribute(member, "declaration"):
-                continue
-            base = self.target(member)
+        members = [c for c in children if c.tag == "DW_TAG_member"
+                   and not attribute(c, "artificial") and not attribute(c, "declaration")]
+        types = {m.offset: self.target(m) for m in members} if self.interface else {}
+        for member in members:
+            base = types[member.offset] if self.interface else self.target(member)
+            slot = None
             if not base:
-                return None
+                if (not self.interface or natural or sum(t is None for t in types.values()) != 1
+                        or any(attribute(c, "artificial") and c.tag == "DW_TAG_member" for c in children)):
+                    return None
+                base = self.interface.bounded_slot(die, member, members, size)
+                if not base:
+                    return None
+                slot = self.interface.opaque[die.offset]
             typ, suffix, width, align = base
             offset = attribute(member, "data_member_location", 0 if union else None)
             bits = attribute(member, "bit_size")
@@ -313,7 +347,7 @@ class LayoutTypes:
                 return None
             if not union and not natural:
                 padding(start)
-            member_name = spelling(member, f"anon_{start}")
+            member_name = slot["field"] if slot else spelling(member, f"anon_{start}")
             if not re.fullmatch(r"[A-Za-z_]\w*", member_name, re.ASCII):
                 return None
             if member_name in seen:
@@ -373,8 +407,12 @@ class LayoutTypes:
         components = list(nested.values())
         if cpp and self.target_layout:
             components.extend(self.nested_definitions(die, children))
-        self.publish(die, "\n".join([f"{tag}{attributes} {name}{inheritance} {{", *components,
-                                      *fields, *methods, "};", *aliases, *checks]))
+        prefix = "template<> " if self.interface and die.offset in self.interface.specializations else ""
+        specializations = list(dict.fromkeys(row["specialization"] for child in children
+                           if self.interface and (row := self.interface.methods.get(child.offset))
+                           and "specialization" in row))
+        self.publish(die, "\n".join([f"{prefix}{tag}{attributes} {name}{inheritance} {{", *components,
+                                      *fields, *methods, "};", *specializations, *aliases, *checks]))
         return tag + " " + "::".join([*names, name]), "", size, alignment
 
 
@@ -427,11 +465,14 @@ class TargetLayouts(LayoutTypes):
 
     _TYPES = RECORDS | {"DW_TAG_enumeration_type", "DW_TAG_typedef"}
 
-    def __init__(self, cu, prefix, external, profile):
+    def __init__(self, cu, prefix, external, profile, defined=None):
         super().__init__(prefix, external)
         from forensics import dwarf, header_probe, target_headers
 
         self.files = dwarf.SourceFiles(cu.dwarfinfo, profile)
+        if profile["language"] == "c++":
+            from forensics.cpp_declarations import Interface
+            self.interface = Interface(self, cu, defined or {})
         self.profile = profile
         self.includes, self.nested, self.origins = {}, {}, {}
         self.records, self.missing = {}, {}
@@ -560,12 +601,15 @@ class TargetLayouts(LayoutTypes):
                 return result
         else:
             result = super().describe(die)
-            if not result or die.tag not in RECORDS or not size:
+            if not result or (die.tag not in RECORDS and not (
+                    self.interface and die.tag == "DW_TAG_enumeration_type")) or not size:
                 return result
             name = result[0] if self.profile["language"] == "c" else result[0].split(" ", 1)[-1]
         self.records[die.offset] = dict(name=name, die=die.offset, cu=die.cu.cu_offset, size=size,
                                          alignment=attribute(die, "alignment"), alignmentHint=result[3],
                                          system=item is not None, callingConvention=attribute(die, "calling_convention"))
+        if self.interface and die.offset in self.interface.opaque:
+            self.records[die.offset]["opaqueSlot"] = self.interface.opaque[die.offset]
         return result
 
     def publish(self, die, text):
@@ -591,14 +635,22 @@ class TargetLayouts(LayoutTypes):
                 node = node.get_parent()
             if row["system"] or node.offset in self.definitions:
                 visible.append(row)
+        members = []
+        if self.interface:
+            published = {r["die"] for r in visible}
+            for row in self.interface.methods.values():
+                if row["owner"] not in published:
+                    row = dict(row, status="unresolved", reason="owner-not-emitted")
+                members.append(row)
         return dict(headers=list(self.includes.values()), types=visible, headerProbes=self.probes,
+                    memberDeclarations=members,
                     systemTypes=[r for r in self.origins.values() if r["status"] == "target-checked"],
                     unprovenSystemTypes=list(self.unproven.values()),
                     unresolvedHeaders=[dict(die=k, file=v) for k, v in self.missing.items()])
 
 
-def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None):
-    layouts = (TargetLayouts(cu, prefix, external, target)
+def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None, defined=None):
+    layouts = (TargetLayouts(cu, prefix, external, target, defined)
                if cu and target is not None else LayoutTypes(prefix, external))
     unsupported = []
     aliases = {}

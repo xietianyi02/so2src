@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "source": "fresh-known-elf",
+  "scheduler": "graph",
+  "mode": "evidence",
+  "s1Sha256": "7db99ad50e651b237b272d87afa2ba81dc6969f8ec9ddaf63aa6f69cceb7851c",
+  "cases": [
+    {
+      "id": "K09",
+      "functions": 11,
+      "memberEntries": 7,
+      "s1ConfirmedMembers": [],
+      "s2ConfirmedMembers": [],
+      "newByS1Primary": {},
+      "lost": [],
+      "confirmedOnOpaqueRecord": [],
+      "confirmedFree": [
+        "K09.F001",
+        "K09.F002"
+      ],
+      "unconfirmedMembers": {
+        "missing-prototype": 7
+      },
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 10
+      },
+      "pendingDetail": {
+        "missing-import": 1,
+        "unresolved-member-declaration": 7,
+        "interface-identity": 1,
+        "unresolved-compiler-initializer": 1
+      },
+      "unconfirmedMembersByS1Primary": {
+        "record-incomplete": 5,
+        "record-name-unrenderable": 2
+      },
+      "enteredPending": {},
+      "leftPending": [],
+      "blockedOutsidePending": {
+        "K09.F001": "definition-compile"
+      },
+      "headerTrials": [
+        {
+          "accepted": true,
+          "checks": 236
+        }
+      ],
+      "implementation": {
+        "pending": 11
+      },
+      "status": "partial",
+      "firstNonPlaceholderLink": false,
+      "initializerOnlyFallback": true,
+      "nominatedObjects": 0,
+      "delivery": {
+        "UNRECOVERED": 11
+      },
+      "modelCalls": 0
+    },
+    {
+      "id": "K10",
+      "functions": 11,
+      "memberEntries": 8,
+      "s1ConfirmedMembers": [],
+      "s2ConfirmedMembers": [],
+      "newByS1Primary": {},
+      "lost": [],
+      "confirmedOnOpaqueRecord": [],
+      "confirmedFree": [
+        "K10.F001",
+        "K10.F002"
+      ],
+      "unconfirmedMembers": {
+        "missing-prototype": 8
+      },
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 10
+      },
+      "pendingDetail": {
+        "missing-import": 1,
+        "unresolved-member-declaration": 8,
+        "unresolved-compiler-initializer": 1
+      },
+      "unconfirmedMembersByS1Primary": {
+        "record-dropped-unproven-field": 7,
+        "record-incomplete": 1
+      },
+      "enteredPending": {},
+      "leftPending": [],
+      "blockedOutsidePending": {
+        "K10.F001": "definition-compile"
+      },
+      "headerTrials": [
+        {
+          "accepted": true,
+          "checks": 173
+        }
+      ],
+      "implementation": {
+        "pending": 11
+      },
+      "status": "partial",
+      "firstNonPlaceholderLink": false,
+      "initializerOnlyFallback": true,
+      "nominatedObjects": 0,
+      "delivery": {
+        "UNRECOVERED": 11
+      },
+      "modelCalls": 0
+    },
+    {
+      "id": "K11",
+      "functions": 33,
+      "memberEntries": 29,
+      "s1ConfirmedMembers": [
+        "K11.F013"
+      ],
+      "s2ConfirmedMembers": [
+        "K11.F013",
+        "K11.F014",
+        "K11.F027",
+        "K11.F028",
+        "K11.F029",
+        "K11.F030",
+        "K11.F031",
+        "K11.F032"
+      ],
+      "newByS1Primary": {
+        "record-dropped-unproven-field": [
+          "K11.F014",
+          "K11.F027",
+          "K11.F028",
+          "K11.F029",
+          "K11.F030",
+          "K11.F031",
+          "K11.F032"
+        ]
+      },
+      "lost": [],
+      "confirmedOnOpaqueRecord": [
+        "K11.F027",
+        "K11.F029",
+        "K11.F030",
+        "K11.F031",
+        "K11.F032"
+      ],
+      "confirmedFree": [
+        "K11.F001",
+        "K11.F002"
+      ],
+      "unconfirmedMembers": {
+        "missing-prototype": 21
+      },
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 24,
+        "offline-body-unavailable": 8
+      },
+      "pendingDetail": {
+        "missing-import": 1,
+        "unresolved-member-declaration": 21,
+        "abi-probe": 1,
+        "offline-body-unavailable": 8,
+        "unresolved-compiler-initializer": 1
+      },
+      "unconfirmedMembersByS1Primary": {
+        "record-dropped-unproven-field": 12,
+        "record-incomplete": 9
+      },
+      "enteredPending": {
+        "K11.F012": {
+          "from": "unresolved-hard-layout",
+          "to": "abi-probe"
+        }
+      },
+      "leftPending": [],
+      "blockedOutsidePending": {
+        "K11.F001": "definition-compile"
+      },
+      "headerTrials": [
+        {
+          "accepted": true,
+          "checks": 1604
+        }
+      ],
+      "implementation": {
+        "pending": 33
+      },
+      "status": "partial",
+      "firstNonPlaceholderLink": false,
+      "initializerOnlyFallback": true,
+      "nominatedObjects": 0,
+      "delivery": {
+        "UNRECOVERED": 33
+      },
+      "modelCalls": 0
+    },
+    {
+      "id": "K12",
+      "functions": 45,
+      "memberEntries": 40,
+      "s1ConfirmedMembers": [
+        "K12.F020",
+        "K12.F023",
+        "K12.F024",
+        "K12.F027",
+        "K12.F035"
+      ],
+      "s2ConfirmedMembers": [
+        "K12.F020",
+        "K12.F021",
+        "K12.F022",
+        "K12.F023",
+        "K12.F024",
+        "K12.F027",
+        "K12.F028",
+        "K12.F029",
+        "K12.F030",
+        "K12.F031",
+        "K12.F032",
+        "K12.F033",
+        "K12.F034",
+        "K12.F035",
+        "K12.F039",
+        "K12.F040",
+        "K12.F043",
+        "K12.F044"
+      ],
+      "newByS1Primary": {
+        "record-dropped-unproven-field": [
+          "K12.F021",
+          "K12.F028",
+          "K12.F029",
+          "K12.F030",
+          "K12.F031",
+          "K12.F032",
+          "K12.F033"
+        ],
+        "closed-record-missing-method": [
+          "K12.F022",
+          "K12.F034"
+        ],
+        "record-name-unrenderable": [
+          "K12.F039",
+          "K12.F040",
+          "K12.F043",
+          "K12.F044"
+        ]
+      },
+      "lost": [],
+      "confirmedOnOpaqueRecord": [
+        "K12.F028",
+        "K12.F030",
+        "K12.F031",
+        "K12.F032",
+        "K12.F033"
+      ],
+      "confirmedFree": [
+        "K12.F001",
+        "K12.F002"
+      ],
+      "unconfirmedMembers": {
+        "missing-prototype": 21,
+        "unresolved-member-declaration": 1
+      },
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 26,
+        "offline-body-unavailable": 18
+      },
+      "pendingDetail": {
+        "missing-import": 1,
+        "unresolved-member-declaration": 22,
+        "abi-probe": 1,
+        "offline-body-unavailable": 18,
+        "interface-identity": 1,
+        "unresolved-compiler-initializer": 1
+      },
+      "unconfirmedMembersByS1Primary": {
+        "record-dropped-unproven-field": 20,
+        "unproven-system-type-in-signature": 1,
+        "system-member-unresolved": 1
+      },
+      "enteredPending": {
+        "K12.F019": {
+          "from": "unresolved-hard-layout",
+          "to": "abi-probe"
+        }
+      },
+      "leftPending": [],
+      "blockedOutsidePending": {
+        "K12.F001": "definition-compile"
+      },
+      "headerTrials": [
+        {
+          "accepted": true,
+          "checks": 1784
+        }
+      ],
+      "implementation": {
+        "pending": 45
+      },
+      "status": "partial",
+      "firstNonPlaceholderLink": false,
+      "initializerOnlyFallback": true,
+      "nominatedObjects": 0,
+      "delivery": {
+        "UNRECOVERED": 45
+      },
+      "modelCalls": 0
+    }
+  ]
+}

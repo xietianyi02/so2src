@@ -182,6 +182,7 @@ class Snapshot:
     objects: dict = field(default_factory=dict)
     object_inputs: dict = field(default_factory=dict)
     indices: dict = field(default_factory=dict)
+    declaration_probes: dict = field(default_factory=dict)
     included: dict = field(default_factory=dict)
     shared: dict = field(default_factory=dict)
     inline_headers: dict = field(default_factory=dict)
@@ -333,7 +334,8 @@ class Compiler:
                 and all(p in trial.files and sha256(trial.files[p]).hexdigest() == digest
                         for p, digest in proof["local"].items()))
 
-    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None):
+    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None,
+              declaration_keys=()):
         tu = self.tus[file]
         self.inputs.check(trial.included)
         trial.render(self.plan, self.ordered)
@@ -366,8 +368,11 @@ class Compiler:
                     offset, width, _ = conflict["expected"]
                     constraints.append(dict(qualified=record["qualified"], kind=record["kind"], record=record["id"],
                         minimum=offset + width, offsets={conflict["member"]: offset}, widths={conflict["member"]: width}))
+                functions = sorted(set(active) | set(declaration_keys))
                 result = abi_probe.measure(self.runner, self.work, trial.files, tu, plan, self.profile,
-                                           self.flags, self.graph, records, functions=active, constraints=constraints)
+                                           self.flags, self.graph, records, functions=functions,
+                                           constraints=constraints, member_declarations=self.manifest.get(
+                                               file, {}).get("memberDeclarations", ()))
                 run_metrics.schedule(self.work, "skeleton-probe", file=file, action=action, ok=result["ok"],
                                      version=result["version"], checks=len(result["checks"]),
                                      probeObjectSha256=result.get("probeObjectSha256"), placeholders=[],
@@ -375,9 +380,10 @@ class Compiler:
                 if not result["ok"]:
                     raise Rejected(dict(primary=dict(message="target ABI probe failed", reason="abi-probe"),
                                         errors=result["errors"][:12], affected=self.ordered[file]))
+                trial.declaration_probes[file] = (functions, result)
                 if action == "headers-only":
                     self.inputs.check(trial.included)
-                    return
+                    return result
             elif changed:
                 declarations.check_bodies(index, self.graph, [k for k in changed if trial.definitions.get(k)])
             # Reuse only the immutable object bytes already measured under these

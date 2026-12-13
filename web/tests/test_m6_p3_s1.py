@@ -263,7 +263,10 @@ class Blockers(unittest.TestCase):
         info = elf_verify.inspect(path)
         (tu,) = info["translationUnits"]
         profile = dict(toolchains.HOST, language="c++")
-        manifest = project_layout.target_layout([tu], path, profile)[tu["source"]]
+        # Reproduce the historical generator used by the immutable S1 ledger.
+        # The current target channel is exercised separately by the S2 fixtures.
+        with patch("forensics.cpp_declarations.Interface", return_value=None):
+            manifest = project_layout.target_layout([tu], path, profile)[tu["source"]]
         graph = dependency_graph.build(path, info, profile=profile)
         job = SimpleNamespace(info=info, profile=profile, graph=graph)
         index, verified, proof = cb.probe(job, tu, manifest["types"])

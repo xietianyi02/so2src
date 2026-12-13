@@ -44,6 +44,8 @@ export SO2SRC_LIBRARY_DIR="$SO2SRC_SYSROOT/vast/lib" SO2SRC_LIBDIR="$SO2SRC_SYSR
 export SO2SRC_SOURCE_MODE=evidence
 ```
 
+[M6 P3 S2](../../results/m6-p3/S2.md)记录 C++ 成员声明、未证私有字段和编辑边界的增量验证。[s2_smoke.py](s2_smoke.py)核对已知 ELF 摘要、实测模块版本、原函数全集及目标 ABI 证据，按 S1 编号汇总。只读已知回归的离线冷启动目录，不接收盲测清单和旧草稿。
+
 [M6 P1 对照](../../results/m6-p1/README.md)分开记录已知原始 ELF 从零启动、历史草稿离线修复、既有源码包复建。陌生库盲测要另行封存输入。各组不汇总通过率。下面的命令对同一已知原库分别执行两种调度，不调用模型。
 
 ```sh

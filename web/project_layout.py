@@ -168,6 +168,18 @@ def infer(elf, dwarf, units, language):
     return result
 
 
+def _definitions(elf):
+    """Source-level declaration repair may use only unique, actually defined functions."""
+    lookup = {}
+    for name in (".symtab", ".dynsym"):
+        table = elf.get_section_by_name(name)
+        if table:
+            for symbol in table.iter_symbols():
+                if symbol["st_info"]["type"] == "STT_FUNC" and type(symbol["st_shndx"]) is int:
+                    lookup.setdefault(symbol.name, set()).add(symbol["st_value"])
+    return {name: next(iter(addresses)) for name, addresses in lookup.items() if len(addresses) == 1}
+
+
 def target_layout(plan, path, profile):
     """Render a target-specific header and a separate, addressable probe inventory."""
     declarations = {}
@@ -176,13 +188,14 @@ def target_layout(plan, path, profile):
         if not elf.has_dwarf_info(strict=True):
             return declarations
         dwarf = elf.get_dwarf_info(follow_links=False)
+        defined = _definitions(elf)
         for tu in plan:
             if tu.get("cuOffset") is None:
                 continue
             manifest = declarations[tu["source"]] = {}
             target = dict(profile, language=tu["language"])
             tu["headerText"], tu["unsupportedTypes"] = header(
-                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest)
+                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest, defined=defined)
     return declarations
 
 
@@ -241,15 +254,17 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
             elf = ELFFile(stream)
             if elf.has_dwarf_info(strict=True):
                 dwarf = elf.get_dwarf_info(follow_links=False)
+                defined = _definitions(elf)
                 for tu in plan:
                     if tu.get("cuOffset") is not None:
                         cu = dwarf.get_CU_at(tu["cuOffset"])
                         target = dict(profile, language=tu["language"]) if profile else None
                         manifest = declarations.setdefault(tu["source"], {}) if declarations is not None else None
-                        text, tu["unsupportedTypes"] = header(cu, external=exported, target=target, manifest=manifest)
-                        declarations = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
+                        text, tu["unsupportedTypes"] = header(
+                            cu, external=exported, target=target, manifest=manifest, defined=defined)
+                        factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
                                         if PurePosixPath(n).name.startswith("so2src_factory_")]
-                        prefix = "".join(f'#include "{n}"\n' for n in declarations)
+                        prefix = "".join(f'#include "{n}"\n' for n in factories)
                         tu["headerText"] = text.replace("#pragma once\n","#pragma once\n"+prefix,1)
     if headers:
         includes = "".join(f'#include "{PurePosixPath(name).name}"\n' for name in headers)

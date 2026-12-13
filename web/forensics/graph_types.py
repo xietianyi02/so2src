@@ -143,6 +143,9 @@ def _signature(facts, die, dwarf, files):
     sig = dict(result=result, parameters=params, variadic=variadic, qualified=debug.qualified(decl),
                external=bool(debug.inherited(die, "external")),
                linkage=debug.linkage(die), role=debug.role(decl), **files.declaration(die))
+    owner_die = debug.method_owner(decl)
+    if owner_die and decl.get_parent() != owner_die:
+        sig["qualified"] = debug.qualified(owner_die) + "::" + spelling(decl)
     for address, _ in pc_ranges:
         dest = facts.by_address.get(address)
         if not dest:
@@ -156,8 +159,8 @@ def _signature(facts, die, dwarf, files):
         for n, arg in enumerate(params):
             _use(facts, arg, dest, "parameter", dict(reference(die), argument=n, parameterDie=arg["die"]))
         _use(facts, result, dest, "return", reference(die))
-        if decl.get_parent() and decl.get_parent().tag in RECORDS:
-            owner = type_id(decl.get_parent())
+        if owner_die:
+            owner = type_id(owner_die)
             fn["memberOf"] = owner
             facts.relate(owner, dest, "method", "member-declaration", reference(decl))
 

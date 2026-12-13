@@ -85,6 +85,9 @@ class EvidenceStages:
         for file, manifest in declarations.items():
             for probe in manifest.get("headerProbes", ()):
                 run_metrics.record(work, "headerProbe", phase="interface", file=file, **probe)
+            slots = [r["opaqueSlot"] for r in manifest.get("types", ()) if r.get("opaqueSlot")]
+            if slots:
+                info.setdefault("opaqueSlots", {})[file] = slots
             if manifest.get("unprovenSystemTypes"):
                 info.setdefault("unprovenSystemTypes", {})[file] = manifest["unprovenSystemTypes"]
         roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,

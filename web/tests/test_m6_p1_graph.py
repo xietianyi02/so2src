@@ -728,13 +728,13 @@ class Graph(unittest.TestCase):
             leaf: "arithmetic::Count arithmetic::leaf(arithmetic::Count input){int unrelated; return input + 9;}"})
         facts = dependency_graph.read(work)
         pending = facts["pendingFunctions"]
-        self.assertEqual(set(pending), {"func:missing", "func:dependent"})
-        self.assertEqual(pending["func:dependent"]["provider"], "func:missing")
-        self.assertEqual(pending["func:dependent"]["detail"], "pending-provider")
-        self.assertEqual(pending["func:missing"]["detail"], "no-offline-source")
-        self.assertTrue(all(r["status"] == "PENDING" and r["reason"] == "missing-offline-declaration"
-                            for r in pending.values()))
-        self.assertEqual([e["functions"] for e in schedule if e["event"] == "interface"], [[leaf]])
+        self.assertEqual(set(pending), {"func:missing"})
+        self.assertEqual(pending["func:missing"]["status"], "PENDING")
+        self.assertEqual(pending["func:missing"]["reason"], "offline-body-unavailable")
+        self.assertEqual(facts["declarationStates"]["missing"]["status"], "confirmed")
+        self.assertEqual(facts["declarationStates"]["missing"]["implementation"], "pending")
+        self.assertEqual([set(e["functions"]) for e in schedule if e["event"] == "interface"],
+                         [{leaf, "dependent"}])
         self.assertTrue(any(r["kind"] == "function-abi" and r["ok"] and r["key"] == leaf
                             for batch in lines(work / "abi-probes.jsonl") for r in batch["checks"]))
         delivered = read_json(work / "delivery/boundaries.json")
@@ -841,7 +841,7 @@ class Graph(unittest.TestCase):
         work, events = self.execute(passed=False)
         self.assertEqual(read_json(work / "report.json")["status"], "blocked")
         pending, = dependency_graph.read(work)["pendingFunctions"].values()
-        self.assertEqual((pending["status"], pending["reason"]), ("PENDING", "missing-offline-declaration"))
+        self.assertEqual((pending["status"], pending["reason"]), ("PENDING", "offline-body-unavailable"))
         self.assertTrue(any(e["event"] == "header-measurement" and e["ok"] for e in events))
         self.assertFalse(any(e["event"] in {"object-check", "linked", "skeleton-passed"} for e in events))
         log, = lines(work / "abi-probes.jsonl")

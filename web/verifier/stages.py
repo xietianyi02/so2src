@@ -3,7 +3,7 @@
 import json
 import os
 import target_paths
-from verifier import delivery
+from verifier import consumers, delivery, opaque
 import shutil
 import sys
 import subprocess
@@ -331,6 +331,14 @@ class VerificationStages:
             stage = work / "delivery.new"
             if stage.exists():
                 shutil.rmtree(stage)
+            if state == "passed":
+                try:
+                    original_info = read_json(work / "index.json")
+                    opaque.check(work / "original.so", path, original_info, read_json(path / "build-manifest.json"),
+                                 [u.get("key", u["name"]) for u in original_info["units"]])
+                except (ValueError, OSError, KeyError, consumers.LibClangABIError, subprocess.SubprocessError) as exc:
+                    state = report["status"] = "partial"
+                    report["reason"] = "未证字段消费检查失败 · " + str(exc)
             ledger = delivery.export(
                 work / "original.so", path, stage, read_json(work / "index.json"),
                 report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path), metrics_dir=work,

@@ -125,9 +125,33 @@ def template_arguments(die):
     return []
 
 
+def method_owner(declaration):
+    """Use lexical membership, or an explicit DW_AT_object_pointer for detached definitions."""
+    owner = declaration.get_parent()
+    if owner and owner.tag in RECORDS:
+        return owner
+    if "DW_AT_object_pointer" not in declaration.attributes:
+        return None
+    param = declaration.get_DIE_from_attribute("DW_AT_object_pointer")
+    if param.tag != "DW_TAG_formal_parameter" or param.get_parent() != declaration or not inherited(param, "artificial"):
+        return None
+    pointer = target(param)
+    if not pointer or pointer.tag != "DW_TAG_pointer_type":
+        return None
+    owner = target(pointer)
+    seen = set()
+    while owner and owner.tag in QUALIFIERS:
+        if owner.offset in seen:
+            return None
+        seen.add(owner.offset)
+        owner = target(owner)
+    if owner and owner.tag in RECORDS and owner.cu == declaration.cu:
+        return owner
+
+
 def role(declaration):
     """Use record ownership, not a mangled-name substring, to identify lifetimes."""
-    owner = declaration.get_parent()
+    owner = method_owner(declaration)
     if owner and owner.tag in RECORDS:
         name, record = spelling(declaration), spelling(owner).partition("<")[0]
         if record and name == "~" + record:

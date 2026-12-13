@@ -114,12 +114,14 @@ def audit(original, directory, graph, units, selected, indices):
     return observations, conflicts
 
 
-def dependents(graph, keys, *, declarations=False, implementation_only=False):
+def dependents(graph, keys, *, declarations=False, implementation_only=False, signatures=()):
     """One shortest witnessed dependency per suspended function, including recursive components."""
     edges = defaultdict(list)
     for edge in graph["edges"]:
-        if implementation_only and edge["requires"] == "signature":
-            continue
+        if edge["requires"] == "signature":
+            source, target = graph["entities"][edge["from"]], graph["entities"][edge["to"]]
+            if implementation_only or (source.get("key"), target.get("tu")) in signatures:
+                continue
         # A preemptible call does not prove which implementation will run.
         # Source still needs its uniquely identified link-time declaration.
         needs_name = declarations and edge["requires"] == "signature" and edge["confidence"] == "preemptible"
