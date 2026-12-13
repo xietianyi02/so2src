@@ -417,141 +417,21 @@ def layout_variants(raw, mapping, config, units, original, candidate, profile, *
             )
 
 
-def repair_round(runner, state):
-    work, prior = runner.folder(state), runner.attempt(state)
-    info = read_json(work / "index.json")
-    project = info.get("translationUnits", [])
-    raw = project_layout.draft(prior, legacy_plan=project)
-    if project and (not project_units(prior) or not all((prior / name).is_file() for name in raw)):
-        # All AST consumers (including upstream layout trials) must see the
-        # same imported files. The historic attempt stays read-only.
-        with TemporaryDirectory(dir=work) as temporary:
-            converted = Path(temporary)
-            project_layout.materialize(converted, raw, project)
-            for name in ("candidate.so", "toolchain.json", "verify.json", "units.json", "linked.json"):
-                shutil.copyfile(prior / name, converted / name)
-            layout_align.materialize(converted, read_json(converted / "toolchain.json").get("layout", {}))
-            return _repair_snapshot(runner, state, info, converted, raw)
-    return _repair_snapshot(runner, state, info, prior, raw)
-
-
-def _repair_snapshot(runner, state, info, prior, raw):
-    import model_agent
-    work = runner.folder(state)
-    turn = state["turn"] + 1
-    out = runner.attempt(state, turn)
-    out.mkdir(exist_ok=True)
-    units = info["units"]
-    evidence = {u.get("key", u["name"]): u for u in read_json(work / "evidence.json")}
-    previous = read_json(prior / "verify.json")
-    rows = {u.get("key", u["name"]): u for u in previous["units"][: len(units)]}
-    language = state.get("language", "c")
-    profile = state["profile"]
+def search_window(runner, state, info, prior, raw, mapping, rows, history, measure, acceptable,
+                  *, graph_requests=None, input_version=None):
+    """Bind local operators and ordinary model repairs to exactly one immutable baseline."""
+    work, turn = runner.folder(state), state["turn"] + 1
+    out = work if graph_requests else runner.attempt(state, turn)
+    language, profile = state.get("language", "c"), state["profile"]
     built = read_json(prior / "toolchain.json")
     config = dict(flags=built["selectedFlags"], ldflags=built.get("ldflags", []), layout=built.get("layout", {}))
-    original = work / "original.so"
-    libraries = runner.library_dir(prior)
     linked = read_json(prior / "linked.json")
-    frozen = {name for name, row in rows.items() if row.get("object_exact")}
-    history = {k: list(v) for k, v in state.get("rejectedAttempts", {}).items()}
-    rounds = dict(state.get("functionRounds", {}))
-    tried_layout = list(state.get("layoutTrials", []))
-    selected = state["diagnosis"].get("names", [])
+    libraries = runner.library_dir(prior)
     project = info.get("translationUnits", [])
     owners = {a: tu for tu in project for a in tu["addresses"]}
-    linkage = {u.get("key", u["name"]): u["name"] for u in units}
-    mapping = source_map(prior, units, language)
-    reusable_objects = all((prior / tu["object"]).is_file() for tu in project)
-
-    def measure(source, options, target=None, *, baseline=None, phase="repair"):
-        with TemporaryDirectory(dir=out) as temporary:
-            folder = Path(temporary)
-            project_layout.materialize(folder, source, project)
-            args = (
-                folder,
-                info["soname"],
-                state.get("opt", "-O2"),
-                language,
-                state.get("framePointer", False),
-                linked,
-                dict(profile, ldflags=options["ldflags"], layout=options.get("layout", {})),
-                options["flags"],
-                libraries,
-                info["dependencies"],
-            )
-            place_inputs = options.pop("placeInputs", False)
-            link_only = options.pop("linkOnly", False) and reusable_objects
-            if link_only:
-                if source != raw or target is not None or place_inputs or options["flags"] != config["flags"]:
-                    raise ValueError("仅链接试验不能改变源码或编译参数")
-                for tu in project:
-                    obj = tu["object"]
-                    shutil.copyfile(prior / obj, folder / obj)
-                    dep = Path(obj).with_suffix(".d")
-                    if (prior / dep).is_file():
-                        shutil.copyfile(prior / dep, folder / dep)
-            if place_inputs:
-                logs = runner.build_files(*args, stage="object", project=project, metrics_dir=work, measurement_phase=phase)
-                if logs[-1]["code"]:
-                    return None, logs[-1]["stderr"][-1800:]
-                if not placement.place(original, folder, project, options):
-                    return None, "没有可单独定位的函数节"
-            if target is not None:
-                target_object = None
-                owner = owners.get(int(rows[target]["address"], 16))
-                if owner and len(project) > 1 and reusable_objects:
-                    target_object = owner["object"]
-                    for tu in project:
-                        obj = tu["object"]
-                        if obj != target_object:
-                            shutil.copyfile(prior / obj, folder / obj)
-                            depfile = Path(obj).with_suffix(".d")
-                            if (prior / depfile).is_file():
-                                shutil.copyfile(prior / depfile, folder / depfile)
-                logs = runner.build_files(*args, stage="object", project=project, target_object=target_object,
-                                          metrics_dir=work, measurement_phase=phase)
-                if logs[-1]["code"]:
-                    return None, logs[-1]["stderr"][-1800:]
-                objects = obj_verify.probe(original, folder / "candidate.o", units, frozen | {target})
-                broken = sorted(n for n in frozen if not objects.get(n, {}).get("object_exact"))
-                if broken:
-                    run_metrics.record(work, "frozen", phase=phase, functions=broken, stage="object", turn=turn)
-                    return None, dict(stage="object", brokenFrozen=broken)
-                body = objects.get(target)
-                if baseline is not None and not body:
-                    return None, dict(stage="object", reason="unpaired-object")
-                if body:
-                    trial_quality = quality(dict(rows[target], object=body, object_exact=body["object_exact"]))
-                    if not improves(baseline or quality(rows[target]), trial_quality):
-                        return None, dict(trial_quality, stage="object")
-                # An unpaired target may still have measurable linked instructions.
-            stage = "link" if target is not None or place_inputs or link_only else "full"
-            logs = runner.build_files(*args, stage=stage, project=project, metrics_dir=work, measurement_phase=phase)
-            if logs[-1]["code"]:
-                return None, logs[-1]["stderr"][-1800:]
-            report = compare_with_functions(
-                original,
-                folder / "candidate.so",
-                units,
-                object_path=folder / "candidate.o",
-            )
-            exact = {u["key"] for u in report["units"] if u.get("object_exact")}
-            if frozen - exact:
-                run_metrics.record(work, "frozen", phase=phase, functions=sorted(frozen - exact), stage="linked", turn=turn)
-                return None, dict(stage="linked", brokenFrozen=sorted(frozen - exact))
-            if report["exact"]:
-                from elf_verify import load_data_checks
-                report["dataChecks"] = load_data_checks(original, folder / "candidate.so")
-            return report, ""
-
-    def acceptable(report, names):
-        if report is None:
-            return False
-        measured = {u["key"]: u for u in report["units"][: len(units)]}
-        return all(measured[n].get("object_exact") for n in frozen) and all(
-            improves(quality(rows[n]), quality(measured[n])) for n in names
-        )
-
+    linkage = {u.get("key", u["name"]): u["name"] for u in info["units"]}
+    evidence = {u.get("key", u["name"]): u for u in read_json(work / "evidence.json")}
+    offline = os.environ.get("SO2SRC_SOURCE_MODE") == "evidence"
     # Context offsets are absolute within the single file Clang parsed.
     from threading import Lock
     trees, tree_lock = {}, Lock()
@@ -603,8 +483,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
             return clang_frontend.tree(Path(temp), tu, built)
 
     spent = run_metrics.local_trials(work)
-    graph_requests = None
-    inputs = run_metrics.identity(dict(files=mapping["files"], build=built,
+    inputs = input_version or run_metrics.identity(dict(files=mapping["files"], build=built,
                                        dependencies=linked, project=project))
 
     def greedy(name, unit, lang, failures, known):
@@ -798,6 +677,150 @@ def _repair_snapshot(runner, state, info, prior, raw):
         best = evaluate(variants)
         return best, failures, call
 
+    return repair, locations_for, context_for
+
+
+def repair_round(runner, state):
+    if state.get("scheduler") == "graph":
+        from scheduler import repair
+        return repair(runner, state)
+    work, prior = runner.folder(state), runner.attempt(state)
+    info = read_json(work / "index.json")
+    project = info.get("translationUnits", [])
+    raw = project_layout.draft(prior, legacy_plan=project)
+    if project and (not project_units(prior) or not all((prior / name).is_file() for name in raw)):
+        # All AST consumers (including upstream layout trials) must see the
+        # same imported files. The historic attempt stays read-only.
+        with TemporaryDirectory(dir=work) as temporary:
+            converted = Path(temporary)
+            project_layout.materialize(converted, raw, project)
+            for name in ("candidate.so", "toolchain.json", "verify.json", "units.json", "linked.json"):
+                shutil.copyfile(prior / name, converted / name)
+            layout_align.materialize(converted, read_json(converted / "toolchain.json").get("layout", {}))
+            return _repair_snapshot(runner, state, info, converted, raw)
+    return _repair_snapshot(runner, state, info, prior, raw)
+
+
+def _repair_snapshot(runner, state, info, prior, raw):
+    import model_agent
+    work = runner.folder(state)
+    turn = state["turn"] + 1
+    out = runner.attempt(state, turn)
+    out.mkdir(exist_ok=True)
+    units = info["units"]
+    evidence = {u.get("key", u["name"]): u for u in read_json(work / "evidence.json")}
+    previous = read_json(prior / "verify.json")
+    rows = {u.get("key", u["name"]): u for u in previous["units"][: len(units)]}
+    language = state.get("language", "c")
+    profile = state["profile"]
+    built = read_json(prior / "toolchain.json")
+    config = dict(flags=built["selectedFlags"], ldflags=built.get("ldflags", []), layout=built.get("layout", {}))
+    original = work / "original.so"
+    libraries = runner.library_dir(prior)
+    linked = read_json(prior / "linked.json")
+    frozen = {name for name, row in rows.items() if row.get("object_exact")}
+    history = {k: list(v) for k, v in state.get("rejectedAttempts", {}).items()}
+    rounds = dict(state.get("functionRounds", {}))
+    tried_layout = list(state.get("layoutTrials", []))
+    selected = state["diagnosis"].get("names", [])
+    project = info.get("translationUnits", [])
+    owners = {a: tu for tu in project for a in tu["addresses"]}
+    linkage = {u.get("key", u["name"]): u["name"] for u in units}
+    mapping = source_map(prior, units, language)
+    reusable_objects = all((prior / tu["object"]).is_file() for tu in project)
+
+    def measure(source, options, target=None, *, baseline=None, phase="repair"):
+        with TemporaryDirectory(dir=out) as temporary:
+            folder = Path(temporary)
+            project_layout.materialize(folder, source, project)
+            args = (
+                folder,
+                info["soname"],
+                state.get("opt", "-O2"),
+                language,
+                state.get("framePointer", False),
+                linked,
+                dict(profile, ldflags=options["ldflags"], layout=options.get("layout", {})),
+                options["flags"],
+                libraries,
+                info["dependencies"],
+            )
+            place_inputs = options.pop("placeInputs", False)
+            link_only = options.pop("linkOnly", False) and reusable_objects
+            if link_only:
+                if source != raw or target is not None or place_inputs or options["flags"] != config["flags"]:
+                    raise ValueError("仅链接试验不能改变源码或编译参数")
+                for tu in project:
+                    obj = tu["object"]
+                    shutil.copyfile(prior / obj, folder / obj)
+                    dep = Path(obj).with_suffix(".d")
+                    if (prior / dep).is_file():
+                        shutil.copyfile(prior / dep, folder / dep)
+            if place_inputs:
+                logs = runner.build_files(*args, stage="object", project=project, metrics_dir=work, measurement_phase=phase)
+                if logs[-1]["code"]:
+                    return None, logs[-1]["stderr"][-1800:]
+                if not placement.place(original, folder, project, options):
+                    return None, "没有可单独定位的函数节"
+            if target is not None:
+                target_object = None
+                owner = owners.get(int(rows[target]["address"], 16))
+                if owner and len(project) > 1 and reusable_objects:
+                    target_object = owner["object"]
+                    for tu in project:
+                        obj = tu["object"]
+                        if obj != target_object:
+                            shutil.copyfile(prior / obj, folder / obj)
+                            depfile = Path(obj).with_suffix(".d")
+                            if (prior / depfile).is_file():
+                                shutil.copyfile(prior / depfile, folder / depfile)
+                logs = runner.build_files(*args, stage="object", project=project, target_object=target_object,
+                                          metrics_dir=work, measurement_phase=phase)
+                if logs[-1]["code"]:
+                    return None, logs[-1]["stderr"][-1800:]
+                objects = obj_verify.probe(original, folder / "candidate.o", units, frozen | {target})
+                broken = sorted(n for n in frozen if not objects.get(n, {}).get("object_exact"))
+                if broken:
+                    run_metrics.record(work, "frozen", phase=phase, functions=broken, stage="object", turn=turn)
+                    return None, dict(stage="object", brokenFrozen=broken)
+                body = objects.get(target)
+                if baseline is not None and not body:
+                    return None, dict(stage="object", reason="unpaired-object")
+                if body:
+                    trial_quality = quality(dict(rows[target], object=body, object_exact=body["object_exact"]))
+                    if not improves(baseline or quality(rows[target]), trial_quality):
+                        return None, dict(trial_quality, stage="object")
+                # An unpaired target may still have measurable linked instructions.
+            stage = "link" if target is not None or place_inputs or link_only else "full"
+            logs = runner.build_files(*args, stage=stage, project=project, metrics_dir=work, measurement_phase=phase)
+            if logs[-1]["code"]:
+                return None, logs[-1]["stderr"][-1800:]
+            report = compare_with_functions(
+                original,
+                folder / "candidate.so",
+                units,
+                object_path=folder / "candidate.o",
+            )
+            exact = {u["key"] for u in report["units"] if u.get("object_exact")}
+            if frozen - exact:
+                run_metrics.record(work, "frozen", phase=phase, functions=sorted(frozen - exact), stage="linked", turn=turn)
+                return None, dict(stage="linked", brokenFrozen=sorted(frozen - exact))
+            if report["exact"]:
+                from elf_verify import load_data_checks
+                report["dataChecks"] = load_data_checks(original, folder / "candidate.so")
+            return report, ""
+
+    def acceptable(report, names):
+        if report is None:
+            return False
+        measured = {u["key"]: u for u in report["units"][: len(units)]}
+        return all(measured[n].get("object_exact") for n in frozen) and all(
+            improves(quality(rows[n]), quality(measured[n])) for n in names
+        )
+
+    inputs = run_metrics.identity(dict(files=mapping["files"], build=built, dependencies=linked, project=project))
+    repair, _, _ = search_window(runner, state, info, prior, raw, mapping, rows, history, measure, acceptable,
+                                  input_version=inputs)
     source, mapped, options = raw, mapping, config
     calls, accepted = {}, {}
     binding_selected = False
@@ -877,9 +900,6 @@ def _repair_snapshot(runner, state, info, prior, raw):
                 run_metrics.record(work, "workDone")
 
         run_metrics.record(work, "workPlan", scope="repairs", total=len(names))
-        if names and not offline and state.get("scheduler") == "graph":
-            from synthesis.graph_requests import RepairRequests
-            graph_requests = RepairRequests(work, prior, state["turn"], profile, units, mapping, raw, frozen)
         with ThreadPoolExecutor(max_workers=max(1, min(4, len(names)))) as pool:
             futures = {name: pool.submit(tracked_repair, name) for name in names}
             for name, future in futures.items():
@@ -895,9 +915,6 @@ def _repair_snapshot(runner, state, info, prior, raw):
                 calls[name] = call
                 if best:
                     accepted[name] = best
-        if graph_requests is not None:
-            graph_requests.confirm()
-            graph_requests.anchors.invalidate("repair-window-closed")
         if offline and not accepted:
             return dict(status="partial", halt=True, reason="已用尽离线源码证据"), dict(calls=calls, rejectedAttempts=history)
         if unavailable and len(unavailable) == len(names) and not startup:

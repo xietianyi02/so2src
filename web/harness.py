@@ -273,6 +273,7 @@ def main():
     modules = [
         "executor.py",
         "dependency_graph.py",
+        "scheduler.py",
         "evals/refine.py",
         "run_metrics.py",
         "run_progress.py",

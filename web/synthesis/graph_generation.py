@@ -57,6 +57,10 @@ class Generation:
         self.activated = {}
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
 
+    def action(self, kind, file, keys, evidence=None):
+        from scheduler import generating
+        return generating(self, kind, file, keys, evidence)
+
     def log(self, event, **fields):
         run_metrics.schedule(self.work, event, revision=self.graph["revision"], **fields)
 
@@ -152,8 +156,9 @@ class Generation:
         # object, or prove that this library's signature set is complete.
         trial = self.current.edit(file, interface="")
         try:
-            self.compiler.build(trial, file, skeleton=True, action="headers-only",
-                                withheld=self.compiler.ordered[file])
+            with self.action("headers-only", file, (), manifest.get("headers", [])):
+                self.compiler.build(trial, file, skeleton=True, action="headers-only",
+                                    withheld=self.compiler.ordered[file])
         except ValueError as exc:
             self.log("header-measurement", file=file, ok=False, diagnostic=_diagnostic(exc, ()))
         else:
@@ -173,18 +178,19 @@ class Generation:
             self.log(action, file=file, inputVersion=self.version(), functions=active, feedback=feedback)
             trial = None
             try:
-                if self.offline:
-                    previous, spans = self.drafts[file].render(self.compiler.tus[file], set(active), applied)
-                else:
-                    previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
-                trial = self.current.edit(file, interface=previous)
-                self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held)
-                self.commit(trial, file, (), action)
-                self.ready.add(file)
-                self.activated[file] = set(active)
-                if attempt:
-                    self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
-                return
+                with self.action(action, file, active, feedback):
+                    if self.offline:
+                        previous, spans = self.drafts[file].render(self.compiler.tus[file], set(active), applied)
+                    else:
+                        previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
+                    trial = self.current.edit(file, interface=previous)
+                    self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held)
+                    self.commit(trial, file, (), action)
+                    self.ready.add(file)
+                    self.activated[file] = set(active)
+                    if attempt:
+                        self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
+                    return
             except ValueError as exc:
                 feedback = _diagnostic(exc, active)
                 reason = feedback["primary"]["reason"]
@@ -255,22 +261,23 @@ class Generation:
                     self.obstacle(own, "unresolved-inline-provider")
                     continue
                 try:
-                    header = self.compiler.manifest.get(file, {}).get("sharedInlines", {}).get(identifier)
-                    reuse = header in self.current.shared
-                    body = None if reuse else self.requests.bodies(self.current, file, own, (), inline=node)
-                    if header:
-                        trial = self.current.edit(file)
-                        trial.bind_inline(file, header, body)
-                    else:
-                        text = self.current.interfaces[file].rstrip() + "\n\n" + body
-                        trial = self.current.edit(file, interface=text)
-                    self.compiler.build(trial, file, skeleton=True, action="shared-inline")
-                    if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
-                        raise ValueError("inline definition does not resolve to its declaration")
-                    self.commit(trial, file, (), "shared-inline")
-                    if header:
-                        self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
-                                 header=header, sha256=project_layout.versions(trial.shared)[header])
+                    with self.action("shared-inline", file, own, identifier):
+                        header = self.compiler.manifest.get(file, {}).get("sharedInlines", {}).get(identifier)
+                        reuse = header in self.current.shared
+                        body = None if reuse else self.requests.bodies(self.current, file, own, (), inline=node)
+                        if header:
+                            trial = self.current.edit(file)
+                            trial.bind_inline(file, header, body)
+                        else:
+                            text = self.current.interfaces[file].rstrip() + "\n\n" + body
+                            trial = self.current.edit(file, interface=text)
+                        self.compiler.build(trial, file, skeleton=True, action="shared-inline")
+                        if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
+                            raise ValueError("inline definition does not resolve to its declaration")
+                        self.commit(trial, file, (), "shared-inline")
+                        if header:
+                            self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
+                                     header=header, sha256=project_layout.versions(trial.shared)[header])
                 except ValueError as exc:
                     missing.add(identifier)
                     self.obstacle(own, "unresolved-inline-provider", diagnostic=_diagnostic(exc, own))
@@ -362,7 +369,7 @@ class Generation:
 
     def correct(self, file, keys, diagnostic, *, proposal=None):
         """One reversible interface-only correction. No edits to a frozen body."""
-        root = run_metrics.identity([file, diagnostic])
+        root = run_metrics.identity([file, diagnostic, self.version(), self.compiler.config])
         affected = graph_objects.closure(self.graph, keys)
         run_metrics.milestone(self.work, "firstInterfaceDeviation", file=file,
                               reason=diagnostic["primary"]["reason"], stage="definitions",
@@ -376,27 +383,28 @@ class Generation:
         self.deviations.add(root)
         previous = self.current.interfaces[file]
         try:
-            revised = self.requests.interface(self.current, file, previous=previous, feedback=diagnostic)
-            if revised.strip() == previous.strip():
-                raise ValueError("unchanged shared interface")
-            # Probe the corrected declarations alone. Keep sibling objects and
-            # every real definition isolated from the temporary probe objects.
-            skeleton = self.current.edit(file, interface=revised)
-            skeleton.definitions = {k: v for k, v in skeleton.definitions.items() if k not in self.compiler.ordered[file]}
-            self.compiler.build(skeleton, file, skeleton=True, action="repair-interface")
-            trial = self.current.edit(file, interface=revised, bodies=proposal)
-            self.compiler.build(trial, file, changed=keys, action="repair-interface")
-            lost = _proven(self.current) - _proven(trial)
-            if lost:
-                raise ValueError("lost object proof " + ", ".join(sorted(lost)))
-            if not proposal and not set(keys) <= _proven(trial):
-                raise ValueError("shared deviations remain unproved")
-            if any(set(issue["consumers"]).intersection(keys) for issue in trial.conflicts):
-                raise ValueError("unresolved shared interface deviation")
-            self.commit(trial, file, keys, "repair-interface")
-            self.log("resumed", file=file, root=root, reason="recompiled-and-reproved",
-                     inputVersion=self.version(), functions=affected)
-            return True
+            with self.action("repair-interface", file, affected, diagnostic):
+                revised = self.requests.interface(self.current, file, previous=previous, feedback=diagnostic)
+                if revised.strip() == previous.strip():
+                    raise ValueError("unchanged shared interface")
+                # Probe the corrected declarations alone. Keep sibling objects and
+                # every real definition isolated from the temporary probe objects.
+                skeleton = self.current.edit(file, interface=revised)
+                skeleton.definitions = {k: v for k, v in skeleton.definitions.items() if k not in self.compiler.ordered[file]}
+                self.compiler.build(skeleton, file, skeleton=True, action="repair-interface")
+                trial = self.current.edit(file, interface=revised, bodies=proposal)
+                self.compiler.build(trial, file, changed=keys, action="repair-interface")
+                lost = _proven(self.current) - _proven(trial)
+                if lost:
+                    raise ValueError("lost object proof " + ", ".join(sorted(lost)))
+                if not proposal and not set(keys) <= _proven(trial):
+                    raise ValueError("shared deviations remain unproved")
+                if any(set(issue["consumers"]).intersection(keys) for issue in trial.conflicts):
+                    raise ValueError("unresolved shared interface deviation")
+                self.commit(trial, file, keys, "repair-interface")
+                self.log("resumed", file=file, root=root, reason="recompiled-and-reproved",
+                         inputVersion=self.version(), functions=affected)
+                return True
         except ValueError as exc:
             self.log("rollback", file=file, root=root, inputVersion=self.version(), reason=str(exc)[:600])
             run_metrics.record(self.work, "fallback", phase="interface", reason="repair-interface-rejected")
@@ -416,17 +424,19 @@ class Generation:
         lang = self.compiler.tus[file]["language"]
         checked = self.requests.check
         try:
-            if self.offline:
-                bodies = {k: source_batches.definition(checked(self.drafts[file].bodies[k], language=lang),
-                                                       self.compiler.names[k], lang, set()) for k in keys}
-            else:
-                if set(keys) - self.requests.units.keys():
-                    raise ValueError("missing original function evidence")
-                bodies = self.requests.bodies(self.current, file, keys, anchors)
-            if self.version() != version:
-                raise ValueError("obsolete cluster proposal")
-            trial = self.current.edit(file, bodies=bodies)
-            self.compiler.build(trial, file, changed=keys)
+            with self.action("definitions", file, keys, dict(anchors=[a["proofSha256"] for a in anchors])):
+                if self.offline:
+                    bodies = {k: source_batches.definition(checked(self.drafts[file].bodies[k], language=lang),
+                                                           self.compiler.names[k], lang, set()) for k in keys}
+                else:
+                    if set(keys) - self.requests.units.keys():
+                        raise ValueError("missing original function evidence")
+                    bodies = self.requests.bodies(self.current, file, keys, anchors)
+                if self.version() != version:
+                    raise ValueError("obsolete cluster proposal")
+                trial = self.current.edit(file, bodies=bodies)
+                self.compiler.build(trial, file, changed=keys)
+                self.commit(trial, file, keys, "definitions")
         except cluster.Rejected as exc:
             diagnostic = exc.diagnostic
             self.log("cluster-rejected", file=file, functions=keys, diagnostic=diagnostic)
@@ -441,7 +451,6 @@ class Generation:
         except ValueError as exc:
             self.obstacle(keys, "invalid-definition", diagnostic=_diagnostic(exc, keys))
             return
-        self.commit(trial, file, keys, "definitions")
         for issue in trial.conflicts:
             if set(keys).intersection(issue["consumers"]):
                 users = issue["consumers"]
@@ -453,12 +462,8 @@ class Generation:
         self.log("configuration", configuration=self.compiler.config, flags=self.compiler.flags,
                  toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
                  target=self.compiler.inputs.target)
-        self.prepare()
-        while keys := self.refresh():
-            if self.attempted.intersection(keys):
-                raise ValueError("graph did not advance")
-            self.attempted.update(keys)
-            self.generate(keys)
+        from scheduler import populate
+        populate(self)
         selected = self.compiler.selected(self.current)
         missing = sorted(self.absent(self.current))
         self.log("generation-complete", functions=sorted(selected), missing=missing,

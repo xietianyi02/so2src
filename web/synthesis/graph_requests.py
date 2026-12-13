@@ -153,13 +153,19 @@ class RepairRequests:
         self.inputs = versions.Inputs(work, self.graph, profile)
         self.source, self.mapping = source, mapping
         self.anchors = graph_objects.Anchors(work, self.graph)
-        receipt = versions.compiled(work, prior)
+        self.receipt = receipt = versions.compiled(work, prior)
         self.version = run_metrics.identity(receipt)
         latest = next((v for v in reversed(self.graph["observations"])
                        if v["kind"] == "linked" and v["turn"] == turn), None)
+        verified = next((v for v in reversed(self.graph["observations"])
+                         if v["kind"] == "verified" and v["turn"] == turn), None)
         if (not latest or latest["inputVersion"] != self.version or receipt["files"] != mapping["files"]
-                or project_layout.versions(source) != receipt["files"]):
+                or project_layout.versions(source) != receipt["files"]
+                or not verified or verified["revision"] <= latest["revision"]
+                or verified["sourceSha256"] != mapping["sha256"] or set(verified["frozen"]) != set(frozen)
+                or verified["evidenceRef"]["sha256"] != versions.version(prior / "verify.json")):
             raise ValueError("stale compiled inputs for graph repair")
+        self.inputs.tables[prior / "verify.json"] = verified["evidenceRef"]["sha256"]
         if frozen and not (work / "draft-input.json").exists():
             from function_repair import fragment
 
@@ -197,4 +203,6 @@ class RepairRequests:
         ref = self.mapping["functions"][key]
         anchors = self.anchors.select([key], self.source, self.version)
         facts = model_context.graph_slice(self.graph, [key], input_version=self.version, anchors=anchors)
+        if feedback := getattr(self, "precheck", None):
+            facts["isolationFeedback"] = feedback
         return dict(facts, action="repair-functions", editableDefinition=dict(ref, key=key), file=ref["file"])

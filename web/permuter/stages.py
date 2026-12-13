@@ -85,8 +85,11 @@ class ProbeStages:
                         pending = ()
                         run_metrics.record(out.parent, "workPlan", scope="flags", total=1)
                         run_metrics.record(out.parent, "workDone")
-            with ThreadPoolExecutor(max_workers=3) as pool:
-                measured = first + list(pool.map(probe, pending))
+            if (out.parent / "schedule.jsonl").is_file():
+                measured = first + [probe(item) for item in pending]
+            else:
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    measured = first + list(pool.map(probe, pending))
             trials.extend(record for _, record, _ in measured)
             best = None
             failure = measured[0]

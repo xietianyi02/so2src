@@ -23,11 +23,15 @@ def version(path):
 def target_inputs(work, profile):
     paths = list((work / "dependencies").glob("*"))
     if profile["kind"] == "host":
-        paths.append(Path(toolchains.host_clang()))
+        paths.extend([Path(toolchains.host_clang()), Path(toolchains.ZIG)])
     elif profile["kind"] == "blink":
-        paths.append(Path(profile["root"]) / profile["cc"])
+        paths.extend(Path(profile["root"]) / profile[key] for key in ("cc", "ld") if key in profile)
+        for scope, inputs in profile.get("lockedInputs", {}).items():
+            root = Path(profile["root" if scope == "toolchain" else "sysroot"])
+            paths.extend(root / name for name in inputs)
     elif profile["kind"] != "oci" and profile.get("cc"):
-        paths.append(Path(profile["cc"]))
+        paths.extend(Path(profile[key]) for key in ("cc", "ld", "linkerBinary") if key in profile)
+        paths.extend(Path("/") / name for name in profile.get("nativeInputs", ()))
     return {str(p.relative_to(work) if p.is_relative_to(work) else p): version(p) for p in paths if p.is_file()}
 
 
@@ -70,36 +74,64 @@ class Inputs:
                 or target_inputs(self.work, self.profile) != self.target):
             raise ValueError("stale evidence, compiler or dependency")
         for files in headers.values():
-            if any(version(Path(path)) != value for path, value in files.items()):
+            if any(not path.startswith("oci:") and version(Path(path)) != value for path, value in files.items()):
                 raise ValueError("stale target header")
 
 
-def include_closure(directory, tu):
-    """The target compiler owns the depfile. Local files already have snapshot hashes."""
+def dependencies(directory, tu, profile):
+    """Keep the .d byte digest, exact local read set and target-only header witnesses."""
     path = directory / Path(tu["object"]).with_suffix(".d")
-    if not path.is_file():
-        return {}
-    deps = path.read_text().replace("\\\n", " ")
-    _, colon, values = deps.partition(":")
+    local, external = {}, {}
+    if not path.is_file() or path.is_symlink():
+        return dict(complete=False, local=local, external=external)
+    deps = path.read_text().replace(chr(92) + "\n", " ")
+    obj, colon, values = deps.partition(":")
     if not colon:
         raise ValueError("unreadable target include closure")
-    result = {}
+    complete = obj.strip() == tu["object"]
+    base = directory.resolve()
     for value in shlex.split(values):
+        if profile.get("kind") == "oci" and Path(value).is_absolute():
+            from forensics.target_headers import image_index
+            import posixpath
+            _, files, _ = image_index(profile, tu["language"])
+            normalized = posixpath.normpath(value)
+            if normalized not in files:
+                complete = False
+            else:
+                external["oci:" + profile["imageId"] + normalized] = files[normalized]
+            continue
         included = (directory / value).resolve(strict=True)
-        if not included.is_relative_to(directory.resolve()):
-            result[str(included)] = version(included)
-    return result
+        if included.is_relative_to(base):
+            local[included.relative_to(base).as_posix()] = version(included)
+        else:
+            external[str(included)] = version(included)
+    return dict(sha256=version(path), complete=complete and tu["source"] in local, local=local, external=external)
+
+
+def include_closure(directory, tu, profile=None):
+    return dependencies(directory, tu, profile or {})["external"]
 
 
 def compiled(work, directory):
     """Read back the build inputs and outputs, independent of any prior proof index."""
     import project_layout
+    import layout_align
     from rebuild import project_units
     plan = project_units(directory)
     settings = read_json(directory / "toolchain.json")
+    deps = {t["source"]: dependencies(directory, t, settings) for t in plan}
+    for tu in plan:
+        # A separately compiled bitcode helper has no trustworthy .d of its own.
+        name = layout_align.helper_name(tu["object"], tu["language"])
+        if name in settings.get("layout", {}).get("helpers", {}):
+            deps[tu["source"]]["complete"] = False
     return dict(files=project_layout.versions(project_layout.draft(directory)),
                 configuration=run_metrics.identity(settings), target=target_inputs(work, settings),
                 objects={tu["source"]: version(directory / tu["object"]) for tu in plan},
-                headers={tu["source"]: include_closure(directory, tu) for tu in plan},
+                headers={file: d["external"] for file, d in deps.items()}, dependencies=deps,
+                auxiliary={name: version(directory / name) for name in
+                           ("build.sh", "linked.json", *layout_align.auxiliary_files(directory))
+                           if (directory / name).is_file()},
                 project=run_metrics.identity(plan), selected=sorted(read_json(directory / "units.json")),
                 candidateSha256=version(directory / "candidate.so"))

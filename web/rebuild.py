@@ -220,6 +220,8 @@ def container_build(profile, directory, libraries, linked, *, stage="full", targ
     inputs.extend(n for n in ("symbol-order.txt", "section-order.ld", "layout-pool.h") if (directory/n).is_file())
     outputs = {"preprocess": [str(Path(n).with_suffix(".i")) for n in objects],
                "object": objects, "link": [*objects, "candidate.so"], "full": [*objects, "candidate.so"]}[stage]
+    if profile.get("collectDepfiles") and stage in ("object", "full"):
+        outputs = [*outputs, *(str(Path(n).with_suffix(".d")) for n in objects)]
     command += [
         "--entrypoint",
         "/bin/sh",

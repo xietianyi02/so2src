@@ -177,7 +177,7 @@ class BuildStages:
             if historical:
                 command.extend(["-dependency-file", str(Path(obj).with_suffix(".d")), "-MT", obj, "-sys-header-deps"])
             if (profile["kind"] in ("native", "sysroot") or
-                    profile["kind"] == "host" and project and metrics_dir and (metrics_dir / "schedule.jsonl").exists()):
+                    profile["kind"] in ("host", "oci") and project and metrics_dir and (metrics_dir / "schedule.jsonl").exists()):
                 command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
             compile_lines.append(helper_line + compiler + " " + shlex.join(command))
             preprocess_lines.append(compiler + " " + shlex.join([*(args[:-2] if helper_line else args), "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
@@ -242,6 +242,8 @@ class BuildStages:
         if stage in ("object", "link"):
             script = "probe.sh"
         write_json(directory / "linked.json", list(linked))
+        if oci and project and metrics_dir and (metrics_dir / "schedule.jsonl").exists():
+            profile = dict(profile, collectDepfiles=True)
         write_json(directory / "toolchain.json", dict(profile, selectedFlags=flags))
         env = dict(ZIG=str(ZIG), SO2SRC_LIBDIR=str(libraries))
         if profile["kind"] == "sysroot":
@@ -347,6 +349,12 @@ class BuildStages:
         linked_once = False
 
         def build(folder, flags, *, stage="full"):
+            if s.get("scheduler") != "graph":
+                return execute(folder, flags, stage)
+            from scheduler import compiler_action
+            return compiler_action(out.parent, folder, s, stage, profile, flags, index, execute)
+
+        def execute(folder, flags, stage):
             nonlocal linked_once
             logs = self.build_files(
                 folder,
@@ -378,6 +386,9 @@ class BuildStages:
             configuration = read_json(pinned)
             profile = dict(profile, ldflags=configuration["ldflags"], layout=configuration.get("layout", {}))
             flags = configuration["flags"]
+            if s.get("scheduler") == "graph" and (out / "repair.json").is_file():
+                from scheduler import rebuild_selected
+                return rebuild_selected(self, s, index, out, configuration, linked), trials
         if not profile.get("flagsKnown") and not pinned.exists() and not s.get("partialGraph"):
             project = index.get("translationUnits", [])
             logs, trials = self.sweep_flags(out, dict(profile, language=s.get("language", profile.get("language", "c"))),

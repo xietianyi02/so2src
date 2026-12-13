@@ -180,6 +180,7 @@ class Snapshot:
     interfaces: dict = field(default_factory=dict)
     definitions: dict = field(default_factory=dict)
     objects: dict = field(default_factory=dict)
+    object_inputs: dict = field(default_factory=dict)
     indices: dict = field(default_factory=dict)
     included: dict = field(default_factory=dict)
     shared: dict = field(default_factory=dict)
@@ -195,7 +196,8 @@ class Snapshot:
         if interface is not None:
             headers[file] = interface
         return Snapshot(interfaces=headers, definitions={**self.definitions, **(bodies or {})},
-                        objects=dict(self.objects), indices=dict(self.indices), included=dict(self.included),
+                        objects=dict(self.objects), object_inputs=dict(self.object_inputs),
+                        indices=dict(self.indices), included=dict(self.included),
                         shared=dict(self.shared), inline_headers=dict(self.inline_headers))
 
     def bind_inline(self, file, header, text=None):
@@ -300,6 +302,37 @@ class Compiler:
                         message="No original data definition for " + symbol.name,
                         declaration=index["objects"][symbol.name]), affected=keys))
 
+    def _object(self, directory, trial, tu, plan, phase, *, changed=(), skeleton=False):
+        file = tu["source"]
+        logs = self.runner.build_files(directory, self.info["soname"], "-O2", tu["language"],
+                profile=self.profile, flags=self.flags, stage="object", target_object=tu["object"],
+                project=plan, measurement_phase=phase, metrics_dir=self.work)
+        if logs[-1]["code"]:
+            feedback = diagnostics.compiler_diagnostics(logs[-1], changed or self.ordered[file],
+                                                        imports=self.imports, globals_=self.globals)
+            if skeleton:
+                feedback["includeFixes"] = diagnostics.include_fixes(logs[-1], file, tu["language"])
+            raise Rejected(feedback)
+        obj = directory / tu["object"]
+        trial.objects[file] = obj.read_bytes()
+        dep = versions.dependencies(directory, tu, self.profile)
+        trial.included[file] = dep["external"]
+        trial.object_inputs[file] = dict(configuration=self.config, local=dep["local"], complete=dep["complete"],
+                                         sha256=sha256(trial.objects[file]).hexdigest())
+        profile = dict(self.profile, selectedFlags=self.flags)
+        index = declarations.index(directory, trial.files, tu, profile)
+        trial.indices[file] = index
+        if index:
+            self.check_globals(obj, index, list(changed) or self.ordered[file])
+        return index
+
+    def _reusable(self, trial, file):
+        proof = trial.object_inputs.get(file)
+        return (proof and proof["complete"] and proof["configuration"] == self.config
+                and proof["sha256"] == sha256(trial.objects[file]).hexdigest()
+                and all(p in trial.files and sha256(trial.files[p]).hexdigest() == digest
+                        for p, digest in proof["local"].items()))
+
     def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=()):
         tu = self.tus[file]
         self.inputs.check(trial.included)
@@ -312,23 +345,7 @@ class Compiler:
         with TemporaryDirectory(dir=self.work, prefix="cluster-") as tmp:
             directory = Path(tmp)
             project_layout.materialize(directory, trial.files, plan)
-            logs = self.runner.build_files(directory, self.info["soname"], "-O2", tu["language"],
-                    profile=self.profile, flags=self.flags, stage="object", target_object=tu["object"],
-                    project=plan, measurement_phase=phase, metrics_dir=self.work)
-            if logs[-1]["code"]:
-                feedback = diagnostics.compiler_diagnostics(logs[-1], changed or self.ordered[file],
-                                                            imports=self.imports, globals_=self.globals)
-                if skeleton:
-                    feedback["includeFixes"] = diagnostics.include_fixes(logs[-1], file, tu["language"])
-                raise Rejected(feedback)
-            obj = directory / tu["object"]
-            trial.objects[file] = obj.read_bytes()
-            trial.included[file] = versions.include_closure(directory, tu)
-            profile = dict(self.profile, selectedFlags=self.flags)
-            index = declarations.index(directory, trial.files, tu, profile)
-            trial.indices[file] = index
-            if index:
-                self.check_globals(obj, index, list(changed) or self.ordered[file])
+            index = self._object(directory, trial, tu, plan, phase, changed=changed, skeleton=skeleton)
             if skeleton:
                 active = [k for k in self.ordered[file] if k not in withheld]
                 declarations.check_interface(index, self.graph, active, language=tu["language"],
@@ -357,7 +374,11 @@ class Compiler:
                 if other in trial.objects:
                     available.append(sibling)
                     if other != file:
-                        (directory / sibling["object"]).write_bytes(trial.objects[other])
+                        if self._reusable(trial, other):
+                            (directory / sibling["object"]).write_bytes(trial.objects[other])
+                        else:
+                            self._object(directory, trial, sibling, plan, phase)
+                            run_metrics.schedule(self.work, "sibling-rebuilt", file=other, action=action)
             if len(available) != len(self.plan):
                 project_layout.materialize(directory, {k: trial.files[k] for k in project_layout.inputs(available)},
                                            available)

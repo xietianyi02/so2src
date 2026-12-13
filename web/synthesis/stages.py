@@ -226,6 +226,9 @@ class SourceStages:
                                                             batches=sum(c["batches"] for c in calls))
 
     def source(self, s):
+        if s.get("scheduler") == "graph":
+            import scheduler
+            return scheduler.source(self, s)
         if s.get("diagnosis", {}).get("action") in ("repair-functions", "repair-layout"):
             from function_repair import repair_round
             return repair_round(self, s)
@@ -236,9 +239,6 @@ class SourceStages:
         out.mkdir(exist_ok=True)
         index = read_json(work / "index.json")
         layout = index.get("translationUnits", [])
-        if turn == 1 and s.get("scheduler") == "graph":
-            from synthesis import graph_generation
-            return graph_generation.generate(self, s, work, out, index, units)
         previous = project_layout.draft(self.attempt(s), legacy_plan=layout) if s.get("turn") else {}
         checked = partial(safe_source, **project_layout.source_policy(layout))
 
