@@ -1,20 +1,19 @@
 {
-  "schema": 1,
+  "schema": 2,
   "mode": "offline-draft-replay",
-  "stage": "M6 P1-B2",
-  "comparedTo": "30deb87",
-  "comparisonSha256": "a26c715e88078bd67158563130c5fceabd93cf0ca907795beb5dcaa516a42cc6",
+  "stage": "M6 P1-F5",
+  "revision": "aa4d9512d38421860a6467c6443ab1fe4bcea4b6",
+  "comparedTo": "ef4e49a",
+  "comparisonSha256": "081f3acd40901dd5c2db89fd7f18d72c10e9a603269be943abad1044c78de986",
+  "previousFinalSha256": "1bf0642fd2397753fab5da174da332e96b7cd1ac0390e0154dbcc0dce3a438e9",
   "scheduler": "legacy",
   "sourceMode": "evidence",
   "toolFirst": true,
-  "inputsAndSelectedBinariesEqual": true,
-  "demotedKeysAndReasonsEqual": true,
+  "inputsAndFirstBuildsEqual": true,
   "verifiedExternally": true,
   "cases": [
     {
       "input": "shard",
-      "status": "partial",
-      "selectedAttempt": 7,
       "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
       "archiveSha256": null,
       "draftSha256": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
@@ -25,22 +24,45 @@
         "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
         "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
       },
+      "headerContract": {
+        "mode": "legacy-inferred",
+        "scheduler": "legacy",
+        "graphGeneration": false,
+        "original": {
+          "include/tu_00.h": "e99b4b59dc55d9fa151fb40230639afef82b4047eb1de8982db32064018e62f1",
+          "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "compiled": {
+          "include/tu_00.h": "29af6e34c4c75d7d4d6d5d7488c78a353cbd5a2ebaf1ea9afb2755cf663bf11f",
+          "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "changed": [
+          "include/tu_00.h"
+        ],
+        "built": true
+      },
       "helpers": {},
+      "status": "partial",
+      "selectedAttempt": 6,
       "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+      "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
       "candidate": {
         "mode": "candidate",
         "wholeLibrary": false,
-        "exact": 26,
+        "exact": 27,
         "total": 33,
-        "manifestSha256": "4751fa58ca8a9cd3ad9d31f9b79d32642fe29a6d206d9a0b3472fb5e0d002358",
+        "manifestSha256": "33ad23eb0249c4ff426f49d5ca1d8b11e816ccec1b8c97a410b4c12952424397",
         "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
-        "rebuiltSha256": "fc8e7b7a1c2f1ee8d1111e515427b4f29fc46fd48236357ad8dfd6e7fdb39a3c",
-        "matchedInstructions": 3024,
+        "rebuiltSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+        "matchedInstructions": 3131,
         "originalInstructions": 3732,
-        "rebuiltInstructions": 4209,
-        "matchedBytes": 13232,
+        "rebuiltInstructions": 3860,
+        "matchedBytes": 13777,
         "originalBytes": 16672
       },
+      "candidateObjects": 27,
       "project": {
         "exactObjects": 23,
         "total": 33,
@@ -48,28 +70,88 @@
         "network": false,
         "verifiedInputs": 14,
         "verifiedDependencies": 49,
-        "sha256": "2c82ebeecf2e46f94fb0a5c749bbfe00f6a307767aa56646aeabe83e6ff8f74f"
+        "sha256": "efa16313dbe74856972b5050c5ea15dc5688b366205ddf604d3a3747941502e4"
       },
+      "matchedInstructions": 3131,
+      "originalInstructions": 3732,
       "demotionsByBlocker": {
-        "UNPROVEN_RECORD_LAYOUT": 3
+        "UNPROVEN_RECORD_LAYOUT": 4
       },
       "metrics": {
         "modelCalls": 0,
         "W": 0,
+        "preprocessTrials": 13,
+        "compileTrials": 13,
+        "linkOnlyTrials": 2,
+        "replayTrials": 3,
         "localTrials": 0,
         "localAccepted": 0,
-        "compileTrials": 15,
-        "linkOnlyTrials": 3,
-        "preprocessTrials": 15,
-        "replayTrials": 2,
+        "anchorRequests": 0,
+        "anchorUses": 0,
+        "frozenRegressions": 0,
+        "interfaceUnfrozen": 0,
+        "frozenRegressionTrials": 0,
         "fallbacks": 1,
-        "interfaceUnfrozen": 0
+        "localOutcomes": {
+          "upstream-retry": 41,
+          "upstream-resolved": 6,
+          "generated-initializer": 1,
+          "gate-rejected": 4,
+          "no-safe-variant": 1
+        },
+        "localOperators": {},
+        "compiledUnits": 16,
+        "preprocessedUnits": 13,
+        "failedActions": 0,
+        "headerChecks": 0,
+        "byPhase": {
+          "interface": {},
+          "definitions": {
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 1,
+            "preprocessedUnits": 1,
+            "compiledUnits": 1,
+            "successfulLinks": 1
+          },
+          "local": {},
+          "repair": {
+            "preprocessTrials": 12,
+            "compileTrials": 12,
+            "linkOnlyTrials": 1,
+            "preprocessedUnits": 12,
+            "compiledUnits": 12,
+            "successfulLinks": 12
+          },
+          "isolation": {
+            "replayTrials": 3,
+            "compiledUnits": 3,
+            "successfulLinks": 3,
+            "fallbacks": 1
+          }
+        }
+      },
+      "artifacts": {
+        "report.json": "6d5ee2cd426fcda8ae40aa09631b71e1ffa67ffa19861d3b8bb43e26d7883d69",
+        "metrics.json": "bbb150502d6bb6b97a8148d7820be1d47bdbf22f5fe0583d3bd78baa31f054c8",
+        "activity.jsonl": "c9581f323a7cb701a79e889efda4393ed63742327719ca9d4cb28fc2462b37cb",
+        "draft-input.json": "150a2c4f21769f18a10e605530613a0f0712eb26474ed569f837961e17db9133",
+        "project.zip": "956dba5a2292d81397c79c92d28593af8225845f08c4ab9bb3f727cb713df02c",
+        "candidate.zip": "927263d511b99e4ea94422168020292661d82d515af4eb3fe68886d7436e47d4",
+        "external-checks.json": "3f075891490c96537678464ce044dd267a725c42fd823635a9a7d44fe4b116a3",
+        "delivery/boundaries.json": "496a96905fdbdd36c41fd6e2d8e633cd1adc0091900c1183e0e3623da6ec7546"
+      },
+      "deliveredObjects": 23,
+      "deltaVsPrevious": {
+        "candidateObjects": 1,
+        "deliveredObjects": 0,
+        "matchedInstructions": 107,
+        "localTrials": 0,
+        "localAccepted": 0
       }
     },
     {
       "input": "provider",
-      "status": "partial",
-      "selectedAttempt": 5,
       "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
       "archiveSha256": null,
       "draftSha256": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
@@ -80,14 +162,36 @@
         "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
         "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
       },
+      "headerContract": {
+        "mode": "legacy-inferred",
+        "scheduler": "legacy",
+        "graphGeneration": false,
+        "original": {
+          "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "compiled": {
+          "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "changed": [
+          "include/tu_00.h"
+        ],
+        "built": true
+      },
       "helpers": {},
+      "status": "partial",
+      "selectedAttempt": 5,
       "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+      "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
       "candidate": {
         "mode": "candidate",
         "wholeLibrary": false,
         "exact": 28,
         "total": 45,
-        "manifestSha256": "9ed451b599b8eaf06e88da6ca711b601ad3c3c7ddf9dda80598cd3337fc6fb6c",
+        "manifestSha256": "5785402c7f3aa76922157b44d91dd93c1f63c60012b70ef0b80a2363b62984af",
         "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
         "rebuiltSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
         "matchedInstructions": 1573,
@@ -96,6 +200,7 @@
         "matchedBytes": 5341,
         "originalBytes": 24000
       },
+      "candidateObjects": 28,
       "project": {
         "exactObjects": 19,
         "total": 45,
@@ -105,28 +210,99 @@
         "verifiedDependencies": 35,
         "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
       },
+      "matchedInstructions": 1573,
+      "originalInstructions": 5580,
       "demotionsByBlocker": {
-        "UNPROVEN_RECORD_LAYOUT": 5,
+        "OBJECT_REPLAY_MISMATCH": 2,
         "UNCLAIMED_OBJECT_ALIAS": 2,
-        "OBJECT_REPLAY_MISMATCH": 2
+        "UNPROVEN_RECORD_LAYOUT": 5
       },
       "metrics": {
         "modelCalls": 0,
         "W": 0,
-        "localTrials": 0,
-        "localAccepted": 0,
-        "compileTrials": 14,
+        "preprocessTrials": 17,
+        "compileTrials": 17,
         "linkOnlyTrials": 3,
-        "preprocessTrials": 14,
         "replayTrials": 5,
+        "localTrials": 1,
+        "localAccepted": 0,
+        "anchorRequests": 0,
+        "anchorUses": 0,
+        "frozenRegressions": 23,
+        "interfaceUnfrozen": 0,
+        "frozenRegressionTrials": 3,
         "fallbacks": 4,
-        "interfaceUnfrozen": 0
+        "localOutcomes": {
+          "upstream-retry": 83,
+          "upstream-resolved": 15,
+          "generated-initializer": 1,
+          "gate-rejected": 12,
+          "no-safe-variant": 3,
+          "no-improvement": 1
+        },
+        "localOperators": {
+          "widening": 1
+        },
+        "compiledUnits": 22,
+        "preprocessedUnits": 17,
+        "failedActions": 0,
+        "headerChecks": 0,
+        "byPhase": {
+          "interface": {},
+          "definitions": {
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 1,
+            "preprocessedUnits": 1,
+            "compiledUnits": 1,
+            "successfulLinks": 1
+          },
+          "local": {
+            "preprocessTrials": 2,
+            "compileTrials": 2,
+            "preprocessedUnits": 2,
+            "compiledUnits": 2,
+            "localTrials": 1
+          },
+          "repair": {
+            "preprocessTrials": 14,
+            "compileTrials": 14,
+            "linkOnlyTrials": 2,
+            "preprocessedUnits": 14,
+            "compiledUnits": 14,
+            "successfulLinks": 15,
+            "frozenRegressions": 23,
+            "frozenRegressionTrials": 3
+          },
+          "isolation": {
+            "replayTrials": 5,
+            "compiledUnits": 5,
+            "successfulLinks": 5,
+            "fallbacks": 4
+          }
+        }
+      },
+      "artifacts": {
+        "report.json": "4bf314d20f39fffdb93f55a2c42ecdb92b0c0e8931878978f56d186de30a3ca7",
+        "metrics.json": "a377971e4517e4b64480999686edb26137da40558d4f9fd200d748efeff25441",
+        "activity.jsonl": "682a7f3ce31077d5a224f73e4078eb6202742d68ba0401d39ec723f200224f28",
+        "draft-input.json": "c36d4da19f5653476a2b86f0bc92b6894728d123f4f03809a5b6c1043b25491c",
+        "project.zip": "b605e22a3588370be2be77f23a0cd9f81c39edb9e91da9dbd6c4acbc9df8a5bf",
+        "candidate.zip": "a9a66fa4583ea3f0d82c8529a172dd9d0c1ba737232136fc1a5da78c710c9499",
+        "external-checks.json": "150b5c0f1573be2a24bf0d8ea66c3321b220b5991a48b0a6d1359c6cf67c1c6e",
+        "delivery/boundaries.json": "425f31237772d2915e0a49bf4cd1d89247591bac2000ab94f6f18d6b3ffe5409"
+      },
+      "deliveredObjects": 19,
+      "deltaVsPrevious": {
+        "candidateObjects": 0,
+        "deliveredObjects": 0,
+        "matchedInstructions": 0,
+        "localTrials": 1,
+        "localAccepted": 0
       }
     },
     {
       "input": "flash-first-run",
-      "status": "partial",
-      "selectedAttempt": 3,
       "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
       "archiveSha256": "c0bcd7be89ca82d25346e9157b871fbe51e0d42eb8dce3ece8bcb49b56782ab0",
       "draftSha256": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
@@ -137,52 +313,115 @@
         "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
         "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
       },
-      "helpers": {},
-      "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
-      "candidate": {
-        "mode": "candidate",
-        "wholeLibrary": false,
-        "exact": 10,
-        "total": 11,
-        "manifestSha256": "d4f49aa7ba48233feb226f1e8dc53aaef36eba0a2e4f301abec21c1131a8fed1",
-        "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
-        "rebuiltSha256": "3052ec517867b864e6a1a8fdff9b5bf01cf83e47508eb365f6a97422a8a69474",
-        "matchedInstructions": 2768,
-        "originalInstructions": 2793,
-        "rebuiltInstructions": 2790,
-        "matchedBytes": 12667,
-        "originalBytes": 12784
+      "headerContract": {
+        "mode": "legacy-inferred",
+        "scheduler": "legacy",
+        "graphGeneration": false,
+        "original": {
+          "include/tu_00.h": "f765ba6fc1bffbf5997485638b75511ee8c974428193faef519906841b764277",
+          "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "compiled": {
+          "include/tu_00.h": "cd08d751832ccfecb51c92d1a7d0c06cddb2cc427ec4414da5309526a4106654",
+          "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "changed": [
+          "include/tu_00.h"
+        ],
+        "built": true
       },
+      "helpers": {},
+      "status": "passed",
+      "selectedAttempt": 5,
+      "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+      "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+      "candidate": null,
+      "candidateObjects": 11,
       "project": {
-        "exactObjects": 4,
+        "exactObjects": 11,
         "total": 11,
         "sandbox": "macOS Seatbelt",
         "network": false,
-        "verifiedInputs": 11,
+        "verifiedInputs": 13,
         "verifiedDependencies": 44,
-        "sha256": "7721ae0529ea9554a1825907794a44183808828f26f78e043624c632b2f4bf99"
+        "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
       },
-      "demotionsByBlocker": {
-        "UNMAPPED_SOURCE": 1,
-        "UNPROVEN_RECORD_LAYOUT": 5
-      },
+      "matchedInstructions": 2793,
+      "originalInstructions": 2793,
+      "demotionsByBlocker": {},
       "metrics": {
         "modelCalls": 0,
         "W": 0,
+        "preprocessTrials": 10,
+        "compileTrials": 10,
+        "linkOnlyTrials": 3,
+        "replayTrials": 2,
         "localTrials": 0,
         "localAccepted": 0,
-        "compileTrials": 6,
-        "linkOnlyTrials": 3,
-        "preprocessTrials": 6,
-        "replayTrials": 2,
-        "fallbacks": 2,
-        "interfaceUnfrozen": 0
+        "anchorRequests": 0,
+        "anchorUses": 0,
+        "frozenRegressions": 0,
+        "interfaceUnfrozen": 0,
+        "frozenRegressionTrials": 0,
+        "fallbacks": 0,
+        "localOutcomes": {
+          "upstream-resolved": 1
+        },
+        "localOperators": {},
+        "compiledUnits": 12,
+        "preprocessedUnits": 10,
+        "failedActions": 0,
+        "headerChecks": 0,
+        "byPhase": {
+          "interface": {},
+          "definitions": {
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 1,
+            "preprocessedUnits": 1,
+            "compiledUnits": 1,
+            "successfulLinks": 1
+          },
+          "local": {},
+          "repair": {
+            "preprocessTrials": 9,
+            "compileTrials": 9,
+            "linkOnlyTrials": 2,
+            "preprocessedUnits": 9,
+            "compiledUnits": 9,
+            "successfulLinks": 10
+          },
+          "isolation": {
+            "replayTrials": 2,
+            "compiledUnits": 2,
+            "successfulLinks": 2
+          }
+        }
+      },
+      "artifacts": {
+        "report.json": "726d55ec89f36a546fdda0080dec63d8701f7c3bf19aeda2951ef0794a54d124",
+        "metrics.json": "b08b8900b119ef8ee9b2e7be4642e4ddbcdbe309c1d6f90c575e0f5d80161ed5",
+        "activity.jsonl": "f00dfd3da097e2541ea86deb023bdb1f1260a71fdd483d2b37b3c64d2aa394c1",
+        "draft-input.json": "2ae7feb6c5e2e1e78308efd6e9695cd5a9cfd02abdcce68b169ed346b4987d1b",
+        "project.zip": "150100eb823206cb200329c70ccd88f0f4ba00415160c235ee5e534733b37db9",
+        "external-checks.json": "b90d5f365b251d40677069b62cbc9b432dc28d11885f2797b1c3a1c35da8fcd3",
+        "delivery/boundaries.json": "d8f08f453a9608c7d4142c9e9a9986006480cc749cd23609874685c18a70e9ac",
+        "clean/independent.json": "ffebcd5ef2adc4d353814876d2f1ae288c83d33b4ecbf602841365865ec0df80"
+      },
+      "candidateCountSource": "selected-object-report",
+      "deliveredObjects": 11,
+      "deltaVsPrevious": {
+        "candidateObjects": 1,
+        "deliveredObjects": 7,
+        "matchedInstructions": 25,
+        "localTrials": 0,
+        "localAccepted": 0
       }
     },
     {
       "input": "regression",
-      "status": "partial",
-      "selectedAttempt": 3,
       "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
       "archiveSha256": "2c5d77e52b96dcbd95ce9673bc68c5e695facfd21488697be531d83533c0c27c",
       "draftSha256": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
@@ -193,22 +432,45 @@
         "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
         "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
       },
+      "headerContract": {
+        "mode": "legacy-inferred",
+        "scheduler": "legacy",
+        "graphGeneration": false,
+        "original": {
+          "include/tu_00.h": "b90d55ec65700b4c414fdc0b25f502137b02cfcf60ebc7f9f9f82c6d9416ca86",
+          "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "compiled": {
+          "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+          "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "changed": [
+          "include/tu_00.h"
+        ],
+        "built": true
+      },
       "helpers": {},
+      "status": "partial",
+      "selectedAttempt": 3,
       "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+      "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
       "candidate": {
         "mode": "candidate",
         "wholeLibrary": false,
         "exact": 7,
         "total": 11,
-        "manifestSha256": "f1ee522e7cb25cb08298f7b1e7c529fe0f3ddc92dedbf82f142a09961cee0195",
+        "manifestSha256": "74670c547e3fca313febc77f8eb28ad57b4613537c6515717a3d7d801b9ed5a7",
         "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
-        "rebuiltSha256": "392c0cdbbc63d79549749232b6d5f8601c9da6c5a05c55ae4385a3ecdddb2078",
-        "matchedInstructions": 2721,
+        "rebuiltSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+        "matchedInstructions": 2724,
         "originalInstructions": 4012,
-        "rebuiltInstructions": 4304,
-        "matchedBytes": 12132,
+        "rebuiltInstructions": 4307,
+        "matchedBytes": 12148,
         "originalBytes": 18224
       },
+      "candidateObjects": 7,
       "project": {
         "exactObjects": 6,
         "total": 11,
@@ -218,26 +480,85 @@
         "verifiedDependencies": 37,
         "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545"
       },
+      "matchedInstructions": 2724,
+      "originalInstructions": 4012,
       "demotionsByBlocker": {
         "OBJECT_REPLAY_MISMATCH": 1
       },
       "metrics": {
         "modelCalls": 0,
         "W": 0,
-        "localTrials": 0,
-        "localAccepted": 0,
+        "preprocessTrials": 55,
         "compileTrials": 55,
         "linkOnlyTrials": 5,
-        "preprocessTrials": 55,
         "replayTrials": 3,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "anchorRequests": 0,
+        "anchorUses": 0,
+        "frozenRegressions": 0,
+        "interfaceUnfrozen": 0,
+        "frozenRegressionTrials": 0,
         "fallbacks": 1,
-        "interfaceUnfrozen": 0
+        "localOutcomes": {
+          "upstream-retry": 8,
+          "upstream-resolved": 1,
+          "generated-initializer": 1,
+          "gate-rejected": 3
+        },
+        "localOperators": {},
+        "compiledUnits": 58,
+        "preprocessedUnits": 55,
+        "failedActions": 0,
+        "headerChecks": 0,
+        "byPhase": {
+          "interface": {},
+          "definitions": {
+            "preprocessTrials": 50,
+            "compileTrials": 50,
+            "linkOnlyTrials": 3,
+            "preprocessedUnits": 50,
+            "compiledUnits": 50,
+            "successfulLinks": 3
+          },
+          "local": {},
+          "repair": {
+            "preprocessTrials": 5,
+            "compileTrials": 5,
+            "linkOnlyTrials": 2,
+            "preprocessedUnits": 5,
+            "compiledUnits": 5,
+            "successfulLinks": 6
+          },
+          "isolation": {
+            "replayTrials": 3,
+            "compiledUnits": 3,
+            "successfulLinks": 3,
+            "fallbacks": 1
+          }
+        }
+      },
+      "artifacts": {
+        "report.json": "7e8c40d22c6dbb3e8f8354d10288931829e8893649c4a87c65407a4c51fc9d54",
+        "metrics.json": "859b70a33f6a4f735c5d3218d5aa95feae6770a6f7d79743ad591275c9cdaa3d",
+        "activity.jsonl": "7be076ac7e49dead6df3d25253b93334dcc2d69d34208e1df252ee1a6cc47c99",
+        "draft-input.json": "133f026f799f5317f344f6d0d26251cb58fbbdc6b4ddd5dd251ae15c2b1a9f44",
+        "project.zip": "9cdc4eaaea53503d94b7794546282e5631eeb619d54b6d00f7cc38a7c25fe296",
+        "candidate.zip": "96837552fe302ed29d768d40f01e97eb1450e81cf30650f13655725e22354bc4",
+        "external-checks.json": "476731195636735caa74dd82681dfbf9f735e1588e0734789cf2a82832a02b43",
+        "delivery/boundaries.json": "eb38d169cd2228c9d175459f15af46d29289f48058e742102a7c5a3da913c630"
+      },
+      "deliveredObjects": 6,
+      "deltaVsPrevious": {
+        "candidateObjects": 0,
+        "deliveredObjects": 0,
+        "matchedInstructions": 3,
+        "localTrials": 0,
+        "localAccepted": 0
       }
     },
     {
       "input": "stripe-followup",
-      "status": "partial",
-      "selectedAttempt": 3,
       "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
       "archiveSha256": "05a380e28ca49fcd4be13c8d5fe9ca807e8bb8773e054fd59a9b9a1dc6d31d5d",
       "draftSha256": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
@@ -248,45 +569,127 @@
         "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
         "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
       },
+      "headerContract": {
+        "mode": "legacy-inferred",
+        "scheduler": "legacy",
+        "graphGeneration": false,
+        "original": {
+          "include/tu_00.h": "e97aed24647938ad616e1d637d193f6cd624546f05c204ad59380a18f26134a2",
+          "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "compiled": {
+          "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+          "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "changed": [
+          "include/tu_00.h"
+        ],
+        "built": true
+      },
       "helpers": {
         "bindings_unit_00.cpp": "f0262a95e613007738ecaccc7e7d03f448a260a53fc7517bb6d8b69711185bb4"
       },
+      "status": "partial",
+      "selectedAttempt": 3,
       "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+      "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
       "candidate": {
         "mode": "candidate",
         "wholeLibrary": false,
-        "exact": 8,
+        "exact": 9,
         "total": 11,
-        "manifestSha256": "6113495f69c8ddcb96a6fe8a39402c7e0e382a1c0a6908da4c657039d229eb5d",
+        "manifestSha256": "7c0e28f58e09140f85b88e72598861c59f7afbdb4b768301509f8af88f091515",
         "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
-        "rebuiltSha256": "5215c77d429a1a7cbf60c6d04b7b7caafdb14a6b170bda0ed693cba5fc90ee9e",
-        "matchedInstructions": 2853,
+        "rebuiltSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+        "matchedInstructions": 2873,
         "originalInstructions": 4012,
-        "rebuiltInstructions": 4226,
-        "matchedBytes": 12715,
+        "rebuiltInstructions": 4229,
+        "matchedBytes": 12797,
         "originalBytes": 18224
       },
+      "candidateObjects": 9,
       "project": {
-        "exactObjects": 8,
+        "exactObjects": 9,
         "total": 11,
         "sandbox": "macOS Seatbelt",
         "network": false,
         "verifiedInputs": 11,
         "verifiedDependencies": 37,
-        "sha256": "3085ee5aeca0f9b5215098f86ca8f820773004cc2da4f1826fa8da7ec331b57c"
+        "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc"
       },
+      "matchedInstructions": 2873,
+      "originalInstructions": 4012,
       "demotionsByBlocker": {},
       "metrics": {
         "modelCalls": 0,
         "W": 0,
-        "localTrials": 0,
-        "localAccepted": 0,
+        "preprocessTrials": 5,
         "compileTrials": 5,
         "linkOnlyTrials": 3,
-        "preprocessTrials": 5,
         "replayTrials": 2,
+        "localTrials": 0,
+        "localAccepted": 0,
+        "anchorRequests": 0,
+        "anchorUses": 0,
+        "frozenRegressions": 0,
+        "interfaceUnfrozen": 0,
+        "frozenRegressionTrials": 0,
         "fallbacks": 0,
-        "interfaceUnfrozen": 0
+        "localOutcomes": {
+          "upstream-retry": 4,
+          "upstream-resolved": 2,
+          "gate-rejected": 2
+        },
+        "localOperators": {},
+        "compiledUnits": 7,
+        "preprocessedUnits": 5,
+        "failedActions": 0,
+        "headerChecks": 0,
+        "byPhase": {
+          "interface": {},
+          "definitions": {
+            "preprocessTrials": 1,
+            "compileTrials": 1,
+            "linkOnlyTrials": 1,
+            "preprocessedUnits": 1,
+            "compiledUnits": 1,
+            "successfulLinks": 1
+          },
+          "local": {},
+          "repair": {
+            "preprocessTrials": 4,
+            "compileTrials": 4,
+            "linkOnlyTrials": 2,
+            "preprocessedUnits": 4,
+            "compiledUnits": 4,
+            "successfulLinks": 5
+          },
+          "isolation": {
+            "replayTrials": 2,
+            "compiledUnits": 2,
+            "successfulLinks": 2
+          }
+        }
+      },
+      "artifacts": {
+        "report.json": "935de3049cc2c9577bc430b2618e42eb1587ae49254971e1aa3c948d4ec2e171",
+        "metrics.json": "85a47bb9d6f03f8baf5fca521e14af1d7c8f48334a14c946ecbbcdd46a1b0779",
+        "activity.jsonl": "cdcf8642f7a8edbd38e9da7b81f354eeb59ef8de0911537ce87f2557e631355c",
+        "draft-input.json": "2f45699d4a0ea5b80414d30fe5d710bbb5f759fd6ed8413aa65203de9316d787",
+        "project.zip": "9251f0fa71754ef49cdd6fefe22900b330c382019e4538b7c5b14e12e82db7fe",
+        "candidate.zip": "d3fac616bda4597f1f5cec95a3c75bc2d29b7fdfc657338130923ab6de5f9a92",
+        "external-checks.json": "b09304c43b66df3616a0a47a1220850cce559d52c2a0eb281ace1bda03f0eab4",
+        "delivery/boundaries.json": "e9469fbfe794ce417f7f427b231b150c59bea9fdbe65a4cc3509dbf1d9767c97"
+      },
+      "deliveredObjects": 9,
+      "deltaVsPrevious": {
+        "candidateObjects": 1,
+        "deliveredObjects": 1,
+        "matchedInstructions": 20,
+        "localTrials": 0,
+        "localAccepted": 0
       }
     }
   ]

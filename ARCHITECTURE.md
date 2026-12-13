@@ -253,7 +253,7 @@ flowchart TD
 ## 复核与边界
 
 - **从原始 ELF 启动。** [固定评测](web/evals/README.md#执行固定评测)从原库开始生成。已揭晓的输入用于回归，陌生库盲测须另行封存输入，分别统计。
-- **从历史草稿启动。** [主线五稿](results/cpp-replay-20261212/README.md)整库通过 1/4。[M6 P1 对照](results/m6-p1/README.md)为 0/4。两份原先交付为零的草稿分别恢复 23/33 和 19/45 个正式对象，Flash 与 Stripe 后续稿均有回落。五稿局部试编均为零，算子效果另看真实编译测试。
+- **从历史草稿启动。** [主线五稿](results/cpp-replay-20261212/README.md)整库通过 1/4。[M6 P1 修订复验](results/m6-p1/README.md)从修订前 0/4 恢复为 1/4。Flash 恢复整库通过，Stripe 后续稿交付 9/11。两份主线上零交付的草稿分别保留 23/33 和 19/45 个已证对象。五稿合计触发 1 次局部试编，未改善对象评分，接受 0 次。
 - **复建既有工程。** [8 份 M4 包的禁网复验](results/cpp-replay-20261212/archive-replay.json)均通过，说明归档工程仍能复建。此项不执行源码生成和修复，不能计入上述两组通过率。
 - [libpair 离线对照](web/verifier/README.md#复验)演示同一输入在局部试编预算变化时，如何从一个函数通过走到整库通过。
 - [Stripe 续跑](results/issue-2-m4/README.md)中 11 个函数有 9 个对象匹配，但两份可执行映射起址分别为 `0x3fc0` 和 `0x3fb0`。[旧账本](results/issue-2-m4/stripe-followup/liborion_cpp_stripe/independent.json)按映射起址配对，记录 0 / 18,224 字节。[新账本](results/issue-3-m5/stripe-independent.json)分别解码后按虚拟地址归并，确认 43 条指令、108 字节相同。两次整库结论均为 `partial`，对应旧候选的计数不能代替新交付的复验结果。

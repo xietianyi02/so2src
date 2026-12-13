@@ -1,5 +1,4 @@
 {
-  "schema": 1,
   "input": "data_provider",
   "attempt": 1,
   "mode": "supplemental-draft-replay",
@@ -57,42 +56,69 @@
     "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
     "deliveryError": "调试信息与混合成员布局无法互证 DR::CBT::FileBasedAllocator"
   },
+  "schema": 2,
+  "runDate": "2026-12-13",
+  "revision": "aa4d9512d38421860a6467c6443ab1fe4bcea4b6",
+  "previousFinal": "ef4e49a",
+  "previousSha256": "50f05d6bff32d74b5bcee6f124602e6ac7c0dc613c02ac0363cc5da091a66138",
+  "priorDiagnostic": "src/tests/data_provider_mock.cpp:77:95: error: no type named '_Ios_Iostate' in namespace 'std'",
   "legacy": {
     "status": "partial",
     "selectedAttempt": 2,
     "metrics": {
       "modelCalls": 0,
       "W": 0,
-      "preprocessTrials": 54,
-      "compileTrials": 12,
+      "preprocessTrials": 57,
+      "compileTrials": 15,
       "linkOnlyTrials": 2,
       "replayTrials": 4,
-      "localTrials": 0,
+      "localTrials": 2,
       "localAccepted": 0,
       "anchorRequests": 0,
       "anchorUses": 0,
       "frozenRegressions": 0,
       "interfaceUnfrozen": 0,
+      "frozenRegressionTrials": 0,
       "fallbacks": 2,
       "localOutcomes": {
         "upstream-retry": 33,
         "upstream-resolved": 1,
-        "unlocated": 3,
-        "gate-rejected": 25,
-        "no-safe-variant": 5
+        "generated-initializer": 1,
+        "unlocated": 1,
+        "gate-rejected": 22,
+        "no-safe-variant": 7,
+        "no-improvement": 2
       },
+      "localOperators": {
+        "widening": 2
+      },
+      "compiledUnits": 11,
+      "preprocessedUnits": 57,
+      "failedActions": 8,
+      "headerChecks": 0,
       "byPhase": {
+        "interface": {},
         "definitions": {
           "preprocessTrials": 51,
           "compileTrials": 9,
+          "preprocessedUnits": 51,
           "compiledUnits": 1,
           "successfulLinks": 1,
-          "failedActions": 8
+          "failedActions": 8,
+          "reusedFrontendErrors": 42
+        },
+        "local": {
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "preprocessedUnits": 3,
+          "compiledUnits": 3,
+          "localTrials": 2
         },
         "repair": {
           "preprocessTrials": 3,
           "compileTrials": 3,
           "linkOnlyTrials": 2,
+          "preprocessedUnits": 3,
           "compiledUnits": 3,
           "successfulLinks": 4
         },
@@ -106,15 +132,16 @@
     },
     "firstSourceAgent": "离线复用历史草稿",
     "firstAttemptFiles": {
-      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
       "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
       "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
-      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
     },
+    "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
     "matchedInstructions": 1163,
     "originalInstructions": 5580,
-    "sameAddress": 7,
     "searchObjectMatches": 12,
+    "sameAddress": 7,
     "deliveredObjects": 10,
     "total": 45,
     "external": {
@@ -122,21 +149,59 @@
         "verified": true,
         "exactObjects": 10,
         "total": 45,
+        "sandbox": "macOS Seatbelt",
         "network": false,
-        "sha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762",
-        "sandbox": "macOS Seatbelt"
+        "verifiedInputs": 10,
+        "verifiedDependencies": 55,
+        "sha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762"
       },
       "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
         "exact": 12,
         "total": 45,
+        "manifestSha256": "bcc3f4efa3f390fd01cfba5d91b6ff8e29000c61cf8973a18ac4c4f566bba3cb",
+        "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
         "rebuiltSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
         "matchedInstructions": 1163,
         "originalInstructions": 5580,
-        "manifestSha256": "d1581bee52be7586d146212a7b3b09797b057da35e41dd0b31776a7d5b3a1751"
+        "rebuiltInstructions": 6804,
+        "matchedBytes": 3419,
+        "originalBytes": 24000
       }
     },
-    "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+    "milestones": {},
+    "artifacts": {
+      "metrics.json": "f85809250ba9650b1e5bc402d0e8ea1300f81913d32bfc3dc5bdaf86d0adc594",
+      "activity.jsonl": "ae7956aff2313a47d95ce05501a73f86166a97ccfea6ce1a2ccf93576208cb95",
+      "report.json": "16002e857b617ec34b3c314b3ec9517589bd32a23c97f70e1fd7896e4b395c59",
+      "external-checks.json": "138f308ba98fea58fcb7901c1f8ca0aa812d6cf89da9d15a892a6729f9cff785",
+      "draft-input.json": "12ddf2ca07cb59a30b5a197b77168827a8f3f2e114476ed117ceef920d96e6b0",
+      "candidate.zip": "6b393d9a0b95f485742ede0233da86458df7e548e6858352ffe55e95d0702ecd",
+      "project.zip": "ec5898de8c684540345e6890c4bc9f9fd90391f2d98c54c058c08b949d6fbeb8",
+      "delivery/boundaries.json": "d77a899b23e9ff91cd606adcc1035ee744530b07a66548ad72f7d88ae180e42b"
+    },
+    "headerContract": {
+      "mode": "legacy-inferred",
+      "scheduler": "legacy",
+      "graphGeneration": false,
+      "original": {
+        "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "compiled": {
+        "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "changed": [
+        "include/tu_00.h"
+      ],
+      "built": true
+    },
     "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+    "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
     "demotions": [
       {
         "blocker": "UNCLAIMED_OBJECT_ALIAS",
@@ -235,6 +300,170 @@
           ]
         ]
       }
+    ],
+    "initializerOnlyFallback": false,
+    "compiledBodies": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+    },
+    "localTrialEvidence": [
+      {
+        "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+        "turn": 3,
+        "operator": "widening",
+        "hypothesis": "分离整数扩展 · +564",
+        "step": 1,
+        "input": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+        "candidate": "ec318759e7952319c6803813f81f4cdb990d68a24b0d1aa675246e609b59710f",
+        "before": {
+          "exact": false,
+          "sizeGap": 1,
+          "matched": 45,
+          "unmatchedBytes": 92,
+          "structuralGap": 9,
+          "aligned": 54,
+          "incorrectReferences": 1
+        },
+        "line": 331,
+        "decision": {
+          "line": 340,
+          "reason": "no-improvement",
+          "spent": 1,
+          "limit": 4,
+          "lineEvidence": [
+            {
+              "snapshot": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+              "version": "a4dbac74a446beb63fbc59c1966ec27d6ebc14b6df371e6b5b10559804ccf0bb",
+              "points": 28,
+              "file": "src/tests/data_provider_mock.cpp",
+              "span": [
+                81142,
+                83043
+              ],
+              "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+            }
+          ],
+          "globalRejections": [
+            "ambiguous-indirect-call",
+            "unstable-cfg"
+          ]
+        },
+        "after": {
+          "exact": false,
+          "sizeGap": 1,
+          "matched": 45,
+          "unmatchedBytes": 92,
+          "structuralGap": 9,
+          "aligned": 54,
+          "incorrectReferences": 1,
+          "stage": "object"
+        },
+        "bodySha256": "e598732c0d71cdc2ac5d2af5f2ea2533f38a245ac8d6e22140da9cd63a6a0a68",
+        "accepted": false
+      },
+      {
+        "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+        "turn": 3,
+        "operator": "widening",
+        "hypothesis": "分离整数扩展 · +695",
+        "step": 1,
+        "input": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+        "candidate": "5860fce822d7cbf1769893b499c7a2a82df696ba0fe4ba3564adcd09724f1ef5",
+        "before": {
+          "exact": false,
+          "sizeGap": 0,
+          "matched": 81,
+          "unmatchedBytes": 17,
+          "structuralGap": 2,
+          "aligned": 63,
+          "incorrectReferences": 1
+        },
+        "line": 332,
+        "decision": {
+          "line": 343,
+          "reason": "no-improvement",
+          "spent": 1,
+          "limit": 4,
+          "lineEvidence": [
+            {
+              "snapshot": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+              "version": "e6a89bf0f1c87df5a70186430b61a8e496ebee4204888f6f2be62b2159ce8f53",
+              "points": 30,
+              "file": "src/tests/data_provider_mock.cpp",
+              "span": [
+                63401,
+                65227
+              ],
+              "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+            }
+          ],
+          "globalRejections": [
+            "ambiguous-indirect-call"
+          ]
+        },
+        "after": {
+          "exact": false,
+          "sizeGap": 0,
+          "matched": 81,
+          "unmatchedBytes": 17,
+          "structuralGap": 2,
+          "aligned": 63,
+          "incorrectReferences": 1,
+          "stage": "object"
+        },
+        "bodySha256": "d9ed9ef58652d3622c4ea910fb332a107a72ca9489dfb31ce76c73796fb7369d",
+        "accepted": false
+      }
+    ],
+    "localExecutionLog": [
+      {
+        "line": 326,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": "unit_00.o"
+      },
+      {
+        "line": 328,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": "unit_00.o"
+      },
+      {
+        "line": 335,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 336,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 339,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 342,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": null
+      }
+    ],
+    "unlocated": [
+      {
+        "function": "__clang_call_terminate",
+        "address": "0x88c0",
+        "turn": 3
+      }
     ]
   },
   "graph": {
@@ -243,45 +472,539 @@
     "metrics": {
       "modelCalls": 0,
       "W": 0,
-      "preprocessTrials": 51,
-      "compileTrials": 10,
+      "preprocessTrials": 57,
+      "compileTrials": 15,
+      "linkOnlyTrials": 2,
+      "replayTrials": 4,
+      "localTrials": 2,
+      "localAccepted": 0,
+      "anchorRequests": 0,
+      "anchorUses": 0,
+      "frozenRegressions": 0,
+      "interfaceUnfrozen": 0,
+      "frozenRegressionTrials": 0,
+      "fallbacks": 2,
+      "localOutcomes": {
+        "upstream-retry": 33,
+        "upstream-resolved": 1,
+        "generated-initializer": 1,
+        "unlocated": 1,
+        "gate-rejected": 22,
+        "no-safe-variant": 7,
+        "no-improvement": 2
+      },
+      "localOperators": {
+        "widening": 2
+      },
+      "compiledUnits": 11,
+      "preprocessedUnits": 57,
+      "failedActions": 8,
+      "headerChecks": 0,
+      "byPhase": {
+        "interface": {},
+        "definitions": {
+          "preprocessTrials": 51,
+          "compileTrials": 9,
+          "preprocessedUnits": 51,
+          "compiledUnits": 1,
+          "successfulLinks": 1,
+          "failedActions": 8,
+          "reusedFrontendErrors": 42
+        },
+        "local": {
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "preprocessedUnits": 3,
+          "compiledUnits": 3,
+          "localTrials": 2
+        },
+        "repair": {
+          "preprocessTrials": 3,
+          "compileTrials": 3,
+          "linkOnlyTrials": 2,
+          "preprocessedUnits": 3,
+          "compiledUnits": 3,
+          "successfulLinks": 4
+        },
+        "isolation": {
+          "replayTrials": 4,
+          "compiledUnits": 4,
+          "successfulLinks": 4,
+          "fallbacks": 2
+        }
+      }
+    },
+    "firstSourceAgent": "离线复用历史草稿",
+    "firstAttemptFiles": {
+      "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+      "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+    },
+    "compiledSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+    "matchedInstructions": 1163,
+    "originalInstructions": 5580,
+    "searchObjectMatches": 12,
+    "sameAddress": 7,
+    "deliveredObjects": 10,
+    "total": 45,
+    "external": {
+      "project": {
+        "verified": true,
+        "exactObjects": 10,
+        "total": 45,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 10,
+        "verifiedDependencies": 55,
+        "sha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762"
+      },
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 12,
+        "total": 45,
+        "manifestSha256": "19f6a6048c3660ec82dbc5b7ab519e7e916a4c16cc2257da4dce27f10b6a5308",
+        "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+        "rebuiltSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+        "matchedInstructions": 1163,
+        "originalInstructions": 5580,
+        "rebuiltInstructions": 6804,
+        "matchedBytes": 3419,
+        "originalBytes": 24000
+      }
+    },
+    "milestones": {
+      "firstNonPlaceholderLink": {
+        "time": 1797135902.31174,
+        "turn": 1,
+        "elapsedSeconds": 95.769,
+        "modelCalls": 0,
+        "totalTokens": 0,
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "W": 0,
+        "preprocessTrials": 51,
+        "compileTrials": 9,
+        "linkOnlyTrials": 0,
+        "flags": [
+          "-O2",
+          "-fno-omit-frame-pointer",
+          "-fcf-protection=none",
+          "-fno-stack-protector",
+          "-fno-plt",
+          "-DSO2SRC_TYPE_112e0aa50bdfa5accc5f679a"
+        ],
+        "sha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6"
+      },
+      "firstFullTU": {
+        "time": 1797135902.67277,
+        "turn": 1,
+        "elapsedSeconds": 96.131,
+        "modelCalls": 0,
+        "totalTokens": 0,
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "W": 0,
+        "preprocessTrials": 51,
+        "compileTrials": 9,
+        "linkOnlyTrials": 0
+      },
+      "firstObjectProven": {
+        "time": 1797135904.4347992,
+        "turn": 1,
+        "elapsedSeconds": 97.893,
+        "modelCalls": 0,
+        "totalTokens": 0,
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "W": 0,
+        "preprocessTrials": 51,
+        "compileTrials": 9,
+        "linkOnlyTrials": 0,
+        "functions": [
+          "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+          "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+          "_ZN2DR3CBT12DataProvider17find_write_bufferEN1P12TypedShardIdINS0_20mega_wb_id_shard_tagEEEb",
+          "_ZN2DR3CBT12DataProvider21clear_md_blocks_cacheEPN2IO12BuffersGuardE",
+          "_ZN2DR3CBT12DataProvider21reserve_serials_for_wEj",
+          "_ZN2DR3CBT12DataProvider23unreserve_serials_for_wEj",
+          "_ZN2DR3CBT12DataProvider32append_to_shard_md_serials_for_wEPN1P5IListE",
+          "_ZN2DR3CBT12DataProvider42send_space_update_for_released_flash_blockENS0_12FlashBlockIdEPN2IO18SpaceUpdatesSenderENS3_15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsE",
+          "_ZN2DR3CBT6FileMD4mmapEv",
+          "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+          "_ZNSt8_Rb_treeIjjSt9_IdentityIjESt4lessIjESaIjEE8_M_eraseEPSt13_Rb_tree_nodeIjE"
+        ]
+      },
+      "firstBlocker": {
+        "time": 1797136018.8425212,
+        "turn": 3,
+        "elapsedSeconds": 212.3,
+        "modelCalls": 0,
+        "totalTokens": 0,
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "W": 0,
+        "preprocessTrials": 57,
+        "compileTrials": 15,
+        "linkOnlyTrials": 2,
+        "stage": "source",
+        "reason": "已用尽离线源码证据"
+      }
+    },
+    "artifacts": {
+      "dependency-graph.json": "300f01af2ff712eed60cb0d306c4195417187d645bbf6ae49a628c4db60fa2c6",
+      "declaration-plan.json": "43e376d74189f6fa9c1f95a02e23b3fbc2aa14d534fe0baaa6fe00956e56fe37",
+      "schedule.jsonl": "aba14ce1a43b32b66b39fe59ebc38e7f0787ad756c786e39fac2755ae52d7d24",
+      "metrics.json": "66caf2be6fb5a2bd2414a17cb04841983af6c5a4e14dd195c75512220fc2f9a5",
+      "activity.jsonl": "3ab5fda4a4fd952aaa43a2c994b55bbd1a3ae494e60ab9b2d16be9029ac534cc",
+      "report.json": "4f15d4007a656021d67c38945741d8c6b9da675cf9c7a93ae188d8ac5fdf888d",
+      "external-checks.json": "b0d073698adfad45b2ecd38772abf42fae1a42e310f9671dc808eeba100d539a",
+      "draft-input.json": "f227c0daf84ae9e06545e32717fd6e758eb81e146dfbca497786f553d253c8fc",
+      "candidate.zip": "9a98680964f8c30ea118e0600713f699896019430daf4128847981d555a9ca89",
+      "project.zip": "6e5054f6df79d8e16cd3ede08f2ec584746691e94f211573722086f0718e3983",
+      "delivery/boundaries.json": "5b92dbc8158705766a77d24de45a47cbb8e0406831c8fc8acb8b9b8547c951c3"
+    },
+    "headerContract": {
+      "mode": "snapshot",
+      "scheduler": "graph",
+      "graphGeneration": false,
+      "original": {
+        "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "compiled": {
+        "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "changed": [],
+      "built": true
+    },
+    "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+    "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+    "demotions": [
+      {
+        "blocker": "UNCLAIMED_OBJECT_ALIAS",
+        "object": "unit_00.o",
+        "symbol": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev",
+        "key": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev"
+      },
+      {
+        "blocker": "OBJECT_REPLAY_MISMATCH",
+        "key": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE"
+      }
+    ],
+    "layoutContradictions": [
+      {
+        "type": "DR::CBT::FileBasedAllocator",
+        "classification": "RECORD_LAYOUT_CONFLICT",
+        "tu": "src/tests/data_provider_mock.cpp",
+        "line": 319,
+        "span": [
+          12745,
+          13104
+        ],
+        "minimum": 352,
+        "observedSize": 344,
+        "dwarfSize": 400,
+        "dwarfOffsets": {
+          "_name": 0,
+          "_pool": 8,
+          "_guard": 328,
+          "_mem": 336,
+          "_num_blocks": 344,
+          "_reported": 352
+        },
+        "measured": [
+          1,
+          344,
+          [
+            [
+              "_pool",
+              0,
+              280
+            ],
+            [
+              "_freed",
+              280,
+              48
+            ],
+            [
+              "_mem",
+              328,
+              8
+            ],
+            [
+              "_guard",
+              336,
+              8
+            ]
+          ]
+        ]
+      },
+      {
+        "type": "DR::CBT::MemBasedAllocator",
+        "classification": "RECORD_LAYOUT_CONFLICT",
+        "tu": "src/tests/data_provider_mock.cpp",
+        "line": 328,
+        "span": [
+          13106,
+          13314
+        ],
+        "minimum": 424,
+        "observedSize": 528,
+        "dwarfSize": 424,
+        "dwarfOffsets": {
+          "_pool": 0,
+          "_guard": 416
+        },
+        "measured": [
+          1,
+          528,
+          [
+            [
+              "_pool",
+              0,
+              512
+            ],
+            [
+              "_mem",
+              512,
+              8
+            ],
+            [
+              "_guard",
+              520,
+              8
+            ]
+          ]
+        ]
+      }
+    ],
+    "initializerOnlyFallback": false,
+    "compiledBodies": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+    },
+    "localTrialEvidence": [
+      {
+        "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+        "turn": 3,
+        "operator": "widening",
+        "hypothesis": "分离整数扩展 · +564",
+        "step": 1,
+        "input": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "candidate": "3d4c332e735bacb9ceb75c9884fb516418f66175aca3529cdf436b2e55603f00",
+        "before": {
+          "exact": false,
+          "sizeGap": 1,
+          "matched": 45,
+          "unmatchedBytes": 92,
+          "structuralGap": 9,
+          "aligned": 54,
+          "incorrectReferences": 1
+        },
+        "line": 334,
+        "decision": {
+          "line": 343,
+          "reason": "no-improvement",
+          "spent": 1,
+          "limit": 4,
+          "lineEvidence": [
+            {
+              "snapshot": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+              "version": "a4dbac74a446beb63fbc59c1966ec27d6ebc14b6df371e6b5b10559804ccf0bb",
+              "points": 28,
+              "file": "src/tests/data_provider_mock.cpp",
+              "span": [
+                81142,
+                83043
+              ],
+              "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+            }
+          ],
+          "globalRejections": [
+            "ambiguous-indirect-call",
+            "unstable-cfg"
+          ]
+        },
+        "after": {
+          "exact": false,
+          "sizeGap": 1,
+          "matched": 45,
+          "unmatchedBytes": 92,
+          "structuralGap": 9,
+          "aligned": 54,
+          "incorrectReferences": 1,
+          "stage": "object"
+        },
+        "bodySha256": "e598732c0d71cdc2ac5d2af5f2ea2533f38a245ac8d6e22140da9cd63a6a0a68",
+        "accepted": false
+      },
+      {
+        "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+        "turn": 3,
+        "operator": "widening",
+        "hypothesis": "分离整数扩展 · +695",
+        "step": 1,
+        "input": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "candidate": "ed6e7624284ca4ee833465a29a40cd9c23006cfb07891ef6dc4f5fa6f8fee2c3",
+        "before": {
+          "exact": false,
+          "sizeGap": 0,
+          "matched": 81,
+          "unmatchedBytes": 17,
+          "structuralGap": 2,
+          "aligned": 63,
+          "incorrectReferences": 1
+        },
+        "line": 335,
+        "decision": {
+          "line": 346,
+          "reason": "no-improvement",
+          "spent": 1,
+          "limit": 4,
+          "lineEvidence": [
+            {
+              "snapshot": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+              "version": "e6a89bf0f1c87df5a70186430b61a8e496ebee4204888f6f2be62b2159ce8f53",
+              "points": 30,
+              "file": "src/tests/data_provider_mock.cpp",
+              "span": [
+                63401,
+                65227
+              ],
+              "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+            }
+          ],
+          "globalRejections": [
+            "ambiguous-indirect-call"
+          ]
+        },
+        "after": {
+          "exact": false,
+          "sizeGap": 0,
+          "matched": 81,
+          "unmatchedBytes": 17,
+          "structuralGap": 2,
+          "aligned": 63,
+          "incorrectReferences": 1,
+          "stage": "object"
+        },
+        "bodySha256": "d9ed9ef58652d3622c4ea910fb332a107a72ca9489dfb31ce76c73796fb7369d",
+        "accepted": false
+      }
+    ],
+    "localExecutionLog": [
+      {
+        "line": 329,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": "unit_00.o"
+      },
+      {
+        "line": 331,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": "unit_00.o"
+      },
+      {
+        "line": 338,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 339,
+        "stage": "preprocess",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 342,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": null
+      },
+      {
+        "line": 345,
+        "stage": "object",
+        "units": 1,
+        "ok": true,
+        "target": null
+      }
+    ],
+    "unlocated": [
+      {
+        "function": "__clang_call_terminate",
+        "address": "0x88c0",
+        "turn": 3
+      }
+    ],
+    "originalDraftExcludedFromAnchors": true
+  },
+  "graphTarget": {
+    "status": "partial",
+    "selectedAttempt": 1,
+    "metrics": {
+      "modelCalls": 0,
+      "W": 0,
+      "preprocessTrials": 50,
+      "compileTrials": 9,
       "linkOnlyTrials": 0,
-      "replayTrials": 1,
+      "replayTrials": 0,
       "localTrials": 0,
       "localAccepted": 0,
       "anchorRequests": 0,
       "anchorUses": 0,
       "frozenRegressions": 0,
       "interfaceUnfrozen": 0,
-      "fallbacks": 1,
+      "frozenRegressionTrials": 0,
+      "fallbacks": 0,
       "localOutcomes": {},
+      "localOperators": {},
+      "compiledUnits": 0,
+      "preprocessedUnits": 50,
+      "failedActions": 9,
+      "headerChecks": 2,
       "byPhase": {
+        "interface": {
+          "headerChecks": 2
+        },
         "definitions": {
           "preprocessTrials": 50,
           "compileTrials": 9,
-          "failedActions": 9
+          "preprocessedUnits": 50,
+          "failedActions": 9,
+          "reusedFrontendErrors": 41
         },
-        "isolation": {
-          "preprocessTrials": 1,
-          "compileTrials": 1,
-          "replayTrials": 1,
-          "compiledUnits": 2,
-          "successfulLinks": 2,
-          "fallbacks": 1
-        }
+        "local": {},
+        "repair": {},
+        "isolation": {}
       }
     },
     "firstSourceAgent": "离线复用历史草稿",
     "firstAttemptFiles": {
-      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
-      "include/tu_00.h": "cb367b08b21916fb0ba4089280c1f9dc6de4e6df50ccecc3fb65b91271cabc06",
+      "include/tu_00.h": "27a42376c49cebea894a216aedf1d6ed6ed1d55e21ca7f02ecc49258b6d77e50",
       "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
-      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
     },
-    "matchedInstructions": 0,
+    "compiledSha256": "b217f6e4ad2329f1a49c1755843c9873b5deb4b86a4651bd39ef5f57766e32a9",
+    "matchedInstructions": null,
     "originalInstructions": 5580,
-    "sameAddress": 0,
-    "searchObjectMatches": 0,
+    "searchObjectMatches": null,
+    "sameAddress": null,
     "deliveredObjects": 0,
     "total": 45,
     "external": {
@@ -292,32 +1015,155 @@
       },
       "candidate": null
     },
-    "compiledSha256": "43b49bc51da760406cae215fa96fef5e348dffd5a79e38880c5635619c6c5a95",
-    "deliveryError": "没有可独立复验的对象",
-    "originalDraftExcludedFromAnchors": true,
-    "compileFailure": {
-      "action": "isolate-functions",
-      "error": "src/tests/data_provider_mock.cpp:77:95: error: no type named '_Ios_Iostate' in namespace 'std'"
-    },
     "milestones": {
       "firstBlocker": {
+        "time": 1797135790.153603,
         "turn": 1,
+        "elapsedSeconds": 262.292,
+        "modelCalls": 0,
+        "totalTokens": 0,
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "outputTokens": 0,
+        "W": 0,
+        "preprocessTrials": 50,
+        "compileTrials": 9,
+        "linkOnlyTrials": 0,
         "stage": "compile",
-        "reason": "历史草稿构建失败 · src/tests/data_provider_mock.cpp:77:95: error: no type named '_Ios_Iostate' in namespace 'std'",
-        "compileTrials": 9,
-        "elapsedSeconds": 74.967
-      },
-      "initializerOnlyFallback": {
-        "turn": 2,
-        "compileTrials": 9,
-        "elapsedSeconds": 74.974
+        "reason": "header-redeclaration-conflict · src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'"
       }
     },
     "artifacts": {
-      "dependency-graph.json": "53011a1044ff4b659e64046c2e9b4065555a3106dae9283a81c2236488b4d70d",
-      "schedule.jsonl": "c864336a7630d7490299ef18389466aef1b51930b37274ddfdf8499d7522b061",
-      "declaration-plan.json": "40c1e6f466f7cfe3fb65f3c0e3a833be5f4967c6bfdcaddceb6ed665866ffe4d",
-      "draft-input.json": "5e18dd3e4aa86ad634ba6eb42331a700aec6a8f6c5f9b6be945dfe14de416f3e"
-    }
+      "dependency-graph.json": "aaeb6e264c70947ace74dd1a4ec2d8fe2bf4673eaf7986fc6b6996154dc101e4",
+      "declaration-plan.json": "4959fded11623adb1a6b9c2ee5e9a04e9892066660944db93618c5becb767f56",
+      "schedule.jsonl": "254afbff0687377f3c01f631592c6beefe131537f052aae8de1a9e43fa722f63",
+      "metrics.json": "e8f8f11def77903d9b40b9c7981c37d932eeb1cad8fba6c37582dc68d752cdcb",
+      "activity.jsonl": "834932b6f1dc9770ce3ddc2544ed5dab49404c809810f206b71dddb493f94452",
+      "report.json": "6b59a1a99518a3ac5c1f0dda2e015361d5a66cbb3530658fb8ff9a84a607bf49",
+      "external-checks.json": "6425c63eabfb3e18ed069a1c77ff7d7735e40a90535272c04161611ffb49abcf",
+      "draft-input.json": "3d3f4b3b7ee26a40f1dbf4afb0b93b0f69fbdcb6c165633754bb1e6ddc1c5777",
+      "project.zip": "203ca05c6e712284d8b9f2f73c4db762b8424f9b270e6499e4fdbe81dec3aa96",
+      "delivery/boundaries.json": "3a7e0e855ea57805bdf52456b506c618eaaa0a6b2466cd594ed7470fd12c8324"
+    },
+    "headerContract": {
+      "mode": "target",
+      "scheduler": "graph",
+      "graphGeneration": false,
+      "original": {
+        "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "compiled": {
+        "include/tu_00.h": "27a42376c49cebea894a216aedf1d6ed6ed1d55e21ca7f02ecc49258b6d77e50",
+        "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+        "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+      },
+      "changed": [
+        "include/tu_00.h"
+      ],
+      "built": false
+    },
+    "compileFailure": {
+      "kind": "header-redeclaration-conflict",
+      "primary": "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+      "missing": "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+      "diagnostics": [
+        "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+        "src/tests/data_provider_mock.cpp:106:8: error: redefinition of 'BuffPool'",
+        "include/tu_00.h:1532:44: note: previous definition is here",
+        "src/tests/data_provider_mock.cpp:168:8: error: redefinition of 'QuotaToken'",
+        "include/tu_00.h:3703:44: note: previous definition is here",
+        "src/tests/data_provider_mock.cpp:180:8: error: redefinition of 'TraceInfoInSection'",
+        "include/tu_00.h:1292:44: note: previous definition is here",
+        "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+        "src/tests/data_provider_mock.cpp:192:15: error: no member named 'function' in 'TraceInfoInSection'",
+        "src/tests/data_provider_mock.cpp:194:8: error: redefinition of 'DBuffer'",
+        "include/tu_00.h:1401:44: note: previous definition is here",
+        "src/tests/data_provider_mock.cpp:203:60: error: unknown type name 'Emitter'",
+        "src/tests/data_provider_mock.cpp:205:60: error: use of undeclared identifier 'Emitter'",
+        "src/tests/data_provider_mock.cpp:213:80: error: unknown type name 'Emitter'"
+      ]
+    },
+    "deliveryError": "无法独立重建声明使用闭包 Clang 定界解析失败 src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base' src/tests/data_provider_mock.cpp:106:8: error: redefinition of 'BuffPool'\n",
+    "initializerOnlyFallback": false,
+    "compiledBodies": {
+      "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+    },
+    "localTrialEvidence": [],
+    "localExecutionLog": [],
+    "unlocated": [],
+    "originalDraftExcludedFromAnchors": true,
+    "systemTypes": {
+      "checked": 442,
+      "unproven": 260,
+      "reasons": {
+        "no-public-header": 91,
+        "target-header-type-unverified": 165,
+        "unusable-qualified-name": 4
+      },
+      "includes": [
+        "atomic",
+        "cctype",
+        "deque",
+        "exception",
+        "functional",
+        "future",
+        "inttypes.h",
+        "ios",
+        "iosfwd",
+        "libio.h",
+        "locale",
+        "map",
+        "memory",
+        "ostream",
+        "set",
+        "setjmp.h",
+        "stdint.h",
+        "stdio.h",
+        "stdlib.h",
+        "sys/types.h",
+        "time.h",
+        "type_traits",
+        "unistd.h",
+        "unordered_map",
+        "unordered_set",
+        "utility",
+        "vector",
+        "wchar.h",
+        "wctype.h"
+      ],
+      "preflight": [
+        {
+          "ok": false,
+          "types": 606,
+          "sha256": "af371d8198ebdf5089782e03998051a2fd61e04e31bae2c501a5afae4e80aac5"
+        },
+        {
+          "ok": true,
+          "types": 441,
+          "sha256": "6466f1146cd994a86d769f3dc8c0fecfc15321ccadfcbb89ad2c63920846a567"
+        }
+      ]
+    },
+    "previousMissingTypeChecks": [
+      {
+        "qualified": "std::_Ios_Iostate",
+        "size": 4,
+        "alignment": null,
+        "tag": "DW_TAG_enumeration_type",
+        "header": "ios",
+        "status": "target-checked",
+        "cu": 0,
+        "die": 165011,
+        "declarationHeader": {
+          "path": "bits/ios_base.h",
+          "root": "cxxIncludes",
+          "sha256": "e7aa2159b4d4166f1a89944ebedaced5ef1447c55468980cece8abf93ea1a5f2",
+          "match": "target-relative",
+          "producerDirectory": "4.8.5"
+        }
+      }
+    ]
   }
 }

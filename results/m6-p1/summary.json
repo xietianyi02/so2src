@@ -1,5 +1,5 @@
 {
-  "schema": 1,
+  "schema": 2,
   "mode": "offline-draft-replay",
   "runDate": "2026-12-13",
   "scheduler": "legacy",
@@ -7,7 +7,7 @@
   "toolFirst": true,
   "baseline": "46e6e78",
   "searchRevision": "091b599",
-  "revision": "M6 P1-A4",
+  "revision": "aa4d9512d38421860a6467c6443ab1fe4bcea4b6",
   "cases": [
     {
       "input": "shard",
@@ -323,6 +323,245 @@
           "sha256": "3db043e2bf337e7b06d95ef8c3ef600d1ad4756dcfc229e835d6c63c14f54f78",
           "exactObjects": 20,
           "sandbox": "macOS Seatbelt"
+        }
+      },
+      "fixup": {
+        "status": "partial",
+        "selectedAttempt": 6,
+        "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+        "firstSources": {
+          "src/tests/dr_shard_md_mock.cpp": "beaa6d95f0def63cd3a4781f5c1ebcf9946d952e33f3a66ff646b6d67618a6da"
+        },
+        "draftDigest": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+        "firstInputDigest": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+        "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+        "matchedInstructions": 3131,
+        "matchedLinkedFunctions": 25,
+        "searchObjectMatches": 27,
+        "candidateObjects": 27,
+        "deliveredObjects": 23,
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 13,
+          "linkOnlyTrials": 2,
+          "preprocessTrials": 13,
+          "replayTrials": 3,
+          "fallbacks": 1,
+          "interfaceUnfrozen": 0,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 41,
+            "upstream-resolved": 6,
+            "generated-initializer": 1,
+            "gate-rejected": 4,
+            "no-safe-variant": 1
+          }
+        },
+        "selectedBuild": {
+          "selectedFlags": [
+            "-O2",
+            "-fno-omit-frame-pointer",
+            "-fcf-protection=none",
+            "-fno-stack-protector",
+            "-fno-plt",
+            "-fdata-sections",
+            "-mconstructor-aliases"
+          ],
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "helperMode": {
+            "bindings_unit_00.cpp": "-fplt"
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 7947,
+              "sha256": "66b4b43ede8a599a4caa4b5a430d5fd7b7d1b2e9b3fa1a481a39d14dc597eecd"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN2IO7MDChunk21calc_utilization_fracEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179,
+            "uses": [
+              {
+                "from": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk",
+                "to": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk@F@calc_utilization_frac#",
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 975,
+                "offset": 44139,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2IO7MDChunk5traceEN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179,
+            "uses": [
+              {
+                "from": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk",
+                "to": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk@F@trace#$@N@P@S@MicroShardId#",
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 950,
+                "offset": 43570,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2IO7MDChunk5traceEPKcN1P12MicroShardIdE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179,
+            "uses": [
+              {
+                "from": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk",
+                "to": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk@F@trace#*1C#$@N@P@S@MicroShardId#",
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 955,
+                "offset": 43653,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZNK2IO7MDChunk15get_upgrade_objEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "IO::MDChunk",
+            "classification": "MIXED_DECLARATION_UNRESOLVED",
+            "file": "src/tests/dr_shard_md_mock.cpp",
+            "line": 179,
+            "uses": [
+              {
+                "from": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk",
+                "to": "src/tests/dr_shard_md_mock.cpp/c:@N@IO@S@MDChunk@F@get_upgrade_obj#1",
+                "kind": "member-access",
+                "file": "src/tests/dr_shard_md_mock.cpp",
+                "line": 923,
+                "offset": 42933,
+                "tu": "src/tests/dr_shard_md_mock.cpp"
+              }
+            ]
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 23,
+            "proved": 20,
+            "refused": null,
+            "network": false,
+            "sha256": "3db043e2bf337e7b06d95ef8c3ef600d1ad4756dcfc229e835d6c63c14f54f78"
+          },
+          {
+            "selected": 23,
+            "proved": 23,
+            "refused": null,
+            "network": false,
+            "sha256": "efa16313dbe74856972b5050c5ea15dc5688b366205ddf604d3a3747941502e4",
+            "retainInline": [
+              "_ZN1P5Trace7Emitter10trace_emitIPKcJbbEEEvT_DpT0_",
+              "_ZN1P5Trace7Emitter10trace_emitIbJbPKcbbEEEvT_DpT0_",
+              "_ZNK1P10NameExtent5traceEPKcNS_5Trace8SeverityE"
+            ]
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 389
+          },
+          "linkedEffects": 388,
+          "recordedWrites": 1,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 363,
+            "writes": 751,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 2,
+          "call-order-mismatch": 3,
+          "call-target-mismatch": 2,
+          "changed-condition": 1,
+          "instruction-gap": 3,
+          "unpaired-block": 3,
+          "unresolved-branch-exit": 1,
+          "unstable-cfg": 3
+        },
+        "localDecisions": [
+          {
+            "function": "_GLOBAL__sub_I_dr_shard_md_mock.cpp",
+            "turn": 7,
+            "reason": "generated-initializer",
+            "address": "0x5f90",
+            "evidence": "init-evidence.json"
+          }
+        ],
+        "localTrialEvidence": [],
+        "localExecutionLog": [],
+        "rejectedFrozenTrials": [],
+        "externalDelivery": {
+          "exactObjects": 23,
+          "network": false,
+          "sha256": "efa16313dbe74856972b5050c5ea15dc5688b366205ddf604d3a3747941502e4",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 27,
+          "rebuiltSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+          "matchedInstructions": 3131,
+          "manifestSha256": "33ad23eb0249c4ff426f49d5ca1d8b11e816ccec1b8c97a410b4c12952424397"
+        },
+        "firstBuildBindingReview": {
+          "attempt": 1,
+          "baseBindingFlags": [
+            "-fno-plt"
+          ],
+          "candidateSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+          "classes": [
+            {
+              "file": "src/tests/dr_shard_md_mock.cpp",
+              "referenced": 31,
+              "disagreements": 4,
+              "disagreementModes": {
+                "plt": 4
+              },
+              "missingCandidateBindings": 0,
+              "basicEditablePrototypes": 0,
+              "strictlyForwardable": 2
+            }
+          ],
+          "originalDisagreements": 5,
+          "distinctFlagProposals": [
+            {
+              "unit_00.o": [
+                "-fplt"
+              ]
+            }
+          ]
         }
       }
     },
@@ -841,6 +1080,681 @@
           "exactObjects": 19,
           "sandbox": "macOS Seatbelt"
         }
+      },
+      "fixup": {
+        "status": "partial",
+        "selectedAttempt": 5,
+        "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+        "firstSources": {
+          "src/tests/data_provider_mock.cpp": "e2d890cd77d8be8da5543029aa014904479933783c121e196eb016a023428bf7"
+        },
+        "draftDigest": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+        "firstInputDigest": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+        "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+        "matchedInstructions": 1573,
+        "matchedLinkedFunctions": 8,
+        "searchObjectMatches": 28,
+        "candidateObjects": 28,
+        "deliveredObjects": 19,
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "localTrials": 1,
+          "localAccepted": 0,
+          "compileTrials": 17,
+          "linkOnlyTrials": 3,
+          "preprocessTrials": 17,
+          "replayTrials": 5,
+          "fallbacks": 4,
+          "interfaceUnfrozen": 0,
+          "frozenRegressions": 23,
+          "frozenRegressionTrials": 3,
+          "localOperators": {
+            "widening": 1
+          },
+          "localOutcomes": {
+            "upstream-retry": 83,
+            "upstream-resolved": 15,
+            "generated-initializer": 1,
+            "gate-rejected": 12,
+            "no-safe-variant": 3,
+            "no-improvement": 1
+          }
+        },
+        "selectedBuild": {
+          "selectedFlags": [
+            "-O2",
+            "-fno-omit-frame-pointer",
+            "-fcf-protection=none",
+            "-fno-stack-protector",
+            "-fno-plt",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-mconstructor-aliases"
+          ],
+          "unitFlags": {},
+          "helperMode": {
+            "bindings_unit_00.cpp": "-fplt"
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 833,
+              "sha256": "8f4fcab8ce3871262ef51f801bf64e2ae84c30367a24e43999679263423e16e9"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "kind": "field-value",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 343,
+                    "offset": 13794,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  },
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@DataProvider@F@free_flash_block#$@N@DR@N@CBT@S@FlashBlockId#$@N@IO@E@SpaceUpdateType#*$@N@DR@N@CBT@S@CBTreeDataMetrics#*1C#s#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1845,
+                    "offset": 82827,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              }
+            ],
+            "uses": [
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@DataProvider@F@free_flash_block#$@N@DR@N@CBT@S@FlashBlockId#$@N@IO@E@SpaceUpdateType#*$@N@DR@N@CBT@S@CBTreeDataMetrics#*1C#s#",
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1845,
+                "offset": 82827,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT12DataProvider17fetch_nvram_blockENS0_9NVBlockIdEPv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "kind": "field-value",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 343,
+                    "offset": 13794,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  },
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@DataProvider@F@fetch_nvram_block#$@N@DR@N@CBT@U@NVBlockId#*v#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1790,
+                    "offset": 80326,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              }
+            ],
+            "uses": [
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@DataProvider@F@fetch_nvram_block#$@N@DR@N@CBT@U@NVBlockId#*v#",
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1790,
+                "offset": 80326,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "kind": "field-value",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 343,
+                    "offset": 13794,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  },
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator@F@init#*1C#b#i#*$@N@DR@N@CBT@S@FileMD#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1124,
+                    "offset": 51121,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              }
+            ],
+            "uses": [
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator@F@init#*1C#b#i#*$@N@DR@N@CBT@S@FileMD#",
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1124,
+                "offset": 51121,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Rb_tree",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 281,
+            "otherLayouts": [
+              {
+                "type": "P::IPool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "kind": "field-value",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 343,
+                    "offset": 13794,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  },
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator@F@alloc#*1C#s#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1456,
+                    "offset": 66135,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              }
+            ],
+            "uses": [
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "kind": "field-value",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 348,
+                "offset": 13952,
+                "tu": "src/tests/data_provider_mock.cpp"
+              },
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator@F@alloc#*1C#s#",
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1456,
+                "offset": 66135,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN2DR3CBT6MockMD7destroyEv",
+            "blocker": "UNPROVEN_RECORD_LAYOUT",
+            "type": "std::_Hashtable",
+            "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+            "file": "src/tests/data_provider_mock.cpp",
+            "line": 264,
+            "otherLayouts": [
+              {
+                "type": "std::_Rb_tree",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 281,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Rb_tree>#i#i#$@N@std@S@_Identity>#i#$@N@std@S@less>#i#$@N@std@S@allocator>#i",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "kind": "field-value",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 348,
+                    "offset": 13952,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  },
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@FileBasedAllocator",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@MockMD@F@destroy#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1599,
+                    "offset": 71614,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              },
+              {
+                "type": "DR::CBT::AllocationGuard",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@AllocationGuard>#i",
+                "classification": "TEMPLATE_LAYOUT_UNPROVEN",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 331,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@AllocationGuard>#i",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@MockMD@F@destroy#",
+                    "kind": "member-access",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1576,
+                    "offset": 70765,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              },
+              {
+                "type": "P::IPool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 128,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@IPool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@MockMD@F@destroy#",
+                    "kind": "lifetime",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1607,
+                    "offset": 71927,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              },
+              {
+                "type": "P::Pool",
+                "record": "src/tests/data_provider_mock.cpp/c:@N@P@S@Pool",
+                "classification": "DWARF_LAYOUT_UNAVAILABLE",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 139,
+                "uses": [
+                  {
+                    "from": "src/tests/data_provider_mock.cpp/c:@N@P@S@Pool",
+                    "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@MockMD@F@destroy#",
+                    "kind": "lifetime",
+                    "file": "src/tests/data_provider_mock.cpp",
+                    "line": 1619,
+                    "offset": 72397,
+                    "tu": "src/tests/data_provider_mock.cpp"
+                  }
+                ]
+              }
+            ],
+            "uses": [
+              {
+                "from": "src/tests/data_provider_mock.cpp/c:@N@std@S@_Hashtable>#i#i#$@N@std@S@allocator>#i#$@N@std@N@__detail@S@_Identity#$@N@std@S@equal_to>#i#$@N@std@S@hash>#i#$@N@std@N@__detail@S@_Mod_range_hashing#$@N@std@N@__detail@S@_Default_ranged_hash#$@N@std@N@__detail@S@_Prime_rehash_policy#$@N@std@N@__detail@S@_Hashtable_traits>#Vb0#Vb1#Vb1",
+                "to": "src/tests/data_provider_mock.cpp/c:@N@DR@N@CBT@S@MockMD@F@destroy#",
+                "kind": "member-access",
+                "file": "src/tests/data_provider_mock.cpp",
+                "line": 1577,
+                "offset": 70798,
+                "tu": "src/tests/data_provider_mock.cpp"
+              }
+            ]
+          },
+          {
+            "key": "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN1P10NameExtentC1ENS_10NameOffsetES1_",
+            "object": "unit_00.o"
+          },
+          {
+            "key": "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev",
+            "blocker": "UNCLAIMED_OBJECT_ALIAS",
+            "symbol": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev",
+            "object": "unit_00.o"
+          },
+          {
+            "key": "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          },
+          {
+            "key": "__clang_call_terminate",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 23,
+            "proved": 0,
+            "refused": "_ZN1P10NameExtentC1ENS_10NameOffsetES1_",
+            "network": false,
+            "sha256": "c0e5909890fda5ec9c0a971df1c7c0f06ac716debeb24a98aab64e3892fc26dd"
+          },
+          {
+            "selected": 22,
+            "proved": 0,
+            "refused": "_ZN6Layout27LAddrTypeShortStringCheckerC1Ev",
+            "network": false,
+            "sha256": "f50f9bf737ca3cfd1b723ef89aa775820d776df0a146976bff8c9482296983c4"
+          },
+          {
+            "selected": 21,
+            "proved": 19,
+            "refused": null,
+            "network": false,
+            "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
+          },
+          {
+            "selected": 19,
+            "proved": 19,
+            "refused": null,
+            "network": false,
+            "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 391
+          },
+          "linkedEffects": 357,
+          "recordedWrites": 32,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 364,
+            "writes": 751,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 10,
+          "branch-effects-mismatch": 1,
+          "call-order-mismatch": 6,
+          "call-target-mismatch": 1,
+          "exception-cleanup-unproven": 2,
+          "instruction-gap": 8,
+          "no-conditional-branch": 1,
+          "unpaired-block": 5,
+          "unresolved-branch-exit": 2,
+          "unstable-cfg": 11
+        },
+        "localDecisions": [
+          {
+            "function": "_GLOBAL__sub_I_data_provider_mock.cpp",
+            "turn": 6,
+            "reason": "generated-initializer",
+            "address": "0x9160",
+            "evidence": "init-evidence.json"
+          },
+          {
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "turn": 6,
+            "reason": "no-improvement",
+            "trials": 1,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "b5878aa5d17aa159ff6eb0459f2b8737892f2c8f033afab8d512bc84a90687dc",
+                "version": "05f5bbcf5ff8c0a80aa9202d13f62de5e9e360adb4c656505151cd7bb87a3610",
+                "points": 30,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  53351,
+                  55159
+                ],
+                "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+              }
+            ],
+            "globalRejections": [
+              "ambiguous-indirect-call"
+            ]
+          }
+        ],
+        "localTrialEvidence": [
+          {
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "turn": 6,
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +605",
+            "step": 1,
+            "input": "b5878aa5d17aa159ff6eb0459f2b8737892f2c8f033afab8d512bc84a90687dc",
+            "candidate": "55edca310258a0ccb1deca860e754b492cdefb6f240e78b5c09ba559d2973318",
+            "before": {
+              "exact": false,
+              "sizeGap": 0,
+              "matched": 81,
+              "unmatchedBytes": 17,
+              "structuralGap": 2,
+              "aligned": 63,
+              "incorrectReferences": 1
+            },
+            "line": 211,
+            "decision": {
+              "line": 216,
+              "reason": "no-improvement",
+              "spent": 1,
+              "limit": 4,
+              "lineEvidence": [
+                {
+                  "snapshot": "b5878aa5d17aa159ff6eb0459f2b8737892f2c8f033afab8d512bc84a90687dc",
+                  "version": "05f5bbcf5ff8c0a80aa9202d13f62de5e9e360adb4c656505151cd7bb87a3610",
+                  "points": 30,
+                  "file": "src/tests/data_provider_mock.cpp",
+                  "span": [
+                    53351,
+                    55159
+                  ],
+                  "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+                }
+              ],
+              "globalRejections": [
+                "ambiguous-indirect-call"
+              ]
+            },
+            "after": {
+              "exact": false,
+              "sizeGap": 0,
+              "matched": 81,
+              "unmatchedBytes": 17,
+              "structuralGap": 2,
+              "aligned": 63,
+              "incorrectReferences": 1,
+              "stage": "object"
+            },
+            "bodySha256": "70ba8c7a3d61805d3d1f47b6628941698de219dd991b4a00bf71ee111cae7fc7",
+            "accepted": false
+          }
+        ],
+        "localExecutionLog": [
+          {
+            "line": 206,
+            "stage": "preprocess",
+            "units": 1,
+            "ok": true,
+            "target": "unit_00.o"
+          },
+          {
+            "line": 208,
+            "stage": "object",
+            "units": 1,
+            "ok": true,
+            "target": "unit_00.o"
+          },
+          {
+            "line": 213,
+            "stage": "preprocess",
+            "units": 1,
+            "ok": true,
+            "target": null
+          },
+          {
+            "line": 215,
+            "stage": "object",
+            "units": 1,
+            "ok": true,
+            "target": null
+          }
+        ],
+        "rejectedFrozenTrials": [
+          {
+            "turn": 5,
+            "phase": "repair",
+            "stage": "linked",
+            "functions": [
+              "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+              "__clang_call_terminate"
+            ]
+          },
+          {
+            "turn": 5,
+            "phase": "repair",
+            "stage": "linked",
+            "functions": [
+              "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+              "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+              "_ZN2DR3CBT12DataProvider17fetch_nvram_blockENS0_9NVBlockIdEPv",
+              "_ZN2DR3CBT12DataProvider21is_flash_block_mappedENS0_12FlashBlockIdE",
+              "_ZN2DR3CBT12DataProvider21is_nvram_block_mappedENS0_9NVBlockIdE",
+              "_ZN2DR3CBT12DataProvider4initEPNS0_9CBTWBRepoEN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEPNS_14DModuleShardMdEPNS4_9FiberSync8LockPoolINSA_6RWLockEN6Layout8LAddressEXadL_Z18MurmurHash3_x86_32EEEEPN2IO18SpaceUpdatesSenderE",
+              "_ZN2DR3CBT12DataProvider5clearEv",
+              "_ZN2DR3CBT12DataProvider7destroyEv",
+              "__clang_call_terminate"
+            ]
+          },
+          {
+            "turn": 6,
+            "phase": "repair",
+            "stage": "linked",
+            "functions": [
+              "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+              "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+              "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+              "_ZN2DR3CBT12DataProvider16free_flash_blockENS0_12FlashBlockIdEN2IO15SpaceUpdateTypeEPNS0_17CBTreeDataMetricsEPKct",
+              "_ZN2DR3CBT12DataProvider32append_to_shard_md_serials_for_wEPN1P5IListE",
+              "_ZN2DR3CBT17MemBasedAllocator4initEPKcbPvjj",
+              "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+              "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+              "_ZN2DR3CBT6FileMD4mmapEv",
+              "_ZN2DR3CBT6MockMD7destroyEv",
+              "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev",
+              "_ZNSt8_Rb_treeIjjSt9_IdentityIjESt4lessIjESaIjEE8_M_eraseEPSt13_Rb_tree_nodeIjE"
+            ]
+          }
+        ],
+        "externalDelivery": {
+          "exactObjects": 19,
+          "network": false,
+          "sha256": "65726f8c18d923ff5d8ff7f191c5634fa353d4b5fd5ed6073440a80630229ece",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 28,
+          "rebuiltSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+          "matchedInstructions": 1573,
+          "manifestSha256": "5785402c7f3aa76922157b44d91dd93c1f63c60012b70ef0b80a2363b62984af"
+        },
+        "firstBuildBindingReview": {
+          "attempt": 1,
+          "baseBindingFlags": [
+            "-fno-plt"
+          ],
+          "candidateSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+          "classes": [
+            {
+              "file": "src/tests/data_provider_mock.cpp",
+              "referenced": 69,
+              "disagreements": 6,
+              "disagreementModes": {
+                "plt": 6
+              },
+              "missingCandidateBindings": 0,
+              "basicEditablePrototypes": 0,
+              "strictlyForwardable": 0
+            }
+          ],
+          "originalDisagreements": 6,
+          "distinctFlagProposals": [
+            {
+              "unit_00.o": [
+                "-fplt"
+              ]
+            }
+          ]
+        }
       }
     },
     {
@@ -1277,6 +2191,126 @@
           "matchedInstructions": 2768,
           "manifestSha256": "d4f49aa7ba48233feb226f1e8dc53aaef36eba0a2e4f301abec21c1131a8fed1"
         }
+      },
+      "fixup": {
+        "status": "passed",
+        "selectedAttempt": 5,
+        "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+        "firstSources": {
+          "src/src/modules/flash_modules_address_agent.cpp": "18e6baf962ff5c17595f0bb79ce44bc7eae1bc2734ea80762795e0e1d65b2bf0"
+        },
+        "draftDigest": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+        "firstInputDigest": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+        "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+        "matchedInstructions": 2793,
+        "matchedLinkedFunctions": 11,
+        "searchObjectMatches": 11,
+        "candidateObjects": 11,
+        "deliveredObjects": 11,
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 10,
+          "linkOnlyTrials": 3,
+          "preprocessTrials": 10,
+          "replayTrials": 2,
+          "fallbacks": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-resolved": 1
+          }
+        },
+        "selectedBuild": {
+          "selectedFlags": [
+            "-O2",
+            "-fno-omit-frame-pointer",
+            "-fcf-protection=none",
+            "-fno-stack-protector",
+            "-fno-plt",
+            "-ffunction-sections",
+            "-fdata-sections"
+          ],
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "helperMode": {
+            "bindings_unit_00.cpp": "-fplt"
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 2838,
+              "sha256": "dcf655b289100c602b96f1ec547209f8118568d73c678251c8a9544b528f4316"
+            }
+          }
+        },
+        "demotions": [],
+        "isolationRounds": [
+          {
+            "selected": 11,
+            "proved": 11,
+            "refused": null,
+            "network": false,
+            "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {},
+          "linkedEffects": 0,
+          "recordedWrites": 0,
+          "loadTraps": [],
+          "originalPcCounts": {
+            "calls": 0,
+            "writes": 0,
+            "registrations": 0
+          }
+        },
+        "operatorRejectionsByFunctionRound": {},
+        "localDecisions": [],
+        "localTrialEvidence": [],
+        "localExecutionLog": [],
+        "rejectedFrozenTrials": [],
+        "externalDelivery": {
+          "exactObjects": 11,
+          "network": false,
+          "sha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": null,
+        "firstBuildBindingReview": {
+          "attempt": 1,
+          "baseBindingFlags": [
+            "-fno-plt"
+          ],
+          "candidateSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+          "classes": [
+            {
+              "file": "src/src/modules/flash_modules_address_agent.cpp",
+              "referenced": 20,
+              "disagreements": 1,
+              "disagreementModes": {
+                "plt": 1
+              },
+              "missingCandidateBindings": 0,
+              "basicEditablePrototypes": 0,
+              "strictlyForwardable": 1
+            }
+          ],
+          "originalDisagreements": 1,
+          "distinctFlagProposals": [
+            {
+              "unit_00.o": [
+                "-fplt"
+              ]
+            }
+          ]
+        }
       }
     },
     {
@@ -1509,6 +2543,165 @@
           "exactObjects": 6,
           "sandbox": "macOS Seatbelt"
         }
+      },
+      "fixup": {
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "ad7e8c1baaff6a16fe7ff766b5d198843428f3f83b85bf8011eaa216cf75b6be"
+        },
+        "draftDigest": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+        "firstInputDigest": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+        "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+        "matchedInstructions": 2724,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 7,
+        "candidateObjects": 7,
+        "deliveredObjects": 6,
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 55,
+          "linkOnlyTrials": 5,
+          "preprocessTrials": 55,
+          "replayTrials": 3,
+          "fallbacks": 1,
+          "interfaceUnfrozen": 0,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 8,
+            "upstream-resolved": 1,
+            "generated-initializer": 1,
+            "gate-rejected": 3
+          }
+        },
+        "selectedBuild": {
+          "selectedFlags": [
+            "-O2",
+            "-fno-omit-frame-pointer",
+            "-fcf-protection=none",
+            "-fno-stack-protector",
+            "-fno-plt",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-mconstructor-aliases"
+          ],
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "helperMode": {
+            "bindings_unit_00.cpp": "-fplt"
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 3039,
+              "sha256": "ee02473b3b19b3ae9b17317e44492484ef8fc1e1d93c0196375aab32650f49c7"
+            }
+          }
+        },
+        "demotions": [
+          {
+            "key": "_ZN1P6RBTreeIXadL_ZN2IO19StripesSpaceUpdater10stripe_cmpEPKNS_10RBTreeNodeES5_EEE14reverse_rotateEPS3_",
+            "blocker": "OBJECT_REPLAY_MISMATCH"
+          }
+        ],
+        "isolationRounds": [
+          {
+            "selected": 7,
+            "proved": 6,
+            "refused": null,
+            "network": false,
+            "sha256": "8ee3faf48e17d5ad503bf84859875b386ca7c4d182a7c5334305fcbea4a00456"
+          },
+          {
+            "selected": 6,
+            "proved": 6,
+            "refused": null,
+            "network": false,
+            "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {
+            "removed": 347
+          },
+          "linkedEffects": 345,
+          "recordedWrites": 0,
+          "loadTraps": [
+            "unit_00.o"
+          ],
+          "originalPcCounts": {
+            "calls": 360,
+            "writes": 690,
+            "registrations": 1
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 3,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 1,
+          "instruction-gap": 2,
+          "unstable-cfg": 3
+        },
+        "localDecisions": [
+          {
+            "function": "_GLOBAL__sub_I_stripes_updater.cpp",
+            "turn": 4,
+            "reason": "generated-initializer",
+            "address": "0x58c0",
+            "evidence": "init-evidence.json"
+          }
+        ],
+        "localTrialEvidence": [],
+        "localExecutionLog": [],
+        "rejectedFrozenTrials": [],
+        "externalDelivery": {
+          "exactObjects": 6,
+          "network": false,
+          "sha256": "de6b53be4a30acbfc25549561264f9b67763fd9e5f02fa2b6103780d1a820545",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 7,
+          "rebuiltSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+          "matchedInstructions": 2724,
+          "manifestSha256": "74670c547e3fca313febc77f8eb28ad57b4613537c6515717a3d7d801b9ed5a7"
+        },
+        "firstBuildBindingReview": {
+          "attempt": 1,
+          "baseBindingFlags": [
+            "-fno-plt"
+          ],
+          "candidateSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+          "classes": [
+            {
+              "file": "src/src/phys/raid/stripes_updater.cpp",
+              "referenced": 39,
+              "disagreements": 3,
+              "disagreementModes": {
+                "plt": 3
+              },
+              "missingCandidateBindings": 0,
+              "basicEditablePrototypes": 0,
+              "strictlyForwardable": 1
+            }
+          ],
+          "originalDisagreements": 3,
+          "distinctFlagProposals": [
+            {
+              "unit_00.o": [
+                "-fplt"
+              ]
+            }
+          ]
+        }
       }
     },
     {
@@ -1724,7 +2917,313 @@
           "exactObjects": 9,
           "sandbox": "macOS Seatbelt"
         }
+      },
+      "fixup": {
+        "status": "partial",
+        "selectedAttempt": 3,
+        "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+        "firstSources": {
+          "src/src/phys/raid/stripes_updater.cpp": "abf17193db85c26d5f2e536999cd346f46752be8683ef01fd5fbb5b7884fe1dc"
+        },
+        "draftDigest": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+        "firstInputDigest": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+        "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+        "matchedInstructions": 2873,
+        "matchedLinkedFunctions": 6,
+        "searchObjectMatches": 9,
+        "candidateObjects": 9,
+        "deliveredObjects": 9,
+        "metrics": {
+          "modelCalls": 0,
+          "W": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "compileTrials": 5,
+          "linkOnlyTrials": 3,
+          "preprocessTrials": 5,
+          "replayTrials": 2,
+          "fallbacks": 0,
+          "interfaceUnfrozen": 0,
+          "frozenRegressions": 0,
+          "frozenRegressionTrials": 0,
+          "localOperators": {},
+          "localOutcomes": {
+            "upstream-retry": 4,
+            "upstream-resolved": 2,
+            "gate-rejected": 2
+          }
+        },
+        "selectedBuild": {
+          "selectedFlags": [
+            "-O2",
+            "-fno-omit-frame-pointer",
+            "-fcf-protection=none",
+            "-fno-stack-protector",
+            "-fno-plt",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-mconstructor-aliases"
+          ],
+          "unitFlags": {
+            "unit_00.o": [
+              "-fno-plt"
+            ]
+          },
+          "helperMode": {
+            "bindings_unit_00.cpp": "-fplt"
+          },
+          "bindingHelpers": {
+            "bindings_unit_00.cpp": {
+              "bytes": 3039,
+              "sha256": "ee02473b3b19b3ae9b17317e44492484ef8fc1e1d93c0196375aab32650f49c7"
+            }
+          }
+        },
+        "demotions": [],
+        "isolationRounds": [
+          {
+            "selected": 9,
+            "proved": 9,
+            "refused": null,
+            "network": false,
+            "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc"
+          }
+        ],
+        "initialization": {
+          "objectsByAction": {},
+          "linkedEffects": 0,
+          "recordedWrites": 0,
+          "loadTraps": [],
+          "originalPcCounts": {
+            "calls": 0,
+            "writes": 0,
+            "registrations": 0
+          }
+        },
+        "operatorRejectionsByFunctionRound": {
+          "ambiguous-indirect-call": 2,
+          "call-order-mismatch": 2,
+          "exception-cleanup-unproven": 1,
+          "instruction-gap": 2,
+          "unstable-cfg": 2
+        },
+        "localDecisions": [],
+        "localTrialEvidence": [],
+        "localExecutionLog": [],
+        "rejectedFrozenTrials": [],
+        "externalDelivery": {
+          "exactObjects": 9,
+          "network": false,
+          "sha256": "91522df847edcc62d5feec06e57202a16df20462264ece3f51b743b8eb6649dc",
+          "sandbox": "macOS Seatbelt"
+        },
+        "externalCandidate": {
+          "exact": 9,
+          "rebuiltSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+          "matchedInstructions": 2873,
+          "manifestSha256": "7c0e28f58e09140f85b88e72598861c59f7afbdb4b768301509f8af88f091515"
+        },
+        "firstBuildBindingReview": {
+          "attempt": 1,
+          "baseBindingFlags": [
+            "-fno-plt"
+          ],
+          "candidateSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+          "classes": [
+            {
+              "file": "src/src/phys/raid/stripes_updater.cpp",
+              "referenced": 39,
+              "disagreements": 3,
+              "disagreementModes": {
+                "plt": 3
+              },
+              "missingCandidateBindings": 0,
+              "basicEditablePrototypes": 0,
+              "strictlyForwardable": 1
+            }
+          ],
+          "originalDisagreements": 3,
+          "distinctFlagProposals": [
+            {
+              "unit_00.o": [
+                "-fplt"
+              ]
+            }
+          ]
+        }
       }
     }
-  ]
+  ],
+  "previousFinal": "ef4e49a",
+  "previousSha256": "a26c715e88078bd67158563130c5fceabd93cf0ca907795beb5dcaa516a42cc6",
+  "p1aRevision": "M6 P1-A4",
+  "fixupRevision": "aa4d9512d38421860a6467c6443ab1fe4bcea4b6",
+  "localTrialsPerFunction": 4,
+  "totals": {
+    "baseline": {
+      "modelCalls": 0,
+      "localTrials": 0,
+      "localAccepted": 0,
+      "passedLibraries": 1,
+      "libraries": 4,
+      "drafts": 5
+    },
+    "search": {
+      "modelCalls": 0,
+      "localTrials": 0,
+      "localAccepted": 0,
+      "passedLibraries": 0,
+      "libraries": 4,
+      "drafts": 5,
+      "localOutcomes": {
+        "upstream-retry": 150,
+        "upstream-resolved": 22,
+        "unlocated": 7,
+        "gate-rejected": 24,
+        "no-safe-variant": 1
+      }
+    },
+    "p1a": {
+      "modelCalls": 0,
+      "localTrials": 0,
+      "localAccepted": 0,
+      "passedLibraries": 0,
+      "libraries": 4,
+      "drafts": 5,
+      "localOutcomes": {
+        "upstream-retry": 150,
+        "upstream-resolved": 22,
+        "unlocated": 7,
+        "gate-rejected": 24,
+        "no-safe-variant": 1
+      }
+    },
+    "fixup": {
+      "modelCalls": 0,
+      "localTrials": 1,
+      "localAccepted": 0,
+      "passedLibraries": 1,
+      "libraries": 4,
+      "drafts": 5,
+      "localOutcomes": {
+        "upstream-retry": 136,
+        "upstream-resolved": 25,
+        "generated-initializer": 3,
+        "gate-rejected": 21,
+        "no-safe-variant": 4,
+        "no-improvement": 1
+      }
+    }
+  },
+  "codeGates": [
+    {
+      "stage": "P1-F1",
+      "commit": "59d2c84cd4bd95a0079b270071bd6c3f2de7c52f",
+      "tree": "9982e642ca46eb39b4936c3bd77542086166f8b7",
+      "python": 275,
+      "onlineExcluded": "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run",
+      "node": 5,
+      "syntax": [
+        "web/static/jobs.js",
+        "web/static/layers.js",
+        "web/static/sources.js",
+        "web/static/usage.js",
+        "web/static/workbench.js"
+      ],
+      "ruff": true,
+      "replay": {
+        "independentExact": 8,
+        "network": false
+      },
+      "logs": {
+        "node.log": "c5446e6b79a97877d04e578c0e80359c51dbb2d2c74aa56d2a771d6713d2a65b",
+        "python.log": "4b2680b016e1f1d477cda85a37375c96b4383b0904695cb86c1bf500ceaf17f4",
+        "replay.json": "f20891a3734d1dc730488f1610da7535d9c81b77a7422ab896e54cdafc36e167",
+        "ruff.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+        "syntax.log": "f42da8563fddd9e69fe2887aeaceb48a0d6146f687d76b145714a76e0870735c"
+      }
+    },
+    {
+      "stage": "P1-F2",
+      "commit": "031f5cc8b6da3cca51e9f187ccdefe45a7e592ec",
+      "tree": "455a8ac662e3aa08b9a63228705537178465e89b",
+      "python": 284,
+      "onlineExcluded": "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run",
+      "node": 5,
+      "syntax": [
+        "web/static/jobs.js",
+        "web/static/layers.js",
+        "web/static/sources.js",
+        "web/static/usage.js",
+        "web/static/workbench.js"
+      ],
+      "ruff": true,
+      "replay": {
+        "independentExact": 8,
+        "network": false
+      },
+      "logs": {
+        "node.log": "dc2e9e0f5bed0661c0d7beaa919370fd23562c77d791e3b809727096871b81ec",
+        "python.log": "392e1158ac5fe48d2a17aa372a366e182f00bc820cf1c102b99ec2c0f9e80240",
+        "replay.json": "f20891a3734d1dc730488f1610da7535d9c81b77a7422ab896e54cdafc36e167",
+        "ruff.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+        "syntax.log": "f42da8563fddd9e69fe2887aeaceb48a0d6146f687d76b145714a76e0870735c"
+      }
+    },
+    {
+      "stage": "P1-F3",
+      "commit": "e6ab6abebfc4817a0e63897c91174bef1705b93b",
+      "tree": "8b4a5caaa978cdd4d5323fe92782e4ea35d86aab",
+      "python": 288,
+      "onlineExcluded": "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run",
+      "node": 5,
+      "syntax": [
+        "web/static/jobs.js",
+        "web/static/layers.js",
+        "web/static/sources.js",
+        "web/static/usage.js",
+        "web/static/workbench.js"
+      ],
+      "ruff": true,
+      "replay": {
+        "independentExact": 8,
+        "network": false
+      },
+      "logs": {
+        "node.log": "bd0c4076a7c0ff020738e30e93fd11a3277388b430d51945c2119e23a44787f1",
+        "python.log": "79c4d5be01be47e0643351758071f8e6aff4e436220612fe833438d794e844fa",
+        "replay.json": "f20891a3734d1dc730488f1610da7535d9c81b77a7422ab896e54cdafc36e167",
+        "ruff.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+        "syntax.log": "f42da8563fddd9e69fe2887aeaceb48a0d6146f687d76b145714a76e0870735c"
+      }
+    },
+    {
+      "stage": "P1-F4",
+      "commit": "aa4d9512d38421860a6467c6443ab1fe4bcea4b6",
+      "tree": "957dd72f53a7410b2c227964ebbf729eecf5ea5a",
+      "python": 297,
+      "onlineExcluded": "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run",
+      "node": 5,
+      "syntax": [
+        "web/static/jobs.js",
+        "web/static/layers.js",
+        "web/static/sources.js",
+        "web/static/usage.js",
+        "web/static/workbench.js"
+      ],
+      "ruff": true,
+      "replay": {
+        "independentExact": 8,
+        "network": false
+      },
+      "logs": {
+        "node.log": "53cd43a6069edfdfb2b975b0d85ef10ec338bf7bf5f28243e71472ac8936fbc2",
+        "python.log": "4fb084659d3dd0d32553c2afba3bd9568f75038802694fd8fdc81bfc30b33d1f",
+        "replay.json": "f20891a3734d1dc730488f1610da7535d9c81b77a7422ab896e54cdafc36e167",
+        "ruff.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+        "syntax.log": "f42da8563fddd9e69fe2887aeaceb48a0d6146f687d76b145714a76e0870735c"
+      }
+    }
+  ],
+  "p1aCommit": "30deb8754b1e37de75c8a42fe891cf8a21006b12"
 }
