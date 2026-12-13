@@ -425,20 +425,116 @@ class TargetLayouts(LayoutTypes):
 
     target_layout = True
 
+    _TYPES = RECORDS | {"DW_TAG_enumeration_type", "DW_TAG_typedef"}
+
     def __init__(self, cu, prefix, external, profile):
         super().__init__(prefix, external)
-        from forensics.dwarf import SourceFiles
+        from forensics import dwarf, header_probe, target_headers
 
-        self.files = SourceFiles(cu.dwarfinfo, profile)
+        self.files = dwarf.SourceFiles(cu.dwarfinfo, profile)
         self.profile = profile
         self.includes, self.nested, self.origins = {}, {}, {}
         self.records, self.missing = {}, {}
+        self.unproven = {}
+        pending, forwards = {}, set()
+        for die in cu.iter_DIEs():
+            if die.tag == "DW_TAG_template_type_param" and profile["language"] == "c++":
+                target = dwarf.target(die)
+                if target and target.tag in RECORDS and self.files.declaration(target)["origin"] == "project":
+                    namespace, tag = scope(target), spelling(target)
+                    if namespace is not None and tag.isascii() and tag.isidentifier():
+                        code = wrapped(namespace, tag_name(target) + " " + tag + ";")
+                        forwards.add(" ".join(code.splitlines()))
+            if die.tag == "DW_TAG_inlined_subroutine":
+                self._include(list(dwarf.chain(die))[-1])
+            if die.tag not in self._TYPES:
+                continue
+            decl = self.files.declaration(die)
+            standard = decl["namespace"] and decl["namespace"][0] in ("std", "__gnu_cxx")
+            if decl["origin"] not in ("system", "standard-library") and not (
+                    standard and decl["origin"] == "unknown"):
+                continue
+            qualified = dwarf.qualified(die)
+            witness = self._include(die)
+            size, align = self._dimensions(die)
+            item = dict(**dwarf.ref(die), tag=die.tag, qualified=qualified, file=decl["file"],
+                        line=decl["line"], size=size, alignment=align)
+            self.origins[die.offset] = item
+            if witness is None:
+                self._reject(item, "no-public-header")
+                continue
+            item.update(header=witness["include"], declarationHeader=witness["declarationHeader"])
+            name = qualified
+            if not decl["namespace"] and die.get_parent().tag not in RECORDS and die.tag != "DW_TAG_typedef":
+                # An elaborated tag in a typedef could introduce a new
+                # forward declaration. Require a size check, or look up
+                # the existing C++ name without declaring anything.
+                if size:
+                    tag = "enum" if die.tag == "DW_TAG_enumeration_type" else tag_name(die)
+                    name = tag + " " + qualified
+                elif profile["language"] != "c++":
+                    self._reject(item, "unverified-incomplete-tag")
+                    continue
+            if not target_headers.safe_qualified(qualified) or not spelling(die):
+                self._reject(item, "unusable-qualified-name")
+                continue
+            pending[die.offset] = (name, size, align)
+        self.probes, failures = header_probe.check(profile, {n for n, _ in self.includes}, pending.values(), forwards)
+        for offset, spec in pending.items():
+            item = self.origins[offset]
+            if spec in failures:
+                self._reject(item, "target-header-type-unverified", failures[spec])
+            else:
+                item.update(name=spec[0], status="target-checked")
+
+    @staticmethod
+    def _dimensions(die):
+        from forensics import dwarf
+        seen = set()
+        while die and die.tag in QUALIFIERS and die.offset not in seen:
+            seen.add(die.offset)
+            die = dwarf.target(die)
+        if not die:
+            return None, None
+        size = attribute(die, "byte_size")
+        if die.tag in ("DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"):
+            size = size or die.cu["address_size"]
+        return size, attribute(die, "alignment")
+
+    def _reject(self, item, reason, detail=None):
+        item.update(status="unproven", reason=reason)
+        if detail:
+            item["diagnostic"] = detail
+        self.unproven[item["die"]] = item
+
+    def _include(self, die):
+        from forensics import target_headers
+        # A nested DIE can inherit its public declaration path from its
+        # enclosing type. Never manufacture a top-level stand-in for it.
+        node = die
+        while node is not None:
+            decl = self.files.declaration(node)
+            if decl["origin"] in ("system", "standard-library"):
+                header = target_headers.public_header(decl, self.profile)
+                if header:
+                    self.includes[header["include"], header["declarationHeader"]["path"]] = header
+                    return header
+            node = node.get_parent()
+            if not node or node.tag not in RECORDS:
+                break
+        original = self.files.declaration(die)
+        if original["origin"] in ("system", "standard-library"):
+            self.missing[die.offset] = original["file"]
+
+    def system(self, die):
+        """Project DIEs are absent. Every system DIE has a recorded disposition."""
+        return self.origins.get(die.offset)
 
     def resolve(self, die):
-        # A CU can describe a user of Outer::Nested before Outer itself.
-        # Publishing just Nested does not make its qualified name visible.
-        # Enter through the enclosing definition, even for a by-value use.
-        if self.profile["language"] == "c++" and die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
+        # Enter project nested definitions through their enclosing class.
+        # Names from a public header were already checked in their real scope.
+        if (self.profile["language"] == "c++" and self.system(die) is None
+                and die.tag in RECORDS | {"DW_TAG_enumeration_type"}):
             parent = die.get_parent()
             if parent.tag in RECORDS and parent.offset not in self.active:
                 if not self.resolve(parent):
@@ -446,48 +542,22 @@ class TargetLayouts(LayoutTypes):
                 return self.types.get(die.offset)
         return super().resolve(die)
 
-    def system(self, die):
-        from forensics import dwarf, target_headers
-
-        if die.offset in self.origins:
-            return self.origins[die.offset]
-        decl = self.files.declaration(die)
-        if decl["origin"] not in ("system", "standard-library"):
-            self.origins[die.offset] = False
-            return False
-        target = target_headers.public_header(decl, self.profile)
-        self.origins[die.offset] = None
-        if not target:
-            self.missing[die.offset] = decl["file"]
-            return None
-        # Multiple implementation headers may map to the very same public
-        # include. Preserve the witness of each declaration independently.
-        self.includes[(target["include"], target["declarationHeader"]["path"])] = target
-        qualified = dwarf.qualified(die)
-        if (die.tag not in RECORDS or not target_headers.safe_qualified(qualified)
-                or die.get_parent().tag in RECORDS or spelling(die).startswith("_")):
-            return None
-        name = qualified if decl["namespace"] else tag_name(die) + " " + qualified
-        self.origins[die.offset] = name
-        return name
-
     def signature_type(self, die):
-        if die.tag in RECORDS:
-            system = self.system(die)
-            if system is not False:
-                return system
+        item = self.system(die)
+        if item is not None:
+            return item.get("name")
         return super().signature_type(die)
 
     def describe(self, die):
-        if die.tag not in RECORDS | {"DW_TAG_enumeration_type"}:
-            return super().describe(die)
-        system = self.system(die)
+        item = self.system(die)
         size = attribute(die, "byte_size")
-        if system is not False:
-            if not system or not size:
+        if item is not None:
+            name, size = item.get("name"), item["size"]
+            if not name or not size:
                 return None
-            result = system, "", size, alignment_hint(die)
-            name = system
+            result = name, "", size, alignment_hint(die)
+            if die.tag == "DW_TAG_typedef":
+                return result
         else:
             result = super().describe(die)
             if not result or die.tag not in RECORDS or not size:
@@ -495,7 +565,7 @@ class TargetLayouts(LayoutTypes):
             name = result[0] if self.profile["language"] == "c" else result[0].split(" ", 1)[-1]
         self.records[die.offset] = dict(name=name, die=die.offset, cu=die.cu.cu_offset, size=size,
                                          alignment=attribute(die, "alignment"), alignmentHint=result[3],
-                                         system=bool(system), callingConvention=attribute(die, "calling_convention"))
+                                         system=item is not None, callingConvention=attribute(die, "calling_convention"))
         return result
 
     def publish(self, die, text):
@@ -521,7 +591,9 @@ class TargetLayouts(LayoutTypes):
                 node = node.get_parent()
             if row["system"] or node.offset in self.definitions:
                 visible.append(row)
-        return dict(headers=list(self.includes.values()), types=visible,
+        return dict(headers=list(self.includes.values()), types=visible, headerProbes=self.probes,
+                    systemTypes=[r for r in self.origins.values() if r["status"] == "target-checked"],
+                    unprovenSystemTypes=list(self.unproven.values()),
                     unresolvedHeaders=[dict(die=k, file=v) for k, v in self.missing.items()])
 
 
@@ -531,10 +603,8 @@ def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, m
     unsupported = []
     aliases = {}
     for die in cu.iter_DIEs() if cu else ():
-        if layouts.target_layout and die.tag == "DW_TAG_inlined_subroutine":
-            from forensics.dwarf import chain
-            layouts.system(list(chain(die))[-1])
-        if die.tag == "DW_TAG_typedef" and exported is None:
+        if die.tag == "DW_TAG_typedef" and exported is None and (
+                not layouts.target_layout or layouts.system(die) is None):
             names = scope(die)
             name = spelling(die)
             if (names and names[0] != "std" and not names[0].startswith("__")

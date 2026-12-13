@@ -61,7 +61,8 @@ def _manglings(node):
 def qualified(decl):
     names = []
     while decl and decl.kind != C.TRANSLATION_UNIT:
-        if decl.spelling and decl.kind in RECORDS | {C.NAMESPACE, C.VAR_DECL}:
+        if decl.spelling and decl.kind in RECORDS | {C.NAMESPACE, C.VAR_DECL, C.ENUM_DECL, C.TYPEDEF_DECL,
+                                                    C.TYPE_ALIAS_DECL}:
             names.append(decl.spelling)
         decl = decl.semantic_parent
     return "::".join(reversed(names))
@@ -113,8 +114,9 @@ def _unit(tu, profile, inputs, keys):
             warnings[path(d.location), d.location.offset].add(d.option)
 
     records, variables, functions, edges, groups = {}, {}, {}, {}, []
+    layouts = {}
     pointer_groups = []
-    local_statics = []
+    local_statics, assertions = [], []
 
     def edge(provider, consumer, kind, at):
         if provider and consumer and provider != consumer:
@@ -125,13 +127,21 @@ def _unit(tu, profile, inputs, keys):
     def value(typ, user, reason, at, depth=0):
         if depth > 32:
             raise ValueError("定界类型嵌套过深")
-        typ = typ.get_canonical()
+        written, typ = typ, typ.get_canonical()
+        if typ.kind in POINTERS:
+            return
         if typ.kind in (T.CONSTANTARRAY, T.INCOMPLETEARRAY, T.VARIABLEARRAY):
             return value(typ.element_type, user, reason, at, depth + 1)
+        for value_type in (written, typ):
+            decl = value_type.get_declaration()
+            if decl and decl.kind in RECORDS | {C.ENUM_DECL, C.TYPEDEF_DECL, C.TYPE_ALIAS_DECL}:
+                uid = identity(decl)
+                if uid:
+                    layouts[uid] = dict(source=source, qualified=qualified(decl), spelling=decl.type.spelling)
+                    edge(uid, user, reason, at)
         if typ.kind != T.RECORD:
             return
-        record = typ.get_declaration()
-        edge(identity(record), user, reason, at)
+        edge(identity(typ.get_declaration()), user, reason, at)
         for idx in range(typ.get_num_template_arguments()):
             value(typ.get_template_argument_type(idx), user, "template-argument", at, depth + 1)
 
@@ -157,6 +167,8 @@ def _unit(tu, profile, inputs, keys):
                 edge(identity(ref), user, "global-reference", node)
             if ref and ref.kind in FUNCTIONS:
                 edge(identity(ref), user, "function-reference", node)
+            if ref and ref.kind == C.ENUM_CONSTANT_DECL:
+                value(ref.type, user, "enum-constant", node)
         elif kind == C.CALL_EXPR:
             callee = node.referenced
             if callee and callee.kind in FUNCTIONS:
@@ -218,7 +230,7 @@ def _unit(tu, profile, inputs, keys):
         for child in node.get_children():
             if child.kind == C.FIELD_DECL:
                 typ = child.type.get_canonical()
-                value(typ, uid, "field-value", child)
+                value(child.type, uid, "field-value", child)
                 bit = child.get_field_offsetof()
                 fields.append(dict(name=child.spelling, offset=bit // 8, size=typ.get_size(),
                                    embedded=identity(typ.get_declaration()) if typ.kind == T.RECORD else None,
@@ -281,6 +293,15 @@ def _unit(tu, profile, inputs, keys):
     def visit(node):
         if node.kind != C.TRANSLATION_UNIT and not path(node.location):
             return
+        if node.kind == C.STATIC_ASSERT:
+            # Some C++ compiler traits are outside tree-sitter's grammar.
+            # Only Clang-verified non-executable assertions can be projected
+            # out for indexing, never a declaration with an embedded body.
+            span = bounds(node)
+            if span and not any(n.kind in FUNCTIONS | RECORDS | {C.LAMBDA_EXPR, C.COMPOUND_STMT, C.VAR_DECL}
+                                for n in node.walk_preorder() if n != node):
+                assertions.append(dict(file=path(node.location), span=span))
+            return
         if node.kind in FUNCTIONS:
             if (node.is_definition() or node.is_default_method()) and (uid := identity(node)):
                 add_function(node, uid)
@@ -303,12 +324,12 @@ def _unit(tu, profile, inputs, keys):
             group = f'{mode}/{token}/{record["qualified"]}'
             groups.append([key, slot, group])
             record.setdefault("groups", []).append(group)
-    return dict(records=records, globals=variables, functions=functions, edges=list(edges.values()),
-                groups=groups, localStatics=local_statics)
+    return dict(records=records, layouts=layouts, globals=variables, functions=functions, edges=list(edges.values()),
+                groups=groups, localStatics=local_statics, assertions=assertions)
 
 
 def _collect(inputs, profile, units, plan):
-    result = dict(records={}, globals={}, functions={}, edges=[], groups=[], localStatics=[])
+    result = dict(records={}, layouts={}, globals={}, functions={}, edges=[], groups=[], localStatics=[], assertions=[])
     for tu in plan:
         if tu["source"] not in inputs or not rebuild.valid_input(tu["source"]):
             raise ValueError("定界源文件未登记")
@@ -372,6 +393,32 @@ def users(facts, root, **kwargs):
     functions = facts["functions"]
     return {k: path for n, path in paths(facts, root, **kwargs).items()
             if n in functions for k in functions[n]["keys"]}
+
+
+def unproven_system_users(facts, unresolved):
+    """Intersect unproved names with this TU's independently collected layout uses.
+
+    The ledger can only *remove* nominations. Proof and the decision to
+    retain an opaque pointer still come from the normal independent audit.
+    """
+    def normalized(name):
+        return "".join(name.split()).removeprefix("::")
+
+    names = defaultdict(list)
+    for file, records in unresolved.items():
+        for issue in records:
+            if issue.get("qualified"):
+                names[file, normalized(issue["qualified"])].append(issue)
+    blocked = {}
+    for uid, layout in facts.get("layouts", {}).items():
+        for spelling in sorted({layout["qualified"], layout["spelling"]}):
+            failures = names.get((layout["source"], normalized(spelling)))
+            if not failures:
+                continue
+            for key, path in users(facts, uid, calls="inline").items():
+                blocked.setdefault(key, dict(blocker="UNPROVEN_SYSTEM_TYPE", type=spelling, record=uid,
+                                             file=layout["source"], uses=path, evidence=failures))
+    return blocked
 
 
 def used_records(facts):

@@ -16,10 +16,13 @@ from elftools.elf.elffile import ELFFile
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 import diagnostics
+import elf_verify
 import model_agent
 import harness
 import independent_verify as oracle
+import project_layout
 import rebuild
+import toolchains
 from executor import KUNA, Runner, ZIG, execute
 from evals import refine
 
@@ -80,6 +83,46 @@ class HarnessRegression(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "原始 ELF"):
             refine.refine(archive, self.root / "output", self.original)
         self.assertFalse((self.root / "output").exists())
+
+    def test_graph_draft_preserves_paired_headers_and_labels_an_explicit_replacement(self):
+        code = ('struct Sample { int x; };\n'
+                'extern "C" int read_value(Sample *token){ return token->x; }\n')
+        original = self.root / "original.so"
+        (self.root / "test.cpp").write_text(code)
+        subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-g", "-gdwarf-4",
+                        "-O2", "-fPIC", "-c", "test.cpp", "-o", "test.o"], cwd=self.root, check=True)
+        subprocess.run([ZIG, "ld.lld", "-shared", "test.o", "-o", original], cwd=self.root, check=True)
+        info = elf_verify.inspect(original)
+        (self.root / "index.json").write_text(json.dumps(info))
+        plan = info["translationUnits"]
+        tu, = plan
+        tu.update(headerText='#pragma once\n#include "paired.hpp"\n',
+                  extraHeaders={"include/paired.hpp": "using Key = int;\n"})
+        draft = self.root / "attempt-1"
+        draft.mkdir()
+        snapshot = project_layout.snapshot(plan, [code])
+        project_layout.materialize(draft, snapshot, plan)
+        (draft / "units.json").write_text(json.dumps([u["name"] for u in info["units"]]))
+        with patch.dict(os.environ, SO2SRC_SCHEDULER="graph", SO2SRC_SOURCE_MODE="evidence", SO2SRC_TOOLCHAINS=""):
+            for mode in (None, "target"):
+                work = Path(refine.refine(draft, self.root / (mode or "paired"), headers=mode)["directory"])
+                inputs = json.loads((work / "draft-input.json").read_text())
+                contract = inputs["headerContract"]
+                self.assertEqual(contract["mode"], mode or "snapshot")
+                self.assertFalse(contract["graphGeneration"])
+                self.assertEqual(json.loads((work / "metrics.json").read_text())["modelCalls"], 0)
+                if mode:
+                    self.assertFalse(contract["built"])
+                    self.assertEqual(contract["failure"]["kind"], "header-redeclaration-conflict")
+                    self.assertIn("redefinition", contract["failure"]["primary"])
+                    self.assertNotIn("initializer-only", (work / "activity.jsonl").read_text())
+                    self.assertNotIn("comparison", json.loads((work / "report.json").read_text()))
+                else:
+                    self.assertTrue(contract["built"])
+                    self.assertEqual(contract["changed"], [])
+                    self.assertEqual(project_layout.draft(work / "attempt-1"), snapshot)
+                events = {json.loads(line)["event"] for line in (work / "schedule.jsonl").read_text().splitlines()}
+                self.assertTrue({"draft-headers", "draft-header-build"} <= events)
 
     def test_prior_cpp_imports_are_resolved_before_new_binding_trials(self):
         source = """extern "C" int convert(int);

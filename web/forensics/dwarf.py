@@ -160,6 +160,7 @@ class SourceFiles:
         self.roots = tuple(dict.fromkeys(header_roots(profile or {})))
         self.tables = {}
         self.witness = lru_cache(maxsize=4096)(self._witness)
+        self.standard_header = lru_cache(maxsize=4096)(self._standard_header)
 
     def file(self, die, index):
         if type(index) is not int:
@@ -217,6 +218,33 @@ class SourceFiles:
                     continue
         return None
 
+    def _standard_header(self, path):
+        """A different installation version is only a candidate, never ABI proof.
+
+        Retain the complete implementation-relative path and the target digest.
+        Do not search arbitrary producer directories or match just a basename.
+        """
+        parts = PurePosixPath(path).parts
+        candidates = []
+        for kind, root in self.roots:
+            if kind != "cxxIncludes" and "c++" not in root.parts:
+                continue
+            for i in range(len(parts) - 3):
+                if parts[i:i+2] != ("include", "c++"):
+                    continue
+                rel = PurePosixPath(*parts[i+3:])
+                if not rel.parts or ".." in rel.parts or rel.is_absolute():
+                    continue
+                try:
+                    file = (root / rel).resolve()
+                    if file.is_relative_to(root) and file.is_file() and file.stat().st_size <= 16 << 20:
+                        candidates.append(dict(path=str(rel), root=kind, sha256=sha256(file.read_bytes()).hexdigest(),
+                                               match="target-relative", producerDirectory=parts[i+2]))
+                except (OSError, RuntimeError, ValueError):
+                    continue
+        if candidates and len({(c["path"], c["sha256"]) for c in candidates}) == 1:
+            return candidates[0]
+
     def line_digest(self, die):
         """Optional DWARF 5 producer checksum. Never open a project path from debug info."""
         node = next((n for n in chain(die) if "DW_AT_decl_file" in n.attributes), None)
@@ -238,13 +266,15 @@ class SourceFiles:
         filename = self.file(origin, attribute(origin, "decl_file"))
         witness = self.witness(filename)
         namespaces = [spelling(p) for p in scopes(decl) if p.tag == "DW_TAG_namespace"]
+        standard = bool(namespaces and namespaces[0] in ("std", "__gnu_cxx"))
+        if standard and filename and not witness and "\0" not in filename:
+            witness = self.standard_header(filename)
         path = "/" + (filename or "").lstrip("/")
         system = bool(witness or any(part in path for part in ("/usr/include/", "/include/c++/", "/lib/clang/")))
         if not filename:
             provenance = "unknown"
         elif system:
-            provenance = ("standard-library" if namespaces and namespaces[0] in ("std", "__gnu_cxx")
-                          else "system")
+            provenance = "standard-library" if standard else "system"
         else:
             provenance = "project"
         return dict(file=filename, line=attribute(origin, "decl_line"), namespace=namespaces,

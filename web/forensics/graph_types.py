@@ -32,7 +32,7 @@ def describe(die):
     if not die:
         return dict(name="void", indirect=via, modifiers=path)
     base = dict(name=debug.qualified(die), indirect=via, modifiers=path, typeRef=debug.ref(die))
-    if die.tag in RECORDS:
+    if die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
         base["record"] = type_id(die)
     elif die.tag == "DW_TAG_base_type":
         base.update(encoding=attribute(die, "encoding"), size=attribute(die, "byte_size"))
@@ -166,7 +166,7 @@ def collect(facts, dwarf, profile):
     by_name = defaultdict(list)
     for cu in dwarf.iter_CUs():
         for die in cu.iter_DIEs():
-            if die.tag in RECORDS:
+            if die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
                 _record(facts, die, files)
                 node = facts.nodes[type_id(die)]
                 if node["name"] and node["size"]:

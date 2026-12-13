@@ -164,6 +164,10 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
         facts = None if whole else consumers.scan(source, files, profile, units, plan)
         if facts:
             ledger["functionStatics"] = facts["localStatics"]
+            unresolved = info.get("unprovenSystemTypes", {})
+            if unresolved:
+                ledger["unprovenSystemTypes"] = unresolved
+                retract(consumers.unproven_system_users(facts, unresolved))
         try:
             defs, groups = isolate.index(source, files, profile, units, info["language"], facts=facts)
         except ValueError:

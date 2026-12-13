@@ -93,6 +93,31 @@ def _confirmed_bodies(roots, raw, functions, definitions):
     return True
 
 
+def _header_tree(root, raw, name, facts):
+    """Reparse a header with Clang's proven compile-time assertions elided.
+
+    Preserve all byte coordinates and require the complete set of function
+    boundaries to agree. The actual header, including every check, is built
+    verbatim in both independent replays.
+    """
+    spans = {tuple(a["span"]) for a in (facts or {}).get("assertions", ()) if a["file"] == name}
+    if not spans:
+        return root
+    view = bytearray(raw)
+    previous = 0
+    for start, end in sorted(spans):
+        if not previous <= start < end <= len(raw):
+            return root
+        view[start:end] = bytes(b if b in (10, 13) else 32 for b in raw[start:end])
+        previous = end
+    parsed = source_batches.parse(view.decode(), "c++")
+
+    def definitions(tree):
+        return [(n.start_byte, n.end_byte) for n in source_batches.descendants(tree, "function_definition")]
+
+    return parsed if not parsed.has_error and definitions(root) == definitions(parsed) else root
+
+
 def index(folder, inputs, profile, units, language, *, facts=None):
     plan = rebuild.project_units(folder) or [
         dict(source="candidate.c", language=language, addresses=[u["address"] for u in units])
@@ -120,6 +145,8 @@ def index(folder, inputs, profile, units, language, *, facts=None):
         )
         raw = (folder / name).read_bytes()
         root = source_batches.parse(raw.decode(), lang)
+        if root.has_error and not tu and lang == "c++":
+            root = _header_tree(root, raw, name, facts)
         if root.has_error and (not tu or lang != "c++"):
             raise ValueError("无法确定定义边界 " + name)
         functions = list(source_batches.descendants(root, "function_definition"))

@@ -14,7 +14,7 @@ FIELDS = ("modelCalls", "totalTokens", "compileTrials", "elapsedSeconds", "froze
           "inputTokens", "outputTokens", "cachedInputTokens", "unknownUsageCalls",
           "frozenRegressionTrials", "localTrials", "localAccepted", "linkOnlyTrials", "reusedFrontendErrors",
           "uncachedInputTokens", "W", "interfaceUnfrozen", "preprocessTrials", "replayTrials", "fallbacks",
-          "compiledUnits", "preprocessedUnits", "successfulLinks", "failedActions")
+          "compiledUnits", "preprocessedUnits", "successfulLinks", "failedActions", "headerChecks")
 PHASES = ("interface", "definitions", "local", "repair", "isolation")
 
 
@@ -215,7 +215,8 @@ def _totals(activity, calls):
                 retryCalls=sum((v.get("attempt") or 1) > 1 for v in calls),
                 totalTokens=None if missing else total, reportedTokens=total, **tokens,
                 W=None if missing else sum(v["W"] for v in known), unknownUsageCalls=missing,
-                preprocessTrials=counts["preprocess"], compileTrials=counts["object"] + counts["full"],
+                headerChecks=counts["headerProbe"], preprocessTrials=counts["preprocess"],
+                compileTrials=counts["object"] + counts["full"],
                 linkOnlyTrials=counts["link"], replayTrials=counts["replay"],
                 preprocessedUnits=sum(r["units"] for r in complete if r.get("stage") == "preprocess"),
                 compiledUnits=sum(r["units"] for r in complete if r.get("stage") != "preprocess"),

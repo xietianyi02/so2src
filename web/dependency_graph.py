@@ -281,6 +281,12 @@ def build(path, info=None, *, profile=None, evidence=None, analysis=None, initia
                     AssertionError, NotImplementedError) as exc:
                 facts.unresolved(None, "dwarf-incomplete", source_ref("original.so"), error=str(exc)[:180])
     graph_types.observations(facts, analysis)
+    for file, manifest in (declarations or {}).items():
+        for item in manifest.get("unprovenSystemTypes", ()):
+            owner = "type:{cu:x}:{die:x}".format(**item)
+            facts.unresolved(owner if owner in facts.nodes else None, "unproven-system-type",
+                             source_ref("declaration-plan.json", file=file, cu=item["cu"], die=item["die"]),
+                             qualified=item["qualified"], classification=item["reason"])
     # Consumers can bind a cached decision to the input and the complete immutable facts.
     graph["factsSha256"] = _facts_digest(graph)
     return refresh(graph)

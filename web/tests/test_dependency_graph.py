@@ -51,6 +51,69 @@ class Facts(unittest.TestCase):
                 self.assertIn(edge[end], value["entities"])
         return value
 
+    def test_public_header_index_checks_nested_enum_alias_and_failed_exports(self):
+        import project_layout
+        from synthesis import abi_probe
+        producer = self.root / "build/include/c++/old"
+        target = self.root / "target/include/c++/current"
+        for root, member in ((producer, "int"), (target, "long long")):
+            (root / "bits").mkdir(parents=True)
+            (root / "transport").write_text("#include <bits/transport_parts.h>\n")
+            (root / "bits/transport_parts.h").write_text("""
+                namespace std {
+                enum _State : unsigned { ready = 1 };
+                typedef _State Status;
+                struct Port {
+                  struct Key { unsigned value; };
+                  using Id = Key;
+                private:
+                  struct Private { int n; };
+                  Private local;
+                };
+                struct Changed { """ + member + """ field; };
+                }
+                namespace __gnu_cxx { struct _Node { int x; }; }
+            """)
+            (root / "bits/unpublished.h").write_text("namespace std { struct Opaque { int n; }; }")
+        source = """
+        #include <transport>
+        #include <bits/unpublished.h>
+        std::Status status;
+        std::Port port;
+        std::Port::Id token;
+        std::Changed value;
+        __gnu_cxx::_Node node;
+        std::Opaque unused;
+        extern "C" unsigned fetch(std::Port::Key item) { return item.value; }
+        """
+        self.compile({"unit.cpp": source}, "-I" + str(producer), "-fstandalone-debug",
+                     "-fno-eliminate-unused-debug-types")
+        info = elf_verify.inspect(self.elf)
+        plan = info["translationUnits"]
+        tu, = plan
+        profile = dict(toolchains.HOST, targetIncludeRoots=[str(target)])
+        manifest = project_layout.target_layout(plan, self.elf, profile)[tu["source"]]
+        self.assertIn("#include <transport>", tu["headerText"])
+        self.assertNotIn("namespace std", tu["headerText"])
+        self.assertNotIn("bits/", tu["headerText"])
+        verified = {r["qualified"]: r for r in manifest["systemTypes"]}
+        for key in ("std::_State", "std::Status", "std::Port::Key", "std::Port::Id", "__gnu_cxx::_Node"):
+            self.assertEqual(verified[key]["header"], "transport")
+            self.assertEqual(verified[key]["declarationHeader"]["match"], "target-relative")
+        unproven = {r["qualified"]: r for r in manifest["unprovenSystemTypes"]}
+        self.assertIn("target-sizeof", unproven["std::Changed"]["diagnostic"])
+        self.assertIn("private", unproven["std::Port::Private"]["diagnostic"])
+        self.assertEqual(unproven["std::Opaque"]["reason"], "no-public-header")
+        self.assertTrue(manifest["headerProbes"][-1]["ok"])
+        value = graph.build(self.elf, info, profile=profile, declarations={tu["source"]: manifest})
+        self.assertTrue(any(r["reason"] == "unproven-system-type" for r in value["unresolved"]))
+        tu["initializersOnly"] = True
+        result = abi_probe.measure(Runner.__new__(Runner), self.root, project_layout.snapshot(plan, [""]),
+                                   tu, plan, profile, ["-I" + str(target)], value, manifest["types"])
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual({c["kind"] for c in result["checks"] if c["name"] == "std::_State"},
+                         {"sizeof", "alignof"})
+
     def test_recursive_declarations_and_pointer_ring_are_not_hard_scc(self):
         value = self.compile({"recursive.c": """
 struct A { struct B *b; int i; };

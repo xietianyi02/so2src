@@ -22,6 +22,10 @@ from stage_runtime import KUNA, execute, write_json
 
 
 class EvidenceStages:
+    def retained_headers(self, plan):
+        """Only an explicit draft replay can supply a historical header contract."""
+        return {}
+
     def input(self, s):
         work = self.folder(s)
         work.mkdir(exist_ok=True)
@@ -42,9 +46,11 @@ class EvidenceStages:
         graph_mode = dependency_graph.scheduler() == "graph"
         profile = toolchains.select(info)
         declarations = {}
+        retained = self.retained_headers(info["translationUnits"])
         if graph_mode:
             profile = target_headers.with_roots(profile, info["translationUnits"])
-            declarations = project_layout.target_layout(info["translationUnits"], original, profile)
+            if not retained:
+                declarations = project_layout.target_layout(info["translationUnits"], original, profile)
         ledger = init_evidence.collect(original, info["units"])
         for tu in info["translationUnits"]:
             for address in tu["addresses"]:
@@ -69,8 +75,18 @@ class EvidenceStages:
             origins = self.store.providers(s["job"])
             debug_inputs = [self.ws.library.paths[origins[n]["lib"]] if n in origins else work/"dependencies"/n
                             for n in linked]
-            project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
-                                            profile=profile if graph_mode else None, declarations=declarations)
+            if not retained:
+                project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
+                                                profile=profile if graph_mode else None, declarations=declarations)
+        if retained:
+            for tu in info["translationUnits"]:
+                tu.update(retained[tu["source"]])
+                declarations[tu["source"]] = dict(headerContract="snapshot", headers=[], types=[])
+        for file, manifest in declarations.items():
+            for probe in manifest.get("headerProbes", ()):
+                run_metrics.record(work, "headerProbe", phase="interface", file=file, **probe)
+            if manifest.get("unprovenSystemTypes"):
+                info.setdefault("unprovenSystemTypes", {})[file] = manifest["unprovenSystemTypes"]
         roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,
                  *(Path(p) for p in getattr(self.ws, "debug_directories", ()))]
         external = provider_types.collect(original, roots)
@@ -140,7 +156,7 @@ class EvidenceStages:
         graph_info = None
         if run_metrics.enabled() or graph_mode:
             details = function_evidence.collect(original, info["units"], profile=profile)
-            if graph_mode:
+            if graph_mode and not retained:
                 project_layout.shared_inline_headers(info["translationUnits"], declarations, details)
                 write_json(work / "index.json", info)
             write_json(work / "function-evidence.json", details)

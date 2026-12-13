@@ -68,7 +68,15 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -I web/evals/replay.py results/
 
 这组重测涉及四个库、五份草稿，Stripe 的两份输入分别列出。整库通过数从 3/4 降至 1/4。另行[复建的 8 份 M4 交付包](../../results/cpp-replay-20261212/archive-replay.json)全部通过。复建旧包不会重新生成或修复候选。
 
-[refine.py](refine.py)使用完整历史编译单元草稿和原库。它校验原库 SHA-256，重新取证，核对编译单元及函数归属，取原草稿正文并用新头文件构建。将 `SO2SRC_SOURCE_MODE` 设为 `evidence` 后执行工作台的试编、修复、选轮和发布。`draft-input.json` 按文件列出输入草稿、辅助文件、重新推断的头与实际首轮编译正文摘要。原库与归档 SHA-256 分列。`graph` 下复用历史正文会跳过首轮生成，禁止以历史草稿作为已证样板。历史模型调用不计入本次指标。此评测用于比较流程改动对相同草稿的影响，不能代表首次盲测。
+[refine.py](refine.py)使用完整历史编译单元草稿和原库。它校验原库 SHA-256，重新取证，核对编译单元及函数归属，取原草稿正文，按显式头文件契约构建。将 `SO2SRC_SOURCE_MODE` 设为 `evidence` 后执行工作台的试编、修复、选轮和发布。`draft-input.json` 按文件列出输入草稿、辅助文件、原配头、实际参与构建的头与首轮正文摘要。原库与归档 SHA-256 分列。`graph` 下复用历史正文会跳过首轮生成，禁止以历史草稿作为已证样板。历史模型调用不计入本次指标。此评测用于比较流程改动对相同草稿的影响，不能代表首次盲测。
+
+| 草稿模式 | 首轮使用的头 | 记录 |
+| --- | --- | --- |
+| `legacy` 默认 | 重新推导旧版 DWARF 头 | `legacy-inferred`，与历次五稿对照一致 |
+| `graph` 默认或显式 `--headers snapshot` | 保留快照中各 TU 的头与附属头，逐文件验证摘要 | `snapshot`，跳过图模式首轮生成与样板注入 |
+| `graph --headers target` | 使用目标头索引和类型探针重新推导 | `target`，独立检查旧正文与新接口是否相容 |
+
+`draft-input.json.headerContract` 与 `schedule.jsonl` 中的 `draft-headers`、`draft-header-build` 包含头文件摘要差异、是否构建成功及首轮诊断。`header-redeclaration-conflict` 与 `missing-declaration` 分列。在图模式中，头契约冲突直接留下失败证据，不能以仅初始化回退替代本次输入。`harness.py` 从原始 ELF 启动时仍须执行目标头、骨架和 ABI 探针，须与历史快照分组报告。
 
 按[工具链指南](../TOOLCHAINS.md#安装和验证)准备工具和 sysroot。下面以历史首轮为例。`--out` 必须是尚不存在的目录，旧任务保持原样。如果旧任务有 `dependencies/` 且没有另行指定 `SO2SRC_LIBDIR`，自动使用该目录。
 
@@ -80,9 +88,13 @@ out=$(mktemp -d)
 web/.venv/bin/python -B web/evals/refine.py "$old/attempt-1" --out "$out/replay"
 run=$(find "$out/replay/runs" -mindepth 1 -maxdepth 1 -type d | head -1)
 cat "$run/metrics.json"
+for headers in snapshot target; do
+  SO2SRC_SCHEDULER=graph web/.venv/bin/python -B web/evals/refine.py "$old/attempt-1" \
+    --headers "$headers" --out "$out/$headers"
+done
 ```
 
-若只保留了可信历史归档，将 `source.zip` 与当时的 `independent.json` 放在同一目录，并显式提供原库。复跑读取归档清单，核对编译单元列表、源码正文和 C++ 转发辅助源码的摘要。遇到旧版生成的简单导入或弱导入转发，会核对辅助函数体、原型和调用点，先还原直接调用，再重新搜索链接绑定。源码阶段的 `draftSha256` 保留输入正文摘要，`sha256` 表示本轮实际参与构建的正文。头文件、构建脚本、链接选项和取证结果全部重新生成。需要匹配的外部原库和依赖，下面的路径按本机配置替换。
+若只保留了可信历史归档，将 `source.zip` 与当时的 `independent.json` 放在同一目录，并显式提供原库。复跑读取归档清单，核对编译单元列表、源码正文和 C++ 转发辅助源码的摘要。遇到旧版生成的简单导入或弱导入转发，会核对辅助函数体、原型和调用点，先还原直接调用，再重新搜索链接绑定。源码阶段的 `draftSha256` 保留输入正文摘要，`sha256` 表示本轮实际参与构建的正文。构建脚本、链接选项和取证结果全部重新生成，头文件按所选契约处理。需要匹配的外部原库和依赖，下面的路径按本机配置替换。
 
 ```sh
 archive=results/issue-2-m4/flash-first-run/liborion_cpp_flash_modules_address_agent

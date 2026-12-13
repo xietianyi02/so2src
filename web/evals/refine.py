@@ -15,8 +15,10 @@ if __name__ == "__main__":
 
 from executor import Runner
 from layout_align import helper_name
+import dependency_graph
 import project_layout
 import rebuild
+import run_metrics
 from source_batches import declarator_name, descendants, parse
 from stage_runtime import read_json, write_json
 from workbench import Workspace
@@ -137,26 +139,68 @@ def archive_sources(archive, dest):
                     copy(helper)
 
 
+def header_mode(requested, scheduler):
+    if requested is None:
+        return "snapshot" if scheduler == "graph" else "legacy-inferred"
+    if requested == "snapshot" or requested == "target" and scheduler == "graph":
+        return requested
+    raise ValueError("重新推导 TargetLayouts 头需要 SO2SRC_SCHEDULER=graph")
+
+
+def header_diagnostic(log, mode):
+    """Classify compiler diagnostics only. Never infer conflicts by parsing the C++ text."""
+    messages = list(dict.fromkeys(line.strip()[:500] for stream in ("diagnosticStart", "stderr")
+                                 for line in (log.get(stream) or "").splitlines()
+                                 if "error:" in line or ": note:" in line))
+    conflicts = ("redefinition", "conflicting", "redeclared", "redeclaration",
+                 "different exception specifier", "cannot be overloaded", "already defined")
+    missing = ("no type named", "no member named", "undeclared identifier", "unknown type name",
+               "not declared", "does not name a type")
+    errors = [m for m in messages if "error:" in m]
+    duplicate = next((m for m in errors if any(k in m for k in conflicts)), None)
+    unresolved = next((m for m in errors if any(k in m for k in missing)), None)
+    kind = ("header-redeclaration-conflict" if duplicate else
+            "missing-declaration" if unresolved else "draft-build-failed")
+    return dict(mode=mode, kind=kind, primary=duplicate or unresolved or next(iter(errors), ""),
+                missing=unresolved, diagnostics=messages[:16])
+
+
 class DraftRunner(Runner):
+    def retained_headers(self, plan):
+        old = rebuild.project_units(self.draft)
+        identity = lambda tu: (tu["source"], tu["language"], tu["addresses"])
+        if not old or list(map(identity, old)) != list(map(identity, plan)):
+            raise ValueError("本次取证与草稿的编译单元或函数归属不一致")
+        for tu in plan:
+            tu["headerContract"] = self.headers
+        if self.headers != "snapshot":
+            return {}
+        source = project_layout.draft(self.draft)
+        return {tu["source"]: dict(header=tu["header"], headerText=source[tu["header"]].decode(),
+                                   extraHeaders={p: source[p].decode() for p in tu.get("extraHeaders", ())},
+                                   unsupportedTypes=tu.get("unsupportedTypes", [])) for tu in old}
+
     def source(self, s):
         if s["turn"]:
             return super().source(s)
         info = read_json(self.folder(s) / "index.json")
         project = info["translationUnits"]
         old = rebuild.project_units(self.draft)
-        if not old or [(t["source"], t["addresses"]) for t in old] != [
-            (t["source"], t["addresses"]) for t in project
-        ]:
-            raise ValueError("本次取证与草稿的编译单元或函数归属不一致")
         source = project_layout.draft(self.draft)
         digest = project_layout.fingerprint(source)
+        saved = {k: v for k, v in source.items() if k not in {tu["source"] for tu in old}}
+        active = project_layout.headers(project)
+        if self.headers == "snapshot" and saved != active:
+            raise ValueError("已登记的历史头文件与编译计划不一致")
+        contract = dict(mode=self.headers, scheduler=s.get("scheduler", "legacy"),
+                        graphGeneration=False, original=project_layout.versions(saved),
+                        compiled=project_layout.versions(active),
+                        changed=sorted(k for k in active.keys() | saved.keys() if active.get(k) != saved.get(k)))
         inputs = dict(schema=1, mode="offline-draft-replay", originalSha256=info["sha256"],
                       archiveSha256=self.archive_digest, draftSha256=digest,
                       projectSha256=rebuild.digest(self.draft / "project.json"),
-                      draftFiles=project_layout.versions(source), helperFiles={})
-        # Re-run header inference. Keep the exact archived inputs separately
-        # from the bytes actually compiled under the current evidence.
-        source = {**project_layout.headers(project), **{tu["source"]: source[tu["source"]] for tu in project}}
+                      draftFiles=project_layout.versions(source), helperFiles={}, headerContract=contract)
+        source = {**active, **{tu["source"]: source[tu["source"]] for tu in project}}
         for tu in project:
             if tu["language"] != "c++":
                 continue
@@ -178,16 +222,45 @@ class DraftRunner(Runner):
         inputs.update(compiledSha256=project_layout.fingerprint(source), compiledFiles=project_layout.versions(source),
                       translationUnits=[t["source"] for t in project], units=names)
         write_json(self.folder(s) / "draft-input.json", inputs)
+        run_metrics.schedule(self.folder(s), "draft-headers", **contract)
         return dict(turn=1, language=info["language"], opt="-O2"), dict(
-            agent="离线复用历史草稿", draftSha256=digest, sha256=project_layout.fingerprint(source), functions=names
+            agent="离线复用历史草稿", headerContract=contract,
+            draftSha256=digest, sha256=project_layout.fingerprint(source), functions=names
         )
 
+    def compile(self, s):
+        changes, payload = super().compile(s)
+        if s["turn"] == 1:
+            work = self.folder(s)
+            inputs = read_json(work / "draft-input.json")
+            contract = inputs["headerContract"]
+            contract["built"] = bool(changes.get("built"))
+            if not contract["built"]:
+                logs = payload.get("commands", [])
+                diagnostic = header_diagnostic(logs[-1] if logs else {}, self.headers)
+                contract["failure"] = diagnostic
+                if s.get("scheduler") == "graph" and diagnostic["kind"] != "draft-build-failed":
+                    changes.update(halt=True, status="partial", reason=diagnostic["kind"] + " · " + diagnostic["primary"])
+            payload["headerContract"] = contract
+            write_json(work / "draft-input.json", inputs)
+            run_metrics.schedule(work, "draft-header-build", **contract)
+        return changes, payload
 
-def _run(draft, out, original, *, archive_digest=None):
+    def initializer_candidate(self, state):
+        # A failed draft/header experiment must not be scored as an
+        # independent initializer-only source generation.
+        if state.get("scheduler") == "graph":
+            return None
+        return super().initializer_candidate(state)
+
+
+def _run(draft, out, original, *, headers=None, archive_digest=None):
+    mode = header_mode(headers, dependency_graph.scheduler())
     out.mkdir(parents=True)
     os.environ["SO2SRC_SOURCE_MODE"] = "evidence"
     workspace = Workspace(out, out)
     runner = DraftRunner(workspace)
+    runner.headers = mode
     runner.draft = draft
     runner.from_archive = archive_digest is not None
     runner.archive_digest = archive_digest
@@ -199,20 +272,20 @@ def _run(draft, out, original, *, archive_digest=None):
     return dict(job, directory=str(runner.root / job["id"]))
 
 
-def refine(draft, out, original=None):
+def refine(draft, out, original=None, *, headers=None):
     if original:
         if rebuild.digest(original) != read_json(draft.parent / "independent.json")["originalSha256"]:
             raise ValueError("原始 ELF 与归档复验摘要不一致")
         with TemporaryDirectory() as folder:
             archive_sources(draft, Path(folder))
-            return _run(Path(folder), out, original, archive_digest=rebuild.digest(draft))
+            return _run(Path(folder), out, original, headers=headers, archive_digest=rebuild.digest(draft))
     original = draft.parent / "original.so"
     if rebuild.digest(original) != read_json(draft.parent / "index.json")["sha256"]:
         raise ValueError("原始 ELF 与草稿索引不一致")
     deps = draft.parent / "dependencies"
     if deps.is_dir():
         os.environ.setdefault("SO2SRC_LIBDIR", str(deps))
-    return _run(draft, out, original)
+    return _run(draft, out, original, headers=headers)
 
 
 if __name__ == "__main__":
@@ -220,7 +293,10 @@ if __name__ == "__main__":
     parser.add_argument("draft", type=Path)
     parser.add_argument("--original", type=Path, help="从可信 source.zip 复跑时提供与 independent.json 一致的原库")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--headers", choices=("snapshot", "target"),
+                        help="graph 默认保留草稿原配头。指定 target 单独测量新推导的目标头。")
     args = parser.parse_args()
-    result = refine(args.draft.resolve(), args.out.resolve(), args.original and args.original.resolve())
+    result = refine(args.draft.resolve(), args.out.resolve(), args.original and args.original.resolve(),
+                    headers=args.headers)
     print(json.dumps(result, ensure_ascii=False))
     sys.exit(0 if result["state"] in ("passed", "partial") else 1)

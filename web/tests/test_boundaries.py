@@ -105,6 +105,38 @@ class Delivery(unittest.TestCase):
         self.assertIs(receipt["network"], False)
         self.assertEqual(receipt["exactObjects"], count)
 
+    def test_preserved_header_assertions_are_built_and_checked_outside_the_package(self):
+        header = """
+#define REQUIRE(expr) static_assert(expr, "record layout")
+struct Slot { int value; };
+REQUIRE(!__is_standard_layout(struct Slot) || __builtin_offsetof(Slot, value) == 0);
+"""
+        code = 'extern "C" int plain(int n) { return n * 3; }'
+        self.prepare_cpp(code, code, header=header)
+        ledger = self.publish()
+        self.assertEqual(ledger["exact"], 1, ledger.get("error"))
+        self.assertIn(header, (self.export / self.header).read_text())
+        self.external_proof(1)
+
+    def test_unproved_system_types_contract_only_live_by_value_consumers(self):
+        header = ("namespace vendor { struct Item { int n; }; enum Mode:unsigned { opt }; }"
+                  "using Data=vendor::Item; typedef vendor::Mode Flag;")
+        code = """
+extern "C" int fetch(const Data *p) { int spare; return p->n; }
+extern "C" unsigned check(Flag mode) { return mode; }
+extern "C" Data *pass(Data *token) { return token; }
+extern "C" int other(int n) { return n + 5; }
+"""
+        self.prepare_cpp(code, code, header=header)
+        issues = [dict(qualified="vendor::" + name, reason="no-public-header") for name in ("Item", "Mode")]
+        self.info["unprovenSystemTypes"] = {self.src: issues}
+        write_json(self.work / "index.json", self.info)
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (4, 2), ledger.get("error"))
+        self.assertEqual({r["key"]: r["blocker"] for r in ledger["demotions"]},
+                         {"fetch": "UNPROVEN_SYSTEM_TYPE", "check": "UNPROVEN_SYSTEM_TYPE"})
+        self.external_proof(2)
+
     def test_mixed_record_demotes_only_the_layout_reader(self):
         header = "struct MDChunkLike { unsigned index; int unused() const; }; using Chunk=MDChunkLike;"
         code = ('extern "C" unsigned read(Chunk *p){int unrelated; return p->index;}\n'
