@@ -64,7 +64,7 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -I web/evals/replay.py results/
 
 ## 串行调度复核
 
-[M6 P2 对照](../../results/m6-p2/README.md)将固定环回、已知原库从零启动、历史草稿和既有源码包独立重建分开计量。输入清单保存原库、草稿和归档摘要。采用真实编译驱动和完整链接。所有试验都禁止调用外部模型。固定 HTTP 夹具向 `127.0.0.1` 发请求，返回值和用量已事先约定。它可以检验调用顺序、动作成本归属和重试协议，不能估算在线模型成功率或节省的费用。
+[M6 P2 原账本](../../results/m6-p2/README.md)和 [P2-Fixup 对照](../../results/m6-p2-fixup/README.md)将固定环回、已知原库从零启动、历史草稿和既有源码包独立重建分开计量。输入清单保存原库、草稿和归档摘要。采用真实编译驱动和完整链接。所有试验都禁止调用外部模型。固定 HTTP 夹具向 `127.0.0.1` 发请求，返回值和用量已事先约定。它可以检验调用顺序、动作成本归属和重试协议，不能估算在线模型成功率或节省的费用。
 
 先按[工具链说明](../TOOLCHAINS.md#安装和验证)安装依赖，准备[容器回归](#跨编译器回归)的本地镜像，按[输入清单](../../results/m6-p2/inputs.json)设置数据路径。使用独立空目录保留所有运行日志，在仓库根执行。
 
@@ -72,7 +72,7 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -I web/evals/replay.py results/
 export PATH="$PWD/web/.venv/bin:$PATH"
 export SO2SRC_SOURCE_MODE=evidence SO2SRC_TEST_OCI_IMAGE=so2src-issue1-gcc12
 work=$(mktemp -d)
-manifest=results/m6-p2/inputs.json
+manifest=results/m6-p2-fixup/inputs.json
 python -B web/evals/offline_gates.py --out "$work/gates.json" --archive results/issue-2-m4 \
   --suite holdout --suite medium --suite complex-cpp --suite multi-tu --suite flash_modules_address_agent
 python -B web/evals/loopback.py --repeat --out "$work/loopback-p2.json"
@@ -85,11 +85,20 @@ cp "$manifest" "$work/inputs.json"
 python -B web/evals/check_results.py "$work"
 ```
 
+要同时对比 42 个历史作业和同一份候选包的两次隔离结果，还需保存 `357d8df` 对应的私有工作目录。将 `P2_RUNS` 指向其中含 `drafts/`、`first/` 和 `fresh/` 的目录。原 ZIP 按字节摘要核对。新生成的相似工程不能代替它。
+
+```sh
+python -B web/evals/fixup.py "$work" --old-runs "$P2_RUNS"
+python -B web/evals/fixup.py "$work"
+python -B web/evals/check_results.py "$work"
+```
+
 - [offline_gates.py](offline_gates.py) 将需要外部 API 的唯一旧盲测入口移出清单。其余测试有任何失败、跳过、缺少真实容器或复建回执都将失败。Python 和 Node 的两个目录分别计数。
 - [loopback.py](loopback.py) 通过本地 HTTP 驱动首轮生成和串行重修，检查一次协同请求、旧证明撤回或恢复、子树越界与锚点回退、三条联合对照、跨 TU 头文件和重复加载期陷阱的诊断与恢复。每例另行从源码 ZIP 重建，验收目标同时包括指令边界、实际编码及正式边界清单。复核归档时使用 `--repeat` 比较两次运行的有序请求、各轮候选、选中轮和独立复验。
 - [offline_matrix.py](offline_matrix.py) 的 `--jobs` 只并行不同库或相互隔离的任务。每个 `graph` 作业内串行执行。`fresh` 使用独立的原库输入目录，不读草稿。`drafts`、`first` 先按下表中的默认头契约运行。`--paired` 额外复制 `legacy` 首次实际编译的逐文件源码与工程计划，重新构建 `graph` 的同输入对照。`--target` 另测推导头。`graph-paired` 和 `graph-target` 只是输出目录标签。调度环境变量只接受 `legacy` 或 `graph`。
 - [collect_matrix.py](collect_matrix.py) 在相同代码版本上检查输入摘要、实际依赖、活动日志、首轮源码、选中 ELF 与导出包。用[仓库外置检查入口](receipts.py)复核 `project.zip` 和 `candidate.zip`，不取用 ZIP 内的验收器。只有参考文件的包记录明确拒绝，未构建的指令数记为 `null`。可用 `differenceGroups` 对齐初始化入口、普通函数、未归属指令、共享调用和数据差异。每个 `schedule` 的行号对应作业原始 `schedule.jsonl`，`localActivity` 的行号对应 `activity.jsonl`。
 - 每套 `*-actions.jsonl.gz` 保存所有图调度动作、临时隔离发现和联合对照，路径前缀替换为环境变量。以 `input`、`run`、`event.line` 定位原始记录。未拿到私有原库时可用 [check_results.py](check_results.py) 核对仓库版本、输入清单、归档动作键与分组统计。这一步不重新编译私有原库。
+- [fixup.py](fixup.py) 先按预检和交付记录寻找原账本中有加载期冲突且只交付参考包的作业。重新验证旧候选、禁网构建并隔离，记录相同待验集合上的首次拒绝、复用入口、最终重建和包外核验。核对旧预检的真实目标文件摘要和槽位区间、重建后的初始化优先级、未受影响的注册、原有撤回原因及每个证明键。跨版本对照另核对原账本摘要、数据、配置、依赖、全部 `legacy` 选中结果及五稿配对的逐文件输入与首轮 ELF。已归档的 [barriers.json](../../results/m6-p2-fixup/barriers.json) 和 [comparison.json](../../results/m6-p2-fixup/comparison.json) 可以直接用 `python -B web/evals/check_results.py results/m6-p2-fixup` 复核。
 
 ## 离线复跑历史草稿
 
@@ -102,10 +111,13 @@ python -B web/evals/check_results.py "$work"
 | 草稿模式 | 首轮使用的头 | 记录 |
 | --- | --- | --- |
 | `legacy` 默认 | 重新推导旧版 DWARF 头 | `legacy-inferred`，与历次五稿对照一致 |
-| `graph` 默认或显式 `--headers snapshot` | 保留快照中各 TU 的头与附属头，逐文件验证摘要 | `snapshot`，跳过图模式首轮生成与样板注入 |
+| `graph` 默认 | 先用原配头和附属头，仅在首轮出现可唯一证明的项目标量别名缺失时允许重试一次 | `snapshot`，`headerContract.repair` 记录原诊断、请求、目标探针和候选变更 |
+| 显式 `--headers snapshot` | 严格保留快照内所有头，禁止自动补声明。五稿的 `graph-paired` 使用此契约 | `snapshot`，按首轮实际文件逐项核对 |
 | `graph --headers target` | 使用目标头索引和类型探针重新推导 | `target`，独立检查旧正文与新接口是否相容 |
 
-`draft-input.json.headerContract` 与 `schedule.jsonl` 中的 `draft-headers`、`draft-header-build` 包含头文件摘要差异、是否构建成功及首轮诊断。`header-redeclaration-conflict` 与 `missing-declaration` 分列。在图模式中，头契约冲突直接留下失败证据，不能以仅初始化回退替代本次输入。`harness.py` 从原始 ELF 启动时仍须执行目标头、骨架和 ABI 探针，须与历史快照分组报告。
+`draft-input.json.headerContract` 与 `schedule.jsonl` 中的 `draft-headers`、`draft-header-build` 包含头文件摘要差异、是否构建成功及首轮诊断。`header-redeclaration-conflict` 与 `missing-declaration` 分列。默认图模式的[别名恢复](../forensics/draft_aliases.py)只接受目标编译器能定位到项目 TU 的命名空间缺失类型诊断。要求所属 CU 中有唯一的项目 typedef 及可展开的标量类型链，目标驱动验证尺寸和对齐。只向该 TU 独占的项目头追加声明。经源码安全检查、临时全量重编和重链后核对输入版本，成功才替换整份首轮快照，并在 `draft-original/` 保留失败现场。拒绝原因和重试结果见 `probe-draft-alias` 与 `repair-draft-header`。
+
+遇到头契约冲突，保留失败证据，禁止仅用初始化回退替代本次输入。`harness.py` 从原始 ELF 启动时仍须执行目标头、骨架和 ABI 探针，须与历史快照分组报告。
 
 按[工具链指南](../TOOLCHAINS.md#安装和验证)准备工具和 sysroot。下面以历史首轮为例。`--out` 必须是尚不存在的目录，旧任务保持原样。如果旧任务有 `dependencies/` 且没有另行指定 `SO2SRC_LIBDIR`，自动使用该目录。
 

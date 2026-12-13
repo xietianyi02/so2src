@@ -98,8 +98,9 @@ def schedule(folder, rows):
                 findingsSha256=identity(e["findings"])))
         elif e["event"] == "joint-comparison":
             controls = [pick(a, "arm", "axis", "actionKey", "candidateSha256", "objects", "instructions",
-                             "abiEqual", "dataCompatible", "rank", "matched", "acceptable", "error") for a in e["arms"]]
-            result.setdefault("joint", []).append(dict(**pick(e, "line", "proposal", "before", "base", "selected"),
+                             "abiEqual", "dataCompatible", "rank", "matched", "acceptable", "error",
+                             "confirmedObjects", "measuredConfigurationSha256") for a in e["arms"]]
+            result.setdefault("joint", []).append(dict(**pick(e, "line", "proposal", "before", "base", "selected", "deferred"),
                                                        arms=controls))
         elif e["event"] == "evidence-ready":
             result.setdefault("woken", []).append(pick(e, "line", "turn", "functions"))
@@ -165,7 +166,7 @@ def layout_evidence(folder, comparison, turn, count):
                 objects=observed, options=sorted(layout.keys()), **movement)
 
 
-def selected(folder, case, result, report, original, deps):
+def selected(folder, case, result, report, original, deps, *, mode):
     comparison = report.get("comparison") or {}
     selected_turn = report.get("selectedAttempt")
     if comparison.get("candidateSha"):
@@ -185,6 +186,22 @@ def selected(folder, case, result, report, original, deps):
             raise ValueError("wrong draft")
         result.update(**pick(info, "draftSha256", "compiledSha256", "compiledFiles", "headerContract",
                              "draftFiles", "projectSha256", "archiveSha256"))
+        repaired = info["headerContract"].get("repair", {})
+        if repaired.get("accepted"):
+            import project_layout
+            original_input = project_layout.draft(folder / "draft-original")
+            rebuilt_input = project_layout.draft(folder / "attempt-1")
+            changes = sorted(name for name in original_input if original_input[name] != rebuilt_input[name])
+            if (mode != "graph" or info["headerContract"]["mode"] != "snapshot"
+                    or original_input.keys() != rebuilt_input.keys()
+                    or project_layout.fingerprint(original_input) != repaired["beforeSha256"]
+                    or project_layout.versions(rebuilt_input) != info["compiledFiles"]
+                    or project_layout.fingerprint(rebuilt_input) != repaired["proposedSha256"]
+                    or changes != info["headerContract"]["changed"] or not changes
+                    or not all(name.startswith("include/") and rebuilt_input[name].startswith(original_input[name])
+                               for name in changes)
+                    or repaired["firstBuiltElfSha256"] != digest(folder / "attempt-1/candidate.so")):
+                raise ValueError("unconfirmed header repair")
         attempts = []
         for v in sorted(folder.glob("attempt-*/verify.json"), key=lambda p: int(p.parent.name.split("-")[-1])):
             r = read(v)
@@ -235,7 +252,7 @@ def measure(dest, case, mode):
                   dependencies=report.get("dependencyInputs", {}), headers=header_summary(folder, profile),
                   localActivity=local_activity(folder, stats))
     source = paired_input(case, dest, create=False) if mode == "graph-paired" else case
-    selected(folder, source, result, report, original, deps)
+    selected(folder, source, result, report, original, deps, mode=mode)
     if run["scheduler"] == "graph":
         result["schedule"] = schedule(folder, events(folder))
     external = audit(original, folder, deps)

@@ -107,9 +107,11 @@ flowchart TD
 
 #### 图调度的提交边界
 
-每次动作固定[输入版本](web/synthesis/versions.py)，记录[读写范围、差异证据和成本](web/synthesis/action_ledger.py)。先处理头文件、编译参数和共享接口，再尝试簇、单函数与[子树修订](web/synthesis/subtree_repair.py)，最后对齐发射和链接布局。遇到实现与布局耦合时，[联合修复](web/synthesis/joint_repair.py)从相同快照比较三个对照组。任何候选都必须[复编受影响的 TU 并重链](web/synthesis/trial_build.py)，重新检查全库。
+每次动作固定[输入版本](web/synthesis/versions.py)，记录[读写范围、差异证据和成本](web/synthesis/action_ledger.py)。头文件、编译参数、共享接口和可定位的发射约束优先于单函数与[子树修订](web/synthesis/subtree_repair.py)。[联合修复](web/synthesis/joint_repair.py)从相同快照比较仅调整布局、仅修改实现和两者联合调整的结果。连续布局优先。独立移动有[对象和调试证据](web/TOOLCHAINS.md#连续发射与链接名)支持时，即使还有函数未匹配，也可以对相应 TU 试编分节选项。所有方案都必须[复编受影响的 TU 并重链](web/synthesis/trial_build.py)，重新检查全库。
 
-普通动作丢失任一旧证明即回滚。完整候选的[共享接口修复](web/synthesis/co_repair.py)可在目标探针通过后锁定接口，针对使用闭包内至多三个旧函数协同修订一轮。若仍有一个旧证明无法恢复，须同时满足去重指令字节和原函数数严格净增，并通过动态契约、数据、重定位和安全检查。原子提交后撤回该证明并重排队。停滞期[临时隔离](web/synthesis/precheck.py)只提供诊断。交付阶段从选中的可复验快照独立重建。实际结果与已知缺口见 [P2 离线验收](results/m6-p2/README.md)。
+普通动作丢失任一旧证明即回滚。完整候选的[共享接口修复](web/synthesis/co_repair.py)在目标探针通过后锁定接口，对使用闭包内至多六个旧函数协同修订一轮。事前限定最多解冻三个，且严格少于闭包函数数的一半。若仍有旧证明未恢复，须同时满足去重指令字节和原函数数严格净增，并通过动态契约、数据、重定位和安全检查。原子提交后撤回相应证明并重排队。
+
+停滞期[临时隔离](web/synthesis/precheck.py)只提供诊断。正式发布从选中的可复验快照独立重建。[隔离器](web/verifier/load_barriers.py)可复用已注册的未恢复构造入口作为加载期陷阱。每次重新生成工程后都须重验对象和链接产物，再经包外验收。对照见 [P2 原账本](results/m6-p2/README.md)与 [P2-Fixup 复核](results/m6-p2-fixup/README.md)。
 
 ### 差异如何回到源码
 

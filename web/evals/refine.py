@@ -9,11 +9,14 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
+from elftools.common.exceptions import DWARFError, ELFError
+
 WEB = Path(__file__).resolve().parents[1]
 if __name__ == "__main__":
     sys.path.insert(0, str(WEB))
 
 from executor import Runner
+from forensics import draft_aliases
 from layout_align import helper_name
 import dependency_graph
 import project_layout
@@ -21,6 +24,8 @@ import rebuild
 import run_metrics
 from source_batches import declarator_name, descendants, parse
 from stage_runtime import read_json, write_json
+from synthesis import versions
+from synthesis.action_ledger import Ledger, writes
 from workbench import Workspace
 
 
@@ -152,7 +157,7 @@ def header_diagnostic(log, mode):
     messages = list(dict.fromkeys(line.strip()[:500] for stream in ("diagnosticStart", "stderr")
                                  for line in (log.get(stream) or "").splitlines()
                                  if "error:" in line or ": note:" in line))
-    conflicts = ("redefinition", "conflicting", "redeclared", "redeclaration",
+    conflicts = ("redefinition", "conflicting", "conflicts with", "redeclared", "redeclaration",
                  "different exception specifier", "cannot be overloaded", "already defined")
     missing = ("no type named", "no member named", "undeclared identifier", "unknown type name",
                "not declared", "does not name a type")
@@ -166,6 +171,10 @@ def header_diagnostic(log, mode):
 
 
 class DraftRunner(Runner):
+    # Direct callers specify their own header contract. Only the default
+    # graph replay entry point opts into a single diagnosed retry.
+    repair_headers = False
+
     def retained_headers(self, plan):
         old = rebuild.project_units(self.draft)
         identity = lambda tu: (tu["source"], tu["language"], tu["addresses"])
@@ -228,6 +237,81 @@ class DraftRunner(Runner):
             draftSha256=digest, sha256=project_layout.fingerprint(source), functions=names
         )
 
+    def compile_attempt(self, s, out, index, opt, linked):
+        logs, trials = super().compile_attempt(s, out, index, opt, linked)
+        if (s["turn"] != 1 or not self.repair_headers or not logs[-1]["code"]
+                or s.get("scheduler") != "graph"):
+            return logs, trials
+        failure = header_diagnostic(logs[-1], self.headers)
+        plan = index["translationUnits"]
+        if failure["kind"] != "missing-declaration" or not (requests := draft_aliases.missing(failure, plan)):
+            return logs, trials
+        work, source = out.parent, project_layout.draft(out)
+        inputs = read_json(work / "draft-input.json")
+        contract = inputs["headerContract"]
+        if (inputs["compiledFiles"] != project_layout.versions(source)
+                or index["sha256"] != rebuild.digest(work / "original.so")):
+            raise ValueError("草稿头修复的输入已过期")
+        record = contract["repair"] = dict(failure=failure, requested=requests, accepted=False,
+                                            beforeSha256=inputs["compiledSha256"])
+        profile = s["profile"]
+        deps = versions.target_inputs(work, profile)
+        built = read_json(out / "toolchain.json")
+        ledger = Ledger(work, 1, profile, built, deps)
+        scope = dict(translationUnits=sorted(requests), relink=False, recheck="dwarf-alias-and-target-layout")
+        trigger = dict(requested=requests, diagnostic=failure, originalSha256=index["sha256"])
+        with ledger.action("probe-draft-alias", sorted(requests), trigger, source, verification=scope) as action:
+            if not action:
+                return logs, trials
+            try:
+                trial, evidence = draft_aliases.recover(work / "original.so", plan, source, requests, profile)
+                checks, rejected = draft_aliases.probe(built, evidence)
+                record.update(evidence=evidence, probes=checks, proposedSha256=project_layout.fingerprint(trial))
+                for check in checks:
+                    run_metrics.record(work, "headerProbe", phase="interface", **check)
+                if rejected or not checks or not checks[-1]["ok"]:
+                    raise ValueError("target-alias-probe")
+            except (ValueError, KeyError, DWARFError, ELFError) as exc:
+                record.update(reason=str(exc)[:300])
+                write_json(work / "draft-input.json", inputs)
+                action.finish("rejected", record["reason"], checks=record.get("probes", []))
+                return logs, trials
+            action.finish("proposed", evidence=evidence, checks=checks, writeSet=writes(source, trial))
+        # The failed snapshot stays in place until a separate full compile
+        # and link succeeds. Individual compiler actions own their costs.
+        with TemporaryDirectory(dir=work, prefix="draft-header-") as temp:
+            folder = Path(temp)
+            project_layout.materialize(folder, trial, plan)
+            write_json(folder / "units.json", read_json(out / "units.json"))
+            retry, attempts = super().compile_attempt(s, folder, index, opt, linked)
+            scope = dict(translationUnits=[t["source"] for t in plan], relink=True, recheck="full-target-build")
+            with ledger.action("repair-draft-header", sorted(requests), dict(trigger, probe=action.key),
+                               source, trial=trial, verification=scope) as selection:
+                if not selection:
+                    return logs, trials
+                if (retry[-1]["code"] or project_layout.draft(folder) != trial
+                        or project_layout.draft(out) != source or versions.target_inputs(work, profile) != deps):
+                    record.update(reason="unsuccessful-or-stale-rebuild",
+                                  retryDiagnostic=header_diagnostic(retry[-1], self.headers))
+                    write_json(work / "draft-input.json", inputs)
+                    selection.finish("rejected", record["reason"])
+                    return logs, trials + attempts
+                candidate = rebuild.digest(folder / "candidate.so")
+                prior = work / "draft-original"
+                out.replace(prior)
+                try:
+                    folder.replace(out)
+                except OSError:
+                    prior.replace(out)
+                    raise
+                record.update(accepted=True, firstBuiltElfSha256=candidate)
+                changed = sorted(k for k in trial if trial[k] != source[k])
+                inputs.update(compiledFiles=project_layout.versions(trial), compiledSha256=record["proposedSha256"])
+                contract.update(compiled={k: inputs["compiledFiles"][k] for k in contract["original"]}, changed=changed)
+                write_json(work / "draft-input.json", inputs)
+                selection.finish("committed", candidateSha256=candidate, snapshotSha256=record["proposedSha256"])
+                return retry, trials + attempts
+
     def compile(self, s):
         changes, payload = super().compile(s)
         if s["turn"] == 1:
@@ -262,6 +346,7 @@ def _run(draft, out, original, *, headers=None, archive_digest=None):
     runner = DraftRunner(workspace)
     try:
         runner.headers = mode
+        runner.repair_headers = headers is None and mode == "snapshot"
         runner.draft = draft
         runner.from_archive = archive_digest is not None
         runner.archive_digest = archive_digest
@@ -297,7 +382,7 @@ if __name__ == "__main__":
     parser.add_argument("--original", type=Path, help="从可信 source.zip 复跑时提供与 independent.json 一致的原库")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--headers", choices=("snapshot", "target"),
-                        help="graph 默认保留草稿原配头。指定 target 单独测量新推导的目标头。")
+                        help="graph 默认先用原配头，缺少有 DWARF 实证的项目别名时可重试。snapshot 严格原样，target 单独推导。")
     args = parser.parse_args()
     result = refine(args.draft.resolve(), args.out.resolve(), args.original and args.original.resolve(),
                     headers=args.headers)

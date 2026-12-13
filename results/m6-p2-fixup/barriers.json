@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "mode": "isolate-existing-candidate",
+  "modulesSha256": "cb43ab2b853bd80d6ac788ec182f54651435e1878447700e20c34588df06c54f",
+  "cases": [
+    {
+      "suite": "drafts",
+      "input": "shard",
+      "mode": "graph-paired",
+      "selectedAttempt": 6,
+      "previous": {
+        "wholeLibrary": false,
+        "total": 33,
+        "exact": 0,
+        "referenceOnly": true,
+        "error": "未找到由初始化表指向的唯一纯陷阱 unit_00.o",
+        "blockers": {
+          "ISOLATION_FAILED": 19,
+          "UNPROVEN_RECORD_LAYOUT": 4
+        }
+      },
+      "candidate": {
+        "mode": "candidate",
+        "wholeLibrary": false,
+        "exact": 23,
+        "total": 33,
+        "manifestSha256": "e0579addc319a5bd9d42412eace1341863ecf15e134d4ee4a02fc1b8b8603dcb",
+        "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+        "rebuiltSha256": "60f7237e3b7b58c3899886bbd260c9f0cf6b20f75432cc5339cdda609b7fcd78",
+        "matchedInstructions": 127,
+        "originalInstructions": 3732,
+        "rebuiltInstructions": 3615,
+        "matchedBytes": 332,
+        "originalBytes": 16672,
+        "zipSha256": "fd945a1a177859db70c2328e219dd5ae2b99d198cd49950c500ed87018448004"
+      },
+      "candidateNetwork": false,
+      "isolationRounds": [
+        {
+          "selected": [
+            "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+            "_ZN2DR14DModuleShardMd15init_d_shard_mdEPN2IO10IOServicesEN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEPNS4_4PoolE",
+            "_ZN2DR14DModuleShardMd18destroy_d_shard_mdEv",
+            "_ZN2DR14DModuleShardMd21get_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeE",
+            "_ZN2DR14DModuleShardMd21set_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeENS_22BucketResolutionSchemeE",
+            "_ZN2DR14DModuleShardMd26get_layout_ready_jump_hashEN1P12MicroShardIdE",
+            "_ZN2DR14DModuleShardMd26set_layout_ready_jump_hashEN1P12MicroShardIdEb",
+            "_ZN2DR14DModuleShardMd6formatEN1P12MicroShardIdE",
+            "_ZN2DR27DModuleShardGlobalDataBlock17initialize_headerEv",
+            "_ZN2DR27DModuleShardGlobalDataBlock23get_content_header_sizeEv",
+            "_ZN2DR27DModuleShardGlobalDataBlockD0Ev",
+            "_ZN2IO25UpgradeableChunkInterfaceD2Ev",
+            "_ZN2IO7MDChunk16is_protected_mioEv",
+            "_ZN2IO7MDChunk36is_unprotected_write_with_header_mioEv",
+            "_ZN2IO7MDChunk7destroyEv",
+            "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "_ZNK2DR27DModuleShardGlobalDataBlock14get_chunk_typeEv",
+            "_ZNK2DR27DModuleShardGlobalDataBlock18has_content_headerEv",
+            "_ZNK2IO7MDChunk22use_serdes_updowngradeEv"
+          ],
+          "sha256": "1b63e64787b88f2152f6444fabe4aa7393ac2fb639f7abe44010060cc15a5ea1",
+          "network": false,
+          "refused": "未找到由初始化表指向的唯一纯陷阱 unit_00.o",
+          "retryWithExistingBarriers": [
+            "unit_00.o"
+          ]
+        },
+        {
+          "selected": [
+            "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+            "_ZN2DR14DModuleShardMd15init_d_shard_mdEPN2IO10IOServicesEN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEPNS4_4PoolE",
+            "_ZN2DR14DModuleShardMd18destroy_d_shard_mdEv",
+            "_ZN2DR14DModuleShardMd21get_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeE",
+            "_ZN2DR14DModuleShardMd21set_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeENS_22BucketResolutionSchemeE",
+            "_ZN2DR14DModuleShardMd26get_layout_ready_jump_hashEN1P12MicroShardIdE",
+            "_ZN2DR14DModuleShardMd26set_layout_ready_jump_hashEN1P12MicroShardIdEb",
+            "_ZN2DR14DModuleShardMd6formatEN1P12MicroShardIdE",
+            "_ZN2DR27DModuleShardGlobalDataBlock17initialize_headerEv",
+            "_ZN2DR27DModuleShardGlobalDataBlock23get_content_header_sizeEv",
+            "_ZN2DR27DModuleShardGlobalDataBlockD0Ev",
+            "_ZN2IO25UpgradeableChunkInterfaceD2Ev",
+            "_ZN2IO7MDChunk16is_protected_mioEv",
+            "_ZN2IO7MDChunk36is_unprotected_write_with_header_mioEv",
+            "_ZN2IO7MDChunk7destroyEv",
+            "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "_ZNK2DR27DModuleShardGlobalDataBlock14get_chunk_typeEv",
+            "_ZNK2DR27DModuleShardGlobalDataBlock18has_content_headerEv",
+            "_ZNK2IO7MDChunk22use_serdes_updowngradeEv"
+          ],
+          "sha256": "01d5dde79cb102fc6892564b603b13dc9412fd53b758f6a38a3aa72ec6db0354",
+          "network": false,
+          "reusedBarriers": {
+            "unit_00.o": {
+              "key": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+              "symbol": "_ZN1P5TraceL36register_traceinfos_compilation_unitEv",
+              "line": 485,
+              "file": "src/tests/dr_shard_md_mock.cpp",
+              "objectBefore": "fcea258bf8d2065b3c45eedf088f22e88b91683fcd5c05106501aebbe2181e5e",
+              "existing": {
+                "section": 18,
+                "array": ".init_array.101",
+                "offset": 0,
+                "target": [
+                  2,
+                  0,
+                  6
+                ],
+                "symbols": [
+                  "_ZN1P5TraceL36register_traceinfos_compilation_unitEv"
+                ],
+                "pureTrap": true
+              },
+              "synthetic": {
+                "section": 22,
+                "array": ".init_array",
+                "offset": 0,
+                "target": [
+                  2,
+                  464,
+                  6
+                ],
+                "symbols": [
+                  "_ZL23so2src_unrecovered_initv"
+                ],
+                "pureTrap": true
+              },
+              "retained": [
+                {
+                  "array": ".init_array.101",
+                  "symbols": [
+                    "_ZN1P5TraceL36register_traceinfos_compilation_unitEv"
+                  ],
+                  "pureTrap": true
+                },
+                {
+                  "array": ".init_array.102",
+                  "symbols": [
+                    "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv"
+                  ],
+                  "pureTrap": false
+                }
+              ],
+              "objectAfter": "65fd4937907a44c050936b99a165f7594ccfde097fc5f1fc5d1650a6376be12c",
+              "confirmed": {
+                "section": 18,
+                "array": ".init_array.101",
+                "offset": 0,
+                "target": [
+                  2,
+                  0,
+                  6
+                ],
+                "symbols": [
+                  "_ZN1P5TraceL36register_traceinfos_compilation_unitEv"
+                ],
+                "pureTrap": true
+              },
+              "linked": true
+            }
+          },
+          "proved": [
+            "_ZN1P5TraceL42register_traceinfos_compilation_unit_afterEv",
+            "_ZN2DR14DModuleShardMd15init_d_shard_mdEPN2IO10IOServicesEN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEPNS4_4PoolE",
+            "_ZN2DR14DModuleShardMd18destroy_d_shard_mdEv",
+            "_ZN2DR14DModuleShardMd21get_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeE",
+            "_ZN2DR14DModuleShardMd21set_bucket_resolutionEN1P12MicroShardIdENS_10DrHashTypeENS_22BucketResolutionSchemeE",
+            "_ZN2DR14DModuleShardMd26get_layout_ready_jump_hashEN1P12MicroShardIdE",
+            "_ZN2DR14DModuleShardMd26set_layout_ready_jump_hashEN1P12MicroShardIdEb",
+            "_ZN2DR14DModuleShardMd6formatEN1P12MicroShardIdE",
+            "_ZN2DR27DModuleShardGlobalDataBlock17initialize_headerEv",
+            "_ZN2DR27DModuleShardGlobalDataBlock23get_content_header_sizeEv",
+            "_ZN2DR27DModuleShardGlobalDataBlockD0Ev",
+            "_ZN2IO25UpgradeableChunkInterfaceD2Ev",
+            "_ZN2IO7MDChunk16is_protected_mioEv",
+            "_ZN2IO7MDChunk36is_unprotected_write_with_header_mioEv",
+            "_ZN2IO7MDChunk7destroyEv",
+            "_ZN6LayoutL23laddr_type_to_short_strENS_9LAddrTypeE",
+            "_ZNK2DR27DModuleShardGlobalDataBlock14get_chunk_typeEv",
+            "_ZNK2DR27DModuleShardGlobalDataBlock18has_content_headerEv",
+            "_ZNK2IO7MDChunk22use_serdes_updowngradeEv"
+          ]
+        }
+      ],
+      "loadTraps": [
+        "unit_00.o"
+      ],
+      "blockers": {
+        "UNPROVEN_RECORD_LAYOUT": 4
+      },
+      "manifestSha256": "f30851a1c755c5db9772e901c8c4cfd1d9ccfc80382f2063b6f7e66272007dce",
+      "external": {
+        "exactObjects": 19,
+        "total": 33,
+        "sandbox": "macOS Seatbelt",
+        "network": false,
+        "verifiedInputs": 10,
+        "verifiedDependencies": 49,
+        "sha256": "01d5dde79cb102fc6892564b603b13dc9412fd53b758f6a38a3aa72ec6db0354"
+      },
+      "independent": {
+        "exact": false,
+        "decoder": "iced-x86 1.21.0",
+        "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+        "rebuiltSha256": "01d5dde79cb102fc6892564b603b13dc9412fd53b758f6a38a3aa72ec6db0354",
+        "originalInstructions": 3732,
+        "rebuiltInstructions": 269,
+        "matchedInstructions": 97,
+        "originalBytes": 16672,
+        "matchedBytes": 238,
+        "undecoded": 0,
+        "executableMappingsEqual": false,
+        "sectionBoundariesEqual": false,
+        "boundariesConfirmed": false,
+        "relativeMappings": [
+          {
+            "originalBase": "0x50e0",
+            "rebuiltBase": "0x50e0",
+            "delta": 0,
+            "sections": [
+              {
+                "original": "0x50e0",
+                "rebuilt": "0x50e0",
+                "delta": 0,
+                "originalBytes": 16376,
+                "rebuiltBytes": 742,
+                "equalBytesAtOffset": 358
+              },
+              {
+                "original": "0x90d8",
+                "rebuilt": "0x53c8",
+                "delta": -15632,
+                "originalBytes": 26,
+                "rebuiltBytes": 26,
+                "equalBytesAtOffset": 24
+              },
+              {
+                "original": "0x90f4",
+                "rebuilt": "0x53e4",
+                "delta": -15632,
+                "originalBytes": 9,
+                "rebuiltBytes": 9,
+                "equalBytesAtOffset": 9
+              },
+              {
+                "original": "0x9100",
+                "rebuilt": "0x53f0",
+                "delta": -15632,
+                "originalBytes": 256,
+                "rebuiltBytes": 48,
+                "equalBytesAtOffset": 40
+              }
+            ]
+          }
+        ],
+        "ledgerSha256": "de6b67803b1d528dfc44738062d496929d15ff7963057309321f007e187a05d9"
+      }
+    }
+  ]
+}

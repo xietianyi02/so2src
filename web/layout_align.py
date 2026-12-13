@@ -747,6 +747,21 @@ def local_calls(raw, original, candidate, profile, project, old=None, new=None):
         yield label, project_layout.replace_sources(raw, project, edited)
 
 
+def placed_trials(raw, config, original, candidate, profile, project, units, old=None, new=None):
+    """Re-evaluate scan order and contiguous emission even with pending bodies."""
+    if not config.get("layout", {}).get("linkScript"):
+        return
+    from permuter import emission
+    old, new = old or evidence(original), new or evidence(candidate)
+    parts = project_layout.texts(raw, project)
+    order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
+    for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
+                                                 config, old, units, prelink=order):
+        yield label, project_layout.replace_sources(raw, project, edited), settings
+    if order:
+        yield "按原库函数顺序安排链接器扫描的输入重定位", raw, order
+
+
 def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False, units=(),
            compiler_only=False):
     if not project:
@@ -776,14 +791,8 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         if abi:
             edited, options = abi
             yield "按 C++ 导入签名和弱定义对齐调用", updated(edited), options
-        if not compiler_only and config.get("layout", {}).get("linkScript"):
-            from permuter import emission
-            order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
-            for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
-                                                            config, old, units, prelink=order):
-                yield label, updated(edited), settings
-            if order:
-                yield "按原库函数顺序安排链接器扫描的输入重定位", raw, order
+        if not compiler_only:
+            yield from placed_trials(raw, config, original, candidate, profile, project, units, old, new)
     tls = tls_binding_trial(parts, project, old, new)
     if tls:
         yield ("按动态重定位对齐线程局部变量绑定", updated(tls), config)
@@ -936,6 +945,11 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
             updated(edited),
             dict(config, layout=dict(config.get("layout", {}), pool=header)),
         )
+    if ordered := symbol_order(config, profile, project, old):
+        yield "按原库符号、构造器与折叠关系重链", raw, ordered
+
+
+def symbol_order(config, profile, project, old):
     if config.get("layout", {}).get("order"):
         return
     layout = dict(config.get("layout", {}), objects=link_order(project, old["init"]))
@@ -961,7 +975,7 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     name = "symbol-order.txt" if lld else "section-order.ld"
     option = "--symbol-ordering-file=" if lld else "--section-ordering-file="
     ldflags.append(("-Wl," if driver else "") + option + name)
-    yield "按原库符号、构造器与折叠关系重链", raw, dict(config, flags=cflags, ldflags=ldflags, layout=layout)
+    return dict(config, flags=cflags, ldflags=ldflags, layout=layout)
 
 
 def materialize(folder, layout):
@@ -1006,6 +1020,30 @@ def preserves_contiguous(before, after, project):
         return next((f == "-ffunction-sections" for f in reversed(flags)
                      if f in ("-fno-function-sections", "-ffunction-sections")), False)
     return all(split(before, tu) or not split(after, tu) for tu in project)
+
+
+def placement_options(before, proposed, project, witnesses):
+    """Keep the actual input policy as the control. Split only witnessed TUs."""
+    flags = proposed["flags"]
+    split = "-ffunction-sections"
+    if split in before["flags"] or split not in flags:
+        yield "existing", proposed
+        return
+    control = dict(proposed, flags=[f for f in flags if f != split])
+    yield "continuous", control
+    if not witnesses or "-fno-function-sections" in before["flags"]:
+        return
+    specific = proposed["layout"].get("unitFlags", {})
+    objects = {tu["object"] for tu in project if tu["object"] in witnesses and
+               not {split, "-fno-function-sections"}.intersection(
+                   [*tu.get("flags", ()), *specific.get(tu["object"], ())])}
+    if not objects:
+        return
+    if len(objects) == len(project):
+        yield "independent", proposed
+    else:
+        scoped = {**specific, **{obj: [*specific.get(obj, ()), split] for obj in sorted(objects)}}
+        yield "independent", dict(control, layout=dict(control["layout"], unitFlags=scoped))
 
 
 def import_options(source, folder, project, old, new, profile, config):

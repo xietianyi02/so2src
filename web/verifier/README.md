@@ -55,7 +55,15 @@ SO2SRC_LIBDIR="$run/dependencies" web/.venv/bin/python -I web/verify_boundaries.
 
 仍有使用者时，只在原库、未改候选的禁网重编对象与链接输出、隔离后的重编结果都能证实同一零存储契约时，才保留原声明并去除动态构造。核对链接属性、可见性、大小、对齐和重定位。不能分离非平凡构造、析构注册或不明存储时，撤回相应使用者。每个未证初始化的 TU 保留加载即终止的函数。独立复验从 `.init_array` 重定位找到入口并逐字节确认陷阱，任何未登记的真实实现仍会导致审计失败。
 
-在 `boundaries.json` 中，`candidateObjects` 记录初始待验数，`demotions` 逐项列出撤回原因和使用路径，`isolationRounds` 记录每次禁网重编的拒绝项或证明集合。`initializers`、`isolatedObjects`、`preservedStorage` 和 `loadTraps` 分别保存初始化事件、剥离范围、存储证据及加载期陷阱所属对象。`originalEffects` 关联可定位的原库写入、GOT 加载后对目标的写入、参数传递或退出注册位置。仅将这些位置用于归因。这些记录均不增加已恢复函数数。显式默认的特殊成员按 Clang 声明和 ABI 变体定位。若产生未申报的别名或辅助定义，对象审计仍会拒绝。参见[五稿复跑](../../results/m6-p1/README.md)。
+### 加载期陷阱的唯一性
+
+同一 TU 里，一个已注册的构造入口可能因未恢复而变为纯陷阱，同时还有动态初始化被剥离。若此时自动追加的加载期陷阱导致唯一性检查失败，[发布器](delivery.py)可从不可变候选重新生成一次隔离工程。这条路径在两种调度方式下都可用，无需模型或预检结果。
+
+1. [回读初始化表](load_barriers.py)逐槽检查 ET_REL 的 `SHT_INIT_ARRAY`、指针对齐、完整的 `R_X86_64_64` 重定位、目标区间和陷阱编码。必须恰有一个合成陷阱和一个不同的原入口陷阱。原入口须唯一对应本 TU 已隔离并归档的未恢复函数，且不在待验集合内。别名歧义、额外陷阱和无法追溯的入口都不能复用。
+2. [重新生成](static_init.py)只省去额外的合成注册。保留原构造入口及其优先级、其他注册、隔离摘录、存储契约和全部待验项。`guardedBy` 将移除的初始化对应到现有陷阱。首次拒绝保留在 `isolationRounds[].refused`，另记 `retryWithExistingBarriers`。
+3. 在空目录禁网重建。重跑对象审计和每个受保护 TU 的唯一纯陷阱检查，逐项复核注册顺序、符号与纯陷阱状态。链接产物的 `DT_INIT_ARRAY` 必须实际含有指向该入口的相对重定位，入口编码须与目标文件相同。成功记录 `reusedBarriers` 和两次目标文件摘要。存储与包外复验仍须通过，无法确认时不签发证明。
+
+在 `boundaries.json` 中，`candidateObjects` 记录初始待验数，`demotions` 逐项列出撤回原因和使用路径，`isolationRounds` 记录每次禁网重编的拒绝项或证明集合。`initializers`、`isolatedObjects`、`preservedStorage` 和 `loadTraps` 分别保存初始化事件、剥离范围、存储证据及加载期陷阱所属对象。`originalEffects` 关联可定位的原库写入、GOT 加载后对目标的写入、参数传递或退出注册位置。仅将这些位置用于归因。这些记录均不增加已恢复函数数。显式默认的特殊成员按 Clang 声明和 ABI 变体定位。若产生未申报的别名或辅助定义，对象审计仍会拒绝。参见[相同候选的隔离对照](../../results/m6-p2-fixup/barriers.json)和[真实构建正反例](../tests/test_m6_p2_fixup_delivery.py)。
 
 
 ## 完整候选

@@ -114,6 +114,8 @@ class Repair:
         self.trials = trial_build.Trials(self)
         self.calls, self.measured, self.layout_inputs = {}, {}, {}
         self.attempted_roots, self.blocked_interfaces = set(), set()
+        self.placement_proofs = {}
+        self.deferred_placement = None
         self.issues = []
         self.search, self.lines, self.tree = functions.search_window(
             runner, state, self.info, self.prior, self.raw, self.mapping, self.rows, self.history, self.measure,
@@ -195,30 +197,37 @@ class Repair:
         return changes, dict(record, diff=project_layout.diff(self.raw, source, self.turn), agent="graph",
                              functions=list(names))
 
-    def layout(self, upstream, *, partial=False, local=False):
-        kind = "repair-compiler" if upstream else "repair-layout"
-        if upstream:
+    def layout(self, kind, *, queue=(), shared=None):
+        if kind == "input-placement":
+            return joint_repair.place(self, queue, shared=shared)
+        if kind == "repair-compiler":
             candidates = layout_align.trials(self.raw, self.config, self.original, self.prior / "candidate.so",
                           self.built, self.project, before_body_repair=True, compiler_only=True,
                           units=self.units if run_metrics.enabled() else ())
-        elif local:
-            kind = "repair-call-sites"
+        elif kind == "repair-call-sites":
             candidates = ((label, source, self.config) for label, source in layout_align.local_calls(
                           self.raw, self.original, self.prior / "candidate.so", self.built, self.project))
-        else:
+        elif kind == "repair-emission-order":
+            candidates = layout_align.placed_trials(self.raw, self.config, self.original, self.prior / "candidate.so",
+                                                    self.built, self.project, self.units)
+        elif kind == "repair-layout":
             def options():
                 for label, config in joint_repair.settings(self):
                     yield label, self.raw, config
-                if partial:
+                if queue:
                     return
                 for label, source, _, cfg in functions.layout_variants(
                         self.raw, self.mapping, self.config, self.units, self.original, self.prior / "candidate.so",
                         self.built, anchor_only=self.state["diagnosis"].get("anchorOnly", False)):
                     yield label, source, cfg
             candidates = options()
+        else:
+            raise ValueError("unknown layout action")
         for label, source, config in candidates:
             if config == self.config and source == self.raw:
                 continue
+            # Independent trials go through the paired comparator, including
+            # the actual ET_REL check. Ordinary layout proposals stay continuous.
             if not layout_align.preserves_contiguous(self.config, config, self.project):
                 continue
             evidence = dict(hypothesis=label, bindings=self.previous.get("bindingDifferences", {}),
@@ -369,28 +378,50 @@ class Repair:
 
     def run(self):
         queue = self.queue()
-        if queue and (result := self.layout(True)):
+        self.placement_proofs = emission_units.placement_evidence(self) if queue else {}
+        # Binding helpers consume declarations and can make a subsequent
+        # combined proposal impossible. Resolve measured initializer/member
+        # defects before extracting helpers for a shared ABI blocker.
+        shared = joint_repair.shared_bindings(self, queue)
+        if shared:
+            if result := joint_repair.deterministic(self, queue, definitions_only=True):
+                return result
+            if result := self.layout("input-placement", queue=queue, shared=shared):
+                return result
+        if queue and (result := self.layout("repair-compiler")):
             return result
         if queue and (result := co_repair.attempt(self, shared_causes.discover(self))):
             return result
         if result := joint_repair.lifetimes(self):
             return result
-        if queue and (result := joint_repair.deterministic(self, queue)):
+        if self.deferred_placement and (result := joint_repair.commit_comparison(self, *self.deferred_placement)):
+            return result
+        if queue and not shared and (result := joint_repair.deterministic(self, queue)):
+            return result
+        if self.placement_proofs and not shared and (result := self.layout("input-placement", queue=queue)):
+            return result
+        if queue and run_metrics.enabled() and (result := self.layout("repair-call-sites")):
+            return result
+        if queue and (result := self.layout("repair-emission-order")):
             return result
         if queue and (result := joint_repair.attempt(self, queue)):
-            return result
-        if queue and run_metrics.enabled() and (result := self.layout(False, local=True)):
             return result
         for group in queue:
             for key in group:
                 if result := self.local(key):
                     return result
-        if (not queue or self.frozen) and (result := self.layout(False, partial=bool(queue))):
+        if (not queue or self.frozen) and (result := self.layout("repair-layout", queue=queue)):
             return result
         if not queue and (result := self.linkage()):
             return result
         if not queue and (result := self.emission()):
             return result
+        if not queue and not self.previous["exact"]:
+            # Fully recovered bodies may still be in the wrong order. Keep
+            # the stricter, same-address padding probe ahead of this fallback.
+            self.placement_proofs = emission_units.placement_evidence(self)
+            if self.placement_proofs and (result := self.layout("input-placement")):
+                return result
         if self.state.get("best", self.state["turn"]) not in (0, self.state["turn"]):
             selected = self.state["best"]
             return Repair(self.runner, dict(self.state, turn=selected)).stalled(next_turn=self.turn)

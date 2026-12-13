@@ -351,20 +351,28 @@ def analyze(source, inputs, units, exact, plan, facts, *, original=None, effects
     return result
 
 
-def finish(folder, plan):
-    """Archive the removed declarations, then add one unconditional load trap per TU."""
+def finish(folder, plan, *, barriers=None):
+    """Archive every removed initializer, including those guarded by an existing stub."""
     locations = []
     for src, entry in plan.entries.items():
         path = folder / src
         raw = path.read_bytes()
         if TRAP_NAME.encode() in raw:
             raise ValueError("加载期陷阱符号冲突")
-        path.write_bytes(raw + b"\n" + TRAP)
+        barrier = (barriers or {}).get(entry["object"])
+        if barrier:
+            if barrier["file"] != src:
+                raise ValueError("加载期陷阱跨越编译单元")
+        else:
+            path.write_bytes(raw + b"\n" + TRAP)
         reference = f"unrecovered/{src}.init.cpp"
         dest = folder / reference
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(b"/* UNRECOVERED - initialization only */\n" + b"\n".join(plan.excerpts[src]) + b"\n")
-        location = dict(file=src, line=raw.count(b"\n") + 2, reference=reference, referenceLine=2)
+        line = barrier["line"] if barrier else raw.count(b"\n") + 2
+        location = dict(file=src, line=line, reference=reference, referenceLine=2)
+        if barrier:
+            location["guardedBy"] = barrier["key"]
         for k in entry["keys"] or [None]:
             locations.append((k, location))
     return locations

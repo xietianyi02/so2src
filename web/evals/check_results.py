@@ -167,6 +167,11 @@ def check(root):
                 "partial loopback trace")
     manifest = root / "inputs.json"
     supplemental(root, manifest, gates["python"]["web"])
+    if (root / "comparison.json").exists() or (root / "barriers.json").exists():
+        from fixup import check_barriers, comparison
+        baseline = WEB.parent / "results/m6-p2"
+        require(read(root / "comparison.json") == comparison(baseline, root), "different fixup comparison")
+        check_barriers(baseline, read(root / "barriers.json"))
     return {suite: matrix(root, manifest, suite, stamp) for suite in read(manifest)["suites"]}
 
 

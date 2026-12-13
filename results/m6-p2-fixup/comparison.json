@@ -1,0 +1,1367 @@
+{
+  "schema": 1,
+  "beforeLedgerSha256": "bce28da867416fd597423e1f7da4388783dd99ddd39245c00a45171592aa2379",
+  "sources": {
+    "drafts": {
+      "before": "7f2af52d007767cb430ea70c43551e44b9f2f6b9c4cd18376239cf0f953b12cf",
+      "after": "6b676e37039a28fecdc706015abad39721f547697432cd6db2ae0658ecdc2e29"
+    },
+    "first": {
+      "before": "7a213d5b9aaf03f385620ad24786a047d348761df8731a6715a20308d71c8c03",
+      "after": "507544cb974764189cf5b981a7f3f60a993ef246f37e8e4768f5fc60cc140143"
+    },
+    "fresh": {
+      "before": "0af1c3363e0ca05b47f4f6cf5903c479c3e9021022d692856a21bda811ad9706",
+      "after": "cb4abc177eb55912f6d43fa407a86b02861c623d490aed21c55e0f8b6fc8f6df"
+    }
+  },
+  "jobs": 42,
+  "cases": [
+    {
+      "suite": "drafts",
+      "input": "shard",
+      "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+      "draftSha256": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+      "functions": 33,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 27,
+            "deliveredObjects": 23,
+            "matchedInstructions": 3131,
+            "originalInstructions": 3732,
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 13,
+            "linkOnlyTrials": 2
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 27,
+            "deliveredObjects": 23,
+            "matchedInstructions": 3131,
+            "originalInstructions": 3732,
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 13,
+            "linkOnlyTrials": 2
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 27,
+            "deliveredObjects": 23,
+            "matchedInstructions": 3131,
+            "originalInstructions": 3732,
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 24,
+            "linkOnlyTrials": 19
+          }
+        },
+        "graph-paired": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 23,
+            "deliveredObjects": 0,
+            "matchedInstructions": 127,
+            "originalInstructions": 3732,
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "selectedElfSha256": "60f7237e3b7b58c3899886bbd260c9f0cf6b20f75432cc5339cdda609b7fcd78",
+            "localTrials": 4,
+            "localAccepted": 2,
+            "compileTrials": 20,
+            "linkOnlyTrials": 18
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 27,
+            "deliveredObjects": 23,
+            "matchedInstructions": 3131,
+            "originalInstructions": 3732,
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 19,
+            "linkOnlyTrials": 19
+          }
+        }
+      }
+    },
+    {
+      "suite": "drafts",
+      "input": "provider",
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "draftSha256": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+      "functions": 45,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 28,
+            "deliveredObjects": 19,
+            "matchedInstructions": 1573,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 18,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 28,
+            "deliveredObjects": 19,
+            "matchedInstructions": 1573,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 18,
+            "linkOnlyTrials": 3
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 15,
+            "deliveredObjects": 11,
+            "matchedInstructions": 85,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "d2d7a9741ab4e7a13cc1bef1fbd4169663fb10dd2bd7c5fecc1d875102795901",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 30,
+            "linkOnlyTrials": 27
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 28,
+            "deliveredObjects": 19,
+            "matchedInstructions": 1573,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 37,
+            "linkOnlyTrials": 34
+          }
+        },
+        "graph-paired": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 15,
+            "deliveredObjects": 11,
+            "matchedInstructions": 85,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "d2d7a9741ab4e7a13cc1bef1fbd4169663fb10dd2bd7c5fecc1d875102795901",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 30,
+            "linkOnlyTrials": 27
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 28,
+            "deliveredObjects": 19,
+            "matchedInstructions": 1573,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+            "localTrials": 1,
+            "localAccepted": 0,
+            "compileTrials": 37,
+            "linkOnlyTrials": 34
+          }
+        }
+      }
+    },
+    {
+      "suite": "drafts",
+      "input": "flash-first-run",
+      "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "draftSha256": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+      "functions": 11,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 10,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 10,
+            "linkOnlyTrials": 3
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "12de23591a6c32ae1ab793420d729b6e52ff3a20bbd8ef7833a4ad9df7cf4feb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 25,
+            "linkOnlyTrials": 20
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "12de23591a6c32ae1ab793420d729b6e52ff3a20bbd8ef7833a4ad9df7cf4feb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 25,
+            "linkOnlyTrials": 20
+          }
+        },
+        "graph-paired": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "12de23591a6c32ae1ab793420d729b6e52ff3a20bbd8ef7833a4ad9df7cf4feb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 15,
+            "linkOnlyTrials": 15
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "matchedInstructions": 2793,
+            "originalInstructions": 2793,
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "selectedElfSha256": "12de23591a6c32ae1ab793420d729b6e52ff3a20bbd8ef7833a4ad9df7cf4feb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 15,
+            "linkOnlyTrials": 15
+          }
+        }
+      }
+    },
+    {
+      "suite": "drafts",
+      "input": "regression",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "draftSha256": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+      "functions": 11,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 7,
+            "deliveredObjects": 6,
+            "matchedInstructions": 2724,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 55,
+            "linkOnlyTrials": 5
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 7,
+            "deliveredObjects": 6,
+            "matchedInstructions": 2724,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 55,
+            "linkOnlyTrials": 5
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 7,
+            "deliveredObjects": 7,
+            "matchedInstructions": 164,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "af17fceed8a50384d9b2ebe83a936f9d52f687558779150c193b8eae2154d553",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 58,
+            "linkOnlyTrials": 11
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 8,
+            "deliveredObjects": 7,
+            "matchedInstructions": 2825,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "7a161e6a7e8212f36814fa695d963ce14961b56093732c49e3da67896e877923",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 62,
+            "linkOnlyTrials": 15
+          }
+        },
+        "graph-paired": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 7,
+            "deliveredObjects": 7,
+            "matchedInstructions": 164,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "af17fceed8a50384d9b2ebe83a936f9d52f687558779150c193b8eae2154d553",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 58,
+            "linkOnlyTrials": 11
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 8,
+            "deliveredObjects": 7,
+            "matchedInstructions": 2825,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "selectedElfSha256": "7a161e6a7e8212f36814fa695d963ce14961b56093732c49e3da67896e877923",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 62,
+            "linkOnlyTrials": 15
+          }
+        }
+      }
+    },
+    {
+      "suite": "drafts",
+      "input": "stripe-followup",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "draftSha256": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+      "functions": 11,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 9,
+            "deliveredObjects": 9,
+            "matchedInstructions": 2873,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 9,
+            "deliveredObjects": 9,
+            "matchedInstructions": 2873,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 3
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 8,
+            "deliveredObjects": 8,
+            "matchedInstructions": 151,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "b54ddcf571ecd255fe1f299c2821633f4452292e72b440cf763f99c5b448bb79",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 7,
+            "linkOnlyTrials": 7
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 9,
+            "deliveredObjects": 9,
+            "matchedInstructions": 2873,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 11,
+            "linkOnlyTrials": 11
+          }
+        },
+        "graph-paired": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 8,
+            "deliveredObjects": 8,
+            "matchedInstructions": 151,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "b54ddcf571ecd255fe1f299c2821633f4452292e72b440cf763f99c5b448bb79",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 7,
+            "linkOnlyTrials": 7
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 9,
+            "deliveredObjects": 9,
+            "matchedInstructions": 2873,
+            "originalInstructions": 4012,
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 11,
+            "linkOnlyTrials": 11
+          }
+        }
+      }
+    },
+    {
+      "suite": "first",
+      "input": "data_provider",
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+      "functions": 45,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "matchedInstructions": 1163,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+            "localTrials": 2,
+            "localAccepted": 0,
+            "compileTrials": 15,
+            "linkOnlyTrials": 2
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "matchedInstructions": 1163,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+            "localTrials": 2,
+            "localAccepted": 0,
+            "compileTrials": 15,
+            "linkOnlyTrials": 2
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "matchedInstructions": 87,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "selectedElfSha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+            "localTrials": 5,
+            "localAccepted": 0,
+            "compileTrials": 34,
+            "linkOnlyTrials": 20
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "matchedInstructions": 1241,
+            "originalInstructions": 5580,
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "selectedElfSha256": "90046cfa0bf9eb0f3b9a4f4e11a754e19119679d8dcf7a61c632c57756657896",
+            "localTrials": 3,
+            "localAccepted": 0,
+            "compileTrials": 45,
+            "linkOnlyTrials": 34
+          }
+        },
+        "graph-target": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "pair",
+      "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+      "functions": 2,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 25,
+            "originalInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "localTrials": 1,
+            "localAccepted": 1,
+            "compileTrials": 52,
+            "linkOnlyTrials": 4
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 25,
+            "originalInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "localTrials": 1,
+            "localAccepted": 1,
+            "compileTrials": 52,
+            "linkOnlyTrials": 4
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 25,
+            "originalInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "localTrials": 1,
+            "localAccepted": 1,
+            "compileTrials": 57,
+            "linkOnlyTrials": 5
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 25,
+            "originalInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "localTrials": 1,
+            "localAccepted": 1,
+            "compileTrials": 57,
+            "linkOnlyTrials": 5
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "branch",
+      "originalSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+      "functions": 3,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 15,
+            "originalInstructions": 21,
+            "selectedElfSha256": "526b6f6cb1d4dcefe13093622965250042d229e2c0c4d2a756f8e16a482be0ed",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 55,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": true,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "matchedInstructions": 15,
+            "originalInstructions": 21,
+            "selectedElfSha256": "526b6f6cb1d4dcefe13093622965250042d229e2c0c4d2a756f8e16a482be0ed",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 55,
+            "linkOnlyTrials": 3
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "notes",
+      "originalSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+      "functions": 5,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 1,
+            "matchedInstructions": 0,
+            "originalInstructions": 59,
+            "selectedElfSha256": "b37ac9f7ba054ebe6801a5705fa78c8b87722f0542ad1357a83ff8dbfeefdaea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 1,
+            "matchedInstructions": 0,
+            "originalInstructions": 59,
+            "selectedElfSha256": "b37ac9f7ba054ebe6801a5705fa78c8b87722f0542ad1357a83ff8dbfeefdaea",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "stream_io",
+      "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+      "functions": 16,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 100,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 100,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 7,
+            "matchedInstructions": 31,
+            "originalInstructions": 287,
+            "selectedElfSha256": "a9e1c75c8952a3a8185e612de7fa5e74a1545924a8176393c3f97057d475830c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 16,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 7,
+            "matchedInstructions": 31,
+            "originalInstructions": 287,
+            "selectedElfSha256": "a9e1c75c8952a3a8185e612de7fa5e74a1545924a8176393c3f97057d475830c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 16,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "quartz_word",
+      "originalSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+      "functions": 3,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "matchedInstructions": 11,
+            "originalInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "matchedInstructions": 11,
+            "originalInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 3
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "matchedInstructions": 11,
+            "originalInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 54,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "matchedInstructions": 11,
+            "originalInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 54,
+            "linkOnlyTrials": 3
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "sealed_leaf",
+      "originalSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+      "functions": 1,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 3,
+            "originalInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 3,
+            "originalInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 50,
+            "linkOnlyTrials": 3
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 3,
+            "originalInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 52,
+            "linkOnlyTrials": 3
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 3,
+            "originalInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 52,
+            "linkOnlyTrials": 3
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "meter_client",
+      "originalSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+      "functions": 1,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "blocked",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "blocked",
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": null,
+            "originalInstructions": null,
+            "selectedElfSha256": null,
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 0,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "pinned",
+      "originalSha256": "e90d18559e4d483600d0a6424ebc03e692d929f536bf6db50d7f47a79d26826a",
+      "functions": 1,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 63,
+            "originalInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 63,
+            "originalInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 1,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 63,
+            "originalInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "passed",
+            "abiEqual": true,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "matchedInstructions": 63,
+            "originalInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 3,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "orion_cpp_stripe",
+      "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+      "functions": 11,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 4012,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 4012,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 4012,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 4012,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "orion_cpp_flash_modules_address_agent",
+      "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+      "functions": 11,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 3,
+            "originalInstructions": 2793,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 3,
+            "originalInstructions": 2793,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 3,
+            "originalInstructions": 2793,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 3,
+            "originalInstructions": 2793,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "shard",
+      "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+      "functions": 33,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 3732,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 3732,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 3732,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 3732,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 5,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    },
+    {
+      "suite": "fresh",
+      "input": "provider",
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "functions": 45,
+      "runs": {
+        "legacy": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 5580,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 5580,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        },
+        "graph": {
+          "before": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 5580,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          },
+          "after": {
+            "status": "partial",
+            "abiEqual": false,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "matchedInstructions": 0,
+            "originalInstructions": 5580,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "localTrials": 0,
+            "localAccepted": 0,
+            "compileTrials": 6,
+            "linkOnlyTrials": 0
+          }
+        }
+      }
+    }
+  ]
+}

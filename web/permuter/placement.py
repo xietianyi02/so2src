@@ -160,11 +160,13 @@ def proposal(original, folder, profile, units, project, raw, config, old, new, *
     return project_layout.replace_sources(raw, project, parts), settings
 
 
-def place(original, folder, project, settings):
+def place(original, folder, project, settings, *, continuous=False):
     with original.open("rb") as stream:
         elf = ELFFile(stream)
         order = link_gc.input_order(elf, folder, project)
-        if not order.get(".text"):
+        # A continuous control can have no separately moveable input.
+        # Still link it with the original PHDR/section order for comparison.
+        if not order.get(".text") and not continuous:
             return False
         script = link_gc.section_script(elf, placements=order)
     if not script:

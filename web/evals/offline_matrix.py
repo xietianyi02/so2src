@@ -80,7 +80,7 @@ def paired_input(case, dest, *, create):
     return source
 
 
-def run(case, config, dest, *, target=False):
+def run(case, config, dest, *, target=False, paired=False):
     # No upstream provider configuration, pinned compiler inputs or workspace are shared implicitly.
     mode = config["scheduler"]
     env = {k: v for k, v in os.environ.items() if not k.startswith("SO2SRC_") or
@@ -97,6 +97,8 @@ def run(case, config, dest, *, target=False):
             args.extend(["--original", path(case, "original")])
         if target:
             args.extend(["--headers", "target"])
+        elif paired:
+            args.extend(["--headers", "snapshot"])
     else:
         local = prepare(case, dest / "input")
         args = [WEB / "harness.py", "--input", local, "--output", out]
@@ -157,7 +159,7 @@ def launch(args, suite, case):
         folder.mkdir(parents=True)
         print("start", suite, case["input"], mode, flush=True)
         source = paired_input(case, folder, create=True) if args.paired else case
-        status = run(source, config, folder, target=config["target"])
+        status = run(source, config, folder, target=config["target"], paired=args.paired)
         print(status, suite, case["input"], mode, flush=True)
 
 

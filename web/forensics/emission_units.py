@@ -5,7 +5,10 @@ from hashlib import sha256
 from elftools.common.exceptions import DWARFError, ELFError
 from elftools.elf.constants import SH_FLAGS
 from elftools.elf.elffile import ELFFile
+from iced_x86 import FlowControl
 
+from function_diff import decode
+from obj_verify import Image
 import project_layout
 
 
@@ -49,6 +52,99 @@ def _groups(obj):
         if section["sh_flags"] & SH_FLAGS.SHF_EXECINSTR and not section["sh_flags"] & SH_FLAGS.SHF_GROUP:
             locations[index][(sym["st_value"], sym["st_size"])].add(sym.name)
     return locations
+
+
+def _placement_witness(image, index, intervals, rows, ranges, sequences):
+    """Find an actual constraint on movement inside a *single* ET_REL input.
+
+    A shifted image base, COMDATs and aliases do not justify splitting.
+    A mixed CU may contain both independent sections and continuous runs.
+    Keep the latter visible to the subsequent emission-order trial.
+    """
+    by_name = defaultdict(list)
+    for row in rows:
+        by_name[row["name"]].append(row)
+    bodies = {}
+    for (offset, size), aliases in sorted(intervals.items()):
+        hits = [r for name in aliases for r in by_name[name]]
+        if len(hits) == 1 and size and hits[0].get("candidateAddress"):
+            row, = hits
+            addr = int(row["address"], 16)
+            bodies[offset] = (row, size, (addr, addr + row["originalBytes"]))
+    if len(bodies) < 2:
+        return
+    starts = [bounds[0] for _, _, bounds in bodies.values()]
+    if len(set(starts)) != len(starts):
+        return
+    independent = [r["key"] for r, _, b in bodies.values() if _covered(ranges, b) and _covered(sequences, b)]
+    runs = [[lo, hi] for lo, hi in sequences
+            if sum(lo <= a and b <= hi for _, _, (a, b) in bodies.values()) > 1]
+    drift = len({int(r["candidateAddress"], 16) - a for r, _, (a, _) in bodies.values()}) > 1
+    inversion = next(([a, b] for a, b in zip(starts, starts[1:]) if a > b), None)
+    code = image.data(index)
+    calls = []
+    for offset, (row, size, _) in bodies.items():
+        if row.get("object_exact"):
+            continue
+        for pc, ins in (decode(code[offset:offset + size], offset) or {}).items():
+            if (ins.insn.flow_control not in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH)
+                    or ins.target not in bodies or ins.target == offset or not ins.field):
+                continue
+            field = offset + pc + ins.field[0]
+            if field not in image.relocations[index]:
+                calls.append(dict(caller=row["key"], callee=bodies[ins.target][0]["key"], field=field))
+    if not independent and (runs or any(all(lo <= a and b <= hi for _, _, (a, b) in bodies.values())
+                                        for lo, hi in ranges)):
+        return
+    if inversion or calls or (drift and len(independent) >= 2):
+        return dict(section=index, symbols=sorted(r["name"] for r, _, _ in bodies.values()),
+                    independent=independent, continuousRuns=runs, orderInversion=inversion,
+                    differentAddressDeltas=drift, resolvedLocalCalls=calls)
+
+
+def placement_evidence(job):
+    """Permission to *compare* emission policies, never proof of a compiler flag."""
+    if job.built.get("flagsKnown") or job.built["kind"] not in ("blink", "host"):
+        return {}
+    config = job.config
+    specific = config.get("layout", {}).get("unitFlags", {})
+    result = {}
+    try:
+        with job.original.open("rb") as stream:
+            elf = ELFFile(stream)
+            dwarf = elf.get_dwarf_info(follow_links=False) if elf.has_dwarf_info(strict=True) else None
+            cus = {cu.cu_offset: cu for cu in dwarf.iter_CUs()} if dwarf else {}
+            for tu in job.project:
+                obj = tu["object"]
+                flags = [*config["flags"], *tu.get("flags", ()), *specific.get(obj, ())]
+                if {"-ffunction-sections", "-fno-function-sections"}.intersection(flags):
+                    continue
+                cu = cus.get(tu.get("cuOffset"))
+                ranges = list(project_layout.ranges(cu.get_top_DIE(), dwarf)) if cu else []
+                sequences = _sequences(dwarf.line_program_for_CU(cu)) if cu else []
+                addresses = set(tu["addresses"])
+                rows = [r for r in job.rows.values() if int(r["address"], 16) in addresses]
+                with (job.prior / obj).open("rb") as file:
+                    image = Image(ELFFile(file))
+                    for index, spans in _groups(image.elf).items():
+                        if len(spans) > 1 and (proof := _placement_witness(
+                                image, index, spans, rows, ranges, sequences)):
+                            result[obj] = dict(proof, file=tu["source"], cu=tu.get("cuOffset"))
+                            break
+    except (DWARFError, ELFError, OSError, ValueError, KeyError, IndexError):
+        return {}
+    return result
+
+
+def confirm_placement(folder, witnesses):
+    """The original group must actually have become separately movable."""
+    for obj, evidence in witnesses.items():
+        with (folder / obj).open("rb") as file:
+            groups = _groups(ELFFile(file))
+            indices = {index for index, spans in groups.items() for names in spans.values()
+                       if names.intersection(evidence["symbols"])}
+            if len(indices) < 2:
+                raise ValueError("unconfirmed-independent-placement")
 
 
 def _probe(original, candidate, folder, tu, cu, dwarf, rows):

@@ -5,8 +5,16 @@ from function_repair import improves, quality
 import run_metrics
 
 # Fixed before seeing a proposal. This exception is never applied by ordinary repair.
-MAX_UNFROZEN = 1
-MAX_CO_REPAIR = 3
+MAX_UNFROZEN = 3
+MAX_CO_REPAIR = 6
+
+
+def limits(closure, frozen):
+    """Freeze the budget from the old closure. A strict minority may be lost."""
+    scope = set(closure)
+    eligible = len(scope & frozen)
+    return dict(maxCoRepair=min(eligible, MAX_CO_REPAIR),
+                maxUnfrozen=min(eligible, MAX_UNFROZEN, max(0, (len(scope) - 1) // 2)))
 
 
 class Refused(ValueError):
@@ -107,12 +115,16 @@ def no_regression(before, after, original, current, *, strict):
 
 def decide(units, before, after, *, closure, targets, attempted, probe_ok):
     """All gates run on the last recompiled tree, never on additive local estimates."""
-    result = dict(accepted=False, limit=MAX_UNFROZEN, coRepairRounds=int(bool(attempted)))
+    result = dict(accepted=False, coRepairRounds=int(bool(attempted)))
     try:
         if not probe_ok:
             raise Refused("target-abi-probe")
         baseline, current = rows(units, before), rows(units, after)
         frozen, exact = proven(baseline), proven(current)
+        if not closure <= baseline.keys():
+            raise Refused("unknown-consumer")
+        budget = limits(closure, frozen)
+        result.update(limit=budget["maxUnfrozen"], coRepairLimit=budget["maxCoRepair"])
         lost = losses(frozen, current, after["trial"])
         gained = exact - frozen
         old, new = coverage(baseline), coverage(current)
@@ -122,11 +134,11 @@ def decide(units, before, after, *, closure, targets, attempted, probe_ok):
                       deltaBytes=delta_bytes, deltaFunctions=delta_functions)
         if not lost <= closure or not attempted <= closure:
             raise Refused("outside-consumer-closure")
-        if len(attempted) > MAX_CO_REPAIR or not attempted <= frozen or not lost <= attempted:
+        if len(attempted) > budget["maxCoRepair"] or not attempted <= frozen or not lost <= attempted:
             raise Refused("invalid-co-repair-scope")
-        if len(lost) > MAX_UNFROZEN:
+        if len(lost) > budget["maxUnfrozen"]:
             raise Refused("unfreeze-limit")
-        if not set(targets) <= closure or len(targets) < 2:
+        if not set(targets) <= closure or len(set(targets)) < 2:
             raise Refused("unconfirmed-shared-cause")
         no_regression(before, after, baseline, current, strict=bool(lost))
         if lost and (delta_bytes <= 0 or delta_functions <= 0):

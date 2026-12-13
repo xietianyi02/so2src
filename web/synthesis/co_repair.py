@@ -194,6 +194,7 @@ def _repaired(job, group, source, folder, report, mapping):
 
 def _experiment(job, group, action):
     closure = set(group["closure"])
+    budget = policy.limits(closure, job.frozen)
     revised = proposal(job, group)
     action.details.update(writeSet=writes(job.raw, revised))
     _probe(job, group, revised, action)
@@ -214,7 +215,7 @@ def _experiment(job, group, action):
     broken = policy.losses(job.frozen, measured, report["trial"])
     action.details.update(initialLosses=sorted(broken), coRepairRounds=0,
                           initialTrial=report["trial"], initialCandidateSha256=report["candidateSha256"])
-    if len(broken) > policy.MAX_CO_REPAIR:
+    if len(broken) > budget["maxCoRepair"]:
         raise policy.Refused("co-repair-limit")
     locked, locations, patches = revised, dict(mapping), {}
     if broken:
@@ -246,7 +247,8 @@ def _experiment(job, group, action):
     before = project_layout.fingerprint(job.raw)
     after = project_layout.fingerprint(revised)
     event = dict(functions=verdict["lost"], root=group["root"], reason=group["reason"], beforeSha256=before,
-                 afterSha256=after, deltaBytes=verdict["deltaBytes"], deltaFunctions=verdict["deltaFunctions"])
+                 afterSha256=after, deltaBytes=verdict["deltaBytes"], deltaFunctions=verdict["deltaFunctions"],
+                 **budget)
     extra = dict(interfaceDecision=verdict, interfaceRoot=group["root"], requeued=verdict["lost"])
     if verdict["lost"]:
         extra["interfaceUnfrozen"] = event
@@ -274,14 +276,15 @@ def attempt(job, issues):
         # Evidence for a physical declaration can be rediscovered by isolation
         # under another name. Canonicalize the diff to the actual consumer rows.
         diff = dict(root=group["root"], comparison=run_metrics.identity(job.previous["units"]))
+        budget = policy.limits(group["closure"], job.frozen)
         scope = dict(translationUnits=sorted({job.graph["entities"]["func:" + k]["tu"] for k in group["closure"]}),
-                     recheck="all-original-functions", relink=True, maxUnfrozen=policy.MAX_UNFROZEN,
-                     maxCoRepair=policy.MAX_CO_REPAIR)
+                     recheck="all-original-functions", relink=True, **budget)
         with job.ledger.action("repair-interface", [group["root"]], group, job.raw, model=not job.offline,
                                verification=scope, diff=diff) as action:
             if not action:
                 continue
-            action.details.update(root=group["root"], unfreezeLimit=policy.MAX_UNFROZEN)
+            action.details.update(root=group["root"], unfreezeLimit=budget["maxUnfrozen"],
+                                  coRepairLimit=budget["maxCoRepair"])
             if job.offline:
                 action.finish("blocked", "no-provider-in-evidence-mode")
                 continue
@@ -294,3 +297,5 @@ def attempt(job, issues):
                     run_metrics.record(job.work, "frozen", functions=broken, turn=job.turn,
                                        phase="repair", stage="interface", reason=str(exc)[:600])
                 action.finish("rejected", str(exc)[:600])
+            finally:
+                action.details["verificationScope"] = dict(action.details.get("verificationScope", scope), **budget)

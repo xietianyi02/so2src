@@ -186,7 +186,8 @@ class Trials:
         evidence = {}
 
         def before_link():
-            if place and not placement.place(job.original, folder, job.project, settings):
+            if place and not placement.place(job.original, folder, job.project, settings,
+                    continuous=layout_align.preserves_contiguous(job.config, settings, job.project)):
                 raise Rejected(dict(stage="object", reason="no-placeable-input"))
             if target or collect:
                 selected = set(job.rows) if collect else job.frozen | {target}

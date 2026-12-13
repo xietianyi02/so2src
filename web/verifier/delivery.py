@@ -12,7 +12,7 @@ import run_metrics
 import project_layout
 from layout_align import auxiliary_files
 from stage_runtime import read_json, write_json
-from verifier import consumers, isolate, layouts, navigation, record_bounds, static_init
+from verifier import consumers, isolate, layouts, load_barriers, navigation, record_bounds, static_init
 from verify_boundaries import UnisolatedDefinition, audit, key, replay, require_load_traps, unclaimed_startup
 
 
@@ -33,7 +33,7 @@ def blocker(row):
     return "INSTRUCTION_ENCODING"
 
 
-def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, initializers, retain=()):
+def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, initializers, retain=(), *, barriers=None):
     # Rebuild from the same immutable, hash-checked candidate after every
     # contraction. No stale header or previously isolated excerpt may survive.
     if any(dest.iterdir()):
@@ -45,7 +45,7 @@ def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, ini
     locations, isolated = isolate.materialize(source, dest, spec["inputs"], defs, exact,
                                               whole=whole, patches=patches, helpers=initializers.helpers, retain=retain)
     if not whole:
-        for k, location in static_init.finish(dest, initializers):
+        for k, location in static_init.finish(dest, initializers, barriers=barriers):
             if k is not None:
                 locations[k] = location
             isolated.append(dict(location, key=k, name="static initialization"))
@@ -205,8 +205,9 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
                     continue
             load_traps = sorted({item["object"] for item in init.entries.values()})
 
-            def prove(retain=()):
-                loc, iso = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init, retain)
+            def prove(retain=(), *, barriers=None):
+                loc, iso = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init, retain,
+                                        barriers=barriers)
                 with TemporaryDirectory() as temp:
                     output = Path(temp)
                     with run_metrics.replay_trial(metrics_dir, "delivery", len(plan)):
@@ -223,7 +224,23 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
                         trial["refused"] = exc.symbol
                         raise
                     if not whole:
-                        require_load_traps(output, set(load_traps) | unclaimed_startup(output, units, exact))
+                        required = set(load_traps) | unclaimed_startup(output, units, exact)
+                        try:
+                            require_load_traps(output, required)
+                        except ValueError as exc:
+                            # Only the extra generated registration is optional.
+                            # Regenerate once from the sealed candidate, retaining
+                            # all claims, stubs, archives and barrier obligations.
+                            if barriers is not None:
+                                raise
+                            reuse = load_barriers.reusable(output, plan, units, exact, init, iso)
+                            if not reuse:
+                                raise
+                            trial.update(refused=str(exc), retryWithExistingBarriers=sorted(reuse))
+                            return prove(retain, barriers=reuse)
+                        if barriers:
+                            load_barriers.confirm(output, barriers)
+                            trial["reusedBarriers"] = barriers
                     trial["proved"] = sorted(verified)
                     errors = static_init.storage_errors(output, init.storage)
                     omitted = (isolate.omitted_inline(output, plan, defs, exact - verified.keys())
