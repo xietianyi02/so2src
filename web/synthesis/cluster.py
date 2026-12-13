@@ -96,7 +96,11 @@ def _free_function(fn, unit, graph):
 
 def evidence_interfaces(work, plan, groups, graph):
     """Extract full definitions and independently removable prototypes from original evidence."""
-    drafts = source_batches.dwarf_drafts(work / "original.so", plan, groups)
+    try:
+        drafts = source_batches.dwarf_drafts(work / "original.so", plan, groups)
+    except ValueError:
+        # A failed joined draft need not invalidate the other individual fragments.
+        drafts = None
     result = {}
     for i, (tu, group) in enumerate(zip(plan, groups, strict=True)):
         language = tu["language"]
@@ -335,7 +339,7 @@ class Compiler:
                         for p, digest in proof["local"].items()))
 
     def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None,
-              declaration_keys=()):
+              declaration_keys=(), joint=None):
         tu = self.tus[file]
         self.inputs.check(trial.included)
         trial.render(self.plan, self.ordered)
@@ -347,7 +351,19 @@ class Compiler:
         with TemporaryDirectory(dir=self.work, prefix="cluster-") as tmp:
             directory = Path(tmp)
             project_layout.materialize(directory, trial.files, plan)
-            index = self._object(directory, trial, tu, plan, phase, changed=changed, skeleton=skeleton)
+            by_tu = joint or {file: changed}
+            for owner, affected in by_tu.items():
+                index = self._object(directory, trial, self.tus[owner], plan, phase,
+                                     changed=affected, skeleton=skeleton)
+                if affected and not skeleton:
+                    try:
+                        declarations.check_bodies(index, self.graph, [k for k in affected if trial.definitions.get(k)],
+                                                  spans=trial.spans)
+                    except declarations.DefinitionMismatch as error:
+                        ref = trial.spans[error.key]
+                        primary = dict(reason="definition-identity", message=str(error), file=owner,
+                                       definition=error.key, sourceSha256=ref["sha256"])
+                        raise Rejected(dict(primary=primary, affected=sorted(affected))) from error
             if skeleton:
                 active = [k for k in self.ordered[file] if k not in withheld]
                 declarations.check_interface(index, self.graph, active, language=tu["language"],
@@ -384,8 +400,6 @@ class Compiler:
                 if action == "headers-only":
                     self.inputs.check(trial.included)
                     return result
-            elif changed:
-                declarations.check_bodies(index, self.graph, [k for k in changed if trial.definitions.get(k)])
             # Reuse only the immutable object bytes already measured under these
             # exact sibling TUs and flags. Helpers live in another directory.
             available = []
@@ -393,7 +407,7 @@ class Compiler:
                 other = sibling["source"]
                 if other in trial.objects:
                     available.append(sibling)
-                    if other != file:
+                    if other not in by_tu:
                         if self._reusable(trial, other):
                             (directory / sibling["object"]).write_bytes(trial.objects[other])
                         else:

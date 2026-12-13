@@ -77,8 +77,8 @@ class Requests:
             run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
         return answer
 
-    def interface(self, snapshot, file, *, previous="", feedback=None):
-        keys = self.compiler.ordered[file]
+    def interface(self, snapshot, file, *, previous="", feedback=None, active=None):
+        keys = [k for k in self.compiler.ordered[file] if active is None or k in active]
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "")
         units = [self.units[k] for k in keys if k in self.units]
@@ -105,9 +105,9 @@ class Requests:
                        functions=source_batches.catalog_for([ordinary]))
         return self._ask(snapshot, context, lookup, validate)
 
-    def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None):
+    def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
-        context, lookup = self._context(snapshot, file, keys, "", feedback or "", anchors=anchors)
+        context, lookup = self._context(snapshot, file, keys, previous, feedback or "", anchors=anchors)
         for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders"):
             context.pop(key, None)
         if inline:
@@ -127,6 +127,8 @@ class Requests:
         batch = rows if inline else [u for group in source_batches.partition(rows) for u in group]
         context.update(phase="definitions", action="shared-inline" if inline else "definitions",
                        interface=interface, compilerEmittable=sorted(implicit), functions=batch)
+        if feedback:
+            context["correction"] = "Replace only the rejected definition. Keep all declarations and sibling bodies locked."
         validate = partial(source_batches.accept_bodies, names=symbols, implicit=implicit, language=language,
                            shared=shared, check_source=self.check)
         bodies = self._ask(snapshot, context, lookup, validate)

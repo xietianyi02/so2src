@@ -23,6 +23,7 @@ from rebuild import project_units
 from elf_verify import compare_with_functions
 from stage_runtime import read_json, write_json
 from source_safety import safe_source
+from synthesis import model_budget
 
 FUNCTION_ROUNDS = max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8)))
 
@@ -906,7 +907,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
                 rounds[name] = rounds.get(name, 0) + 1
                 try:
                     best, failures, call = future.result()
-                except model_agent.CodexUnavailable as exc:
+                except (model_agent.CodexUnavailable, model_budget.Stop) as exc:
                     # A failed request must not discard other measured edits.
                     unavailable[name] = str(exc)
                     calls[name] = dict(error=str(exc))

@@ -8,7 +8,7 @@ import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json
-from synthesis import cluster, declaration_state, declarations, graph_objects
+from synthesis import cluster, cold_start, declaration_state, declarations, graph_objects, model_budget
 from synthesis.graph_requests import Requests
 
 
@@ -51,10 +51,12 @@ class Generation:
         self.sequence = sum(1 for _ in run_metrics._rows(self.ledger))
         self.groups = [[self.requests.units[k] for k in self.compiler.ordered[tu["source"]]
                        if k in self.requests.units] for tu in self.compiler.plan]
-        self.drafts = (cluster.evidence_interfaces(work, self.compiler.plan, self.groups, self.graph)
-                       if self.offline else {})
+        self.drafts = cluster.evidence_interfaces(work, self.compiler.plan, self.groups, self.graph)
+        self.cross = cold_start.cross_declarations(self.graph, self.compiler)
+        self.failures = set()
         self.graph["pendingFunctions"] = {}
         self.graph["declarationStates"] = declaration_state.inventory(self.graph, self.compiler.names)
+        self.joint_edges = list(cold_start.linked_entries(self.graph))
         self.signatures = set()
         self.activated = {}
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
@@ -106,7 +108,8 @@ class Generation:
 
     def commit(self, trial, file, keys, action):
         previous, current = self.current, self.version()
-        if previous.objects.get(file) is not None:
+        owners = sorted({file, *(self.nodes[graph.function(k)]["tu"] for k in keys)})
+        if any(owner in previous.objects for owner in owners):
             self.anchors.invalidate(action)
         self.current = trial
         if file in trial.declaration_probes:
@@ -119,7 +122,7 @@ class Generation:
         interfaces = trial.interface_digests()
         proofs = sorted(_proven(trial))
         losses = sorted(_proven(previous) - set(proofs))
-        record = dict(sequence=self.sequence, action=action, file=file, functions=sorted(keys),
+        record = dict(sequence=self.sequence, action=action, file=file, translationUnits=owners, functions=sorted(keys),
                       priorVersion=current, inputVersion=version, configuration=self.compiler.config,
                       objectSha256=objects[file], objects=objects, files=project_layout.versions(trial.files),
                       interfaces=interfaces, sourceRanges=trial.spans, observations=trial.checks,
@@ -136,8 +139,9 @@ class Generation:
         self.log("object-check", action=action, file=file, functions=sorted(keys), inputVersion=version,
                  evidenceRef=evidence, objects=objects, lost=losses, proven=proofs,
                  statuses={k: v["status"] for k, v in trial.checks.items()})
-        if self.complete_file(trial, file):
-            run_metrics.milestone(self.work, "firstFullTU", file=file, sequence=self.sequence)
+        for owner in owners:
+            if self.complete_file(trial, owner):
+                run_metrics.milestone(self.work, "firstFullTU", file=owner, sequence=self.sequence)
         if proofs:
             run_metrics.milestone(self.work, "firstObjectProven", functions=proofs, sequence=self.sequence)
         self.repair_queue = {k for k, row in trial.checks.items() if row["status"] != "OBJECT_PROVEN"}
@@ -150,8 +154,7 @@ class Generation:
         """A compiler-emitted symbol is present only when the target actually emits it."""
         keys = self.compiler.names.keys()
         selected = self.compiler.selected(snapshot)
-        invisible = {k for k in selected if not snapshot.definitions.get(k)
-                     and snapshot.checks.get(k, {}).get("reason") == "not-uniquely-emitted"}
+        invisible = {k for k in selected if snapshot.checks.get(k, {}).get("reason") == "not-uniquely-emitted"}
         return (keys - selected) | invisible | self.held
 
     def complete_file(self, snapshot, file):
@@ -182,10 +185,46 @@ class Generation:
                      declarationVersion=probe["version"])
             return
 
+    def local_interface(self, file, active, excluded=()):
+        local, _ = self.drafts[file].render(self.compiler.tus[file], active, ())
+        with self.action("evidence-interface", file, active):
+            trial = self.current.edit(file, interface=local)
+            self.compiler.build(trial, file, skeleton=True, action="evidence-interface",
+                                withheld=self.held.union(excluded), declaration_keys=self.cross.get(file, ()))
+            if excluded:
+                self.compiler.pending.update(excluded)
+                self.obstacle(excluded, "unresolved-interface")
+            self.commit(trial, file, (), "evidence-interface")
+            self.ready.add(file)
+            self.activated[file] = active
+
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
         previous, feedback = "", None
         applied = set()
+        shared = self.cross.get(file, {})
+        draft = self.drafts[file]
+        if not self.offline:
+            # A closed record is immutable here. A missing method cannot
+            # be added in the implementation file. Keep unrelated work.
+            manifest = self.compiler.manifest.get(file, {})
+            emitted = {"type:{cu:x}:{die:x}".format(**r) for r in manifest.get("types", ()) if not r["system"]}
+            unsupported = {k for k in keys if self.nodes[graph.function(k)].get("memberOf") in emitted
+                           and (k, file) not in self.signatures}
+            if unsupported:
+                self.compiler.pending.update(unsupported)
+                self.obstacle(unsupported, "unverified-closed-record-member")
+            active = set(keys) - self.held
+            # If all declarations are available, try the actual shared
+            # skeleton before asking for another interface.
+            supported = {k for k in active if k in draft.bodies or (k, file) in self.signatures}
+            if active and supported == active:
+                try:
+                    self.local_interface(file, active)
+                    return
+                except ValueError as exc:
+                    feedback = _diagnostic(exc, active)
+                    self.log("evidence-interface-rejected", file=file, diagnostic=feedback)
         # One model correction. Offline, each removal must shrink the set,
         # and the target may suggest a system include only once.
         for attempt in range(len(keys) + 2 if self.offline else 2):
@@ -200,9 +239,12 @@ class Generation:
                     if self.offline:
                         previous, spans = self.drafts[file].render(self.compiler.tus[file], set(active), applied)
                     else:
-                        previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
+                        previous = self.requests.interface(self.current, file, previous=previous,
+                                                           feedback=feedback, active=active)
+                        if shared:
+                            previous = "\n".join([*shared.values(), previous])
                     trial = self.current.edit(file, interface=previous)
-                    checked = sorted(k for k, owner in self.signatures if owner == file)
+                    checked = sorted({k for k, owner in self.signatures if owner == file} | shared.keys())
                     self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held,
                                         declaration_keys=checked)
                     self.commit(trial, file, (), action)
@@ -229,6 +271,12 @@ class Generation:
                         self.defer({k: reason for k in retired}, feedback)
                 else:
                     retry = not self.offline and not attempt
+                    if not self.offline and not retry and supported and supported < set(active):
+                        try:
+                            self.local_interface(file, supported, set(active) - supported)
+                            return
+                        except ValueError as error:
+                            self.log("reduced-interface-rejected", file=file, diagnostic=_diagnostic(error, supported))
                     self.obstacle(active, reason, pending=retry, diagnostic=feedback)
                     if not retry:
                         return
@@ -291,7 +339,8 @@ class Generation:
                         else:
                             text = self.current.interfaces[file].rstrip() + "\n\n" + body
                             trial = self.current.edit(file, interface=text)
-                        self.compiler.build(trial, file, skeleton=True, action="shared-inline")
+                        self.compiler.build(trial, file, skeleton=True, action="shared-inline",
+                                            withheld=self.held, declaration_keys=self.cross.get(file, ()))
                         if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
                             raise ValueError("inline definition does not resolve to its declaration")
                         self.commit(trial, file, (), "shared-inline")
@@ -307,7 +356,10 @@ class Generation:
         generated = self.compiler.selected(self.current)
         done = self.facts_ready | {graph.function(k) for k in generated - self.held}
         blocked = self.unavailable | {graph.function(k) for k in self.held}
-        graph.refresh(self.graph, satisfied=done, blocked=blocked, waiting=self.waiting)
+        frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
+        graph.refresh(frontier, satisfied=done, blocked=blocked, waiting=self.waiting)
+        for key in ("frontier", "sccs", "readyQueue", "topologicalOrder", "blocked"):
+            self.graph[key] = frontier[key]
         groups = {s["id"]: s for s in self.graph["sccs"]}
         ready = [k for k in self.graph["readyQueue"] if k.startswith("func:")]
         self.log("ready", queue=ready, blocked=self.graph["blocked"], inputVersion=self.version(),
@@ -333,6 +385,16 @@ class Generation:
             if required:
                 self.measure_headers(file, required)
         self.signatures = declaration_state.confirmed(self.graph)
+        for file, proposals in self.cross.items():
+            draft = self.drafts[file]
+            draft.preamble.extend(text for text in proposals.values() if text not in draft.preamble)
+        for key, state in self.graph["declarationStates"].items():
+            file = state["file"]
+            if state["owner"] and (key, file) in self.signatures and key in self.requests.units:
+                if candidate := cold_start.member_candidate(self.requests.units[key]):
+                    self.drafts[file].bodies[key] = candidate
+                    if self.offline:
+                        missing.pop(key, None)
         if self.offline and missing:
             for key in missing:
                 if (key, self.graph["declarationStates"][key]["file"]) in self.signatures:
@@ -356,6 +418,8 @@ class Generation:
                     self.log("interface-withdrawn", file=file, functions=sorted(self.activated[file] & self.held))
                     self.skeleton(file)
         missing = self.inlines()
+        self.joint_edges.extend(cold_start.joint_recursion(self.graph))
+        self.graph["generationEdges"] = self.joint_edges
         visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                    for r in self.compiler.manifest.get(f, {}).get("types", ())}
         opaque = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
@@ -416,7 +480,9 @@ class Generation:
         previous = self.current.interfaces[file]
         try:
             with self.action("repair-interface", file, affected, diagnostic):
-                revised = self.requests.interface(self.current, file, previous=previous, feedback=diagnostic)
+                active = set(self.compiler.ordered[file]) - self.held
+                revised = self.requests.interface(self.current, file, previous=previous, feedback=diagnostic,
+                                                   active=active)
                 if revised.strip() == previous.strip():
                     raise ValueError("unchanged shared interface")
                 # Probe the corrected declarations alone. Keep sibling objects and
@@ -424,6 +490,7 @@ class Generation:
                 skeleton = self.current.edit(file, interface=revised)
                 skeleton.definitions = {k: v for k, v in skeleton.definitions.items() if k not in self.compiler.ordered[file]}
                 self.compiler.build(skeleton, file, skeleton=True, action="repair-interface",
+                                    withheld=self.held, declaration_keys=self.cross.get(file, ()),
                                     conflict=diagnostic.get("conflict"))
                 trial = self.current.edit(file, interface=revised, bodies=proposal)
                 self.compiler.build(trial, file, changed=keys, action="repair-interface")
@@ -445,43 +512,114 @@ class Generation:
             self.obstacle(affected, "interface-correction-rejected", diagnostic=_diagnostic(exc, keys))
             return False
 
+    def propose(self, file, keys, anchors):
+        """Prefer independently parsable definitions. The target still has to accept their ABI."""
+        draft = self.drafts[file]
+        language = self.compiler.tus[file]["language"]
+        bodies = {}
+        for key in keys:
+            if key not in draft.bodies:
+                continue
+            try:
+                text = self.requests.check(draft.bodies[key], language=language)
+                bodies[key] = source_batches.definition(text, self.compiler.names[key], language, set())
+            except ValueError:
+                if self.offline:
+                    raise
+        if bodies:
+            self.log("evidence-definitions", file=file, functions=sorted(bodies), inputVersion=self.version())
+        remaining = [k for k in keys if k not in bodies]
+        if remaining:
+            if self.offline or set(remaining) - self.requests.units.keys():
+                raise ValueError("missing original function evidence")
+            bodies.update(self.requests.bodies(self.current, file, remaining, anchors))
+        return bodies
+
+    def compile_group(self, by_file, bodies, version, anchors):
+        """Compile all members of a hard SCC before publishing any part of it."""
+        file = next(iter(by_file))
+        keys = sorted(bodies)
+        attempted = set()
+        while True:
+            if self.version() != version:
+                raise ValueError("obsolete cluster proposal")
+            digest = run_metrics.identity(bodies)
+            if digest in attempted:
+                self.obstacle(keys, "repeated-definition")
+                return None
+            attempted.add(digest)
+            trial = self.current.edit(file, bodies=bodies)
+            try:
+                self.compiler.build(trial, file, changed=keys, joint=by_file,
+                                    action="joint-definitions" if len(by_file) > 1 else "definitions")
+                return trial
+            except cluster.Rejected as exc:
+                diagnostic = exc.diagnostic
+            primary = diagnostic["primary"]
+            reason = primary["reason"]
+            owner = primary.get("file", file)
+            key = primary.get("definition") if reason == "definition-identity" else None
+            if owner in by_file and reason in ("compile-error", "unresolved-identifier", "declaration-conflict"):
+                lang = self.compiler.tus[owner]["language"]
+                key = cold_start.attribute(trial, diagnostic, by_file[owner], owner, lang)
+            self.log("cluster-rejected", file=owner, functions=keys, diagnostic=diagnostic,
+                     proposalSha256=digest, inputVersion=version)
+            if self.offline:
+                if reason in ("declaration-conflict", "missing-import", "unresolved-identifier"):
+                    self.defer({k: reason for k in keys}, diagnostic)
+                else:
+                    self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
+                return None
+            if (reason in ("missing-import", "missing-data-definition", "layout-assertion")
+                    or "sharedDeclaration" in diagnostic):
+                if len(by_file) == 1:
+                    self.correct(file, keys, diagnostic, proposal=bodies)
+                else:
+                    self.obstacle(keys, "joint-interface-conflict", diagnostic=diagnostic)
+                return None
+            # Only one owned definition may be re-requested. Show the
+            # failing expression, related declarations and actual prior text.
+            if not key:
+                if reason == "declaration-conflict" and len(by_file) == 1:
+                    self.correct(file, keys, diagnostic, proposal=bodies)
+                else:
+                    self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
+                return None
+            failure = cold_start.failure_key(version, diagnostic)
+            if failure in self.failures or len(attempted) > len(keys) + 1:
+                self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
+                return None
+            self.failures.add(failure)
+            self.obstacle([key], "definition-compile", pending=True, diagnostic=diagnostic)
+            self.log("retry-definition", file=owner, functions=[key], locked=sorted(set(keys) - {key}),
+                     inputVersion=version, counterexample=failure)
+            updated = self.requests.bodies(self.current, owner, [key], anchors, feedback=diagnostic,
+                                          previous=bodies[key])
+            bodies.update(updated)
+
     def generate(self, keys):
-        files = {self.nodes[graph.function(k)]["tu"] for k in keys}
-        if len(files) != 1:
-            self.obstacle(keys, "cross-tu-hard-cycle")
-            return
-        file, = files
+        groups = defaultdict(list)
+        for key in keys:
+            groups[self.nodes[graph.function(key)]["tu"]].append(key)
+        by_file = {file: groups[file] for file in self.compiler.tus if file in groups}
+        file = next(iter(by_file))
         version = self.version()
         anchors = self.anchors.select(keys, self.current.files, version)
         self.log("cluster-start", file=file, functions=keys, inputVersion=version,
-                 eligibleAnchors=[a["key"] for a in anchors])
-        lang = self.compiler.tus[file]["language"]
-        checked = self.requests.check
+                 translationUnits=list(by_file), eligibleAnchors=[a["key"] for a in anchors])
+        action = "joint-definitions" if len(by_file) > 1 else "definitions"
         try:
-            with self.action("definitions", file, keys, dict(anchors=[a["proofSha256"] for a in anchors])):
-                if self.offline:
-                    bodies = {k: source_batches.definition(checked(self.drafts[file].bodies[k], language=lang),
-                                                           self.compiler.names[k], lang, set()) for k in keys}
-                else:
-                    if set(keys) - self.requests.units.keys():
-                        raise ValueError("missing original function evidence")
-                    bodies = self.requests.bodies(self.current, file, keys, anchors)
-                if self.version() != version:
-                    raise ValueError("obsolete cluster proposal")
-                trial = self.current.edit(file, bodies=bodies)
-                self.compiler.build(trial, file, changed=keys)
-                self.commit(trial, file, keys, "definitions")
-        except cluster.Rejected as exc:
-            diagnostic = exc.diagnostic
-            self.log("cluster-rejected", file=file, functions=keys, diagnostic=diagnostic)
-            reason = diagnostic["primary"]["reason"]
-            if self.offline and reason in ("declaration-conflict", "missing-import", "unresolved-identifier"):
-                self.defer({k: reason for k in keys}, diagnostic)
-            elif reason in ("declaration-conflict", "missing-import", "missing-data-definition", "layout-assertion"):
-                self.correct(file, keys, diagnostic, proposal=bodies)
-            else:
-                self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
-            return
+            with self.action(action, file, keys, dict(anchors=[a["proofSha256"] for a in anchors])):
+                proposals = {}
+                for owner, group in by_file.items():
+                    proposals.update(self.propose(owner, group, anchors))
+                trial = self.compile_group(by_file, proposals, version, anchors)
+                if trial is None:
+                    return
+                if lost := _proven(self.current) - _proven(trial):
+                    self.obstacle(keys, "lost-object-proof", diagnostic=dict(lost=sorted(lost)))
+                    return
+                self.commit(trial, file, keys, action)
         except ValueError as exc:
             self.obstacle(keys, "invalid-definition", diagnostic=_diagnostic(exc, keys))
             return
@@ -506,7 +644,14 @@ class Generation:
                  toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
                  target=self.compiler.inputs.target)
         from scheduler import populate
-        populate(self)
+        try:
+            populate(self)
+        except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+            # No more requests. Keep only the last atomically committed
+            # snapshot, then recompile and independently isolate survivors.
+            reason = exc.reason if isinstance(exc, model_budget.Stop) else "provider-unavailable"
+            self.log("generation-stopped", reason=reason, inputVersion=self.version())
+            self.obstacle(self.absent(self.current), reason)
         selected = self.compiler.selected(self.current)
         missing = sorted(self.absent(self.current))
         for key, state in self.graph["declarationStates"].items():

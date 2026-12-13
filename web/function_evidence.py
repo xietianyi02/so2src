@@ -236,7 +236,31 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
                 callChain=path[::-1], ranges=spans, callers=callers)
 
 
-def collect(path, units, *, profile=None):
+def _flow(insns, index):
+    """Keep branch alternatives and relocation origins; do not guess indirect destinations."""
+    edges, references = [], []
+    for pc, ins in insns.items():
+        flow = ins.flow_control
+        if flow in (FlowControl.CONDITIONAL_BRANCH, FlowControl.UNCONDITIONAL_BRANCH):
+            edge = dict(pc=hex(pc), taken=hex(ins.near_branch_target))
+            if flow == FlowControl.CONDITIONAL_BRANCH:
+                edge["fallthrough"] = hex(ins.next_ip)
+            edges.append(edge)
+        elif flow == FlowControl.INDIRECT_BRANCH:
+            edges.append(dict(pc=hex(pc), indirect=True))
+        if ins.is_ip_rel_memory_operand:
+            target = ins.ip_rel_memory_address
+            ref = index.describe(target)
+            row = dict(pc=hex(pc), target=hex(target),
+                       **{k: ref[k] for k in ("section", "symbol", "displacement", "got", "plt") if k in ref})
+            rel = index.image.relocations[None].get(target)
+            if rel:
+                row["relocation"] = dict(kind=rel.kind, name=rel.name, addend=rel.addend)
+            references.append(row)
+    return edges, references
+
+
+def collect(path, units, *, profile=None, control_flow=False):
     result, records, notes = {}, {}, []
     definitions, instances, unresolved, frames = {}, {}, [], {}
     with Path(path).open("rb") as stream:
@@ -287,6 +311,12 @@ def collect(path, units, *, profile=None):
                     calls[pc] = row["target"]
                     rows.append(row)
             entry = dict(calls=rows, tails=tails)
+            if control_flow:
+                branches, references = _flow(insns, index)
+                if branches:
+                    entry["branches"] = branches
+                if references:
+                    entry["references"] = references
             if base in pointers:
                 pointer, size = pointers[base]
                 pos = pointer - table["sh_addr"]
@@ -305,7 +335,7 @@ def collect(path, units, *, profile=None):
                     entry["scopeTree"] = scope_tree(entry["landingPads"])
                 except errors as exc:
                     notes.append(f"LSDA {base:#x}: {str(exc)[:160]}")
-            if rows or tails or "lsda" in entry:
+            if rows or tails or "lsda" in entry or "branches" in entry or "references" in entry:
                 result[hex(base)] = entry
         if elf.has_dwarf_info(strict=True):
             try:

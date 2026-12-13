@@ -346,10 +346,6 @@ class BuildStages:
         failures = (clang_frontend.SweepFailures() if run_metrics.enabled()
                     and profile["kind"] in ("host", "blink") else None)
 
-        complete = (s.get("scheduler") == "graph" and (out / "units.json").is_file() and
-                    set(read_json(out / "units.json")) == {u.get("key", u["name"]) for u in index["units"]})
-        linked_once = False
-
         def build(folder, flags, *, stage="full"):
             if s.get("scheduler") != "graph":
                 return execute(folder, flags, stage)
@@ -357,7 +353,6 @@ class BuildStages:
             return compiler_action(out.parent, folder, s, stage, profile, flags, index, execute)
 
         def execute(folder, flags, stage):
-            nonlocal linked_once
             logs = self.build_files(
                 folder,
                 index["soname"],
@@ -372,10 +367,6 @@ class BuildStages:
                 stage=stage, project=index.get("translationUnits", []), metrics_dir=out.parent,
                 sweep_failures=failures, measurement_phase="repair" if s.get("turn", 1) > 1 else "definitions",
             )
-            if complete and not linked_once and stage in ("full", "link") and not logs[-1]["code"]:
-                linked_once = True
-                run_metrics.milestone(out.parent, "firstNonPlaceholderLink", turn=s.get("turn", 1),
-                                      flags=flags, sha256=digest(folder / "candidate.so"))
             return logs
 
         flags = list(profile.get("cflags", []))

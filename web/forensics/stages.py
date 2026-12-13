@@ -158,7 +158,7 @@ class EvidenceStages:
                     )
         graph_info = None
         if run_metrics.enabled() or graph_mode:
-            details = function_evidence.collect(original, info["units"], profile=profile)
+            details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode)
             if graph_mode and not retained:
                 project_layout.shared_inline_headers(info["translationUnits"], declarations, details)
                 write_json(work / "index.json", info)

@@ -62,7 +62,8 @@ def populate(generation):
 def generating(generation, kind, file, keys, evidence):
     baseline = generation.current
     ledger = generation.ledger_actions
-    check = dict(translationUnits=[file], recheck="all-emitted", relink=False)
+    owners = sorted({generation.nodes["func:" + k]["tu"] for k in keys} | {file})
+    check = dict(translationUnits=owners, recheck="all-emitted", relink=False)
     deps = dict(target=generation.compiler.inputs.target, included=baseline.included)
     # Reconstruct a resumed generation from checked checkpoints. The request
     # layer owns checkpoint reuse. Recompilation is mandatory on restoration.

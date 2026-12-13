@@ -95,7 +95,7 @@ launchctl print "gui/$(id -u)/local.so2src.workbench"
 curl -fsS http://127.0.0.1:8780/api/workspace | web/.venv/bin/python -c 'import json,sys; w=json.load(sys.stdin); print(w["executor"],len(w["libraries"]),len(w["jobs"]))'
 ```
 
-**LaunchAgent 的配置范围**　[安装脚本](install_service.py)会将安装时设置的 `SO2SRC_TOOL_FIRST`、`SO2SRC_LOCAL_TRIALS`、`SO2SRC_CODEX_TIMEOUT`、`SO2SRC_CODEX_RETRIES`、`SO2SRC_WORKERS`、`SO2SRC_MAX_TURNS`、`SO2SRC_KUNA`、`SO2SRC_TOOLCHAINS`、`SO2SRC_TOOLCHAIN_DIR`、`SO2SRC_LIBRARY_DIR`、`SO2SRC_MODEL_PROVIDER`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_BASE_URL`、`SO2SRC_SYSROOT` 和 `SO2SRC_LIBDIR` 写入服务配置，另传递 `PATH`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。要按表中其他变量运行，例如只使用本地证据，请直接带环境变量启动前台服务。
+**LaunchAgent 的配置范围**　[安装脚本](install_service.py)会将安装时设置的 `SO2SRC_TOOL_FIRST`、`SO2SRC_LOCAL_TRIALS`、`SO2SRC_CODEX_TIMEOUT`、`SO2SRC_CODEX_RETRIES`、`SO2SRC_WORKERS`、`SO2SRC_MAX_TURNS`、`SO2SRC_MAX_MODEL_CALLS`、`SO2SRC_MAX_RAW_TOKENS`、`SO2SRC_KUNA`、`SO2SRC_TOOLCHAINS`、`SO2SRC_TOOLCHAIN_DIR`、`SO2SRC_LIBRARY_DIR`、`SO2SRC_MODEL_PROVIDER`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_BASE_URL`、`SO2SRC_SYSROOT` 和 `SO2SRC_LIBDIR` 写入服务配置，另传递 `PATH`、`DOCKER_CONTEXT` 和 `DOCKER_HOST`。要按表中其他变量运行，例如只使用本地证据，请直接带环境变量启动前台服务。
 
 ## 运行批次与查看结果
 
@@ -200,11 +200,13 @@ web/.venv/bin/python -I web/verify_boundaries.py web/evals/inputs/libquartz_word
 | `SO2SRC_MODEL_BASE_URL`、`SO2SRC_MODEL_NAME`、`SO2SRC_MODEL_API_KEY` | HTTP 服务的 API 根地址（例如 `http://127.0.0.1:8000/v1`）、模型名和可选 Bearer 密钥。远端仅允许 HTTPS。服务要支持 `POST /chat/completions` 和严格 JSON Schema。 |
 | `SO2SRC_CODEX`、`SO2SRC_CODEX_MODEL` | 可指定 CLI 路径和 ChatGPT 登录可用的 `gpt-` 模型。默认 `gpt-6.2-sol`，命令行使用 `high`，网页可以设置推理强度。 |
 | `SO2SRC_CODEX_TIMEOUT` | 单次 `codex exec` 的超时秒数，默认 1200，取正整数。登录和版本检查各自保留 15 秒上限。HTTP 沿用此值作为连接与读写超时。 |
-| `SO2SRC_CODEX_RETRIES` | 每次模型请求超时后的额外尝试次数，默认 1，设为 0 可关闭。保留本轮 Atlas 查询结果，只重试超时的请求。登录失败或 CLI 返回错误时直接报告。 |
+| `SO2SRC_CODEX_RETRIES` | 超时后的额外尝试次数默认为 1，设为 0 可关闭。作业中必须有可核对的上次用量且新尝试能足额预留。重试保留本轮 Atlas 查询结果。 |
+| `SO2SRC_MAX_MODEL_CALLS` | 单作业最多 64 次模型请求，含失败、翻页与重试。只允许向下调整，0 表示停发。 |
+| `SO2SRC_MAX_RAW_TOKENS` | 单作业最多 1,800,000 个原始 Token，包括缓存输入及输出。只允许向下调整，恢复任务沿用更严格的上限。见[熔断与复验](DEVELOPMENT.md#单作业模型预算)。 |
 | `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时仅使用本机证据和工具，禁止调用生成模型。 |
 | `SO2SRC_TOOLCHAINS`、`SO2SRC_SYSROOT`、`SO2SRC_LIBDIR` | 分别指定工具链记录、目标系统根目录和动态依赖目录。详见[工具链配置](TOOLCHAINS.md)。 |
 
-**HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `OPENAI_API_KEY` 或 `SO2SRC_MODEL_API_KEY`。需要认证时使用模型设置页面，或通过前台进程的环境提供密钥。超时重试沿用 `SO2SRC_CODEX_RETRIES`，不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。
+**HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `OPENAI_API_KEY` 或 `SO2SRC_MODEL_API_KEY`。需要认证时使用模型设置页面，或通过前台进程的环境提供密钥。作业超时后若无可核对的用量回执会停发。客户端不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。
 
 ```sh
 web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m5_completion.py -v

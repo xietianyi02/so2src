@@ -192,7 +192,13 @@ def check_interface(index, graph, keys, *, language, allow_lifetime=False, reser
         raise MissingDeclarations(missing)
 
 
-def check_bodies(index, graph, keys):
+class DefinitionMismatch(ValueError):
+    def __init__(self, key, message):
+        self.key = key
+        super().__init__(message + " " + key)
+
+
+def check_bodies(index, graph, keys, *, spans=None):
     if index is None:
         raise ValueError("unresolved definition identity")
     bodies = [(source_names(row), row) for rows in index["functions"].values() for row in rows
@@ -201,7 +207,12 @@ def check_bodies(index, graph, keys):
         symbols = _symbols(graph, [key])
         matches = [row for names, row in bodies if names & symbols]
         if len(matches) != 1:
-            raise ValueError("missing or ambiguous ELF definition " + key)
+            raise DefinitionMismatch(key, "missing or ambiguous ELF definition")
+        if spans is not None:
+            start, end = spans[key]["span"]
+            lo, hi = matches[0]["span"]
+            if not start <= lo < hi <= end:
+                raise DefinitionMismatch(key, "definition does not belong to requested source fragment")
 
 
 def slice_interface(index, raw, interface_end, symbols, language):

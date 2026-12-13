@@ -12,7 +12,7 @@ from typing import TypedDict
 
 import dependency_graph
 import run_metrics
-from synthesis import trace
+from synthesis import model_budget, trace
 from forensics.stages import EvidenceStages
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
@@ -92,6 +92,9 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
         self.store.event(s["job"], stage, turn, "正在" + LABELS[stage])
         try:
             changes, payload = fn(s)
+        except model_budget.Stop as exc:
+            changes = dict(status="partial" if s.get("best") else "blocked", halt=True, reason=str(exc))
+            payload = dict(modelStop=exc.reason)
         except Exception as e:
             changes = {"status": "blocked", "reason": f"{type(e).__name__} · {e}"}
             payload = {"error": str(e)}
@@ -184,6 +187,7 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         raise ValueError("检查点属于另一调度模式")
                     if not snap.values or snap.next:
                         run_metrics.begin(self.root / key)
+                        model_budget.begin(self.root / key)
                         if mode == "graph":
                             trace.begin(self.root / key, resumed=bool(snap.values), historical=hasattr(self, "draft"),
                                         offline=os.environ.get("SO2SRC_SOURCE_MODE") == "evidence")

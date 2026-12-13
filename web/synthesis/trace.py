@@ -4,7 +4,7 @@ import dependency_graph
 from rebuild import digest
 import run_metrics
 from stage_runtime import read_json
-from synthesis import versions
+from synthesis import completeness, versions
 
 
 def begin(work, *, resumed, offline, historical=False):
@@ -75,12 +75,12 @@ def stage(work, name, turn, changes, payload):
     if name == "compile" and changes.get("built"):
         units = read_json(out / "units.json")
         info = read_json(work / "index.json")
-        complete = set(units) == {u.get("key", u["name"]) for u in info["units"]}
+        objections = completeness.check(work, out, units, info)
         compiled = versions.compiled(work, out)
         version = run_metrics.identity(compiled)
         observe(work, "linked", turn, out / "toolchain.json", inputVersion=version, **compiled)
-        run_metrics.schedule(work, "linked", turn=turn, inputVersion=version, complete=complete, **compiled)
-        if complete:
+        run_metrics.schedule(work, "linked", turn=turn, inputVersion=version, complete=not objections, incompleteReasons=objections, **compiled)
+        if not objections:
             run_metrics.milestone(work, "firstFullTU", turn=turn)
             run_metrics.milestone(work, "firstNonPlaceholderLink", turn=turn)
     if name == "verify" and "units" in payload:

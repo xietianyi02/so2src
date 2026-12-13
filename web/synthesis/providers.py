@@ -12,6 +12,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 import run_metrics
+from synthesis import model_budget
 
 
 class ModelUnavailable(RuntimeError):
@@ -39,7 +40,7 @@ def cli_error(stdout):
     return ""
 
 
-def _start(provider, model, request, step, retry, payload, timeout, attempts, log_path):
+def _start(provider, model, request, step, retry, payload, timeout, attempts, log_path, *, envelope=None):
     phase = request.get("phase", "source")
     entry = dict(
         started=datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
@@ -60,8 +61,14 @@ def _start(provider, model, request, step, retry, payload, timeout, attempts, lo
                          dict(key=a["key"], proofSha256=a["proofSha256"]) for a in request.get("provenIdiomAnchors", ())])
         graph["anchors"].extend(dict(proofSha256=proof, via="atlas") for proof in request.get("pagedAnchors", ()))
         entry.update(graph)
+    reserved = None
+    if model_budget.enabled(log_path):
+        joint = provider == "codex"
+        reserved = model_budget.reserve(log_path.parent, input_bound=envelope,
+                                        output_bound=model_budget.cli_ceiling(model) if joint else model_budget.HTTP_OUTPUT,
+                                        joint=joint)
     entry["requestId"] = run_metrics.request_id(
-        log_path, provider=provider, model=model, phase=phase, file=entry["file"],
+        log_path, reserved_id=reserved, provider=provider, model=model, phase=phase, file=entry["file"],
         lookupRound=step + 1, attempt=retry + 1, timeoutSeconds=timeout,
         functions=len(entry["addresses"]), **graph,
     )
@@ -83,6 +90,10 @@ def _finish(entry, started, log_path):
             run_metrics.append(log_path, entry)
         except OSError:
             logging.exception("无法写入模型调用记录 %s", log_path)
+            if model_budget.enabled(log_path):
+                raise model_budget.Stop("missing-receipt") from None
+        if model_budget.enabled(log_path):
+            model_budget.settle(log_path.parent, entry)
 
 
 def invoke(command, opts, payload, request, step, attempts, timeout, retries, log_path):
@@ -92,12 +103,16 @@ def invoke(command, opts, payload, request, step, attempts, timeout, retries, lo
     answer = Path(command[command.index("--output-last-message") + 1])
     for retry in range(retries + 1):
         answer.unlink(missing_ok=True)
-        entry = _start("codex", model, request, step, retry, payload, timeout, attempts, log_path)
+        envelope = len(payload.encode()) + sum(len(os.fsencode(arg)) for arg in command)
+        if "--output-schema" in command:
+            envelope += Path(command[command.index("--output-schema") + 1]).stat().st_size
+        entry = _start("codex", model, request, step, retry, payload, timeout, attempts, log_path,
+                       envelope=envelope)
         started = monotonic()
         try:
             run = subprocess.run(command, input=payload, timeout=timeout, **opts)
             entry["exitCode"] = run.returncode
-            entry["usage"] = run_metrics.usage(run.stdout)
+            entry["usage"] = run_metrics.usage(run.stdout, single_turn=model_budget.enabled(log_path))
             if run.returncode or not answer.is_file():
                 error = cli_error(run.stdout) or next(
                     (s for s in reversed(run.stderr.splitlines()) if s.strip()), "缺少模型响应"
@@ -107,7 +122,7 @@ def invoke(command, opts, payload, request, step, attempts, timeout, retries, lo
             return run
         except subprocess.TimeoutExpired as exc:
             entry["error"] = "TimeoutExpired"
-            entry["usage"] = run_metrics.usage(exc.stdout)
+            entry["usage"] = run_metrics.usage(exc.stdout, single_turn=model_budget.enabled(log_path))
             detail = cli_error(exc.stdout)
             if detail:
                 entry["cliError"] = detail
@@ -274,6 +289,11 @@ def _read_response(result, entry, official):
                 usage.get("prompt_tokens"), usage.get("completion_tokens"),
                 details.get("cached_tokens", 0) if isinstance(details, dict) else 0,
             )
+        counts = entry["usage"]
+        if counts and "total_tokens" in usage and (
+                type(usage["total_tokens"]) is not int or
+                usage["total_tokens"] != counts["inputTokens"] + counts["outputTokens"]):
+            entry["usage"] = None
     if not official:
         return json.loads(result["choices"][0]["message"]["content"])
 
@@ -323,8 +343,11 @@ def http_session(base, model, instructions, effort, *, token, official=False, pr
                             response_format=dict(type="json_schema", json_schema=schema))
                 if probe:
                     body["max_tokens"] = 512
+            if model_budget.enabled(log_path):
+                body["max_output_tokens" if official else "max_tokens"] = model_budget.HTTP_OUTPUT
             for retry in range(retries + 1):
-                entry = _start(provider, model, request, step, retry, payload, timeout, attempts, log_path)
+                entry = _start(provider, model, request, step, retry, payload, timeout, attempts, log_path,
+                               envelope=model_budget.http_envelope(body))
                 if official:
                     entry["reasoningEffort"] = effort
                 started = monotonic()

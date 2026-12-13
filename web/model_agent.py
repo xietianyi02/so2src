@@ -4,7 +4,7 @@ import os
 import subprocess as subprocess  # Kept for CLI integration callers.
 
 import model_context
-from synthesis import model_settings
+from synthesis import model_budget, model_settings
 from synthesis.providers import ModelUnavailable, codex_session, http_session, invoke as invoke
 
 CodexUnavailable = ModelUnavailable
@@ -210,7 +210,7 @@ def generate(request, lookup=None, *, log_path=None):
         else:
             session = http_session(address, model, system, profile.effort, token=model_settings.api_key(profile),
                                    official=profile.provider == "openai")
-        with session as (send, metadata):
+        with model_budget.dispatch(log_path), session as (send, metadata):
             history = []
             for step in range(5):
                 if step == 4:
