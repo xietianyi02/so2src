@@ -3,18 +3,89 @@
 import os
 import sys
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import dependency_graph
+import elf_verify
+import function_evidence
 import graph_fixture
+import init_evidence
 import run_metrics
 import toolchains
-from stage_runtime import read_json
+from evals import s3_codex
+from stage_runtime import read_json, write_json
 from synthesis import declarations
 
 
 class Progress(graph_fixture.Loopback, unittest.TestCase):
+    def test_startup_requires_real_elf_events_and_not_just_a_name(self):
+        self.compile("""
+        extern "C" int read_value(int);
+        static inline int offset(int k) { return read_value(k) + 3; }
+        int current = offset(7);
+        extern "C" int query() { return current; }
+        """)
+        info = elf_verify.inspect(self.path)
+        evidence = function_evidence.collect(self.path, info["units"])
+        ledger = init_evidence.collect(self.path, info["units"])
+
+        def relations(proof, init):
+            graph = dependency_graph.build(
+                self.path, info, evidence=proof, initialization=init, analysis={"functions": {}}
+            )
+            return [e for e in graph["edges"] if e["kind"] in ("inline", "initializer-effect")]
+
+        edges = relations(evidence, ledger)
+        (effect,) = [e for e in edges if e["kind"] == "initializer-effect"]
+        (authored,) = [e for e in edges if e["kind"] == "inline"]
+        self.assertTrue(authored["hard"])
+        for fault in ("missing-effects", "nested", "separate-linkage", "foreign-scope", "unowned"):
+            changed = deepcopy(evidence)
+            init = deepcopy(ledger)
+            instance = changed["inlineInstances"][effect["evidenceRef"]["instance"]]
+            definition = changed["inlineDefinitions"][instance["definition"]]
+            if fault == "missing-effects":
+                for record in init["initializers"].values():
+                    record["events"].clear()
+            elif fault == "nested":
+                instance["callChain"].append("inner")
+            elif fault == "separate-linkage":
+                definition["linkage"] = "external"
+            elif fault == "foreign-scope":
+                definition.pop("abstractLocalProcedure")
+            else:
+                instance["ranges"] = [[0, 1]]
+            with self.subTest(fault=fault):
+                fallback = relations(changed, init)
+                self.assertIn(authored, fallback)
+                (unconfirmed,) = [e for e in fallback if e["from"] == effect["from"]]
+                self.assertEqual(unconfirmed["kind"], "inline")
+                self.assertEqual(unconfirmed["confidence"], "unresolved")
+                self.assertNotIn("eventPcs", unconfirmed["evidenceRef"])
+
+    def test_virtual_destructor_one_source_multiple_target_entries(self):
+        self.compile("struct Item { int n; virtual ~Item(); }; Item::~Item() {n=0;}")
+        self.pin()
+
+        def reply(req):
+            if req["phase"] == "interface":
+                return {"source": "struct Item { int n; virtual ~Item(); };"}
+            self.assertEqual(req["action"], "definitions")
+            definitions = []
+            for row in req["functions"]:
+                symbol = row["name"]
+                body = "/* compiler-emitted */" if "D0E" in symbol else "Item::~Item() {n=0;}"
+                definitions.append({"symbol": symbol, "source": body})
+            return {"definitions": definitions}
+
+        self.serve(reply)
+        work, events = self.execute()
+        facts = dependency_graph.read(work)
+        self.assertTrue(any(e["kind"] == "lifetime-variants" for e in facts["generationEdges"]))
+        self.assertTrue(any(e["event"] == "object-check" and len(e["proven"]) > 1 for e in events))
+
     def test_deleting_destructor_requires_virtual_declaration_and_emission(self):
         from elftools.elf.elffile import ELFFile
 
@@ -98,6 +169,27 @@ class Progress(graph_fixture.Loopback, unittest.TestCase):
         else:
             self.assertEqual(stages["firstNonPlaceholderLink"]["modelCalls"], 3)
             self.assertTrue(any(e["event"] == "initializers-committed" for e in events))
+        units = read_json(work / "index.json")["units"]
+        baseline = {"functions": [{"id": str(i)} for i in range(len(units))]}
+        audit = s3_codex.progress_summary(work, events, units, baseline)
+        checked = s3_codex.measured_objects(work, events)
+        self.assertEqual(checked["leaf"]["status"], "OBJECT_PROVEN")
+        tampered = deepcopy(events)
+        next(e for e in tampered if e["event"] == "object-check")["evidenceRef"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "object ledger"):
+            s3_codex.measured_objects(work, tampered)
+        self.assertEqual(list(audit["initializerEffects"].values()), [3])
+        self.assertEqual(audit["definitionRequests"], 1)
+        self.assertEqual(audit["committed"], [] if cutoff else audit["deferred"])
+        if not cutoff:
+            inconsistent = deepcopy(events)
+            next(e for e in inconsistent if e["event"] == "initializers-committed")["inputVersion"] = "stale"
+            with self.assertRaisesRegex(ValueError, "unmeasured startup"):
+                s3_codex.progress_summary(work, inconsistent, units, baseline)
+        effects[0]["evidenceRef"]["eventPcs"] = ["0x0"]
+        write_json(work / "dependency-graph.json", facts)
+        with self.assertRaisesRegex(ValueError, "unsubstantiated"):
+            s3_codex.progress_summary(work, events, units, baseline)
 
     def test_cutoff_cannot_count_unfinished_startup(self):
         self.startup(cutoff=True)

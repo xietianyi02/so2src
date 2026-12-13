@@ -12,6 +12,7 @@ from zipfile import ZipFile
 WEB = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WEB))
 import model_context
+import run_metrics
 import source_batches
 from evals import receipts, s3_smoke
 from evals.receipts import digest, pick, read
@@ -222,15 +223,17 @@ def delivery(original, folder, case, result, index):
     }
 
 
-def generation(schedule, units, baseline):
+def generation(schedule, units, baseline, *, unissued=()):
     """Keep a missing declaration separate from its entire blocked translation unit."""
     ids = {u.get("key", u["name"]): ref["id"] for u, ref in zip(units, baseline["functions"], strict=True)}
     (end,) = [e for e in schedule if e["event"] == "generation-complete"]
     selected, missing = end["functions"], end["missing"]
+    absent = set(selected).intersection(missing)
     if (
         len(ids) != len(units)
         or len(set(selected)) != len(selected)
         or len(set(missing)) != len(missing)
+        or not absent.issubset(unissued)
         or set(selected) | set(missing) != ids.keys()
     ):
         raise ValueError("generation does not account for the full inventory")
@@ -250,12 +253,37 @@ def generation(schedule, units, baseline):
     return {
         "skeletonPassed": any(e["event"] == "skeleton-passed" for e in schedule),
         "skeletonRejections": rejections,
-        "selected": len(selected),
+        "selected": len(selected) - len(absent),
         "missing": len(missing),
+        **({"submittedButAbsent": sorted(ids[k] for k in absent)} if absent else {}),
     }
 
 
-def summarize(root, protocol, modules, pin, baseline):
+def measured_objects(folder, schedule):
+    """Read the last committed snapshot, including attempted keys not emitted by the target."""
+    path = folder / "cluster-ledger.jsonl"
+    entries = lines(path) if path.is_file() else []
+    checks = [e for e in schedule if e["event"] == "object-check"]
+    last = {}
+    for i, (row, event) in enumerate(zip(entries, checks, strict=True), 1):
+        ref = event["evidenceRef"]
+        last = row["observations"]
+        if (
+            row["sequence"] != i
+            or ref["sequence"] != i
+            or ref["artifact"] != path.name
+            or ref["sha256"] != run_metrics.identity(row)
+            or row["inputVersion"] != event["inputVersion"]
+            or row["objects"] != event["objects"]
+            or row["placeholders"]
+            or sorted(k for k, v in last.items() if v["status"] == "OBJECT_PROVEN") != event["proven"]
+            or {k: v["status"] for k, v in last.items()} != event["statuses"]
+        ):
+            raise ValueError("object ledger and schedule disagree")
+    return last
+
+
+def summarize(root, protocol, modules, pin, baseline, *, progress=False):
     meta = read(root / "protocol.json")
     limits = protocol["limits"]
     if (
@@ -312,6 +340,29 @@ def summarize(root, protocol, modules, pin, baseline):
     if original.resolve().parent != library or digest(original) != pin["originalSha256"]:
         raise ValueError("original does not match known input")
     quality = delivery(original, folder, case, result, index)
+    extra = {}
+    unissued = set()
+    if progress:
+        objects = measured_objects(folder, schedule)
+        unissued = {
+            k
+            for k, v in objects.items()
+            if v["status"] == "PENDING" and v["reason"] == "not-uniquely-emitted"
+        }
+        extra["progress"] = progress_summary(folder, schedule, index["units"], baseline)
+        extra["progress"]["observations"] = [
+            {
+                "id": base["id"],
+                "object": pick(
+                    objects.get(row["key"], {}), "status", "reason", "objectBytes", "matchedBytes"
+                ),
+                "delivery": row["status"],
+                **pick(row, "blocker"),
+            }
+            for row, base in zip(
+                read(folder / "src/boundaries.json")["functions"], baseline["functions"], strict=True
+            )
+        ]
     stages = metrics["milestones"]
     fallback = any(e["stage"] == "initializer-candidate" for e in result["events"])
     if (
@@ -341,7 +392,8 @@ def summarize(root, protocol, modules, pin, baseline):
         "status": case["status"],
         **quality,
         "milestones": milestones,
-        "generation": generation(schedule, index["units"], baseline),
+        "generation": generation(schedule, index["units"], baseline, unissued=unissued),
+        **extra,
         "actions": actions,
         "candidateComparison": pick(
             result.get("comparison", {}), "instructions", "originalInstructions", "unmatchedOriginal"
@@ -363,13 +415,83 @@ def summarize(root, protocol, modules, pin, baseline):
     }
 
 
-def report(roots):
+def progress_summary(folder, schedule, units, baseline):
+    """Cross-check registered initializers and the measured startup/definition split."""
+    graph = read(folder / "dependency-graph.json")
+    evidence = read(folder / "init-evidence.json")["initializers"]
+    ids = {
+        u.get("key", u["name"]): entry["id"] for u, entry in zip(units, baseline["functions"], strict=True)
+    }
+    effects = {}
+    for edge in graph["edges"]:
+        if edge["kind"] != "initializer-effect":
+            continue
+        ref = edge["evidenceRef"]
+        start = graph["entities"][ref["initializer"]]
+        fn = graph["entities"][edge["to"]]
+        events = evidence[hex(fn["address"])]["events"]
+        pcs = {row["pc"] for row in events if "call" in row or "write" in row}
+        if (
+            start["function"] != fn["id"]
+            or start["role"] != "initializer"
+            or "initArrayIndex" not in start
+            or not ref["eventPcs"]
+            or not ref["ranges"]
+            or any(
+                lo < fn["address"] or hi > fn["address"] + fn["size"] or lo >= hi for lo, hi in ref["ranges"]
+            )
+            or any(
+                int(pc, 16) not in pcs or not any(lo <= int(pc, 16) < hi for lo, hi in ref["ranges"])
+                for pc in ref["eventPcs"]
+            )
+        ):
+            raise ValueError("unsubstantiated compiler initialization effect")
+        effects.setdefault(fn["key"], set()).add(ref["instance"])
+    deferred, committed, checked = set(), set(), set()
+    for e in schedule:
+        if e["event"] == "initializers-deferred":
+            keys = set(e["functions"])
+            if not keys <= effects.keys() or keys & deferred:
+                raise ValueError("invalid startup staging")
+            deferred.update(keys)
+        if e["event"] == "object-check" and e["action"] == "initializers":
+            if e["lost"] or not set(e["functions"]) <= deferred:
+                raise ValueError("startup invalidated an object or was not deferred")
+            checked.update((k, e["inputVersion"]) for k in e["functions"])
+        if e["event"] == "initializers-committed":
+            for k in e["functions"]:
+                if k in committed or (k, e["inputVersion"]) not in checked:
+                    raise ValueError("unmeasured startup commit")
+                committed.add(k)
+        if e["event"] == "generation-complete" and set(e["functions"]) & deferred != committed:
+            raise ValueError("inconsistent startup publication")
+    return {
+        "initializerEffects": {ids[k]: len(v) for k, v in effects.items()},
+        "deferred": sorted(ids[k] for k in deferred),
+        "committed": sorted(ids[k] for k in committed),
+        "definitionRequests": sum(
+            e["event"] == "request" and e.get("action") == "definitions" for e in schedule
+        ),
+        "validationRejections": [
+            pick(e, "phase", "action", "proposalSha256")
+            for e in schedule
+            if e["event"] == "response-rejected"
+        ],
+    }
+
+
+def report(roots, *, gate=None):
     protocol = read(P3 / "protocol.json")
-    smoke = read(P3 / "s3-smoke.json")
+    smoke = read(P3 / (f"s3-{gate}-smoke.json" if gate else "s3-smoke.json"))
     pins = read(RESULTS / "m6-p2-fixup/inputs.json")["suites"]["fresh"]
     base = read(P3 / "s1-blockers.json")
     if (
         digest(P3 / "protocol.json") != smoke["protocolSha256"]
+        or smoke["mode"] != "evidence"
+        or smoke["scheduler"] != "graph"
+        or smoke["source"] != "fresh-known-elf"
+        or smoke["limits"] != {k: protocol["limits"][k] for k in model_budget.CEILINGS}
+        or any(row["modelCalls"] or row["rawTokens"] for row in smoke["cases"])
         or digest(RESULTS / "m6-p2-fixup/inputs.json") != base["inputsSha256"]
     ):
         raise ValueError("pinned protocol or inputs have changed")
@@ -378,10 +500,21 @@ def report(roots):
         for p, c in zip(pins, base["cases"], strict=True)
         if p["profile"]["kind"] == "blink"
     }
+    covered = {row["id"]: row["functions"] for row in smoke["cases"]}
+    if (
+        len(covered) != len(smoke["cases"])
+        or any(covered.get(c["id"]) != p["functions"] for p, c in known.values())
+        or smoke["s2SummarySha256"] != digest(P3 / "s2-smoke.json")
+    ):
+        raise ValueError("offline gate does not cover the pinned C++ inputs")
     modules = read(roots[0] / "protocol.json")["modules"]
-    if sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() != smoke["modulesSha256"] or any(
-        not (WEB / path).resolve().is_relative_to(WEB) or digest(WEB / path) != value
-        for path, value in modules.items()
+    if (
+        not s3_smoke.REQUIRED <= modules.keys()
+        or sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest() != smoke["modulesSha256"]
+        or any(
+            not (WEB / path).resolve().is_relative_to(WEB) or digest(WEB / path) != value
+            for path, value in modules.items()
+        )
     ):
         raise ValueError("measured code differs from S3 offline gate")
     jobs = []
@@ -392,9 +525,10 @@ def report(roots):
             raise ValueError("expected distinct, pinned known inputs")
         seen.add(source)
         pin, baseline = known[source]
-        jobs.append(summarize(root, protocol, modules, pin, baseline))
+        jobs.append(summarize(root, protocol, modules, pin, baseline, progress=bool(gate)))
     return {
-        "schema": 1,
+        "schema": 2 if gate else 1,
+        **({"gate": gate} if gate else {}),
         "source": "fresh-known-elf",
         "scheduler": "graph",
         "provider": protocol["provider"],
@@ -411,6 +545,7 @@ def report(roots):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gate", choices=("progress", "codegen"), help="match the specified S3 offline run")
     parser.add_argument("jobs", nargs="+", type=Path, help="completed private harness output directories")
     args = parser.parse_args()
-    print(json.dumps(report(args.jobs), ensure_ascii=False, indent=2))
+    print(json.dumps(report(args.jobs, gate=args.gate), ensure_ascii=False, indent=2))

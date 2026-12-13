@@ -123,3 +123,10 @@ class Generation(unittest.TestCase):
         events[-1]["missing"].pop()
         with self.assertRaisesRegex(ValueError, "full inventory"):
             s3_codex.generation(events, units, baseline)
+        events[-1]["functions"] = ["a", "b-local"]
+        with self.assertRaisesRegex(ValueError, "full inventory"):
+            s3_codex.generation(events, units, baseline)
+        report = s3_codex.generation(events, units, baseline, unissued={"b-local"})
+        self.assertEqual(report["selected"], 1)
+        self.assertEqual(report["submittedButAbsent"], ["F002"])
+        self.assertEqual(report["missing"], 1)
