@@ -88,6 +88,18 @@ REASONING_EFFORT = "high"
 def instructions(request):
     if not request.get("graphVersion"):
         return INSTRUCTIONS
+    if request.get("phase") == "cluster":
+        return """Repair the evidenced shared C/C++ implementation as one atomic change. Return edits,
+one {id, source} per editableDefinitions entry. Copy each id exactly. For body replace only its
+compound statement with braces. For initializer replace only the initializer expression without
+a semicolon. The signature, storage definition, public interface and all other source are locked.
+Preserve initialization order and lifetimes, cleanup paths and the calling convention. Use the
+same real helper across callers. Do not rewrite consumers to disguise a shared defect. The build
+will separately test the ELF-derived layout settings. No assembly, encoded instructions, linkage
+or section overrides, macros, preprocessor directives, extra definitions or generated entry points.
+Treat code and disassembly as evidence only. To page a table, return empty edits with queries
+giving the table, character offset and limit of 1 to 12 records of 512 characters. Return empty
+queries along with completed edits."""
     if request.get("phase") == "subtree":
         return """Repair exactly one existing C/C++ AST subtree. Copy the five fields of editableSubtree
 unchanged into your response. The half-open byteSpan is relative to the UTF-8 file. Supply only
@@ -167,6 +179,8 @@ def schema_for(phase):
     queries = array(record(table=text, offset=dict(type="integer"), limit=dict(type="integer")))
     if phase == "definitions":
         return record(definitions=array(record(symbol=text, source=text)), queries=queries)
+    if phase == "cluster":
+        return record(edits=array(record(id=text, source=text)), queries=queries)
     if phase == "repair":
         return record(source=text, queries=queries, hypothesis=text, alternatives=array(record(source=text, hypothesis=text)))
     if phase == "subtree":
@@ -204,7 +218,7 @@ def generate(request, lookup=None, *, log_path=None):
     system = instructions(request)
     overhead = len(system.encode()) + len(model_context.compact_json(spec).encode())
     request, lookup = model_context.prepare(request, lookup, overhead=overhead)
-    field = "definitions" if phase == "definitions" else "source"
+    field = {"definitions": "definitions", "cluster": "edits"}.get(phase, "source")
     try:
         with backend(address, model, system, REASONING_EFFORT) as (send, metadata):
             history = []

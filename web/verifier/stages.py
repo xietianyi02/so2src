@@ -65,6 +65,17 @@ class VerificationStages:
             )
         score = rank(report, match)
         report["score"] = score
+        # Search diagnostics are computed after the verdict and its rank.
+        if run_metrics.enabled() or s.get("scheduler") == "graph":
+            from synthesis import comparison
+            groups = comparison.groups(work / "original.so", out / "candidate.so", index["units"], report)
+            report["differenceGroups"] = groups
+            plan = package.project_units(out)
+            if plan and all((out / t["object"]).is_file() for t in plan):
+                report["orders"] = comparison.orders(work, out, plan, read_json(out / "source-map.json"),
+                    read_json(out / "toolchain.json"), report["units"][:len(index["units"])])
+            run_metrics.schedule(work, "comparison", turn=s["turn"], differenceGroups=groups,
+                                 orders=report.get("orders"))
         write_json(out / "verify.json", report)
         previous_score = s.get("score", [])
         if not isinstance(previous_score, list) or (previous_score and len(previous_score) != len(score)):

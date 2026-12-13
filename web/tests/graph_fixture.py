@@ -12,9 +12,12 @@ import toolchains
 
 class Loopback:
     setUp = p1.Graph.setUp
-    compile = p1.Graph.compile
     serve = p1.Graph.serve
     execute = p1.Graph.execute
+
+    def compile(self, source, *, cflags=(), **kwargs):
+        # Fixture identities must not depend on the temporary directory in DW_AT_comp_dir.
+        p1.Graph.compile(self, source, cflags=["-fdebug-compilation-dir=.", *cflags], **kwargs)
 
     def pin(self, flags=("-O2", "-fPIC")):
         original = sha256(self.path.read_bytes()).hexdigest()
@@ -166,6 +169,120 @@ class SubtreeFixture(Loopback):
                 stage = "goal" if request.get("feedback") else "regress"
                 return dict(request["editableSubtree"], source=block(stage))
             return dict(source=definition("goal"), hypothesis="whole-function fallback", alternatives=[])
+
+        self.serve(reply)
+        return self.execute()
+
+
+class JointFixture(Loopback):
+    def joint_job(self, *, variation="", bad="", startup=False, calls=False, align=False):
+        typ = "Word" if variation == "alias" else "unsigned"
+        name = "value" if variation == "rename" else "x"
+        alias = "using Word=unsigned;\n" if variation == "alias" else ""
+        other = "unsigned unused;" if variation == "local" else ""
+        header = alias + ('extern "C" unsigned invoke(unsigned);\n' if calls else "")
+        sig = {k: f'extern "C" {typ} {k}({typ} {name})' for k in ("alpha", "beta")}
+        if startup:
+            edit = 'adjust(13u)'
+            helper = 'extern "C" unsigned adjust(unsigned);\nunsigned state = ' + edit + ";\n"
+        else:
+            edit = "{" + other + "return " + name + "*7u+13u;}"
+            helper = f"static inline {typ} adjust({typ} {name}) " + edit + "\n"
+            if variation == "template":
+                helper = ("template<class T> static inline T adjust(T x) " + edit
+                          + "\ntemplate unsigned adjust<unsigned>(unsigned);\n")
+            if variation == "combined":
+                helper = ('extern "C" unsigned external(unsigned);\n' + helper
+                          + 'unsigned state = adjust(external(17u));\n')
+        bodies = {}
+        for k, bias in (("alpha", 11), ("beta", 29)):
+            expr = "state" if startup else f"adjust({name})"
+            value = f"{expr} ^ {bias}u"
+            if calls:
+                value = f"invoke({value}) + 1u"
+            bodies[k] = sig[k] + " {return " + value + ";}"
+        if bad == "regression":
+            sig["stable"] = 'extern "C" unsigned stable(unsigned x)'
+            bodies["stable"] = sig["stable"] + "{return x*7u+15u;}"
+        link = [] if align or bad == "regression" else ["--hash-style=sysv"]
+        self.compile(header + helper + "\n".join(bodies.values()), ldflags=link,
+                     cflags=["-falign-functions=32"] if align else [])
+        self.pin()
+        if bad == "regression":
+            bodies["stable"] = sig["stable"] + "{return adjust(x);}"
+
+        def reply(request):
+            action = request["action"]
+            if action == "interface":
+                draft = helper.replace("13u", "15u").replace("17u", "19u")
+                return dict(source=header + draft + ";\n".join(sig.values()) + ";")
+            if action == "definitions":
+                return dict(definitions=[dict(symbol=r["name"], source=bodies[r["name"]])
+                                         for r in request["functions"]])
+            if action == "repair-cluster":
+                if variation == "combined":
+                    return dict(edits=[dict(id=d["id"], source=edit if d["kind"] == "body"
+                                            else "adjust(external(17u))") for d in request["editableDefinitions"]])
+                definition, = request["editableDefinitions"]
+                identity = definition["id"] if bad != "version" else "obsolete"
+                source = edit + ("; int escaped;" if bad == "scope" else "")
+                return dict(edits=[dict(id=identity, source=source)])
+            if action == "repair-functions":
+                return dict(source=bodies[request["functions"][0]["name"]], hypothesis="unchanged", alternatives=[])
+            raise ValueError(action)
+        self.serve(reply)
+        return self.execute(passed=not bad)
+
+    def coupled_job(self):
+        """An unused import first becomes a direct callee in the proposed implementation."""
+        signatures = {n: 'extern "C" unsigned ' + n + '(unsigned x)' for n in ("alpha", "beta", "stable")}
+        bodies = {name: signatures[name] + f" {{return adjust(x) ^ {bias}u;}}"
+                  for name, bias in (("alpha", 11), ("beta", 29))}
+        bodies["stable"] = signatures["stable"] + " {return other(x) + 3u;}"
+        imports = 'extern "C" unsigned (*other)(unsigned);\nextern "C" unsigned calc(unsigned);\n'
+        helper = 'static inline unsigned adjust(unsigned x) {return calc(x)+13u;}\n'
+        self.compile(imports + helper + "\n".join(bodies.values()), cflags=["-fno-plt"])
+        self.pin()
+        def reply(request):
+            if request["action"] == "interface":
+                return dict(source=imports + helper.replace("calc", "other") + ";\n".join(signatures.values()) + ";")
+            if request["action"] == "definitions":
+                return dict(definitions=[dict(symbol=f["name"], source=bodies[f["name"]]) for f in request["functions"]])
+            self.assertEqual(request["action"], "repair-cluster")
+            return dict(edits=[dict(id=f["id"], source="{return calc(x)+13u;}") for f in request["editableDefinitions"]])
+        self.serve(reply)
+        return self.execute()
+
+    def cross_job(self):
+        import subprocess
+        helper = "namespace util { inline int bump(unsigned *p){*p+=41u;return *p ^ 19u;} }"
+        (self.root / "common.h").write_text(helper + "\n")
+        signatures, bodies = {}, {}
+        for name, delta in (("low", 5), ("high", 9)):
+            signatures[name] = f'extern "C" int {name}(unsigned *x)'
+            bodies[name] = signatures[name] + f"{{return util::bump(x)*{delta};}}"
+            (self.root / (name + ".cpp")).write_text('#include "common.h"\n' + bodies[name] + "\n")
+            subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-fPIC", "-O2",
+                            "-g", "-gdwarf-5", "-fstandalone-debug", "-fdebug-compilation-dir=.",
+                            "-c", name + ".cpp"],
+                           cwd=self.root, check=True)
+        subprocess.run([toolchains.ZIG, "ld.lld", "-shared", "--hash-style=sysv", "low.o", "high.o",
+                        "-o", self.path], cwd=self.root, check=True)
+        self.pin()
+
+        def reply(request):
+            if request["action"] == "repair-cluster":
+                edit, = request["editableDefinitions"]
+                return dict(edits=[dict(id=edit["id"], source="{*p+=41u;return *p ^ 19u;}")])
+            row, = request["functions"]
+            name = row["name"]
+            if request["phase"] == "interface":
+                return dict(source="namespace util { inline int bump(unsigned *); }\n" + signatures[name] + ";")
+            if request["action"] == "shared-inline":
+                return dict(definitions=[dict(symbol=name, source=helper.replace("41u", "43u"))])
+            if request["action"] == "definitions":
+                return dict(definitions=[dict(symbol=name, source=bodies[name])])
+            return dict(source=bodies[name], hypothesis="unchanged", alternatives=[])
 
         self.serve(reply)
         return self.execute()

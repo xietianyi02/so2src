@@ -720,7 +720,35 @@ def string_pool(parts, project, sequence):
     return [b.decode() for b in buffers], "\n".join(header)
 
 
-def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False, units=()):
+def implementation_trials(raw, original, candidate, profile, project, old=None, new=None):
+    """Existing compiler-evidenced changes to static storage and inline definitions."""
+    old, new = old or evidence(original), new or evidence(candidate)
+    parts = project_layout.texts(raw, project)
+    symbols = {name for sec in old["order"].values() for _, name in sec}
+    discarded = discard_unused_results(candidate.parent, parts, project, (original, candidate), symbols, profile)
+    if discarded:
+        yield "initializer", "按初始化账本保留工厂调用并丢弃未使用的返回值", project_layout.replace_sources(
+            raw, project, discarded)
+    startup = initializer_alignment.trial(candidate.parent, parts, project, (original, candidate), profile)
+    if startup:
+        yield "initializer", "按初始化写入与尾调用修正 C++ 静态初始化", project_layout.replace_sources(
+            raw, project, startup)
+    members = emit_inline_members(candidate.parent, parts, project, old, new, profile)
+    if members:
+        yield "lifetime", "生成原库中的内联构造或析构变体", project_layout.replace_sources(raw, project, members)
+
+
+def local_calls(raw, original, candidate, profile, project, old=None, new=None):
+    from permuter import copy_paths
+    old, new = old or evidence(original), new or evidence(candidate)
+    parts = project_layout.texts(raw, project)
+    imports = old["bindings"].keys() & new["bindings"].keys()
+    for label, edited in copy_paths.trials(candidate.parent, project, parts, profile, imports):
+        yield label, project_layout.replace_sources(raw, project, edited)
+
+
+def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False, units=(),
+           compiler_only=False):
     if not project:
         return
     old, new = evidence(original), evidence(candidate)
@@ -729,43 +757,26 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
     def updated(bodies):
         return project_layout.replace_sources(raw, project, bodies)
 
-    symbols = {name for sec in old["order"].values() for _, name in sec}
-    discarded = discard_unused_results(
-        candidate.parent, parts, project, (original, candidate), symbols, profile
-    )
-    if discarded:
-        yield (
-            "按初始化账本保留工厂调用并丢弃未使用的返回值",
-            updated(discarded),
-            config,
-        )
-    startup = initializer_alignment.trial(candidate.parent, parts, project, (original, candidate), profile)
-    if startup:
-        yield (
-            "按初始化写入与尾调用修正 C++ 静态初始化",
-            updated(startup),
-            config,
-        )
-    members = emit_inline_members(candidate.parent, parts, project, old, new, profile)
-    if members:
-        yield ("生成原库中的内联构造或析构变体", updated(members), config)
+    if not compiler_only:
+        for _, label, edited in implementation_trials(raw, original, candidate, profile, project, old, new):
+            yield label, edited, config
     if units:
-        from permuter import copy_paths, cxx_abi, placement
-        args = original, candidate.parent, profile, units, project, raw, config, old, new
-        trial = placement.proposal(*args)
-        if trial:
-            yield ("按调用依赖和独立输入节对齐函数、变量与链接绑定", *trial)
-        trial = placement.proposal(*args, layout_only=True)
-        if trial:
-            yield ("保留函数体和调用绑定，仅重排独立输入节", *trial)
-        imports = old["bindings"].keys() & new["bindings"].keys()
-        for label, edited in copy_paths.trials(candidate.parent, project, parts, profile, imports):
-            yield label, updated(edited), config
+        from permuter import cxx_abi, placement
+        if not compiler_only:
+            args = original, candidate.parent, profile, units, project, raw, config, old, new
+            trial = placement.proposal(*args)
+            if trial:
+                yield ("按调用依赖和独立输入节对齐函数、变量与链接绑定", *trial)
+            trial = placement.proposal(*args, layout_only=True)
+            if trial:
+                yield ("保留函数体和调用绑定，仅重排独立输入节", *trial)
+            for label, edited in local_calls(raw, original, candidate, profile, project, old, new):
+                yield label, edited, config
         abi = cxx_abi.trial(original, candidate.parent, project, parts, profile, config, old, new)
         if abi:
             edited, options = abi
             yield "按 C++ 导入签名和弱定义对齐调用", updated(edited), options
-        if config.get("layout", {}).get("linkScript"):
+        if not compiler_only and config.get("layout", {}).get("linkScript"):
             from permuter import emission
             order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
             for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
@@ -848,6 +859,8 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         option = " ".join(f"{obj} {flags[obj][0]}" for obj in sorted(flags))
         label = "按逐符号导入绑定试编 " if edited != raw else "按 TU 导入引用试编 "
         yield label + option, edited, dict(config, layout=dict(layout, unitFlags=merged))
+    if compiler_only:
+        return
     if not before_body_repair:
         sections = link_gc.sections_trial(original, candidate, profile, config, old, new)
         if sections:
@@ -983,3 +996,84 @@ def materialize(folder, layout):
                     lines.append(f"    *({sec}.local.{name})")
             lines.append("  }")
         (folder / "section-order.ld").write_text("\n".join([*lines, "}", ""]))
+
+
+def preserves_contiguous(before, after, project):
+    """Do not manufacture independently movable code sections in a continuous TU."""
+    def split(settings, tu):
+        flags = [*settings["flags"], *tu.get("flags", ()),
+                 *settings.get("layout", {}).get("unitFlags", {}).get(tu["object"], ())]
+        return next((f == "-ffunction-sections" for f in reversed(flags)
+                     if f in ("-fno-function-sections", "-ffunction-sections")), False)
+    return all(split(before, tu) or not split(after, tu) for tu in project)
+
+
+def import_options(source, folder, project, old, new, profile, config):
+    """Run Clang on this exact snapshot. A new implementation can introduce the first odr-use."""
+    if old == new:
+        return
+    parts = project_layout.texts(source, project)
+    layout = config.get("layout", {})
+    modes = _binding_modes(parts, project, old, new, folder, profile)
+    for flags in _flag_trials(modes):
+        merged = dict(layout.get("unitFlags", {}))
+        for obj, choices in flags.items():
+            merged[obj] = [f for f in merged.get(obj, ()) if f not in ("-fplt", "-fno-plt")] + choices
+        yield "tu-import-binding", dict(config, layout=dict(layout, unitFlags=merged))
+
+
+def continuous_options(original, candidate, profile, config, project, *, source=None):
+    """Independent ELF-backed layout axes. Keep code in the compiler's own input sections."""
+    with original.open("rb") as a, candidate.open("rb") as b:
+        old, new = ELFFile(a), ELFFile(b)
+        hashes = [next((f for f in dynamic_options(elf) if f.startswith("--hash-style=")), None)
+                  for elf in (old, new)]
+        frames = [elf.get_section_by_name(".eh_frame_hdr") is not None for elf in (old, new)]
+        text = [elf.get_section_by_name(".text") for elf in (old, new)]
+        alignment = [s["sh_addralign"] if s else 0 for s in text]
+        starts = [[(s["st_value"], s.name) for s in t.iter_symbols()
+                   if s["st_info"]["type"] == "STT_FUNC" and s["st_shndx"] == elf.get_section_index(".text")]
+                  if (t := elf.get_section_by_name(".symtab")) else [] for elf in (old, new)]
+    driver = profile["kind"] in ("native", "sysroot", "oci") and profile.get("linkDriver", "ld" not in profile)
+    prefix = "-Wl," if driver else ""
+    link = list(config["ldflags"])
+    layout = config.get("layout", {})
+    if hashes[0] and hashes[0] != hashes[1]:
+        flags = [f for f in link if not f.startswith(prefix + "--hash-style=")]
+        link = [*flags, prefix + hashes[0]]
+        yield "dynamic-hash", dict(config, ldflags=link)
+    if frames[0] and not frames[1] and prefix + "--eh-frame-hdr" not in link:
+        link = [*link, prefix + "--eh-frame-hdr"]
+        yield "unwind-index", dict(config, ldflags=link)
+    if len(project) > 1:
+        prior = layout.get("objects", [t["object"] for t in project])
+        order = link_order(project, evidence(original)["init"])
+        if prior != order and set(prior) == set(order):
+            yield "initialization-input-order", dict(config, ldflags=link, layout=dict(layout, objects=order))
+        # Only try an order of whole TUs if their observed ranges do not interleave.
+        spans = sorted((min(t["addresses"]), max(t["addresses"]), t["object"]) for t in project if t["addresses"])
+        order = [s[-1] for s in spans]
+        if (prior != order and set(prior) == set(order)
+                and all(l[1] < r[0] for l, r in zip(spans, spans[1:]))):
+            yield "continuous-input-order", dict(config, ldflags=link, layout=dict(layout, objects=order))
+    target, current = alignment
+    if (profile["kind"] != "blink" and current and target > current and not target & (target-1)
+            and len(starts[0]) > 1 and all(addr % target == 0 for addr, _ in starts[0])):
+        flags = [f for f in config["flags"] if not f.startswith("-falign-functions=")]
+        yield "function-alignment", dict(config, flags=[*flags, f"-falign-functions={target}"], ldflags=link)
+    if len(project) == 1 and profile.get("gnuLinker") and "-fno-toplevel-reorder" not in config["flags"]:
+        common = {n for _, n in starts[0]} & {n for _, n in starts[1]}
+        if len(common) > 1 and ([n for _, n in sorted(starts[0]) if n in common] !=
+                                [n for _, n in sorted(starts[1]) if n in common]):
+            yield "compiler-emission-order", dict(config, flags=[*config["flags"], "-fno-toplevel-reorder"],
+                                                   ldflags=link)
+    old, new = evidence(original), evidence(candidate)
+    if source is not None:
+        yield from import_options(source, candidate.parent, project, old["bindings"], new["bindings"], profile, config)
+    collected = link_gc.trial(original, candidate, profile, config, old, new)
+    if collected and not preserves_contiguous(config, collected, project):
+        # Collect only already separable inputs (e.g. COMDAT and unused data).
+        flags = [v for v in collected["flags"] if v != "-ffunction-sections"]
+        yield "continuous-special-members", dict(collected, flags=flags)
+    if anchored := link_gc.anchor_trial(original, candidate, profile, config):
+        yield "continuous-text-address", anchored

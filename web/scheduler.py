@@ -5,14 +5,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import dependency_graph
+from forensics import emission_units
 import function_repair as functions
 import layout_align
 import model_agent
+from permuter import nested_linkage
 import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json, write_json
-from synthesis import co_repair, graph_generation, precheck, shared_causes, subtree_repair, trial_build, versions
+from synthesis import abi_probe, co_repair, graph_generation, joint_repair, precheck, shared_causes, subtree_repair, trial_build, versions
 from synthesis.action_ledger import Ledger, writes
 from synthesis.graph_requests import RepairRequests
 from verifier import consumers
@@ -110,7 +112,7 @@ class Repair:
         self.deps = {k: self.receipt[k] for k in ("dependencies", "target", "auxiliary", "project")}
         self.ledger = Ledger(self.work, self.turn, self.profile, self.config, self.deps)
         self.trials = trial_build.Trials(self)
-        self.calls, self.measured = {}, {}
+        self.calls, self.measured, self.layout_inputs = {}, {}, {}
         self.attempted_roots, self.blocked_interfaces = set(), set()
         self.issues = []
         self.search, self.lines, self.tree = functions.search_window(
@@ -133,8 +135,13 @@ class Repair:
             return False
         measured = _rows(report)
         return (measured.keys() == self.rows.keys() and not trial_build.lost(measured, self.frozen)
+                and (not self.previous["abiEqual"] or report["abiEqual"])
+                and (not self.previous["dataChecks"]["compatible"] or report["dataChecks"]["compatible"])
                 and all(functions.improves(functions.quality(self.rows[k]), functions.quality(measured[k]))
                         for k in names))
+
+    def library_match(self, report):
+        return len(self.receipt["selected"]) == len(self.units) and matched(report)
 
     def queue(self):
         waiting = {dependency_graph.function(k) for k in self.state["diagnosis"].get("names", ())
@@ -188,34 +195,109 @@ class Repair:
         return changes, dict(record, diff=project_layout.diff(self.raw, source, self.turn), agent="graph",
                              functions=list(names))
 
-    def layout(self, upstream):
+    def layout(self, upstream, *, partial=False, local=False):
+        kind = "repair-compiler" if upstream else "repair-layout"
         if upstream:
             candidates = layout_align.trials(self.raw, self.config, self.original, self.prior / "candidate.so",
-                          self.built, self.project, before_body_repair=True,
+                          self.built, self.project, before_body_repair=True, compiler_only=True,
                           units=self.units if run_metrics.enabled() else ())
+        elif local:
+            kind = "repair-call-sites"
+            candidates = ((label, source, self.config) for label, source in layout_align.local_calls(
+                          self.raw, self.original, self.prior / "candidate.so", self.built, self.project))
         else:
-            candidates = ((label, source, cfg) for label, source, _, cfg in functions.layout_variants(
-                self.raw, self.mapping, self.config, self.units, self.original, self.prior / "candidate.so", self.built,
-                anchor_only=self.state["diagnosis"].get("anchorOnly", False)))
+            def options():
+                for label, config in joint_repair.settings(self):
+                    yield label, self.raw, config
+                if partial:
+                    return
+                for label, source, _, cfg in functions.layout_variants(
+                        self.raw, self.mapping, self.config, self.units, self.original, self.prior / "candidate.so",
+                        self.built, anchor_only=self.state["diagnosis"].get("anchorOnly", False)):
+                    yield label, source, cfg
+            candidates = options()
         for label, source, config in candidates:
             if config == self.config and source == self.raw:
                 continue
-            if "-ffunction-sections" in config["flags"] and "-ffunction-sections" not in self.config["flags"]:
+            if not layout_align.preserves_contiguous(self.config, config, self.project):
                 continue
             evidence = dict(hypothesis=label, bindings=self.previous.get("bindingDifferences", {}),
                             comparison=run_metrics.identity(self.previous["units"]))
             key = dict(comparison=evidence["comparison"], files=project_layout.versions(source), configuration=config)
-            with self.ledger.action("repair-compiler" if upstream else "repair-layout", sorted(self.raw),
+            scope = self.trials.scope(source, config)
+            with self.ledger.action(kind, sorted(self.raw),
                                     evidence, self.raw, trial=source, config=config, diff=key,
-                                    verification=self.trials.scope(source, config)) as action:
+                                    verification=scope) as action:
                 if not action:
                     continue
+                if self.blocked_interfaces.intersection(scope["consumers"]) and source != self.raw:
+                    action.finish("blocked", "unresolved-shared-interface")
+                    continue
+                identity = run_metrics.identity([self.requests.version, key])
+                if prior := self.layout_inputs.get(identity):
+                    action.finish("duplicate", "same-build-from-another-rule", priorActionKey=prior)
+                    continue
+                self.layout_inputs[identity] = action.key
                 report, error = self.trials.measure(source, config, action=action)
                 if report:
-                    score = functions.rank(report, matched(report))
+                    score = functions.rank(report, self.library_match(report))
                     action.details.update(before=self.previous["score"], after=score)
                     if self.acceptable(report, []) and score > self.previous["score"]:
                         return self.commit(source, report, [], label, action)
+                action.finish("rejected", error or "no-library-improvement")
+
+    def linkage(self):
+        """Recover a proven pointer parameter origin before changing any emission flags."""
+        if not self.facts or self.previous["dataChecks"]["relocationsEqual"] or self.frozen != self.rows.keys():
+            return
+        old = layout_align.evidence(self.original)
+        new = layout_align.evidence(self.prior / "candidate.so")
+        for tu, source, proof in nested_linkage.proposals(self, old, new):
+            scope = self.trials.scope(source, self.config)
+            with self.ledger.action("repair-linkage", [proof["export"]], proof, self.raw, trial=source,
+                                    verification=scope) as action:
+                if not action:
+                    continue
+                probe = abi_probe.measure(self.runner, self.work, source, tu, self.project, self.built,
+                                          self.config["flags"], self.graph, [], constraints=proof["constraints"],
+                                          frame_pointer=self.state.get("framePointer", False))
+                action.details.update(probe=probe)
+                if not probe["ok"] or not probe.get("probeObjectSha256") or not probe.get("checks"):
+                    action.finish("rejected", "target-abi-probe")
+                    continue
+
+                def inspect(folder, report, *, tu=tu, proof=proof):
+                    nested_linkage.confirm(folder, self.built, tu, proof, report)
+
+                report, error = self.trials.measure(source, self.config, action=action, inspect=inspect)
+                if report:
+                    score = functions.rank(report, self.library_match(report))
+                    action.details.update(before=self.previous["score"], after=score)
+                    if self.acceptable(report, []) and score > self.previous["score"]:
+                        return self.commit(source, report, [], "按嵌套类型与动态重定位恢复成员函数链接名",
+                                           action, linkageProof=proof)
+                action.finish("rejected", error or "no-library-improvement")
+
+    def emission(self):
+        """After continuous trials, distinguish linker padding from compiler alignment on a proven CU."""
+        for proof, config in emission_units.hypotheses(self):
+            scope = self.trials.scope(self.raw, config)
+            with self.ledger.action("probe-emission-boundaries", [proof["file"]], proof, self.raw,
+                                    config=config, verification=scope) as action:
+                if not action:
+                    continue
+
+                def inspect(folder, report, *, proof=proof, action=action):
+                    emission_units.confirm(folder, report, proof)
+                    action.details.update(confirmed=True)
+
+                report, error = self.trials.measure(self.raw, config, action=action, inspect=inspect)
+                if report:
+                    score = functions.rank(report, self.library_match(report))
+                    action.details.update(before=self.previous["score"], after=score)
+                    if self.acceptable(report, []) and score > self.previous["score"]:
+                        return self.commit(self.raw, report, [], "目标发射边界与链接填充互证", action,
+                                           emissionBoundaries=proof)
                 action.finish("rejected", error or "no-library-improvement")
 
     def local(self, name):
@@ -276,7 +358,7 @@ class Repair:
             findings = precheck.diagnose(self)
             self.requests.confirm()
             old = {run_metrics.identity(issue) for o in self.graph["observations"] if o["kind"] == "precheck"
-                   and o["snapshotSha256"] == key["snapshotSha256"] for issue in o["findings"]}
+                   and all(o.get(k) == v for k, v in key.items()) for issue in o["findings"]}
             fresh = [issue for issue in findings if run_metrics.identity(issue) not in old]
             dependency_graph.observe(self.graph, "precheck", evidence=dict(artifact="schedule.jsonl", actionKey=action.key),
                                      turn=self.turn, **key, findings=findings, conflicts=fresh)
@@ -291,11 +373,23 @@ class Repair:
             return result
         if queue and (result := co_repair.attempt(self, shared_causes.discover(self))):
             return result
+        if result := joint_repair.lifetimes(self):
+            return result
+        if queue and (result := joint_repair.deterministic(self, queue)):
+            return result
+        if queue and (result := joint_repair.attempt(self, queue)):
+            return result
+        if queue and run_metrics.enabled() and (result := self.layout(False, local=True)):
+            return result
         for group in queue:
             for key in group:
                 if result := self.local(key):
                     return result
-        if not queue and (result := self.layout(False)):
+        if (not queue or self.frozen) and (result := self.layout(False, partial=bool(queue))):
+            return result
+        if not queue and (result := self.linkage()):
+            return result
+        if not queue and (result := self.emission()):
             return result
         if self.state.get("best", self.state["turn"]) not in (0, self.state["turn"]):
             selected = self.state["best"]
@@ -317,6 +411,8 @@ class Repair:
                 self.measure, self.acceptable, graph_requests=self.requests,
                 input_version=run_metrics.identity([self.requests.version, self.issues]))
             run_metrics.schedule(self.work, "evidence-ready", turn=self.turn, functions=sorted(wake))
+            if result := joint_repair.attempt(self, [[key] for key in sorted(wake)]):
+                return result
             for key in sorted(wake):
                 if self.rounds.get(key, 0) < functions.FUNCTION_ROUNDS and (result := self.local(key)):
                     return result

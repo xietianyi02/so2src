@@ -40,15 +40,15 @@ class Graph(unittest.TestCase):
         self.path = self.root / "inputs" / "test.so"
         self.path.parent.mkdir()
 
-    def compile(self, source, *, language="c++", debug=True):
+    def compile(self, source, *, language="c++", debug=True, cflags=(), ldflags=()):
         name = "unit.cpp" if language == "c++" else "unit.c"
         (self.root / name).write_text(source)
         flags = ["-g", "-gdwarf-5", "-fstandalone-debug"] if debug else []
         if debug == "lines":
             flags = ["-gline-tables-only"]
-        subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-fPIC", "-O2", *flags,
+        subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-fPIC", "-O2", *flags, *cflags,
                         "-c", name, "-o", "unit.o"], cwd=self.root, check=True)
-        subprocess.run([toolchains.ZIG, "ld.lld", "-shared", "unit.o", "-o", self.path],
+        subprocess.run([toolchains.ZIG, "ld.lld", "-shared", *ldflags, "unit.o", "-o", self.path],
                        cwd=self.root, check=True)
 
     def serve(self, callback):

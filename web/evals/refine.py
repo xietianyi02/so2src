@@ -260,16 +260,19 @@ def _run(draft, out, original, *, headers=None, archive_digest=None):
     os.environ["SO2SRC_SOURCE_MODE"] = "evidence"
     workspace = Workspace(out, out)
     runner = DraftRunner(workspace)
-    runner.headers = mode
-    runner.draft = draft
-    runner.from_archive = archive_digest is not None
-    runner.archive_digest = archive_digest
-    with original.open("rb") as stream:
-        item = workspace.import_file(original.name, stream, original.stat().st_size)
-    workspace.create_batch(dict(name=draft.name, start=True, libs=[item["id"]]))
-    runner.work(until_empty=True)
-    job, = workspace.store.summaries()
-    return dict(job, directory=str(runner.root / job["id"]))
+    try:
+        runner.headers = mode
+        runner.draft = draft
+        runner.from_archive = archive_digest is not None
+        runner.archive_digest = archive_digest
+        with original.open("rb") as stream:
+            item = workspace.import_file(original.name, stream, original.stat().st_size)
+        workspace.create_batch(dict(name=draft.name, start=True, libs=[item["id"]]))
+        runner.work(until_empty=True)
+        job, = workspace.store.summaries()
+        return dict(job, directory=str(runner.root / job["id"]))
+    finally:
+        runner.lock.close()
 
 
 def refine(draft, out, original=None, *, headers=None):

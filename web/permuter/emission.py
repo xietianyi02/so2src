@@ -249,3 +249,93 @@ def trials(original, candidate, project, parts, profile, config, old, units, pre
                        dict(settings, layout=layout, flags=flags, ldflags=ld))
     if ranked:
         yield "按已确认的字面量对齐只读数据", parts, ranked
+
+
+def _delegation(image, symbol, target):
+    """Confirm a complete-to-base thunk in the ET_REL, including its exact transfer operand."""
+    from function_diff import decode
+    from iced_x86 import FlowControl
+    from obj_verify import PC32, PLT32
+
+    if len(image.functions[symbol]) != 1 or len(image.functions[target]) != 1:
+        return
+    (sec, start, size), = image.functions[symbol]
+    sites = {p: r for p, r in image.relocations[sec].items() if start <= p < start+size}
+    if not sites or any(not r or r.name != target or r.kind not in (PC32, PLT32) for r in sites.values()):
+        return
+    rows = decode(image.data(sec)[start:start+size], start)
+    if not rows:
+        return
+    transfers = set()
+    for r in rows.values():
+        if r.insn.flow_control in (FlowControl.NEXT, FlowControl.RETURN):
+            continue
+        if r.insn.flow_control not in (FlowControl.UNCONDITIONAL_BRANCH, FlowControl.CALL) or not r.field:
+            return
+        site = r.insn.ip + r.field[0]
+        if site not in sites or sites[site].addend + r.insn.next_ip - site:
+            return
+        transfers.add(site)
+    if transfers == sites.keys():
+        return [dict(offset=p-start, type=sites[p].kind, addend=sites[p].addend, target=target) for p in sorted(sites)]
+
+
+def weak_lifetimes(folder, project, source, profile, old, new, config):
+    """Let Clang own weak inline special members and their ABI variant emission.
+
+    A declaration covers both variants. A body or a proof never does. Restrict
+    this experiment to unwanted delegating definitions with a measured weak
+    base entry. Leave the TU contiguous and all callers unchanged.
+    """
+    from forensics.dwarf import lifetime_symbols
+    from obj_verify import Image
+    from permuter.ast_edits import apply
+
+    if profile["kind"] not in ("host", "blink"):
+        return
+    expected, emitted = old["functionBindings"], new["functionBindings"]
+    extra = {n for n in emitted.keys() - expected.keys() if emitted[n] == "STB_WEAK"}
+    if not extra:
+        return
+    evidence, updated = [], dict(source)
+    kinds = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}
+    for tu in project:
+        file = tu["source"]
+        path = folder / tu["object"]
+        if tu["language"] != "c++" or not path.is_file() or (folder / file).read_bytes() != source[file]:
+            continue
+        raw = source[file]
+        roots = clang_frontend.tree(folder, tu, profile)
+        edits = {}
+        with path.open("rb") as stream:
+            image = Image(ELFFile(stream))
+            for node in cxx_abi.nodes(roots):
+                name, role = node.get("mangledName"), kinds.get(node.get("kind"))
+                if (not role or name not in extra or not attribute(node, "WeakAttr")
+                        or any(attribute(node, tag) for tag in ("UsedAttr", "AliasAttr", "AlwaysInlineAttr"))):
+                    continue
+                alternatives = lifetime_symbols(name, role, declaration=True) - {name}
+                if len(alternatives) != 1:
+                    continue
+                base, = alternatives
+                if expected.get(base) != "STB_WEAK" or emitted.get(base) != "STB_WEAK":
+                    continue
+                if not (transfer := _delegation(image, name, base)):
+                    continue
+                if change := cxx_abi.inline_edits(node, 0, raw):
+                    edits.update(change)
+                    evidence.append(dict(file=file, symbol=name, base=base, transfer=transfer, role=role))
+        if edits:
+            proposed = apply(raw, [(*k, v) for k, v in edits.items()])
+            if not proposed:
+                return
+            updated[file] = proposed
+    if not evidence:
+        return
+    flags = list(config["flags"])
+    alias = "-mconstructor-aliases"
+    if alias not in flags:
+        if profile["kind"] == "host":
+            flags.append("-Xclang")
+        flags.append(alias)
+    return updated, dict(config, flags=flags), evidence

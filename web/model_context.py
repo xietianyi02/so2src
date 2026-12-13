@@ -61,6 +61,8 @@ def prepare(request, lookup, *, overhead=0):
         }
 
     texts = {}
+    if request.get("phase") == "cluster":
+        texts.update(request.pop("clusterTables", {}))
     if request.get("fullInterface"):
         texts["full-interface"] = request.pop("fullInterface")
         request["interfaceTable"] = "full-interface"

@@ -258,34 +258,12 @@ def wrapper(binding, language):
     return edits, [target, helper]
 
 
-def _decl_files(roots):
-    """Expand Clang JSON's elided filenames in *serialization* order.
-
-    includedFrom is the includer, never the location of the spelling. Do
-    not infer ownership from an offset that happens to fit several files.
-    """
-    current = None
-    stack = list(reversed(roots))
-    while stack:
-        node = stack.pop()
-        locations = [node.get("loc", {}), *node.get("range", {}).values()]
-        files = set()
-        for loc in locations:
-            for site in [loc.get("spellingLoc", loc), loc.get("expansionLoc", {})]:
-                current = site.get("file", current)
-                if "offset" in site:
-                    files.add(current)
-        if (node.get("kind") in _CALLABLE and len(files) == 1 and current
-                and all("offset" in loc for loc in locations)):
-            yield node, current
-        stack.extend(reversed(children(node)))
-
-
 def project_prototypes(source, tu, symbols, owned, folder, profile):
     """Only a declaration attribute can be edited. Never forward a method."""
     if not symbols or not folder:
         return {}
     import project_layout
+    import clang_frontend
 
     try:
         paths = {path for path in owned if path in source and
@@ -296,7 +274,7 @@ def project_prototypes(source, tu, symbols, owned, folder, profile):
     except (ValueError, OSError):
         return {}
     roots, _ = snapshot(source[main].decode(), tu, folder, profile or {})
-    locations = {node["id"]: path for node, path in _decl_files(roots)
+    locations = {node["id"]: path for node, path in clang_frontend.declaration_files(roots, _CALLABLE)
                  if (path in paths or path == main and node["kind"] == "CXXMethodDecl")
                  and node.get("mangledName") in symbols}
     if not locations:

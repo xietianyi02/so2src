@@ -237,3 +237,39 @@ class RepairRequests:
         answer, call = model_agent.generate(request, log_path=self.work / "model-calls.jsonl")
         self.confirm()
         return answer, call
+
+    def cluster(self, plan, rows, units, axes):
+        """Return only implementation edits bound to the current physical declarations."""
+        self.confirm()
+        keys = plan["targets"]
+        anchors = self.anchors.select(keys, self.source, self.version)
+        request = model_context.graph_slice(self.graph, keys, input_version=self.version, anchors=anchors)
+        edits = [dict(e, previous=self.source[e["file"]][slice(*e["byteSpan"])].decode())
+                 for e in plan["definitions"]]
+        tables = dict(witnesses=model_context.compact_json(plan["witnesses"]))
+        functions = []
+        for i, key in enumerate(keys):
+            row = rows[key]
+            table = "consumer-" + str(i)
+            unit = units.get(key, {})
+            tables[table] = model_context.compact_json(dict(comparison=row, assembly=unit.get("asm"),
+                                                           calls=unit.get("callEvidence")))
+            functions.append(dict(key=key, name=row["name"], address=row["address"], comparisonTable=table,
+                                  differences=row.get("evidence", [])[:3],
+                                  firstCallDifference=row.get("object", {}).get("alignment", {}).get("firstCallDifference")))
+        if any(e["kind"] == "initializer" for e in edits):
+            from stage_runtime import read_json
+            import init_evidence
+            from elf_verify import inspect
+            path = self.prior / "candidate.so"
+            for name, data in (("expected", read_json(self.work / "init-evidence.json")),
+                               ("observed", init_evidence.collect(path, inspect(path)["units"]))):
+                ledger = data["initializers"]
+                relevant = [a for a, r in ledger.items() if r["name"] in {rows[k]["name"] for k in keys}]
+                tables[name] = model_context.compact_json(init_evidence.compact(data, relevant))
+        request.update(phase="cluster", action="repair-cluster", kind=plan["kind"], editableDefinitions=edits,
+                       functions=functions, clusterTables=tables, layoutTrials=axes,
+                       isolationFeedback=getattr(self, "precheck", []))
+        reply, call = model_agent.generate(request, log_path=self.work / "model-calls.jsonl")
+        self.confirm()
+        return reply, call

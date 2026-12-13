@@ -142,6 +142,29 @@ def tree(folder, tu, profile, *, suffix=None):
         return []
 
 
+def declaration_files(roots, kinds):
+    """Expand Clang JSON's elided filenames in *serialization* order.
+
+    includedFrom is the includer, never the location of the spelling. Do
+    not infer ownership from an offset that happens to fit several files.
+    """
+    current = None
+    stack = list(reversed(roots))
+    while stack:
+        node = stack.pop()
+        locations = [node.get("loc", {}), *node.get("range", {}).values()]
+        files = set()
+        for loc in locations:
+            for site in [loc.get("spellingLoc", loc), loc.get("expansionLoc", {})]:
+                current = site.get("file", current)
+                if "offset" in site:
+                    files.add(current)
+        if (node.get("kind") in kinds and len(files) == 1 and current
+                and all("offset" in loc for loc in locations)):
+            yield node, current
+        stack.extend(reversed(node.get("inner", ())))
+
+
 def extent(node, prefix, length):
     bounds = node.get("range", {})
     lo, hi = bounds.get("begin", {}), bounds.get("end", {})
