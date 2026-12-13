@@ -50,7 +50,7 @@
 
 [输入隔离器](../../web/evals/known_inputs.py)核对 `fresh` 清单、离线回执、原库、依赖、评测协议、原始图、声明计划、构建配置和归档摘要。按已知文件名及摘要逐项取件，不对业务池做目录枚举。隔离 sysroot 中仅保留已知输入、直接依赖、编译器必要运行库和已锁定的目标头目录引用。引用保留大小写敏感的同名头。原生工具链自行提供的系统库沿用其原有归属。
 
-[归因器](../../web/evals/coldstart_blockers.py)在有待处理项和 DWARF 声明计划的 TU 上复用原始系统头探针判定，按 CU 顺序用 `TargetLayouts` 重放项目类型解析，核对可见记录清单。对原封不动的只读头用目标编译器编译空正文 TU，另用 `declarations.index` 核对完整记录和链接名，调用 `abi_probe.measure` 核对目标布局。4 个 Blink TU 分别通过 159、141、1111、1275 项检查。ABI 测量覆盖发射出的记录，不为缺失类型或未生成的正文背书。构造、析构共享声明只按既有 ABI 变体关系匹配，不合并原函数。
+S1 的一次性归因过程在有待处理项和 DWARF 声明计划的 TU 上复用原始系统头探针判定，按 CU 顺序用 `TargetLayouts` 重放项目类型解析，核对可见记录清单。对原封不动的只读头用目标编译器编译空正文 TU，另用 `declarations.index` 核对完整记录和链接名，调用 `abi_probe.measure` 核对目标布局。4 个 Blink TU 分别通过 159、141、1111、1275 项检查。ABI 测量覆盖发射出的记录，不为缺失类型或未生成的正文背书。构造、析构共享声明只按既有 ABI 变体关系匹配，不合并原函数。
 
 `functions[].pending` 保留旧细目，`diagnostics[].line` 对应归档 `schedule.jsonl`。按 `DW_AT_specification` 和 `DW_AT_abstract_origin` 追溯声明。多重问题记录在 `issues`，类未能生成优先于方法缺失。对自身已证但缺正文者保留 `ownDeclaration`，再用 `graph_objects.dependents(..., declarations=True)` 检查上游，包括需要可见声明的可抢占调用。未证上游不推断为必然编译失败。离线候选的导入、编译错误也不推断为模型必然失败。
 
@@ -64,27 +64,8 @@
 
 ## 复核
 
-使用 Python 3.12.16、pyelftools 0.32、Git 2.56.1、SQLite（Python 标准库）、Ruff 0.17.7。按[工具链说明](../../web/TOOLCHAINS.md)安装 Blink Clang/LLD 10.0.0、Apple Clang 21.0.0 和 Zig 0.14.1，自带 LLD 19.1.7。Kuna 1.1017 和 Codex CLI 0.177.3 只做版本与二进制锁定。其余依赖由项目清单安装。本次新增单测 13 项、依赖图回归 9 项，零失败、零跳过。两项 Ruff 检查通过。独立目录两次计算得到相同的逐函数账本，SHA-256 为 `7db99ad50e651b237b272d87afa2ba81dc6969f8ec9ddaf63aa6f69cceb7851c`。在仓库根目录执行以下离线门禁，无需私有样本。
+原始归因保留在 [S1 快照](s1-blockers.json)。开发仅使用[隔离目录](../../web/evals/README.md)内的已知输入与直接依赖。封存检查只核对承诺，不能重抽或打开封存原库。
 
 ```sh
-web/.venv/bin/python -m pip install -r web/requirements.txt ruff==0.17.7
-export SO2SRC_SOURCE_MODE=evidence
-web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m6_p3_s1.py -v
-web/.venv/bin/python -B -m unittest discover -s web/tests -p test_dependency_graph.py -v
-web/.venv/bin/ruff check web/evals/seal_blind.py web/evals/known_inputs.py web/evals/coldstart_blockers.py web/tests/test_m6_p3_s1.py
-web/.venv/bin/ruff check --select F,E9 web elf-inspector
-```
-
-重新计算需要 P2-Fixup 的私有 `runs/fresh` 目录，包含原始 `graph/input`、`receipt.json` 和 `output`。将 `P2_FRESH` 设为该目录的绝对路径。私有清单只在最后一条承诺核对命令中使用。保留隔离目录供后续已知回归使用。本机已建好的目录是工作台数据目录下的 `development/m6-p3`，可直接作为下列 `SO2SRC_SYSROOT`。
-
-```sh
-ws="$HOME/Library/Application Support/so2src-workbench"
-out=$(mktemp -d)
-web/.venv/bin/python -B web/evals/coldstart_blockers.py --runs "$P2_FRESH" \
-  --stage "$out/sysroot" --out "$out/s1-blockers.json"
-cmp "$out/s1-blockers.json" results/m6-p3/s1-blockers.json
-export SO2SRC_SYSROOT="$out/sysroot"
-export SO2SRC_LIBRARY_DIR="$SO2SRC_SYSROOT/vast/lib" SO2SRC_LIBDIR="$SO2SRC_SYSROOT/usr/lib64"
-web/.venv/bin/python -B web/evals/seal_blind.py check \
-  --vault "$ws/sealed/m6-p3-s1" --previous-vault "$ws/sealed/m6-p3-blind-01"
+web/.venv/bin/python -B web/evals/seal_blind.py check --vault "$VAULT" --previous-vault "$PREVIOUS_VAULT"
 ```

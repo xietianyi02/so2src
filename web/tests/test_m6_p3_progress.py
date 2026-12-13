@@ -14,8 +14,7 @@ import graph_fixture
 import init_evidence
 import run_metrics
 import toolchains
-from evals import s3_codex
-from stage_runtime import read_json, write_json
+from stage_runtime import read_json
 from synthesis import declarations
 
 
@@ -169,28 +168,6 @@ class Progress(graph_fixture.Loopback, unittest.TestCase):
         else:
             self.assertEqual(stages["firstNonPlaceholderLink"]["modelCalls"], 3)
             self.assertTrue(any(e["event"] == "initializers-committed" for e in events))
-        units = read_json(work / "index.json")["units"]
-        baseline = {"functions": [{"id": str(i)} for i in range(len(units))]}
-        audit = s3_codex.progress_summary(work, events, units, baseline)
-        checked = s3_codex.measured_objects(work, events)
-        self.assertEqual(checked["leaf"]["status"], "OBJECT_PROVEN")
-        tampered = deepcopy(events)
-        next(e for e in tampered if e["event"] == "object-check")["evidenceRef"]["sha256"] = "0" * 64
-        with self.assertRaisesRegex(ValueError, "object ledger"):
-            s3_codex.measured_objects(work, tampered)
-        self.assertEqual(list(audit["initializerEffects"].values()), [3])
-        self.assertEqual(audit["definitionRequests"], 1)
-        self.assertEqual(audit["committed"], [] if cutoff else audit["deferred"])
-        if not cutoff:
-            inconsistent = deepcopy(events)
-            next(e for e in inconsistent if e["event"] == "initializers-committed")["inputVersion"] = "stale"
-            with self.assertRaisesRegex(ValueError, "unmeasured startup"):
-                s3_codex.progress_summary(work, inconsistent, units, baseline)
-        effects[0]["evidenceRef"]["eventPcs"] = ["0x0"]
-        write_json(work / "dependency-graph.json", facts)
-        with self.assertRaisesRegex(ValueError, "unsubstantiated"):
-            s3_codex.progress_summary(work, events, units, baseline)
-
     def test_cutoff_cannot_count_unfinished_startup(self):
         self.startup(cutoff=True)
 

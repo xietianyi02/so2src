@@ -28,19 +28,4 @@
 
 1. 虚析构按声明身份覆盖 Itanium 删除析构变体。同一 CU、同一声明 DIE 下的变体联合生成，每个实际入口单独接受编码、重定位与边界检查。缺失的类、基类与字段证据可进入接口请求。未证实的布局仍然挂起。
 2. 仅对有注册入口、同 CU 且直接归属唯一、范围落在启动函数内并命中实际调用或写入的编译器辅助项，按初始化事件归档。两库分别归档 350 和 356 个实例。原接口首包为 439,736 和 560,500 字节，本次为 53,425 和 163,057 字节。普通函数先编译，初始化提案追加到锁定的前导区，再全量检查已证对象。缺少某项声明时，独立部分必须重新通过目标编译和 ABI 探针。
-3. [离线冒烟](s3-progress-smoke.json)覆盖双 TU 对照和四个已知 C++ 库，零模型调用。对照库通过，2 个对象共 18 字节。四库 100 个入口均未交付。五项记录逐项与[前一版本](s3-smoke.json)相同。164 项相关测试通过，包含合成多 TU、入口变体、初始化回滚、错误证据撤销和源码拼写变化。
-
-## 复算
-
-沿用[工作台](../../web/README.md)与[目标工具链](../../web/TOOLCHAINS.md)的安装步骤。使用 Python 3.12.16、pyelftools 0.32、Apple Clang 21.0.0、Zig 0.14.1、Kuna 1.1017 和 Blink 下的 Clang、LLD 10.0.0。在本报告首次提交的版本上，按[评测说明](../../web/evals/README.md)设置已知输入隔离目录。将 `S3_RUNS` 指向私有归档根目录。下列复算不会启动外部模型。
-
-```sh
-web/.venv/bin/python -m pip install -r web/requirements.txt ruff==0.17.7
-export SO2SRC_SOURCE_MODE=evidence SO2SRC_TOOL_FIRST=1 SO2SRC_SCHEDULER=graph SO2SRC_LOCAL_TRIALS=4
-web/.venv/bin/ruff check --select F,E9 web elf-inspector
-PYTHONPATH=web:web/tests web/.venv/bin/python -B -m unittest -v test_m6_p3_progress test_m6_p3_codex
-web/.venv/bin/python -B web/evals/s3_smoke.py --runs "${S3_RUNS:?}/offline" \
-  --control "$S3_RUNS/offline/pair" | diff -u results/m6-p3/s3-progress-smoke.json -
-web/.venv/bin/python -B web/evals/s3_codex.py --gate progress "$S3_RUNS/K10" "$S3_RUNS/K09" \
-  | diff -u results/m6-p3/s3-progress-codex.json -
-```
+3. [离线冒烟](s3-progress-smoke.json)覆盖双 TU 对照和四个已知 C++ 库，零模型调用。对照库通过，2 个对象共 18 字节。四库 100 个入口均未交付。五项记录逐项与前一版本相同。164 项相关测试通过，包含合成多 TU、入口变体、初始化回滚、错误证据撤销和源码拼写变化。

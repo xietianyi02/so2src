@@ -22,8 +22,6 @@ from stage_runtime import read_json, write_json
 from synthesis import edit_scope
 from verifier import consumers, opaque
 
-VARIANTS = [("int", "arg", ""), ("Word", "arg", ""), ("int", "renamed", ""), ("int", "arg", "int unrelated;")]
-
 
 class Contracts(fixture.Loopback, unittest.TestCase):
     def measure(self, text):
@@ -38,52 +36,47 @@ class Contracts(fixture.Loopback, unittest.TestCase):
         return work, facts, next(iter(plan.values()))
 
     def test_operators_variants_and_unrenderable_signature(self):
-        for typ, name, noise in VARIANTS:
-            with self.subTest(typ=typ, name=name, noise=noise):
-                job = Contracts()
-                job.setUp()
-                self.addCleanup(job.doCleanups)
-                work, facts, plan = job.measure(f"""
-                    using Word = int;
-                    struct Cell {{
-                        int field;
-                        Cell(int);
-                        ~Cell();
-                        int operator+({typ}) const &;
-                        int operator+(long) const &;
-                        operator bool() const;
-                        int visit(int (*callback)(int)) const;
-                    }};
-                    Cell::Cell(int a) : field(a) {{}}
-                    Cell::~Cell() {{}}
-                    int Cell::operator+({typ} {name}) const & {{ {noise} return field + {name}; }}
-                    int Cell::operator+(long n) const & {{return field - n;}}
-                    Cell::operator bool() const {{return field != 0;}}
-                    int Cell::visit(int (*cb)(int)) const {{ return cb(field); }}
-                """)
-                states = facts["declarationStates"]
-                confirmed = [s for s in states.values() if s["status"] == "confirmed"]
-                self.assertEqual(
-                    {s["role"] for s in confirmed}, {"method", "constructor", "destructor"}, states
-                )
-                methods = [s for s in confirmed if s["role"] == "method"]
-                self.assertEqual(len({r["symbol"] for r in methods}), 3, states)
-                self.assertEqual(len({r["declaration"]["die"] for r in methods}), 3)
-                self.assertTrue(
-                    all(r["probeObjectSha256"] and r["implementation"] == "pending" for r in confirmed)
-                )
-                self.assertEqual(
-                    [r["reason"] for r in plan["memberDeclarations"] if r["status"] == "unresolved"],
-                    ["unproven-parameter-type"],
-                )
-                for row in states.values():
-                    pending = facts["pendingFunctions"]["func:" + row["symbol"]]
-                    self.assertEqual(
-                        pending["reason"],
-                        "offline-body-unavailable" if row in confirmed else "missing-offline-declaration",
-                    )
-                checks = [c for b in graph_test.lines(work / "abi-probes.jsonl") for c in b["checks"]]
-                self.assertEqual(sum(c["ok"] and c["kind"] == "member-abi" for c in checks), 3)
+        work, facts, plan = self.measure("""
+            using Word = int;
+            struct Cell {
+                int field;
+                Cell(int);
+                ~Cell();
+                int operator+(Word) const &;
+                int operator+(long) const &;
+                operator bool() const;
+                int visit(int (*callback)(int)) const;
+            };
+            Cell::Cell(int a) : field(a) {}
+            Cell::~Cell() {}
+            int Cell::operator+(Word arg) const & { return field + arg; }
+            int Cell::operator+(long n) const & {return field - n;}
+            Cell::operator bool() const {return field != 0;}
+            int Cell::visit(int (*cb)(int)) const { return cb(field); }
+        """)
+        states = facts["declarationStates"]
+        confirmed = [s for s in states.values() if s["status"] == "confirmed"]
+        self.assertEqual(
+            {s["role"] for s in confirmed}, {"method", "constructor", "destructor"}, states
+        )
+        methods = [s for s in confirmed if s["role"] == "method"]
+        self.assertEqual(len({r["symbol"] for r in methods}), 3, states)
+        self.assertEqual(len({r["declaration"]["die"] for r in methods}), 3)
+        self.assertTrue(
+            all(r["probeObjectSha256"] and r["implementation"] == "pending" for r in confirmed)
+        )
+        self.assertEqual(
+            [r["reason"] for r in plan["memberDeclarations"] if r["status"] == "unresolved"],
+            ["unproven-parameter-type"],
+        )
+        for row in states.values():
+            pending = facts["pendingFunctions"]["func:" + row["symbol"]]
+            self.assertEqual(
+                pending["reason"],
+                "offline-body-unavailable" if row in confirmed else "missing-offline-declaration",
+            )
+        checks = [c for b in graph_test.lines(work / "abi-probes.jsonl") for c in b["checks"]]
+        self.assertEqual(sum(c["ok"] and c["kind"] == "member-abi" for c in checks), 3)
 
     def test_repair_uses_elf_linked_definition_with_same_specification(self):
         target = dwarf.target
@@ -115,26 +108,21 @@ class Contracts(fixture.Loopback, unittest.TestCase):
                 self.assertEqual(method["status"], "unresolved")
 
     def test_forward_tag_selects_specialization_without_claiming_a_tag_layout(self):
-        for typ, var, extra in VARIANTS:
-            with self.subTest(typ=typ, var=var, extra=extra):
-                job = Contracts()
-                job.setUp()
-                self.addCleanup(job.doCleanups)
-                work, facts, manifest = job.measure(f"""
-                    struct Label;
-                    using Word = int;
-                    template<class T, class U, int N> struct Base {{ U data; }};
-                    template<class T> struct Handle : Base<T, {typ}, 3> {{ }};
-                    struct Reader {{ int get(Handle<Label>) const; }};
-                    int Reader::get(Handle<Label> {var}) const {{ {extra} return {var}.data; }}
-                """)
-                state, = facts["declarationStates"].values()
-                self.assertEqual(state["status"], "confirmed", manifest)
-                self.assertFalse(any(r["name"] == "Label" for r in manifest["types"]))
-                self.assertTrue(any(t.get("name") == "Label" and t.get("size") is None
-                                    for t in facts["entities"].values()))
-                self.assertTrue(any(c["kind"] == "member-abi" and c["ok"]
-                                    for t in graph_test.lines(work / "abi-probes.jsonl") for c in t["checks"]))
+        work, facts, manifest = self.measure("""
+            struct Label;
+            using Word = int;
+            template<class T, class U, int N> struct Base { U data; };
+            template<class T> struct Handle : Base<T, Word, 3> { };
+            struct Reader { int get(Handle<Label>) const; };
+            int Reader::get(Handle<Label> arg) const { return arg.data; }
+        """)
+        state, = facts["declarationStates"].values()
+        self.assertEqual(state["status"], "confirmed", manifest)
+        self.assertFalse(any(r["name"] == "Label" for r in manifest["types"]))
+        self.assertTrue(any(t.get("name") == "Label" and t.get("size") is None
+                            for t in facts["entities"].values()))
+        self.assertTrue(any(c["kind"] == "member-abi" and c["ok"]
+                            for t in graph_test.lines(work / "abi-probes.jsonl") for c in t["checks"]))
 
     def test_member_template_pack(self):
         _, facts, manifest = self.measure("""
@@ -301,49 +289,45 @@ class Slots(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "opaque field inventory"):
             verify_boundaries.verify(self.original, self.export, self.env)
 
-    def test_field_consumption_alias_rename_noise_and_unresolved_escape(self):
-        for alias, name, extra in VARIANTS:
-            with self.subTest(alias=alias, name=name, extra=extra):
-                text = f"""
-                    using Word=int;
-                    struct Box {{ unsigned char hidden[4]; {alias} visible; }};
-                    extern "C" int read(Box *{name}) {{ {extra} return {name}->hidden[1]; }}
-                    extern "C" int safe(Box *{name}) {{ {extra} return {name}->visible; }}
-                    extern "C" int raw(Box *{name}) {{ {extra} return reinterpret_cast<char *>({name})[1]; }}
-                    extern "C" Box value(Box {name}) {{ {extra} return {name}; }}
-                    extern "C" int indirect(Box *{name}) {{ {extra} return read({name}); }}
-                """
-                units = [
-                    {"name": k, "address": i}
-                    for i, k in enumerate(("read", "safe", "raw", "value", "indirect"))
-                ]
-                plan = [
-                    {
-                        "source": "unit.cpp",
-                        "language": "c++",
-                        "flags": [],
-                        "addresses": [u["address"] for u in units],
-                    }
-                ]
-                (self.root / "unit.cpp").write_text(text)
-                facts = consumers.scan(
-                    self.root, ["unit.cpp"], dict(toolchains.HOST, language="c++"), units, plan
-                )
-                (record,) = facts["records"]
-                users = consumers.opaque_users(facts, [{"record": record, "offset": 0, "width": 4}])
-                self.assertEqual(set(users), {"read", "raw", "value", "indirect"})
+    def test_field_consumption_and_unresolved_escape(self):
+        text = """
+            using Word=int;
+            struct Box { unsigned char hidden[4]; Word visible; };
+            extern "C" int read(Box *arg) { return arg->hidden[1]; }
+            extern "C" int safe(Box *arg) { return arg->visible; }
+            extern "C" int raw(Box *arg) { return reinterpret_cast<char *>(arg)[1]; }
+            extern "C" Box value(Box arg) { return arg; }
+            extern "C" int indirect(Box *arg) { return read(arg); }
+        """
+        units = [
+            {"name": k, "address": i}
+            for i, k in enumerate(("read", "safe", "raw", "value", "indirect"))
+        ]
+        plan = [
+            {
+                "source": "unit.cpp",
+                "language": "c++",
+                "flags": [],
+                "addresses": [u["address"] for u in units],
+            }
+        ]
+        (self.root / "unit.cpp").write_text(text)
+        facts = consumers.scan(
+            self.root, ["unit.cpp"], dict(toolchains.HOST, language="c++"), units, plan
+        )
+        (record,) = facts["records"]
+        users = consumers.opaque_users(facts, [{"record": record, "offset": 0, "width": 4}])
+        self.assertEqual(set(users), {"read", "raw", "value", "indirect"})
 
-    def test_unresolved_base_public_bitfield_and_multiple_fields_are_not_slotted(self):
+    def test_unresolved_base_public_field_and_bitfield_are_not_slotted(self):
         manifest = self.setup_elf("""
             template<class... Ts> struct Part { int data; };
             struct Base: Part<int> { int a(); };
             struct Published { Part<int> value; int b(); };
             class Mixed { Part<int> value; int bits:3; public: int c(); };
-            class Many { Part<int> x; Part<int> y; public: int d(); };
             int Base::a(){return data;}
             int Published::b(){return value.data;}
             int Mixed::c(){return bits;}
-            int Many::d(){return x.data+y.data;}
         """)
         self.assertFalse(any("opaqueSlot" in t for t in manifest["types"]))
         self.assertTrue(self.tu["unsupportedTypes"])

@@ -11,7 +11,6 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import project_layout
 import toolchains
-from evals import s3_codex
 from evals.receipts import digest, identity, read
 from stage_runtime import execute
 from synthesis import cluster, graph_objects
@@ -28,8 +27,9 @@ def probe(job, snapshot):
     if folder.resolve().parent != job.resolve() or os.environ.get("SO2SRC_SOURCE_MODE") != "evidence":
         raise ValueError("use a private completed job in offline mode")
     info = read(folder / "index.json")
-    base = read(s3_codex.P3 / "s1-blockers.json")
-    manifest = s3_codex.RESULTS / "m6-p2-fixup/inputs.json"
+    results = Path(__file__).resolve().parents[2] / "results"
+    base = read(results / "m6-p3" / "s1-blockers.json")
+    manifest = results / "m6-p2-fixup/inputs.json"
     pins = read(manifest)["suites"]["fresh"]
     (known,) = [
         (pin, entry)
@@ -47,12 +47,11 @@ def probe(job, snapshot):
     ):
         raise ValueError("input identity mismatch")
     graph = read(folder / "dependency-graph.json")
-    schedule = s3_codex.lines(folder / "schedule.jsonl")
-    s3_codex.measured_objects(folder, schedule)
+    schedule = map(json.loads, (folder / "schedule.jsonl").read_text().splitlines())
     (config,) = [event for event in schedule if event["event"] == "configuration"]
     draft = read(snapshot)
     (trial,) = [
-        row for row in s3_codex.lines(folder / "cluster-ledger.jsonl") if row["sequence"] == draft["sequence"]
+        row for row in map(json.loads, (folder / "cluster-ledger.jsonl").read_text().splitlines()) if row["sequence"] == draft["sequence"]
     ]
     frozen = cluster.Snapshot(interfaces=draft["interfaces"], definitions=draft["definitions"])
     plan = info["translationUnits"]
