@@ -6,6 +6,8 @@ import re
 import shutil
 import subprocess
 
+from elftools.elf.elffile import ELFFile
+
 import clang_frontend
 import rebuild
 import source_batches
@@ -26,6 +28,7 @@ class Definition:
     symbol: str | None
     instantiate: str | None
     variants: tuple[str, ...] = ()
+    inline: bool = False
 
     @property
     def symbols(self):
@@ -122,6 +125,7 @@ def index(folder, inputs, profile, units, language, *, facts=None):
         functions = list(source_batches.descendants(root, "function_definition"))
         by_end = {}
         symbols = {}
+        inline = set()
         if tu:
             owners = set(tu["addresses"])
             matching = defaultdict(list)
@@ -138,6 +142,10 @@ def index(folder, inputs, profile, units, language, *, facts=None):
                 if node.get("kind") == "LambdaExpr" or node.get("definitionData", {}).get("isLambda"):
                     continue
                 if node.get("kind") in ("FunctionDecl", "CXXMethodDecl") and not node.get("isImplicit"):
+                    # The inline specifier may be on a previous declaration.
+                    # Resolve it in this TU only, by the actual linker name.
+                    if lang == "c++" and node.get("inline") and node.get("mangledName"):
+                        inline.add(node["mangledName"])
                     for body in node.get("inner", ()):
                         if body.get("kind") == "CompoundStmt":
                             expansion = body.get("range", {}).get("begin", {}).get("expansionLoc")
@@ -181,13 +189,29 @@ def index(folder, inputs, profile, units, language, *, facts=None):
             )
             defs.append(
                 Definition(
-                    name, node.start_byte, fn.start_byte, lo, body.end_byte, n or "unmapped", symbol, instance, variants
+                    name, node.start_byte, fn.start_byte, lo, body.end_byte, n or "unmapped", symbol, instance, variants,
+                    inline=n in inline and n in symbols and node == fn and len(variants) <= 1
                 )
             )
     return defs, groups
 
 
-def materialize(source, dest, inputs, defs, exact, *, whole=False, patches=None, helpers=None):
+def omitted_inline(folder, plan, defs, lost):
+    """A trap can remove the last use of an otherwise exact inline body."""
+    omitted = set()
+    for tu in plan:
+        candidates = [d for d in defs if d.inline and d.symbol in lost and d.file == tu["source"]]
+        if candidates:
+            with (folder / tu["object"]).open("rb") as fp:
+                symbols = ELFFile(fp).get_section_by_name(".symtab")
+                if symbols:
+                    for d in candidates:
+                        if not any(s["st_shndx"] != "SHN_UNDEF" for s in symbols.get_symbol_by_name(d.name) or ()):
+                            omitted.add(d.symbol)
+    return omitted
+
+
+def materialize(source, dest, inputs, defs, exact, *, whole=False, patches=None, helpers=None, retain=()):
     by_file = defaultdict(list)
     locations, isolated = {}, []
     for d in defs:
@@ -220,11 +244,12 @@ def materialize(source, dest, inputs, defs, exact, *, whole=False, patches=None,
                 result.extend(raw[d.start:d.body] + b";")
                 isolated.append(dict(location, key=d.symbol, name=d.name))
             elif whole or d.symbol in exact:
-                if partial and d.instantiate:
+                if (partial and d.instantiate) or (not whole and d.inline and d.symbol in retain):
                     result.extend(
                         raw[d.start : d.declaration] + b"__attribute__((used)) " + raw[d.declaration : d.end]
                     )
-                    instantiations.add(d.instantiate)
+                    if d.instantiate:
+                        instantiations.add(d.instantiate)
                 else:
                     result.extend(raw[d.start : d.end])
             else:

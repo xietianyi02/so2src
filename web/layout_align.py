@@ -254,25 +254,66 @@ def tls_binding_trial(parts, project, old, new):
         return parts_out
 
 
-def bindings_for_sources(parts, project, original, candidate, *, folder=None, profile=None):
-    flags, edits = {}, []
-    symbols = {n for n, mode in original.items() if mode in ({"plt"}, {"got"}) and n in candidate}
-    if not any(original[n] != candidate[n] for n in symbols):
-        return {}, list(parts)
+def _binding_modes(parts, project, original, candidate, folder, profile):
+    # A missing candidate relocation is a discrepancy too. Only the original
+    # ELF and the compiler's odr-use of its declaration are prerequisites.
+    symbols = {n for n, mode in original.items() if mode and mode <= {"plt", "got"}}
+    if not any(original[n] != candidate.get(n) for n in symbols):
+        return
     for body, tu in zip(parts, project, strict=True):
-        resolved = import_ast.resolve(body, tu, symbols, folder=folder, profile=profile)
-        modes = {n: original[n] for n in resolved}
-        if not any(v != candidate[n] for n, v in modes.items()):
-            edits.append(body)
+        refs = import_ast.references(body, tu, symbols, folder=folder, profile=profile)
+        changed = {n: original[n] - candidate.get(n, set()) or original[n] for n in refs
+                   if original[n] != candidate.get(n)}
+        if changed:
+            yield tu, body, refs, changed
+
+
+def _flag_trials(modes):
+    """Try the disagreement's direction, including both directions for a mixed TU."""
+    preferred, alternate = {}, {}
+    for tu, _, _, changed in modes:
+        choices = [flag for kind, flag in (("got", "-fno-plt"), ("plt", "-fplt"))
+                   if any(kind in wanted for wanted in changed.values())]
+        preferred[tu["object"]] = [choices[0]]
+        alternate[tu["object"]] = [choices[-1]]
+    if preferred:
+        yield preferred
+    if alternate != preferred:
+        yield alternate
+
+
+def bindings_for_sources(parts, project, original, candidate, *, folder=None, profile=None):
+    """Compiler options only. The complete snapshot stays byte-for-byte unchanged."""
+    modes = _binding_modes(parts, project, original, candidate, folder, profile)
+    return next(_flag_trials(modes), {}), list(parts)
+
+
+def _annotated_bindings(parts, project, original, modes, folder, profile):
+    """A separate mixed-binding trial. Edit only owned and checked prototypes."""
+    flags, updates = {}, {}
+    for tu, body, refs, changed in modes:
+        got = {n for n in refs if original[n] == {"got"}}
+        if not got or got == refs or not changed.keys() & got:
             continue
-        flags[tu["object"]] = ["-fno-plt"] if all(v == {"got"} for v in modes.values()) else ["-fplt"]
+        resolved = import_ast.resolve(body, tu, got, folder=folder, profile=profile)
+        if not resolved:
+            continue
         data = body.encode()
-        if flags[tu["object"]] == ["-fplt"]:
-            positions = {resolved[n].identifier for n, mode in modes.items() if mode == {"got"}}
-            for pos in sorted(positions, reverse=True):
-                data = data[:pos] + b"__attribute__((noplt)) " + data[pos:]
-        edits.append(data.decode())
-    return flags, edits
+        for pos in sorted({v.identifier for v in resolved.values()}, reverse=True):
+            data = data[:pos] + b"__attribute__((noplt)) " + data[pos:]
+        flags[tu["object"]] = ["-fplt"]
+        updates[tu["object"]] = data.decode()
+    if flags:
+        return flags, [updates.get(tu["object"], part) for part, tu in zip(parts, project, strict=True)]
+
+
+def binding_trials(parts, project, original, candidate, *, folder=None, profile=None):
+    modes = list(_binding_modes(parts, project, original, candidate, folder, profile))
+    for flags in _flag_trials(modes):
+        yield flags, list(parts)
+    annotated = _annotated_bindings(parts, project, original, modes, folder, profile)
+    if annotated:
+        yield annotated
 
 
 def shared_type(node):
@@ -338,11 +379,12 @@ def inline_imports(parts, project, old, new, *, helper_mode="got", folder=None, 
     """Forward only scalar direct calls with unique source and relocation identities."""
     edits, helpers, flags = [], {}, {}
     symbols = {n for n in old.keys() & new.keys() if old[n] in ({"plt"}, {"got"})}
+    stable = {n for n in symbols if old[n] == new[n] and old[n] != {helper_mode}}
     for tu, body in zip(project, parts, strict=True):
         edits.append(body)
         if not any(old[n] == {helper_mode} and old[n] != new[n] for n in symbols):
             continue
-        resolved = import_ast.resolve(body, tu, symbols, folder=folder, profile=profile)
+        resolved = import_ast.resolve(body, tu, symbols, folder=folder, profile=profile, stable=stable)
         if not any(old[n] == {helper_mode} and old[n] != new[n] for n in resolved):
             continue
         changes, wrappers = [], []
@@ -790,14 +832,16 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
         if weak:
             edited, settings = weak
             yield "按弱导入保留 GOT 判空和 PLT 调用", updated(edited), settings
-    flags, edited = bindings_for_sources(parts, project, old["bindings"], new["bindings"],
-                                         folder=candidate.parent, profile=profile)
-    if flags:
-        yield (
-            "按逐符号导入绑定试编",
-            updated(edited),
-            dict(config, layout=dict(config.get("layout", {}), unitFlags=flags)),
-        )
+    for flags, edited in binding_trials(parts, project, old["bindings"], new["bindings"],
+                                       folder=candidate.parent, profile=profile):
+        layout = config.get("layout", {})
+        merged = dict(layout.get("unitFlags", {}))
+        for obj, options in flags.items():
+            keep = [f for f in merged.get(obj, ()) if f not in ("-fplt", "-fno-plt")]
+            merged[obj] = keep + options
+        option = " ".join(f"{obj} {flags[obj][0]}" for obj in sorted(flags))
+        label = "按逐符号导入绑定试编 " if edited != parts else "按 TU 导入引用试编 "
+        yield label + option, updated(edited), dict(config, layout=dict(layout, unitFlags=merged))
     if not before_body_repair:
         sections = link_gc.sections_trial(original, candidate, profile, config, old, new)
         if sections:

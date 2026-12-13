@@ -33,17 +33,17 @@ def blocker(row):
     return "INSTRUCTION_ENCODING"
 
 
-def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, initializers):
+def _materialize(source, dest, spec, defs, exact, whole, memory, assessment, initializers, retain=()):
     # Rebuild from the same immutable, hash-checked candidate after every
     # contraction. No stale header or previously isolated excerpt may survive.
     if any(dest.iterdir()):
         shutil.rmtree(dest)
         dest.mkdir()
-    patches = assessment.patches
+    patches = {f: list(edits) for f, edits in assessment.patches.items()}
     for name, edits in initializers.patches.items():
-        patches[name].extend(edits)
+        patches.setdefault(name, []).extend(edits)
     locations, isolated = isolate.materialize(source, dest, spec["inputs"], defs, exact,
-                                              whole=whole, patches=patches, helpers=initializers.helpers)
+                                              whole=whole, patches=patches, helpers=initializers.helpers, retain=retain)
     if not whole:
         for k, location in static_init.finish(dest, initializers):
             if k is not None:
@@ -198,33 +198,59 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
                                            original=original, effects=effects, definitions=defs)
                 if retract(init.blocked) or retract(_preflight(source, env, init.storage, metrics_dir)):
                     continue
-            locations, isolated = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init)
             load_traps = sorted({item["object"] for item in init.entries.values()})
-            with TemporaryDirectory() as temp:
-                output = Path(temp)
-                with run_metrics.replay_trial(metrics_dir, "delivery", len(plan)):
-                    receipt = replay(dest, output, env)
-                if whole and receipt["sha256"] != rebuild.digest(source / "candidate.so"):
-                    raise ValueError("交付工程与整库终审结果不一致")
-                try:
-                    proofs = audit(original, output, units, exact, partial=not whole)
-                except UnisolatedDefinition as exc:
-                    ledger["isolationRounds"].append(dict(selected=sorted(exact), refused=exc.symbol,
-                                                           sha256=receipt["sha256"], network=receipt["network"]))
-                    # Retry only if we can actually shrink the set through an
-                    # observed alias or a relocation to the rejected helper.
-                    reason = "UNCLAIMED_OBJECT_ALIAS" if exc.coupled else "UNCLAIMED_HELPER_REFERENCE"
-                    if whole or not retract({k: dict(blocker=reason, object=exc.object, symbol=exc.symbol)
-                                             for k in exc.coupled or exc.callers}):
+
+            def prove(retain=()):
+                loc, iso = _materialize(source, dest, spec, defs, exact, whole, memory, assessment, init, retain)
+                with TemporaryDirectory() as temp:
+                    output = Path(temp)
+                    with run_metrics.replay_trial(metrics_dir, "delivery", len(plan)):
+                        receipt = replay(dest, output, env)
+                    if whole and receipt["sha256"] != rebuild.digest(source / "candidate.so"):
+                        raise ValueError("交付工程与整库终审结果不一致")
+                    trial = dict(selected=sorted(exact), sha256=receipt["sha256"], network=receipt["network"])
+                    if retain:
+                        trial["retainInline"] = sorted(retain)
+                    ledger["isolationRounds"].append(trial)
+                    try:
+                        verified = audit(original, output, units, exact, partial=not whole)
+                    except UnisolatedDefinition as exc:
+                        trial["refused"] = exc.symbol
                         raise
-                    continue
-                if not whole:
-                    require_load_traps(output, set(load_traps) | unclaimed_startup(output, units, exact))
-                ledger["isolationRounds"].append(dict(selected=sorted(exact), proved=sorted(proofs),
-                                                       sha256=receipt["sha256"], network=receipt["network"]))
-                if retract(static_init.storage_errors(output, init.storage)):
-                    continue
+                    if not whole:
+                        require_load_traps(output, set(load_traps) | unclaimed_startup(output, units, exact))
+                    trial["proved"] = sorted(verified)
+                    errors = static_init.storage_errors(output, init.storage)
+                    omitted = (isolate.omitted_inline(output, plan, defs, exact - verified.keys())
+                               if not whole and not retain else set())
+                    return loc, iso, receipt, verified, errors, omitted
+
+            try:
+                locations, isolated, receipt, proofs, errors, omitted = prove()
+            except UnisolatedDefinition as exc:
+                # Retry only if we can actually shrink the set through an
+                # observed alias or a relocation to the rejected helper.
+                reason = "UNCLAIMED_OBJECT_ALIAS" if exc.coupled else "UNCLAIMED_HELPER_REFERENCE"
+                if whole or not retract({k: dict(blocker=reason, object=exc.object, symbol=exc.symbol)
+                                         for k in exc.coupled or exc.callers}):
+                    raise
+                continue
+            if retract(errors):
+                continue
             lost = exact - proofs.keys()
+            if omitted and lost == omitted:
+                # One emission-only retry. Accept only a complete fresh audit,
+                # including every previously proved symbol and storage check.
+                try:
+                    loc, iso, retry, verified, errors, _ = prove(omitted)
+                    if not errors and exact == verified.keys():
+                        locations, isolated, receipt, proofs = loc, iso, retry, verified
+                        lost.clear()
+                except (ValueError, OSError, KeyError, ELFError, subprocess.SubprocessError) as exc:
+                    ledger.setdefault("retentionFailures", []).append(dict(keys=sorted(omitted), error=str(exc)))
+            elif omitted:
+                # Reassess the omitted bodies after other mismatches contract.
+                lost.difference_update(omitted)
             if not lost:
                 layout.update(provenRecords=assessment.proven, unprovenRecords=assessment.unproven)
                 ledger.update(replay=receipt, loadTraps=load_traps, initializers=init.entries,

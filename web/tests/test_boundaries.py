@@ -621,6 +621,50 @@ extern "C" int okay(){return 2;}
         with self.assertRaisesRegex(ValueError, "重定位"):
             verify_boundaries.verify(self.original, self.export, self.env)
 
+    def test_last_user_trapped_inline_definitions_reproved_from_the_package(self):
+        header = """
+typedef int Input;
+using Value = Input;
+inline __attribute__((noinline)) int increment(int);
+struct Scale { inline __attribute__((noinline)) int twice(int) const; };
+"""
+        truth = """
+int increment(int x) { return x + 1; }
+int Scale::twice(int n) const { return n * 2; }
+extern "C" int consume(const Scale *p, int v) { return increment(v) + p->twice(v) + 9; }
+extern "C" int other(int n) { return n - 3; }
+"""
+        draft = truth.replace("int x) { return x", "Value renamed) { int spare; return renamed").replace("+ 9", "+ 7")
+        self.prepare_cpp(truth, draft, header=header)
+        ledger = self.publish()
+        self.assertEqual((ledger["candidateObjects"], ledger["exact"]), (3, 3), ledger.get("error"))
+        initial, retry = ledger["isolationRounds"]
+        self.assertEqual(initial["proved"], ["other"])
+        self.assertEqual(set(retry["retainInline"]), set(retry["proved"]) - {"other"})
+        self.assertEqual(len(retry["retainInline"]), 2)
+        self.assertNotIn("consume", retry["proved"])
+        self.external_proof(3)
+
+    def test_failed_inline_emission_retry_cannot_publish_stale_proofs(self):
+        code = """
+inline __attribute__((noinline)) int convert(int x) { return x * 5; }
+extern "C" int caller(int n) { return convert(n) + 9; }
+extern "C" int stable(int n) { return n - 1; }
+"""
+        self.prepare_cpp(code, code.replace("+ 9", "+ 3"))
+
+        def fail_retry(folder, target, env):
+            if "__attribute__((used))" in (folder / self.src).read_text():
+                raise ValueError("emission failed")
+            return verify_boundaries.replay(folder, target, env)
+
+        with patch.object(delivery, "replay", side_effect=fail_retry):
+            ledger = self.publish()
+        self.assertEqual(ledger["retentionFailures"][0]["error"], "emission failed")
+        self.assertEqual(ledger["isolationRounds"][-1]["selected"], ["stable"])
+        self.assertNotIn("__attribute__((used))", (self.export / self.src).read_text())
+        self.external_proof(1)
+
     def test_inlined_caller_demoted_after_isolation(self):
         attr = '__attribute__((visibility("hidden"))) '
         self.prepare(

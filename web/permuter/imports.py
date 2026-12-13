@@ -11,8 +11,45 @@ from permuter.ast_edits import (
     snapshot,
     span,
     terminated,
+    unwrap,
 )
 from permuter.scalars import ARITHMETIC, INTEGERS
+from forensics.dwarf import lifetime_symbols
+
+
+_LIFETIME = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}
+_CALLABLE = {"FunctionDecl", "CXXMethodDecl", "CXXConversionDecl", *_LIFETIME}
+
+
+def references(body, tu, symbols, *, folder=None, profile=None):
+    """Read-only TU flag evidence. This grants no permission to edit a call.
+
+    Clang marks the selected declaration isUsed for an odr-use, including
+    implicit construction/destruction and taking an address. isReferenced
+    alone also covers unevaluated contexts such as decltype, so ignore it.
+    """
+    if not symbols:
+        return set()
+    roots, _ = snapshot(body, tu, folder, profile or {})
+    used, defined = set(), set()
+    for decl in nodes(roots):
+        kind = decl.get("kind")
+        name = decl.get("mangledName")
+        if kind not in _CALLABLE or not name or not decl.get("id"):
+            continue
+        # A lifetime declaration may supply the base or complete variant.
+        # The spelling of one does not prove a particular call relocation.
+        links = (lifetime_symbols(name, _LIFETIME[kind], declaration=True) if kind in _LIFETIME else {name})
+        links.intersection_update(symbols)
+        if not links:
+            continue
+        if (kind == "FunctionDecl" and decl.get("storageClass") == "static"
+                or decl.get("explicitlyDefaulted") or decl.get("explicitlyDeleted")
+                or any(c.get("kind") in ("CompoundStmt", "CXXTryStmt") for c in children(decl))):
+            defined.update(links)
+        elif decl.get("isUsed"):
+            used.update(links)
+    return used - defined
 
 
 @dataclass(frozen=True)
@@ -67,10 +104,37 @@ def _safe_argument(arg, raw, prefix):
     return True
 
 
-def _site(call, decl, raw, prefix):
+def _opaque_input(arg, stable, raw, prefix):
+    """Allow one already-bound scalar result, without moving its evaluation.
+
+    Only the *outer callee* is replaced. The nested call can have effects.
+    Keep it at the caller, evaluated exactly once, in the same argument
+    position. Never wrap, duplicate or hoist it, or forward a temporary.
+    """
+    value = unwrap(arg)
+    if value.get("kind") in ("CXXReinterpretCastExpr", "CStyleCastExpr", "CXXStaticCastExpr"):
+        if value.get("castKind") != "BitCast" or len(children(value)) != 1:
+            return False
+        value = unwrap(children(value)[0])
+    if (value.get("kind") != "CallExpr" or value.get("valueCategory") != "prvalue"
+            or not children(value) or not _scalar(canonical(value))
+            or any(not span(n, prefix, raw) or "volatile" in canonical(n).split() for n in nodes([arg]))):
+        return False
+    callee, *arguments = children(value)
+    ref = unwrap(callee)
+    target = stable.get(ref.get("referencedDecl", {}).get("id"))
+    if (not target or ref.get("kind") != "DeclRefExpr" or target.get("variadic")
+            or canonical(ref) != canonical(target) or canonical(ref["referencedDecl"]) != canonical(target)):
+        return False
+    params = [p for p in children(target) if p.get("kind") == "ParmVarDecl"]
+    return (len(params) == len(arguments) and all(_scalar(canonical(p)) for p in params)
+            and all(_safe_argument(a, raw, prefix) for a in arguments))
+
+
+def _site(call, decl, raw, prefix, stable=None):
     ref = direct_callee(call)
     target, *args = children(call)
-    if (not ref or ref["referencedDecl"]["id"] != decl["id"] or not canonical(decl)
+    if (not ref or ref.get("nonOdrUseReason") or ref["referencedDecl"]["id"] != decl["id"] or not canonical(decl)
             or canonical(ref) != canonical(decl) or canonical(ref["referencedDecl"]) != canonical(decl)
             or call.get("valueCategory") != "prvalue"):
         return None
@@ -80,12 +144,14 @@ def _site(call, decl, raw, prefix):
     if any(not span(n, prefix, raw) for n in nodes([target])):
         return None
     params = [c for c in children(decl) if c.get("kind") == "ParmVarDecl"]
-    if len(args) != len(params) or not all(_safe_argument(arg, raw, prefix) for arg in args):
+    opaque = [arg for arg in args if not _safe_argument(arg, raw, prefix)]
+    if (len(args) != len(params) or len(opaque) > 1
+            or any(not _opaque_input(arg, stable or {}, raw, prefix) for arg in opaque)):
         return None
     return where
 
 
-def resolve(body, tu, symbols, *, folder=None, profile=None):
+def resolve(body, tu, symbols, *, folder=None, profile=None, stable=()):
     """Return only uniquely declared and completely located direct calls.
 
     Declaration IDs are private to one Clang invocation. The stable identity
@@ -96,16 +162,25 @@ def resolve(body, tu, symbols, *, folder=None, profile=None):
     roots, prefix = snapshot(body, tu, folder, profile or {})
     raw = body.encode()
     decls = {n["id"]: (n, scope, linkage) for n, scope, linkage in declarations(roots, tu["language"])
-             if n.get("mangledName") in symbols}
+             if n.get("mangledName") in symbols and n.get("isUsed")}
     if not decls:
         return {}
     by_symbol, calls, owners = defaultdict(set), defaultdict(dict), defaultdict(set)
     declared = set()
+    referenced = defaultdict(set)
+    inputs = {}
     for node in nodes(roots):
         if "name" in node:
             declared.add(node["name"])
         if node.get("kind") == "FunctionDecl":
             by_symbol[node.get("mangledName")].add(node["id"])
+        if node.get("kind") == "DeclRefExpr" and node.get("referencedDecl", {}).get("id") in decls:
+            referenced[node["referencedDecl"]["id"]].add(node["id"])
+        if (node.get("mangledName") in stable and node.get("isUsed")
+                and (node.get("kind") == "FunctionDecl" and node.get("storageClass") != "static"
+                     or node.get("kind") == "CXXMethodDecl" and node.get("storageClass") == "static")
+                and not any(c.get("kind") in ("CompoundStmt", "CXXTryStmt") for c in children(node))):
+            inputs[node["id"]] = node
         if ref := direct_callee(node):
             did = ref["referencedDecl"]["id"]
             if loc := span(children(node)[0], prefix, raw):
@@ -117,6 +192,7 @@ def resolve(body, tu, symbols, *, folder=None, profile=None):
     for did, (decl, scope, c_linkage) in decls.items():
         symbol, name = decl["mangledName"], decl.get("name", "")
         if (not calls[did] or by_symbol[symbol] != {did} or decl.get("previousDecl")
+                or referenced[did] != {direct_callee(call)["id"] for call in calls[did].values()}
                 or decl.get("variadic") or decl.get("storageClass") == "static"
                 or not canonical(decl).endswith(")") or "__attribute__" in canonical(decl)
                 or "noexcept" in canonical(decl) or "throw(" in canonical(decl)
@@ -136,7 +212,7 @@ def resolve(body, tu, symbols, *, folder=None, profile=None):
         params = tuple(canonical(c) for c in children(decl))
         if len(types) != 1 or "" in types or not all(params):
             continue
-        sites = {_site(call, decl, raw, prefix) for call in calls[did].values()}
+        sites = {_site(call, decl, raw, prefix, inputs) for call in calls[did].values()}
         if (None in sites or len(sites) != len(calls[did])
                 or any(owners[site] != {did} for site in sites)):
             continue
@@ -145,16 +221,17 @@ def resolve(body, tu, symbols, *, folder=None, profile=None):
     return result
 
 
+def _scalar(typ):
+    types = INTEGERS | {"float", "double", "long double", "void"}
+    base = typ.rstrip("* ").removeprefix("const ")
+    named_pointer = (typ.endswith("*") and all(component.isidentifier()
+                                               for component in base.removeprefix("struct ").split("::")))
+    return (base in types or named_pointer) and "volatile" not in typ.split()
+
+
 def forwardable(binding):
     """A by-value record could add a copy or change EH. Use scalar ABI types only."""
-    types = INTEGERS | {"float", "double", "long double", "void"}
-    for typ in (binding.result, *binding.parameters):
-        base = typ.rstrip("* ").removeprefix("const ")
-        named_pointer = (typ.endswith("*") and all(component.isidentifier()
-                                                   for component in base.removeprefix("struct ").split("::")))
-        if (base not in types and not named_pointer) or "volatile" in typ.split():
-            return False
-    return True
+    return all(_scalar(t) for t in (binding.result, *binding.parameters))
 
 
 def wrapper(binding, language):
