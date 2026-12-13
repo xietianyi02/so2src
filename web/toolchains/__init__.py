@@ -287,6 +287,25 @@ def select(info):
     )
 
 
+def graph_flags(profile, opt="-O2"):
+    """Seed object generation and isolated partial rebuilds from the same ELF evidence.
+
+    The complete project still gets the full measured option search. Never override a
+    build record or infer the absence of a feature from a missing observation.
+    """
+    flags = list(profile.get("cflags", ()))
+    if profile.get("flagsKnown"):
+        return flags
+    if not any(f.startswith("-O") for f in flags):
+        flags.append(opt)
+    hints = profile.get("compilerHints", {})
+    if hints.get("framePointers") and not {"-fomit-frame-pointer", "-fno-omit-frame-pointer"}.intersection(flags):
+        flags.append("-fno-omit-frame-pointer")
+    if hints.get("gotCalls") and not {"-fplt", "-fno-plt"}.intersection(flags):
+        flags.append("-fno-plt")
+    return flags
+
+
 def variants(profile):
     """Order candidates reproducibly. An explicit build record fixes the flags."""
     if profile.get("flagsKnown"):

@@ -15,6 +15,7 @@ class Requests:
     def __init__(self, compiler, units):
         self.compiler = compiler
         self.work, self.graph = compiler.work, compiler.graph
+        self.emitted = cold_start.emitted_inlines(self.graph)
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
         self.policy = project_layout.source_policy(compiler.plan)
@@ -89,7 +90,7 @@ class Requests:
                 run_metrics.schedule(self.work, "response-rejected", phase=request["phase"],
                                      action=request.get("action", request["phase"]), inputVersion=version,
                                      proposalSha256=run_metrics.identity(answer),
-                                     diagnostic=dict(reason="response-validation", message=str(exc)[:1500]))
+                                     diagnostic={"reason": "response-validation", "message": str(exc)[:1500]})
                 raise
 
         answer = source_batches.request_batch(request, checked, generate=generate, lookup=lookup,
@@ -110,14 +111,17 @@ class Requests:
         reserved = self.compiler.manifest.get(file, {}).get("sharedInlines", {})
         context["sharedInlineDefinitions"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
                                              for n in inline if n["role"] not in ("constructor", "destructor")
-                                             and n["id"] not in reserved]
+                                             and n["id"] not in reserved and n["id"] not in self.emitted]
+        ordinary_inlines = [n["linkage"] for n in inline if n["id"] in self.emitted]
+        if ordinary_inlines:
+            context["outOfLineProviders"] = ordinary_inlines
         if reserved:
             context["sharedInlineDeclarations"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
                                                    for n in inline if n["id"] in reserved]
         if initializers:
             context["globalInitializers"] = initializers
         if startup:
-            context["lockedInterface"] = snapshot.interfaces[file]
+            context["lockedInterface"] = self.startup_preamble(snapshot, file, keys)
         elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])
                                       for k in self.compiler.ordered[file]):
             context["deferInitializers"] = True
@@ -134,6 +138,11 @@ class Requests:
         context.update(phase="interface", action="initializers" if startup else "repair-interface" if feedback else "interface",
                        functions=source_batches.catalog_for([ordinary]))
         return self._ask(snapshot, context, lookup, validate)
+
+    def startup_preamble(self, snapshot, file, keys):
+        headers = self.compiler.manifest.get(file, {}).get("startupHeaders", {})
+        includes = sorted({name for key in keys for name in headers.get(key, ())})
+        return snapshot.interfaces[file].rstrip() + "".join(f"\n#include <{name}>" for name in includes)
 
     def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
@@ -154,6 +163,8 @@ class Requests:
             context["fullInterface"] = full
         shared = {tuple(source_batches.tokens(n)) for n in source_batches.parse(full, language).named_children}
         implicit = source_batches.special_members(symbols) if language == "c++" and not inline else set()
+        if feedback and feedback["primary"]["reason"] == "definition-emission":
+            implicit.clear()
         batch = rows if inline else [u for group in source_batches.partition(rows) for u in group]
         context.update(phase="definitions", action="shared-inline" if inline else "definitions",
                        interface=interface, compilerEmittable=sorted(implicit), functions=batch)

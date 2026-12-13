@@ -244,8 +244,10 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
                 callChain=path[::-1], ranges=spans, callers=callers)
             owner = die.get_parent()
             if owner.tag == "DW_TAG_subprogram" and definitions[key].get("abstractLocalProcedure"):
-                instances[instance]["directOwner"] = dict(id=debug.uid(owner), entry=attribute(owner, "low_pc"),
-                                                          symbol=debug.linkage(owner) or spelling(owner))
+                instances[instance]["directOwner"] = {
+                    "id": debug.uid(owner), "entry": attribute(owner, "low_pc"),
+                    "symbol": debug.linkage(owner) or spelling(owner),
+                }
 
 
 def _flow(insns, index):

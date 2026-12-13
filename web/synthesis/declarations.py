@@ -51,10 +51,10 @@ def _argument(expr, params, instance):
     return None
 
 
-def index(directory, source, tu, profile):
+def index(directory, source, tu, profile, *, failure=None):
     """The JSON AST is ephemeral. Never persist an address-like Clang node ID."""
     raw = source[tu["source"]]
-    roots = clang_frontend.tree(directory, tu, profile)
+    roots = clang_frontend.tree(directory, tu, profile, failure=failure)
     if not roots:
         return None
     clang_frontend.check_policy(roots)

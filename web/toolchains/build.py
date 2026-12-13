@@ -370,7 +370,9 @@ class BuildStages:
             return logs
 
         flags = list(profile.get("cflags", []))
-        if not profile.get("flagsKnown") and not any(
+        if s.get("partialGraph"):
+            flags = toolchains.graph_flags(profile, opt)
+        elif not profile.get("flagsKnown") and not any(
             f.startswith("-O") for f in flags
         ):
             flags.append(opt)

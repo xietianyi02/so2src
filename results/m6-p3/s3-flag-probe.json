@@ -1,0 +1,52 @@
+{
+  "source": "historical-draft",
+  "id": "K10",
+  "sequence": 9,
+  "snapshotSha256": "9c6e796bfd55c211a69e81d5da00cb7b2842aa8a3382246aecbdfc55345ecde5",
+  "selected": [
+    "K10.F002",
+    "K10.F003",
+    "K10.F004",
+    "K10.F005",
+    "K10.F006",
+    "K10.F008",
+    "K10.F009",
+    "K10.F010"
+  ],
+  "results": [
+    {
+      "added": [],
+      "objectProven": [],
+      "observationsSha256": "5f0779555960dc6cff555ba8d66936498ed693ef52e76aad80d53c29aa5f5c4d"
+    },
+    {
+      "added": [
+        "-fno-omit-frame-pointer"
+      ],
+      "objectProven": [],
+      "observationsSha256": "8e86ed6780fdd48c59c635750f229fe18c7a253ba358c85b523251ef46d8e625"
+    },
+    {
+      "added": [
+        "-fno-plt"
+      ],
+      "objectProven": [],
+      "observationsSha256": "64e6fff06b98806e11a8809aba64836c1726618afc91ec0be2d6b6f7fa1a985d"
+    },
+    {
+      "added": [
+        "-fno-omit-frame-pointer",
+        "-fno-plt"
+      ],
+      "objectProven": [
+        "K10.F002",
+        "K10.F003",
+        "K10.F004",
+        "K10.F005",
+        "K10.F006",
+        "K10.F008"
+      ],
+      "observationsSha256": "5ba4161a22a2f4f5f31768576bb14333121e3f6d2933e776b55bcc677e33ab7a"
+    }
+  ]
+}

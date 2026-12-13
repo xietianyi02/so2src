@@ -13,6 +13,7 @@ from function_repair import location
 import project_layout
 import run_metrics
 import source_batches
+import toolchains
 from source_safety import safe_source
 from stage_runtime import write_json
 from synthesis import abi_probe, declarations, graph_objects, versions
@@ -270,12 +271,9 @@ class Compiler:
         self.tus = {tu["source"]: tu for tu in self.plan}
         self.profile = profile
         self.inputs = versions.Inputs(work, graph, profile)
-        flags = list(profile.get("cflags", ()))
-        if not profile.get("flagsKnown") and not any(f.startswith("-O") for f in flags):
-            flags.append("-O2")
-        self.flags = flags
+        self.flags = toolchains.graph_flags(profile)
         self.config = run_metrics.identity(dict(original=graph["originalSha256"], facts=graph["factsSha256"],
-                                               profile=profile, flags=flags, plan=self.plan, declarations=manifest,
+                                               profile=profile, flags=self.flags, plan=self.plan, declarations=manifest,
                                                target=self.inputs.target))
         self.ordered = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
         self.names = {u.get("key", u["name"]): u["name"] for u in info["units"]}
@@ -325,7 +323,13 @@ class Compiler:
         trial.object_inputs[file] = dict(configuration=self.config, local=dep["local"], complete=dep["complete"],
                                          sha256=sha256(trial.objects[file]).hexdigest())
         profile = dict(self.profile, selectedFlags=self.flags)
-        index = declarations.index(directory, trial.files, tu, profile)
+        failure = {}
+        index = declarations.index(directory, trial.files, tu, profile, failure=failure)
+        if index is None and failure and (skeleton or changed):
+            diagnostic = diagnostics.compiler_diagnostics(failure, changed or self.ordered[file])
+            primary = diagnostic["primary"]
+            primary.update(frontend="host-clang", category=primary["reason"], reason="declaration-index")
+            raise Rejected(diagnostic)
         trial.indices[file] = index
         if index:
             self.check_globals(obj, index, list(changed) or self.ordered[file])

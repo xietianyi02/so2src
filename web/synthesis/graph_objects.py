@@ -114,6 +114,17 @@ def audit(original, directory, graph, units, selected, indices):
     return observations, conflicts
 
 
+def inline_origins(graph):
+    """Join concrete entries and abstract instances by unique original CU and declaration DIE."""
+    origins = defaultdict(list)
+    for node in graph["entities"].values():
+        ref = node.get("signature", {}).get("declaration")
+        if ref:
+            origins["inline:{cu:x}:{die:x}".format(**ref)].append(node["id"])
+    return {inline: entries[0] for inline, entries in origins.items()
+            if len(entries) == 1 and inline in graph["entities"]}
+
+
 def dependents(graph, keys, *, declarations=False, implementation_only=False, signatures=()):
     """One shortest witnessed dependency per suspended function, including recursive components."""
     edges = defaultdict(list)
@@ -128,17 +139,9 @@ def dependents(graph, keys, *, declarations=False, implementation_only=False, si
         if needs_name or edge["confidence"] == "confirmed" and (edge["hard"] or edge["requires"] == "signature"):
             edges[edge["from"]].append(edge)
     if declarations:
-        origins = defaultdict(list)
-        for node in graph["entities"].values():
-            ref = node.get("signature", {}).get("declaration")
-            if ref:
-                origins["inline:{cu:x}:{die:x}".format(**ref)].append(node["id"])
-        for inline, functions in origins.items():
-            # Exact abstract-origin identity within the CU only. Never
-            # infer a source dependency from matching names or addresses.
-            if len(functions) == 1 and inline in graph["entities"]:
-                edges[functions[0]].append(dict(to=inline, kind="abstract-origin", confidence="confirmed",
-                                                 evidenceRef=graph["entities"][inline]["evidenceRef"]))
+        for inline, provider in inline_origins(graph).items():
+            edges[provider].append({"to": inline, "kind": "abstract-origin", "confidence": "confirmed",
+                                    "evidenceRef": graph["entities"][inline]["evidenceRef"]})
     result = {"func:" + k: dict(root=k) for k in sorted(keys)}
     todo = deque(result)
     while todo:

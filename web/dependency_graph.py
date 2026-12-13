@@ -241,7 +241,7 @@ def _build_inputs(facts, profile, providers):
 
 
 def build(path, info=None, *, profile=None, evidence=None, analysis=None, initialization=None, providers=None,
-          declarations=None, recovered=None):
+          declarations=None, recovered=None, pending_includes=None):
     """Build from an original ELF. Optional inputs are the job's existing evidence ledgers."""
     from elf_verify import inspect
     from forensics import graph_elf, graph_types
@@ -261,18 +261,22 @@ def build(path, info=None, *, profile=None, evidence=None, analysis=None, initia
     graph = dict(schema=SCHEMA, version=VERSION, revision=1, originalSha256=actual,
                  sources=dict(original=dict(sha256=actual, file="original.so")),
                  entities={}, edges=[], conflicts=[], unresolved=[], observations=[])
-    for filename, data in (("index.json", info), ("function-evidence.json", evidence),
+    for filename, data in (("function-evidence.json", evidence),
                            ("init-evidence.json", initialization), ("analysis-evidence.json", analysis),
                            ("provider-types.json", providers or None), ("evidence.json", recovered)):
         if data is not None:
             graph["sources"][filename] = dict(contentSha256=run_metrics.identity(data))
-    if declarations is not None:
-        graph["sources"]["declaration-plan.json"] = dict(member="units", contentSha256=run_metrics.identity(declarations))
     graph["sources"]["profile"] = dict(contentSha256=run_metrics.identity(profile))
     facts = Facts(graph, info)
     with path.open("rb") as stream:
         elf = ELFFile(stream)
         graph_elf.collect(facts, elf, evidence, initialization, analysis)
+        if pending_includes:
+            project_layout.complete_headers(facts.plan, pending_includes, declarations, graph)
+        graph["sources"]["index.json"] = {"contentSha256": run_metrics.identity(info)}
+        if declarations is not None:
+            graph["sources"]["declaration-plan.json"] = {
+                "member": "units", "contentSha256": run_metrics.identity(declarations)}
         _build_inputs(facts, profile, providers)
         if elf.has_dwarf_info(strict=True):
             try:

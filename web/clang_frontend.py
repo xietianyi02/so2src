@@ -120,7 +120,7 @@ def arguments(folder, tu, profile):
     return args
 
 
-def tree(folder, tu, profile, *, suffix=None):
+def tree(folder, tu, profile, *, suffix=None, failure=None):
     try:
         args = arguments(folder, tu, profile)
         path = tu["source"]
@@ -137,8 +137,14 @@ def tree(folder, tu, profile, *, suffix=None):
         )
         # The native/OCI toolchain may have a different language dialect or
         # include set. Its build remains authoritative in that case.
-        return [json.loads(check.stdout)] if not check.returncode else []
-    except (ValueError, OSError, subprocess.TimeoutExpired):
+        if not check.returncode:
+            return [json.loads(check.stdout)]
+        if failure is not None:
+            failure.update(code=check.returncode, stderr=check.stderr[:16000].decode(errors="replace"))
+        return []
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        if failure is not None:
+            failure.update(code=None, stderr="Clang AST unavailable: " + type(exc).__name__)
         return []
 
 

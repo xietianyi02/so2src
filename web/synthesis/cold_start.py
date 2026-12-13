@@ -7,7 +7,37 @@ import run_metrics
 import source_batches
 from forensics.dwarf import lifetime_symbols
 
-from synthesis import declaration_state
+from synthesis import declaration_state, graph_objects
+
+
+def emitted_inlines(facts):
+    """One project definition can be emitted and inlined in the same compilation.
+
+    Use the same original declaration identity as the reverse dependency cut.
+    A matching name, call site or a preemptible symbol alone proves no such relation.
+    """
+    nodes = facts["entities"]
+    uses = defaultdict(list)
+    for edge in facts["edges"]:
+        if edge["kind"] in {"inline", "cleanup"}:
+            uses[edge["from"]].append(edge)
+    result = {}
+    for inline, provider in graph_objects.inline_origins(facts).items():
+        node, fn = nodes[inline], nodes[provider]
+        if (
+            not uses[inline]
+            or fn.get("external")
+            or not fn.get("key")
+            or not fn.get("tu")
+            or node.get("origin") != "project"
+            or node.get("role") not in {"function", "method"}
+            or node.get("declaration") != fn["signature"]["declaration"]
+            or node.get("linkage") != fn["name"]
+            or not all(e["hard"] and nodes[e["to"]].get("tu") == fn["tu"] for e in uses[inline])
+        ):
+            continue
+        result[inline] = fn["key"]
+    return result
 
 
 def record_evidence(facts, keys, manifest):

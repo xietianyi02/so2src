@@ -475,6 +475,7 @@ class TargetLayouts(LayoutTypes):
             self.interface = Interface(self, cu, defined or {})
         self.profile = profile
         self.includes, self.nested, self.origins = {}, {}, {}
+        self.inline_headers = {}
         self.records, self.missing = {}, {}
         self.unproven = {}
         pending, forwards = {}, set()
@@ -487,7 +488,9 @@ class TargetLayouts(LayoutTypes):
                         code = wrapped(namespace, tag_name(target) + " " + tag + ";")
                         forwards.add(" ".join(code.splitlines()))
             if die.tag == "DW_TAG_inlined_subroutine":
-                self._include(list(dwarf.chain(die))[-1])
+                provider = list(dwarf.chain(die))[-1]
+                if public := self._include(provider):
+                    self.inline_headers.setdefault(public["include"], set()).add("inline:" + dwarf.uid(provider))
             if die.tag not in self._TYPES:
                 continue
             decl = self.files.declaration(die)
@@ -649,7 +652,8 @@ class TargetLayouts(LayoutTypes):
                     unresolvedHeaders=[dict(die=k, file=v) for k, v in self.missing.items()])
 
 
-def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None, defined=None):
+def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None, defined=None,
+           pending_includes=None):
     layouts = (TargetLayouts(cu, prefix, external, target, defined)
                if cu and target is not None else LayoutTypes(prefix, external))
     unsupported = []
@@ -673,7 +677,19 @@ def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, m
     if layouts.target_layout:
         if manifest is not None:
             manifest.update(layouts.manifest(cu))
-        lines.extend(f"#include <{path}>" for path in sorted({k for k, _ in layouts.includes}))
+        includes = {k for k, _ in layouts.includes}
+        if pending_includes is not None:
+            # Keep the generated include plan structured until ELF attribution.
+            # A single type declaration, even an unproved one, prevents moving its header.
+            pending_includes.clear()
+            required = {r.get("header") for r in layouts.origins.values()}
+            pending_includes["includes"] = {
+                path: sorted(layouts.inline_headers.get(path, ())) if path not in required else []
+                for path in sorted(includes)
+            }
+            include_position = len(lines)
+        else:
+            lines.extend(f"#include <{path}>" for path in sorted(includes))
     for key, types in aliases.items():
         if (len(types) == 1 and None not in types and key not in layouts.forwards
                 and "::".join(key) not in layouts.claimed):
@@ -681,4 +697,6 @@ def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, m
     if layouts.definitions:
         lines.extend(["#ifdef __cplusplus", "#define SO2SRC_ASSERT static_assert", "#else",
                       "#define SO2SRC_ASSERT _Static_assert", "#endif", *layouts.forwards.values(), *layouts.definitions.values(), "#undef SO2SRC_ASSERT"])
+    if pending_includes is not None and layouts.target_layout:
+        pending_includes["suffix"] = "".join(line + "\n" for line in lines[include_position:])
     return "\n".join(lines) + "\n", unsupported

@@ -3,11 +3,18 @@ from bisect import bisect_left
 from collections import defaultdict
 from hashlib import sha256
 
-from iced_x86 import Decoder, FlowControl, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, RegisterExt
-
 import dependency_graph as graph
-from init_evidence import Addresses
 import source_batches
+from iced_x86 import (
+    Decoder,
+    FlowControl,
+    InstructionInfoFactory,
+    Mnemonic,
+    OpAccess,
+    OpKind,
+    RegisterExt,
+)
+from init_evidence import Addresses
 
 
 def _symbols(elf):
@@ -284,7 +291,7 @@ def _initialization_effect(facts, definition, instance, startup, effects, functi
         return None
     matches = {i for lo, hi in spans for i in range(bisect_left(effects, lo), bisect_left(effects, hi))}
     if matches:
-        return dict(initializer=startup["id"], eventPcs=[hex(effects[i]) for i in sorted(matches)])
+        return {"initializer": startup["id"], "eventPcs": [hex(effects[i]) for i in sorted(matches)]}
 
 
 def _inlines(facts, evidence, initialization, functions):

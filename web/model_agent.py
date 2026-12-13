@@ -137,6 +137,8 @@ pass. Keep the declarations compatible with later definitions. Do not emit their
 The interface may contain only documented project inline implementations requested in
 sharedInlineDefinitions. For sharedInlineDeclarations provide only declarations. A common
 implementation header is supplied later. Keep constructor and destructor declarations bodyless.
+outOfLineProviders have a separate ELF entry and inlined uses in this file. Declare them
+only. Their ordinary definitions are requested separately and will supply those uses.
 A repair-interface action revises only the shared preamble using the target diagnostics.
 Never invent an object to resolve a decompiler variable.""") + """
 For action shared-inline supply one real inline helper or RAII member definition outside

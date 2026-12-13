@@ -180,7 +180,7 @@ def _definitions(elf):
     return {name: next(iter(addresses)) for name, addresses in lookup.items() if len(addresses) == 1}
 
 
-def target_layout(plan, path, profile):
+def target_layout(plan, path, profile, *, pending=None):
     """Render a target-specific header and a separate, addressable probe inventory."""
     declarations = {}
     with path.open("rb") as stream:
@@ -195,8 +195,40 @@ def target_layout(plan, path, profile):
             manifest = declarations[tu["source"]] = {}
             target = dict(profile, language=tu["language"])
             tu["headerText"], tu["unsupportedTypes"] = header(
-                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest, defined=defined)
+                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest, defined=defined,
+                pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
     return declarations
+
+
+def complete_headers(plan, pending, declarations, graph):
+    """Bind public headers to the ordinary preamble or to a proved startup, before freezing inputs."""
+    nodes = graph["entities"]
+    effects, other = {}, set()
+    for edge in graph["edges"]:
+        provider = edge["from"]
+        if edge["kind"] == "initializer-effect" and edge["confidence"] == "confirmed":
+            effects.setdefault(provider, set()).add(edge["to"])
+        else:
+            other.add(provider)
+    for tu in plan:
+        file = tu["source"]
+        draft = pending.get(file)
+        if not draft:
+            continue
+        suffix = draft["suffix"]
+        if not tu["headerText"].endswith(suffix):
+            raise ValueError("generated header preamble changed before publication")
+        preamble = tu["headerText"].removesuffix(suffix)
+        for name, providers in draft["includes"].items():
+            owners = set().union(*(effects.get(p, set()) for p in providers))
+            if (not tu.get("initializersOnly") and len(owners) == 1 and not other.intersection(providers)
+                    and all(p in effects for p in providers)):
+                owner = nodes[next(iter(owners))]
+                if owner["tu"] == file:
+                    declarations[file].setdefault("startupHeaders", {}).setdefault(owner["key"], []).append(name)
+                    continue
+            preamble += f"#include <{name}>\n"
+        tu["headerText"] = preamble + suffix
 
 
 def shared_inline_headers(plan, declarations, evidence):
@@ -227,7 +259,7 @@ def shared_inline_headers(plan, declarations, evidence):
             declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
 
 
-def dependency_types(plan, paths, original=None, *, profile=None, declarations=None):
+def dependency_types(plan, paths, original=None, *, profile=None, declarations=None, pending=None):
     """Attach independently named DWARF declarations from resolved direct DT_NEEDED libraries."""
     if not plan:
         return
@@ -261,7 +293,8 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                         target = dict(profile, language=tu["language"]) if profile else None
                         manifest = declarations.setdefault(tu["source"], {}) if declarations is not None else None
                         text, tu["unsupportedTypes"] = header(
-                            cu, external=exported, target=target, manifest=manifest, defined=defined)
+                            cu, external=exported, target=target, manifest=manifest, defined=defined,
+                            pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
                         factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
                                         if PurePosixPath(n).name.startswith("so2src_factory_")]
                         prefix = "".join(f'#include "{n}"\n' for n in factories)

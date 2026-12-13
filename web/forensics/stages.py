@@ -47,10 +47,12 @@ class EvidenceStages:
         profile = toolchains.select(info)
         declarations = {}
         retained = self.retained_headers(info["translationUnits"])
+        pending = {} if graph_mode and not retained else None
         if graph_mode:
             profile = target_headers.with_roots(profile, info["translationUnits"])
             if not retained:
-                declarations = project_layout.target_layout(info["translationUnits"], original, profile)
+                declarations = project_layout.target_layout(info["translationUnits"], original, profile,
+                                                            pending=pending)
         ledger = init_evidence.collect(original, info["units"])
         for tu in info["translationUnits"]:
             for address in tu["addresses"]:
@@ -77,7 +79,8 @@ class EvidenceStages:
                             for n in linked]
             if not retained:
                 project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
-                                                profile=profile if graph_mode else None, declarations=declarations)
+                                                profile=profile if graph_mode else None, declarations=declarations,
+                                                pending=pending)
         if retained:
             for tu in info["translationUnits"]:
                 tu.update(retained[tu["source"]])
@@ -161,7 +164,6 @@ class EvidenceStages:
             details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode)
             if graph_mode and not retained:
                 project_layout.shared_inline_headers(info["translationUnits"], declarations, details)
-                write_json(work / "index.json", info)
             write_json(work / "function-evidence.json", details)
             notes.extend(details["notes"])
             analysis = ir.collect(original, info, recovered)
@@ -175,7 +177,8 @@ class EvidenceStages:
             if graph_mode:
                 facts = dependency_graph.build(original, info, profile=profile, evidence=details,
                                                 analysis=analysis, initialization=ledger, providers=external,
-                                                declarations=declarations, recovered=recovered)
+                                                declarations=declarations, recovered=recovered, pending_includes=pending)
+                write_json(work / "index.json", info)
                 write_json(work / "declaration-plan.json", dict(schema=1, originalSha256=info["sha256"],
                            factsSha256=facts["factsSha256"], units=declarations))
                 dependency_graph.save(work, facts)

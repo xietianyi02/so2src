@@ -199,6 +199,24 @@ class Generation:
             self.ready.add(file)
             self.activated[file] = active
 
+    def recover_local_interface(self, file, active, supported):
+        """A parsable draft may still have the wrong linkage. Reprobe each strictly smaller cut."""
+        excluded = set(active) - supported
+        while True:
+            excluded.update(set(active).intersection(
+                graph_objects.dependents(self.graph, excluded, declarations=True)))
+            usable = set(active) - excluded
+            if not usable:
+                return False
+            try:
+                self.local_interface(file, usable, excluded)
+                return True
+            except ValueError as error:
+                self.log("reduced-interface-rejected", file=file, diagnostic=_diagnostic(error, usable))
+                if not isinstance(error, declarations.MissingDeclarations) or not usable.intersection(error.missing):
+                    return False
+                excluded.update(usable.intersection(error.missing))
+
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
         previous, feedback = "", None
@@ -226,6 +244,7 @@ class Generation:
                     return
                 except ValueError as exc:
                     feedback = _diagnostic(exc, active)
+                    supported.difference_update(feedback.get("missingDeclarations", ()))
                     self.log("evidence-interface-rejected", file=file, diagnostic=feedback)
         # One model correction. Offline, each removal must shrink the set,
         # and the target may suggest a system include only once.
@@ -294,12 +313,9 @@ class Generation:
                         except ValueError as error:
                             self.log("reduced-interface-rejected", file=file,
                                      diagnostic=_diagnostic(error, usable))
-                    if not self.offline and not retry and supported and supported < set(active):
-                        try:
-                            self.local_interface(file, supported, set(active) - supported)
-                            return
-                        except ValueError as error:
-                            self.log("reduced-interface-rejected", file=file, diagnostic=_diagnostic(error, supported))
+                    if (not self.offline and not retry and supported and supported < set(active)
+                            and self.recover_local_interface(file, active, supported)):
+                        return
                     self.obstacle(active, reason, pending=retry, diagnostic=feedback)
                     if not retry:
                         return
@@ -333,6 +349,10 @@ class Generation:
             header_effect = (edge["kind"] == "initializer-effect"
                              and self.nodes[edge["from"]]["origin"] in ("system", "standard-library"))
             if header_effect or edge["kind"] in ("inline", "cleanup") and edge["hard"]:
+                if provider := self.requests.emitted.get(edge["from"]):
+                    self.joint_edges.append(graph.edge(graph.function(provider), edge["to"],
+                        "emitted-inline", edge["requires"], edge["evidenceRef"]))
+                    continue
                 consumers[edge["from"]].add(self.nodes[edge["to"]]["key"])
         for identifier, users in sorted(consumers.items()):
             node = self.nodes[identifier]
@@ -379,6 +399,15 @@ class Generation:
 
     def refresh(self):
         generated = self.compiler.selected(self.current)
+        # Only an actual compiler-indexed body with an emitted object can supply an
+        # inline use. A selected key or an implicit ABI marker alone does not suffice.
+        for identifier, key in self.requests.emitted.items():
+            if key not in generated or key in self.held:
+                continue
+            file = self.nodes[graph.function(key)]["tu"]
+            if (not self.current.checks.get(key, {}).get("objectComparisonSha256")
+                    or not declarations.inline_present(self.current.indices[file], self.nodes[identifier])):
+                self.obstacle([key], "missing-emitted-inline")
         done = self.facts_ready | {graph.function(k) for k in generated - self.held}
         blocked = self.unavailable | {graph.function(k) for k in self.held}
         frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
@@ -460,7 +489,7 @@ class Generation:
         for key in sorted(self.compiler.names.keys() - self.held):
             if missing := self.layout_gaps(key, self.current):
                 self.unavailable.update(missing)
-                self.obstacle([key], "unresolved-hard-layout", diagnostic=dict(providers=sorted(missing)))
+                self.obstacle([key], "unresolved-hard-layout", diagnostic={"providers": sorted(missing)})
         self.facts_ready = {n for n, value in self.nodes.items()
                             if value["kind"] != "FuncNode" or value.get("external")} - self.unavailable
         self.record_skeleton()
@@ -574,6 +603,31 @@ class Generation:
             bodies.update(self.requests.bodies(self.current, file, remaining, anchors))
         return bodies
 
+    def require_emission(self, trial, keys, *, no_body=False):
+        """Give the originating definition one compiler counterexample, never invent an ABI entry."""
+        if self.offline:
+            return
+        for key in keys:
+            if not no_body and trial.checks.get(key, {}).get("reason") != "not-uniquely-emitted":
+                continue
+            owner = self.nodes[graph.function(key)]["tu"]
+            symbol = self.compiler.names[key]
+            index = trial.indices.get(owner)
+            if not index:
+                continue
+            if not trial.definitions.get(key) and any(
+                    row["body"] and symbol in declarations.source_names(row)
+                    for rows in index["functions"].values() for row in rows):
+                continue
+            reason = ("No source definition backs this compiler-emitted marker." if no_body else
+                      "The target object has no unique entry for this definition.")
+            primary = {
+                "reason": "definition-emission", "file": owner, "definition": key,
+                "message": reason + " Supply the real out-of-line definition once. Check linkage and "
+                           "inline semantics. Do not add attributes to force emission.",
+            }
+            raise cluster.Rejected({"primary": primary, "affected": [key]})
+
     def compile_group(self, by_file, bodies, version, anchors):
         """Compile all members of a hard SCC before publishing any part of it."""
         file = next(iter(by_file))
@@ -589,15 +643,18 @@ class Generation:
             attempted.add(digest)
             trial = self.current.edit(file, bodies=bodies)
             try:
+                if not any(trial.definitions.values()):
+                    self.require_emission(trial, keys, no_body=True)
                 self.compiler.build(trial, file, changed=keys, joint=by_file,
                                     action="joint-definitions" if len(by_file) > 1 else "definitions")
+                self.require_emission(trial, keys)
                 return trial
             except cluster.Rejected as exc:
                 diagnostic = exc.diagnostic
             primary = diagnostic["primary"]
             reason = primary["reason"]
             owner = primary.get("file", file)
-            key = primary.get("definition") if reason == "definition-identity" else None
+            key = primary.get("definition") if reason in ("definition-identity", "definition-emission") else None
             if owner in by_file and reason in ("compile-error", "unresolved-identifier", "declaration-conflict"):
                 lang = self.compiler.tus[owner]["language"]
                 key = cold_start.attribute(trial, diagnostic, by_file[owner], owner, lang)
@@ -633,7 +690,7 @@ class Generation:
             self.log("retry-definition", file=owner, functions=[key], locked=sorted(set(keys) - {key}),
                      inputVersion=version, counterexample=failure)
             updated = self.requests.bodies(self.current, owner, [key], anchors, feedback=diagnostic,
-                                          previous=bodies[key])
+                                          previous=bodies[key] or "")
             bodies.update(updated)
 
     def generate(self, keys):
@@ -695,7 +752,7 @@ class Generation:
                     with self.action("initializers", file, keys, feedback):
                         previous = self.requests.interface(self.current, file, active=starts, startup=True,
                                                            previous=previous, feedback=feedback)
-                        header = self.current.interfaces[file].rstrip() + "\n" + previous
+                        header = self.requests.startup_preamble(self.current, file, keys) + "\n" + previous
                         skeleton = self.current.edit(file, interface=header)
                         ordinary = set(self.compiler.ordered[file]) - starts
                         for k in ordinary:
@@ -703,15 +760,19 @@ class Generation:
                         self.compiler.build(skeleton, file, skeleton=True, action="initializers",
                                             withheld=self.held - starts, declaration_keys=self.cross.get(file, ()))
                         gaps = set().union(*(self.layout_gaps(k, skeleton) for k in keys))
-                        gaps.update(self.inline_gaps(file, starts, skeleton))
+                        gaps.update(self.inline_gaps(file, starts, skeleton, self.current))
                         if gaps:
-                            raise cluster.Rejected(dict(primary=dict(reason="unresolved-startup-provider",
-                                message="Missing target layout, header or inline definition"),
-                                affected=keys, providers=sorted(gaps)))
+                            raise cluster.Rejected({
+                                "primary": {"reason": "unresolved-startup-provider",
+                                            "message": "Missing target layout, header or inline definition"},
+                                "affected": keys, "providers": sorted(gaps),
+                            })
                         trial = self.current.edit(file, interface=header)
                         self.compiler.pending.difference_update(starts)
                         try:
                             self.compiler.build(trial, file, changed=keys, action="initializers")
+                            if any(self.inline_gaps(file, starts, trial, trial)):
+                                raise ValueError("initializer lost a required inline definition")
                             if any(trial.checks.get(k, {}).get("reason") == "not-uniquely-emitted"
                                    or k not in trial.checks for k in keys):
                                 raise ValueError("missing target initializer entry")
@@ -734,9 +795,10 @@ class Generation:
         if self.startups:
             self.record_skeleton()
 
-    def inline_gaps(self, file, keys, snapshot):
+    def inline_gaps(self, file, keys, snapshot, definitions):
+        targets = {graph.function(k) for k in keys}
         for edge in self.graph["edges"]:
-            if edge["to"] not in {graph.function(k) for k in keys}:
+            if edge["to"] not in targets:
                 continue
             node = self.nodes[edge["from"]]
             system = node.get("origin") in ("system", "standard-library")
@@ -744,9 +806,13 @@ class Generation:
                 if not self.target_header(node, file, snapshot):
                     yield node["id"]
             elif edge["kind"] in ("inline", "cleanup") and edge["hard"]:
-                if system and not self.target_header(node, file, snapshot):
-                    yield node["id"]
-                elif not system and not declarations.inline_present(snapshot.indices[file], node):
+                if provider := self.requests.emitted.get(edge["from"]):
+                    if (provider in self.held
+                            or not definitions.checks.get(provider, {}).get("objectComparisonSha256")
+                            or not declarations.inline_present(definitions.indices[file], node)):
+                        yield node["id"]
+                elif not (self.target_header(node, file, snapshot) if system else
+                          declarations.inline_present(snapshot.indices[file], node)):
                     yield node["id"]
 
     def run(self, out):
@@ -763,8 +829,8 @@ class Generation:
             reason = exc.reason if isinstance(exc, model_budget.Stop) else "provider-unavailable"
             self.log("generation-stopped", reason=reason, inputVersion=self.version())
             self.obstacle(self.absent(self.current), reason)
-        selected = self.compiler.selected(self.current)
         missing = sorted(self.absent(self.current))
+        selected = self.compiler.selected(self.current).difference(missing)
         for key, state in self.graph["declarationStates"].items():
             if key not in missing:
                 state["implementation"] = "generated"
