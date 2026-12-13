@@ -97,6 +97,10 @@ iced-x86 1.21.0 逐函数识别入口 `endbr64`、帧指针序言、栈保护读
 
 区分参数探针和[函数修复](../ARCHITECTURE.md#函数与布局修复)。前者比较一组代表函数，后者检查目标函数与冻结集合。`SO2SRC_LOCAL_TRIALS` 只限制函数级本地变体试编，不限制前端诊断复用、编译参数搜索或链接布局试验。
 
+### 串行试验与目标文件复用
+
+`graph` 逐个试编参数组合，记录实际执行过的 `probe-object`、`probe-link`、`probe-full` 及成本。编译器只为 [受影响的 TU](synthesis/trial_build.py) 重新生成对象。复用的前提是前一轮 `.d` 依赖完整，工程文件、外部头、目标驱动及链接输入仍与[输入凭据](synthesis/versions.py)一致。对 OCI 使用锁定镜像内的路径和文件摘要。辅助位码没有独立、完整的依赖记录时重编。每次完整重链仍检查所有冻结函数。各臂基于同一快照时，纯链接选项可以只触发一次链接。
+
 ## 生成源码检查
 
 [source_safety.py](source_safety.py) 使用 Tree-sitter 0.25.2、tree-sitter-c 0.24.2 和 tree-sitter-cpp 0.23.4 检查语法、属性及预处理指令。候选源码禁止汇编和 `naked` 属性。`section` 属性只允许数据声明指向已知非执行数据节。尖括号系统头使用相对路径，由目标工具链解析。引号头文件须在 [project_layout.source_policy](project_layout.py) 的工程头集合内，包括各单元声明头和登记的额外头文件。
@@ -180,7 +184,7 @@ web/.venv/bin/python -B -m unittest discover -s web/tests -p test_source_batches
 
 `SO2SRC_SCHEDULER=graph` 使用[目标头解析](forensics/target_headers.py)。在当前目标和语言模式下，原生或交叉驱动用 `-E -v` 枚举搜索目录，随后用 `-E -dI` 建立直接包含边。Blink 通过登记的 `guest_cc` 执行这两步。OCI 单次禁网、只读、无宿主挂载，按固定镜像 ID、平台、驱动、语言、标准和影响预处理的选项缓存搜索目录、真实文件摘要和边。OCI 目录仅在镜像内解析。图反查的公共头只是提议，[目标类型检查](forensics/header_probe.py)还须使用同一驱动编译 `sizeof` 和 `__alignof__` 断言。DWARF 未提供的数值不作已知约束，缺失头、不可访问的声明和不匹配项保留为未证。
 
-本轮用 Linux GCC/G++ 15.2.0、Blink Clang 10 和预装的 Debian GCC 12 交叉镜像复核。按下方系统安装说明准备交叉编译器，按[容器回归](evals/README.md#跨编译器回归)准备镜像，设置 `SO2SRC_TEST_OCI_IMAGE` 后执行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m6_p2_headers.py -v`。镜像需提供 POSIX shell、find、sed、grep、sort 和 sha256sum。
+本轮用 Linux GCC/G++ 15.2.0、Blink Clang 10 和预装的 Debian GCC 12 交叉镜像复核。按[安装和验证](#安装和验证)准备交叉编译器，按[容器回归](evals/README.md#跨编译器回归)准备镜像，设置 `SO2SRC_TEST_OCI_IMAGE` 后执行 `web/.venv/bin/python -B -m unittest discover -s web/tests -p test_m6_p2_headers.py -v`。镜像需提供 POSIX shell、find、sed、grep、sort、head 和 sha256sum。
 
 [目标探针](synthesis/abi_probe.py)在临时目录使用相同的 TU 标志、宏、包含目录和目标驱动。`abi-probes.jsonl` 记录布局、位域读写和小型非平凡对象的传参、返回及生命周期测量。Apple Clang 21 JSON AST 用于定位，独立 CIndex 使用 libclang 18.1.1，SLEIGH 使用 pypcode 4.1.0，位向量等式使用 z3-solver 4.13.3.0。探针不运行目标二进制。[开发指南](DEVELOPMENT.md#从原库证据到骨架)说明测量的适用范围。
 
@@ -198,9 +202,23 @@ Apple Clang 21 的 `-Xclang -ast-dump=json` 把方法的修饰名映射到源码
 
 [导入绑定](permuter/imports.py)从 Clang 的调用表达式追溯引用声明和规范函数类型，检查实际 ELF 修饰名、重定位与源码范围。不能唯一绑定的宏、局部遮蔽、变参及可能改变求值副作用的调用不做自动改写。不同限定和括号写法不改变链接建议。混合绑定可在已确认的项目原型处试编 `noplt` 配合 TU 的 `-fplt`。主接口头和显式可写项目头须与快照逐字节一致，外部依赖头、系统头、非静态成员和跨宏声明不在写集中。同一头内的改动按文件位置合并，编译、重链和冻结检查通过且得分严格改善才保留。
 
-在函数修复前，[function_repair.py](function_repair.py) 会先试验 [layout_align.py](layout_align.py) 根据原库和候选差异提出的初始化、内联成员、TLS 和导入绑定调整。进入布局修复后，还可尝试别名与定义顺序、字符串池、对象顺序及链接参数。候选需要复编并检查已冻结函数，采用后所需的辅助文件随源码包交付。
+在 `legacy` 的函数修复前，[function_repair.py](function_repair.py) 会先试验 [layout_align.py](layout_align.py) 根据原库和候选差异提出的初始化、内联成员、TLS 和导入绑定调整。进入布局修复后，还可尝试别名与定义顺序、字符串池、对象顺序及链接参数。候选需要复编并检查已冻结函数，采用后所需的辅助文件随源码包交付。
 
 [link_gc.py](link_gc.py) 的构造与析构变体回收试验仅用于 `host` 和 `blink`。其中只有 `blink` 会结合节回收，按 ELF 段成员关系、权限和对齐约束合成带 `PHDRS` 的完整 `section-order.ld`，用 `SIZEOF_HEADERS` 和 `CONSTANT(MAXPAGESIZE)` 计算位置。遇到未支持的段、TLS 段或非法节名时跳过该试验。Blink 还可尝试将 C++ 弱导入的判空和调用放在同一内联辅助函数中，保留 GOT 与 PLT 重定位。
+
+### 连续发射与链接名
+
+`graph` 的[联合试验](synthesis/joint_repair.py)保留输入 TU 的连续发射路径。分别记录定义顺序、对象节与节内位置、链接输入顺序和最后的函数地址。仅布局、仅实现和联合修改从同一组文件和参数起步。对照臂的得分不限制联合臂的资格。
+
+[发射边界探针](forensics/emission_units.py)仅在参数未知、全库对象已匹配、原有连续布局选项用尽后工作。每个待判定的函数必须保持原地址和精确编码。原库中对应的 CU 地址范围和 DWARF 行表序列都须单独覆盖函数，且至少两处函数间隙能在连续对象中复现、与原库填充不同。在这些独立证据下才试编该 TU 的 `-ffunction-sections`。复查时要求实际节边界对应、函数体不移动、原始间隙全部恢复。无 DWARF、已有显式选项、发射顺序不一致或只有单处间隙的候选均跳过。未知发射策略保留为差异。
+
+[嵌套类型与链接名](permuter/nested_linkage.py)针对导出成员函数与隐藏实现同址、运行时槽位却从符号引用变成相对地址的差异。[独立 CIndex 进程](permuter/parameter_records.py)核对参数的规范类型、限定符与声明身份，Clang JSON AST 确认显式别名属性、唯一方法体和前置类型的位置。DWARF 参数记录及直接父子关系确定指针或引用的嵌套类型。只有受控项目声明能补前置声明。探针须核对所有者布局，复编后再次确认方法修饰名、槽位、动态契约和装载数据。方法体保持不变。
+
+本轮使用 Apple Clang 21、libclang 18.1.1、pyelftools 0.32 和 Zig 0.14.1。按[安装和验证](#安装和验证)准备依赖后复跑。
+
+```sh
+web/.venv/bin/python -B -m unittest discover -s web/tests -v -k test_m6_p2_joint -k test_m6_p2_emission
+```
 
 ### 按实测差异修复调用和布局
 

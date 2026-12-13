@@ -1,0 +1,2295 @@
+{
+  "schema": 1,
+  "suite": "first",
+  "mode": "offline-draft-replay",
+  "sourceMode": "evidence",
+  "toolFirst": true,
+  "localTrialsPerFunction": 4,
+  "modulesSha256": "adf30125b989142dcadb1cdfd760313b0a228b27c5ceef9a50b4b6477f94ee27",
+  "manifestSha256": "21836f422632922f5f914867b0d819e512ea4c3953d8314e8aaadcd5db6c4651",
+  "referenceSha256": "f43d81da717b3eb53cd2fff76d08ac32a2f55fbe8c2dc855536c4aabd947cf3c",
+  "totals": {
+    "legacy": {
+      "inputs": 1,
+      "states": {
+        "partial": 1
+      },
+      "externalProjects": 1,
+      "externalCandidates": 1,
+      "modelCalls": 0,
+      "compileTrials": 15,
+      "linkOnlyTrials": 2,
+      "localTrials": 2,
+      "localAccepted": 0
+    },
+    "graph": {
+      "inputs": 1,
+      "states": {
+        "partial": 1
+      },
+      "externalProjects": 1,
+      "externalCandidates": 1,
+      "modelCalls": 0,
+      "compileTrials": 34,
+      "linkOnlyTrials": 20,
+      "localTrials": 5,
+      "localAccepted": 0
+    },
+    "graph-target": {
+      "inputs": 1,
+      "states": {
+        "partial": 1
+      },
+      "externalProjects": 0,
+      "externalCandidates": 0,
+      "modelCalls": 0,
+      "compileTrials": 5,
+      "linkOnlyTrials": 0,
+      "localTrials": 0,
+      "localAccepted": 0
+    }
+  },
+  "cases": [
+    {
+      "input": "data_provider",
+      "functions": 45,
+      "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+      "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+      "previous": {
+        "legacy": {
+          "status": "partial",
+          "searchObjectMatches": 12,
+          "deliveredObjects": 10,
+          "matchedInstructions": 1163,
+          "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+          "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+          "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262"
+        },
+        "graph": {
+          "status": "partial",
+          "searchObjectMatches": 12,
+          "deliveredObjects": 10,
+          "matchedInstructions": 1163,
+          "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+          "compiledSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+          "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262"
+        },
+        "graph-target": {
+          "status": "partial",
+          "searchObjectMatches": null,
+          "deliveredObjects": 0,
+          "matchedInstructions": null,
+          "compiledSha256": "b217f6e4ad2329f1a49c1755843c9873b5deb4b86a4651bd39ef5f57766e32a9"
+        }
+      },
+      "legacy": {
+        "status": "partial",
+        "selectedAttempt": 2,
+        "reason": "最佳第 2 轮 · 1163 / 5580 条同址同编码，4417 条待匹配",
+        "profile": {
+          "name": "blink-clang-10.0.0",
+          "kind": "blink",
+          "compiler": "clang 10.0.0",
+          "linker": "LLD 10.0.0",
+          "route": "elf-fingerprint"
+        },
+        "toolchainSha256": "9cfe9b90a9042070e73c830c4ce69f960ed79c5b3499b11e6c01b52f0bcf988e",
+        "metrics": {
+          "modelCalls": 0,
+          "atlasCalls": 0,
+          "pendingCalls": 0,
+          "unknownUsageCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "compileTrials": 15,
+          "headerChecks": 0,
+          "preprocessTrials": 57,
+          "compiledUnits": 11,
+          "linkOnlyTrials": 2,
+          "successfulLinks": 9,
+          "failedActions": 8,
+          "replayTrials": 4,
+          "localTrials": 2,
+          "localAccepted": 0,
+          "localOperators": {
+            "widening": 2
+          },
+          "localOutcomes": {
+            "upstream-retry": 33,
+            "upstream-resolved": 1,
+            "generated-initializer": 1,
+            "unlocated": 1,
+            "gate-rejected": 22,
+            "no-safe-variant": 7,
+            "no-improvement": 2
+          },
+          "interfaceUnfrozen": 0,
+          "interfaceUnfrozenEvents": [],
+          "frozenRegressionTrials": 0,
+          "anchorUses": 0,
+          "anchorRequests": 0
+        },
+        "artifacts": {
+          "index.json": "e6726727324f19183a3a8cbb435725869cb8480fb95549252d865fabebee111d",
+          "report.json": "19d28563e4de06d4a230d61b13cf527e523da96f52074594fa680e1ac48cde61",
+          "draft-input.json": "12ddf2ca07cb59a30b5a197b77168827a8f3f2e114476ed117ceef920d96e6b0",
+          "activity.jsonl": "93b8816133a2183eaf93e78f75d263b48615169c7420f1f5d45013b5a3aa339c",
+          "metrics.json": "7d9d64785a9ce5914d3c7f2457e7cf830831d9d5281eebc167f1ff96146b05b0",
+          "project.zip": "62f7c341a3ddb025a3768ba05c24f460011d6acea2430d21d736cb400ff48cb6",
+          "candidate.zip": "87ff86fff676ae686c8dc62593ec596268a3c03dba974190302861ffe2e1f03b"
+        },
+        "dependencies": {
+          "libdl.so.2": {
+            "origin": "sysroot",
+            "sha256": "bc46c72626d57207bbeac8cdf27e9a7707fb72db57ebe1948aefd788f0fdda1c"
+          },
+          "libstdc++.so.6": {
+            "origin": "sysroot",
+            "sha256": "96a194736910635516c40193128d2df2d7b3c3753456cde40d8b9d4d12684752"
+          },
+          "libm.so.6": {
+            "origin": "sysroot",
+            "sha256": "2ff6a53615516bf6c6e9ae1df288221ecb73bbc5a61e4cbb38a777da3afb0b59"
+          },
+          "libgcc_s.so.1": {
+            "origin": "sysroot",
+            "sha256": "8f148d8b7ed050f93064fafca6df434706844cf8346d5feed8ecce8c67f39c68"
+          },
+          "libpthread.so.0": {
+            "origin": "sysroot",
+            "sha256": "878b0b9d65c7154837e674de16b913959a72824dbfeebb047407c7880a07d3c4"
+          },
+          "libc.so.6": {
+            "origin": "sysroot",
+            "sha256": "773ec4fc22434301be2d7a7df87b08a9dae4badc8062a5fa178046ede56b4be8"
+          }
+        },
+        "headers": {
+          "rootCount": 0,
+          "searchPathSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "languages": []
+        },
+        "localActivity": [
+          {
+            "activityLine": 331,
+            "kind": "localTrial",
+            "turn": 3,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +695",
+            "step": 1,
+            "input": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+            "candidate": "5860fce822d7cbf1769893b499c7a2a82df696ba0fe4ba3564adcd09724f1ef5",
+            "before": {
+              "exact": false,
+              "sizeGap": 0,
+              "matched": 81,
+              "unmatchedBytes": 17,
+              "structuralGap": 2,
+              "aligned": 63,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 332,
+            "kind": "localTrial",
+            "turn": 3,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +564",
+            "step": 1,
+            "input": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+            "candidate": "ec318759e7952319c6803813f81f4cdb990d68a24b0d1aa675246e609b59710f",
+            "before": {
+              "exact": false,
+              "sizeGap": 1,
+              "matched": 45,
+              "unmatchedBytes": 92,
+              "structuralGap": 9,
+              "aligned": 54,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 340,
+            "kind": "localDecision",
+            "turn": 3,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 1,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+                "version": "a4dbac74a446beb63fbc59c1966ec27d6ebc14b6df371e6b5b10559804ccf0bb",
+                "points": 28,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  81142,
+                  83043
+                ],
+                "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call",
+              "unstable-cfg"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          },
+          {
+            "activityLine": 343,
+            "kind": "localDecision",
+            "turn": 3,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 1,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+                "version": "e6a89bf0f1c87df5a70186430b61a8e496ebee4204888f6f2be62b2159ce8f53",
+                "points": 30,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  63401,
+                  65227
+                ],
+                "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          }
+        ],
+        "differenceGroups": {
+          "initialization": {
+            "functions": 1,
+            "objectExact": 0,
+            "originalInstructions": 2591,
+            "matchedInstructions": 4,
+            "differentInstructions": 2587
+          },
+          "ordinary": {
+            "functions": 44,
+            "objectExact": 12,
+            "originalInstructions": 2589,
+            "matchedInstructions": 917,
+            "differentInstructions": 1672
+          },
+          "runtimeAndUnassigned": {
+            "functions": 0,
+            "objectExact": 0,
+            "originalInstructions": 400,
+            "matchedInstructions": 242,
+            "differentInstructions": 158
+          },
+          "sharedCalls": {
+            "targets": 40,
+            "sites": 290,
+            "differentSites": 289,
+            "differencesSha256": "2fb0cb28906b4cb26f3dc407673c73ea88a862981b793f6e4ac38a418d6f2f2a"
+          },
+          "loadedData": {
+            "sections": {
+              ".bss": false,
+              ".data": false,
+              ".data.rel.ro": true,
+              ".eh_frame": false,
+              ".eh_frame_hdr": false,
+              ".fini_array": true,
+              ".gcc_except_table": false,
+              ".got": false,
+              ".got.plt": false,
+              ".init_array": true,
+              ".jcr": true,
+              ".rodata": false,
+              ".tm_clone_table": false,
+              "trace_infos_mock_cpp_data_provider": false
+            },
+            "relocationsEqual": false,
+            "originalRelocations": 235,
+            "candidateRelocations": 233,
+            "differences": {
+              ".bss": {
+                "original": {
+                  "address": "0xf4f0",
+                  "size": 7136,
+                  "flags": 3,
+                  "sha256": null
+                },
+                "candidate": {
+                  "address": "0xf4f0",
+                  "size": 7284,
+                  "flags": 3,
+                  "sha256": null
+                }
+              },
+              ".data": {
+                "original": {
+                  "address": "0xed50",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                },
+                "candidate": {
+                  "address": "0xed50",
+                  "size": 16,
+                  "flags": 3,
+                  "sha256": "60c69a3e87bf5c4f1e546bec45f262690bcf5494c4ecac2616bf2f731afa152a"
+                }
+              },
+              ".eh_frame": {
+                "original": {
+                  "address": "0x4fa0",
+                  "size": 1996,
+                  "flags": 2,
+                  "sha256": "86090d32eed13d6472d3c1e43037b736cefd2cc767806a869197b410c4589dd7"
+                },
+                "candidate": {
+                  "address": "0x4fd8",
+                  "size": 1972,
+                  "flags": 2,
+                  "sha256": "e592b63de44f9ef1aa55d6b67cfffb71c9b03d6310d9bbf5e17d6f669a74cb08"
+                }
+              },
+              ".eh_frame_hdr": {
+                "original": {
+                  "address": "0x4e28",
+                  "size": 372,
+                  "flags": 2,
+                  "sha256": "e2de7681760afa52eb8e7a9ba3860ad9c0922b20bf718692bd9f7d489d0625b7"
+                },
+                "candidate": {
+                  "address": "0x4e68",
+                  "size": 364,
+                  "flags": 2,
+                  "sha256": "4c3d9d8139c76950d5c2082f78698cbca3796c08b6ae912b44d86fcd056d82d9"
+                }
+              },
+              ".gcc_except_table": {
+                "original": {
+                  "address": "0x4d68",
+                  "size": 192,
+                  "flags": 2,
+                  "sha256": "84093919688acb380801e2407ff1c31662b25d4de4cbf3606456f30275aff669"
+                },
+                "candidate": {
+                  "address": "0x4db4",
+                  "size": 180,
+                  "flags": 2,
+                  "sha256": "6c8c4ea00237c3a950cfd9d5b6eefa1bd3d8c18ed3e234feabfdefc39bd8eb6b"
+                }
+              },
+              ".got": {
+                "original": {
+                  "address": "0xda88",
+                  "size": 712,
+                  "flags": 3,
+                  "sha256": "283de789c3f9ae6115e627ecb921b7b39bdaa1b82289eca5e60da0b76d07a502"
+                },
+                "candidate": {
+                  "address": "0xda88",
+                  "size": 928,
+                  "flags": 3,
+                  "sha256": "202115097d1bee389d4d4d81db00117252be97d5691af316941f3843ef7a05f5"
+                }
+              },
+              ".got.plt": {
+                "original": {
+                  "address": "0xf3b8",
+                  "size": 304,
+                  "flags": 3,
+                  "sha256": "d0c45303d1029315c22ef89a09d8bb47260a5b9743cb07256f9be2c64941c393"
+                },
+                "candidate": {
+                  "address": "0xf3c0",
+                  "size": 72,
+                  "flags": 3,
+                  "sha256": "7e432c0efa4445c0f4454832e6edf8707cd56b778afa0a7c3b5f3c105f0c64c6"
+                }
+              },
+              ".rodata": {
+                "original": {
+                  "address": "0x4030",
+                  "size": 3381,
+                  "flags": 50,
+                  "sha256": "78ac3397d09f8c5d3ae0d66fb0a361867f4db19850855e431de8912749ebda57"
+                },
+                "candidate": {
+                  "address": "0x4090",
+                  "size": 3361,
+                  "flags": 50,
+                  "sha256": "dc8614fe72043fcb34c5414210595617cb926d7357e95222a5e598908747f423"
+                }
+              },
+              ".tm_clone_table": {
+                "original": {
+                  "address": "0xed58",
+                  "size": 0,
+                  "flags": 3,
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                "candidate": {
+                  "address": "0xed60",
+                  "size": 0,
+                  "flags": 3,
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              },
+              "trace_infos_mock_cpp_data_provider": {
+                "original": {
+                  "address": "0xed58",
+                  "size": 1632,
+                  "flags": 3,
+                  "sha256": "5d12a6c5061c80a0727b97fe8461208439062982f4cd5b6a09500a1d349e967c"
+                },
+                "candidate": {
+                  "address": "0xed60",
+                  "size": 1632,
+                  "flags": 3,
+                  "sha256": "5d12a6c5061c80a0727b97fe8461208439062982f4cd5b6a09500a1d349e967c"
+                }
+              }
+            }
+          }
+        },
+        "layout": {
+          "toolchainSha256": "92662b6c17b479c548cd8bb57fdc5ccee901900733c7efddf74c01eff1382e3b",
+          "knownFlags": false,
+          "objects": {
+            "unit_00.o": {
+              "sha256": "9e5062d8a6525f1c8ccf0800a5e22a4186fdcb9af70d4d456244e81a14bf14ea",
+              "sections": 46,
+              "largestGroup": 2,
+              "functionSections": "-ffunction-sections",
+              "flagsSha256": "863957d41143b1e9cc15ad1501cac677424644e93c5d607681667e16cee25d26"
+            }
+          },
+          "options": [
+            "linkScript",
+            "lld",
+            "order",
+            "textBeforeInit"
+          ],
+          "ordersSha256": "fd547bfe4e81d87c7a11795341f0c6c797957c46db323a2c5e10f624852ff82f",
+          "orderAvailable": true,
+          "moved": 3,
+          "unpaired": 0,
+          "sameAddressAndEncoding": 7
+        },
+        "score": [
+          0,
+          686,
+          -6,
+          1163,
+          2917,
+          950,
+          3419,
+          4
+        ],
+        "abiEqual": false,
+        "originalInstructions": 5580,
+        "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+        "matchedInstructions": 1163,
+        "bindingDifferences": 6,
+        "searchObjectMatches": 12,
+        "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+        "compiledFiles": {
+          "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+        },
+        "headerContract": {
+          "mode": "legacy-inferred",
+          "scheduler": "legacy",
+          "graphGeneration": false,
+          "original": {
+            "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "compiled": {
+            "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "changed": [
+            "include/tu_00.h"
+          ],
+          "built": true
+        },
+        "draftFiles": {
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+          "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "projectSha256": "ccc55bfef43d5113df0e105532880518587ba084550b54fce371847268b96580",
+        "archiveSha256": null,
+        "attempts": [
+          {
+            "turn": 1,
+            "sha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "instructions": 14,
+            "verificationSha256": "eaec1cfc6e083bda2add541a89a17084ddfb4753b3631cee22c5b700d3e220ef",
+            "score": [
+              0,
+              461,
+              -6,
+              14,
+              2964,
+              934,
+              35,
+              0
+            ],
+            "abiEqual": false,
+            "objects": 11
+          },
+          {
+            "turn": 2,
+            "sha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+            "instructions": 1163,
+            "verificationSha256": "b0ecca2b3a426e5968b0d76b929a53491398a87581518cf0e4ed9b38a6c00432",
+            "score": [
+              0,
+              686,
+              -6,
+              1163,
+              2917,
+              950,
+              3419,
+              4
+            ],
+            "abiEqual": false,
+            "objects": 12
+          }
+        ],
+        "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+        "selectedIndependent": {
+          "exact": false,
+          "decoder": "iced-x86 1.21.0",
+          "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+          "rebuiltSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+          "originalInstructions": 5580,
+          "rebuiltInstructions": 6804,
+          "matchedInstructions": 1163,
+          "originalBytes": 24000,
+          "matchedBytes": 3419,
+          "undecoded": 0,
+          "executableMappingsEqual": false,
+          "sectionBoundariesEqual": false,
+          "boundariesConfirmed": false,
+          "relativeMappings": [
+            {
+              "originalBase": "0x6770",
+              "rebuiltBase": "0x6770",
+              "delta": 0,
+              "sections": []
+            }
+          ],
+          "ledgerSha256": "79ed0a0b19059ca45bdc49cc8e0581d7c26a16a9a64a51080850d17cc5d2cbc0"
+        },
+        "delivery": {
+          "wholeLibrary": false,
+          "total": 45,
+          "exact": 10,
+          "referenceOnly": false,
+          "error": null,
+          "blockers": {
+            "OBJECT_REPLAY_MISMATCH": 1,
+            "UNCLAIMED_OBJECT_ALIAS": 1
+          }
+        },
+        "external": {
+          "project": {
+            "exactObjects": 10,
+            "total": 45,
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 10,
+            "verifiedDependencies": 55,
+            "sha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762",
+            "accepted": true,
+            "zipSha256": "62f7c341a3ddb025a3768ba05c24f460011d6acea2430d21d736cb400ff48cb6",
+            "manifestSha256": "e2e3a7e251cda815fc984e28c85ecf7d5988b5557ab64bfc3c18f5ef68d1173b",
+            "independent": {
+              "exact": false,
+              "decoder": "iced-x86 1.21.0",
+              "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+              "rebuiltSha256": "6c1b6a7b213fa3b1726fcabcdb30bd80e93946519ca5a0f24979394c00c81762",
+              "originalInstructions": 5580,
+              "rebuiltInstructions": 10232,
+              "matchedInstructions": 453,
+              "originalBytes": 24000,
+              "matchedBytes": 959,
+              "undecoded": 0,
+              "executableMappingsEqual": false,
+              "sectionBoundariesEqual": false,
+              "boundariesConfirmed": false,
+              "relativeMappings": [
+                {
+                  "originalBase": "0x6770",
+                  "rebuiltBase": "0x6770",
+                  "delta": 0,
+                  "sections": []
+                }
+              ],
+              "ledgerSha256": "2c851e1957346681d0ae5dac2ca3b8947db673fd6bf76a6ffdcdba4fcc9a9ff5"
+            }
+          },
+          "candidate": {
+            "mode": "candidate",
+            "wholeLibrary": false,
+            "exact": 12,
+            "total": 45,
+            "manifestSha256": "bcc3f4efa3f390fd01cfba5d91b6ff8e29000c61cf8973a18ac4c4f566bba3cb",
+            "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+            "rebuiltSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+            "matchedInstructions": 1163,
+            "originalInstructions": 5580,
+            "rebuiltInstructions": 6804,
+            "matchedBytes": 3419,
+            "originalBytes": 24000,
+            "zipSha256": "87ff86fff676ae686c8dc62593ec596268a3c03dba974190302861ffe2e1f03b"
+          }
+        },
+        "deliveredObjects": 10,
+        "candidateObjects": 12
+      },
+      "graph": {
+        "status": "partial",
+        "selectedAttempt": 4,
+        "reason": "最佳第 4 轮 · 87 / 5580 条同址同编码，5493 条待匹配",
+        "profile": {
+          "name": "blink-clang-10.0.0",
+          "kind": "blink",
+          "compiler": "clang 10.0.0",
+          "linker": "LLD 10.0.0",
+          "route": "elf-fingerprint"
+        },
+        "toolchainSha256": "862d109328828c0f7c361c4d05a662ae446db199e0df11ee16affc992d9e32b3",
+        "metrics": {
+          "modelCalls": 0,
+          "atlasCalls": 0,
+          "pendingCalls": 0,
+          "unknownUsageCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "compileTrials": 34,
+          "headerChecks": 0,
+          "preprocessTrials": 79,
+          "compiledUnits": 33,
+          "linkOnlyTrials": 20,
+          "successfulLinks": 25,
+          "failedActions": 5,
+          "replayTrials": 4,
+          "localTrials": 5,
+          "localAccepted": 0,
+          "localOperators": {
+            "widening": 5
+          },
+          "localOutcomes": {
+            "unlocated": 2,
+            "no-safe-variant": 21,
+            "gate-rejected": 45,
+            "no-improvement": 5,
+            "generated-initializer": 2,
+            "unresolved-shared-interface": 3
+          },
+          "interfaceUnfrozen": 0,
+          "interfaceUnfrozenEvents": [],
+          "frozenRegressionTrials": 6,
+          "anchorUses": 0,
+          "anchorRequests": 0
+        },
+        "artifacts": {
+          "index.json": "d426b8aa34a34c75857a3a1123f33492547d54276ffd48c82684ccc37af4d141",
+          "report.json": "d62720c1bf225e7ca29cad54c82f8e8128c1a3b3ca25e924445683f373705326",
+          "draft-input.json": "f227c0daf84ae9e06545e32717fd6e758eb81e146dfbca497786f553d253c8fc",
+          "schedule.jsonl": "01a0e33e9f06261a22d7b7dd15bcc8ffe8da4167e0608602c064d46ae522f480",
+          "dependency-graph.json": "429c630ccf9ee4367ec71c01d48736f80b988a547c9281d866b927a8b0f53e40",
+          "activity.jsonl": "fdc59153f815bb744522b7bbad3a29122a2eb341ed33b599e1d6ed8612edec5f",
+          "metrics.json": "0346f086261008f24afbe6906528efd1d35a04737b4ebec30bb04209693dbc78",
+          "project.zip": "edae21a0d2ddb0caa3ab60a7bc72b74000e56584cd2cc3cf12bcefda3eb40d39",
+          "candidate.zip": "6aa05864ad156b4e5acd6c8569e012d698156a811f6acba22d24d72fad1bf2c5"
+        },
+        "dependencies": {
+          "libdl.so.2": {
+            "origin": "sysroot",
+            "sha256": "bc46c72626d57207bbeac8cdf27e9a7707fb72db57ebe1948aefd788f0fdda1c"
+          },
+          "libstdc++.so.6": {
+            "origin": "sysroot",
+            "sha256": "96a194736910635516c40193128d2df2d7b3c3753456cde40d8b9d4d12684752"
+          },
+          "libm.so.6": {
+            "origin": "sysroot",
+            "sha256": "2ff6a53615516bf6c6e9ae1df288221ecb73bbc5a61e4cbb38a777da3afb0b59"
+          },
+          "libgcc_s.so.1": {
+            "origin": "sysroot",
+            "sha256": "8f148d8b7ed050f93064fafca6df434706844cf8346d5feed8ecce8c67f39c68"
+          },
+          "libpthread.so.0": {
+            "origin": "sysroot",
+            "sha256": "878b0b9d65c7154837e674de16b913959a72824dbfeebb047407c7880a07d3c4"
+          },
+          "libc.so.6": {
+            "origin": "sysroot",
+            "sha256": "773ec4fc22434301be2d7a7df87b08a9dae4badc8062a5fa178046ede56b4be8"
+          }
+        },
+        "headers": {
+          "rootCount": 6,
+          "searchPathSha256": "a708678d1f9d7e63fa0e68bff276831a02b0aff1aca3b9b88a84ccbecb7add18",
+          "languages": [
+            "c++"
+          ],
+          "manifestSha256": "5961fa9b367e66a6d30cf7e4c601454d59d56d1ad870d9f2ac9899cb54550704",
+          "targetChecked": 0,
+          "unproven": 0,
+          "reasons": {},
+          "headers": [],
+          "headerProbes": 0
+        },
+        "localActivity": [
+          {
+            "activityLine": 317,
+            "kind": "localTrial",
+            "turn": 4,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +564",
+            "step": 1,
+            "input": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+            "candidate": "86d057c6bc98f3c273d28ae24d3f4522dc1cad389dfa4f5b036419d77109bf5d",
+            "before": {
+              "exact": false,
+              "sizeGap": 1,
+              "matched": 45,
+              "unmatchedBytes": 92,
+              "structuralGap": 9,
+              "aligned": 54,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 322,
+            "kind": "localDecision",
+            "turn": 4,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 1,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+                "version": "5eac161d96809ad8d15f4c36c15bfd681377f79accc1c4c6310083e83bc8f420",
+                "points": 28,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  81787,
+                  83688
+                ],
+                "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call",
+              "unstable-cfg"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          },
+          {
+            "activityLine": 330,
+            "kind": "localTrial",
+            "turn": 4,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +695",
+            "step": 1,
+            "input": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+            "candidate": "1cc861f2274b593db8d84639fdef5f38ebad68d772a7ac0e250d0cabe4810dcb",
+            "before": {
+              "exact": false,
+              "sizeGap": 0,
+              "matched": 81,
+              "unmatchedBytes": 17,
+              "structuralGap": 2,
+              "aligned": 63,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 335,
+            "kind": "localDecision",
+            "turn": 4,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 1,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+                "version": "6784e1bae6f531c1e9b28249ad10b99366a92b67390abc5ea820fc754781416c",
+                "points": 30,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  64046,
+                  65872
+                ],
+                "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          },
+          {
+            "activityLine": 408,
+            "kind": "localTrial",
+            "turn": 5,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +564",
+            "step": 1,
+            "input": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+            "candidate": "86d057c6bc98f3c273d28ae24d3f4522dc1cad389dfa4f5b036419d77109bf5d",
+            "before": {
+              "exact": false,
+              "sizeGap": 1,
+              "matched": 45,
+              "unmatchedBytes": 92,
+              "structuralGap": 9,
+              "aligned": 54,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 413,
+            "kind": "localDecision",
+            "turn": 5,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 2,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+                "version": "5eac161d96809ad8d15f4c36c15bfd681377f79accc1c4c6310083e83bc8f420",
+                "points": 28,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  81787,
+                  83688
+                ],
+                "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call",
+              "unstable-cfg"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          },
+          {
+            "activityLine": 421,
+            "kind": "localTrial",
+            "turn": 5,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +695",
+            "step": 1,
+            "input": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+            "candidate": "1cc861f2274b593db8d84639fdef5f38ebad68d772a7ac0e250d0cabe4810dcb",
+            "before": {
+              "exact": false,
+              "sizeGap": 0,
+              "matched": 81,
+              "unmatchedBytes": 17,
+              "structuralGap": 2,
+              "aligned": 63,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 426,
+            "kind": "localDecision",
+            "turn": 5,
+            "function": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 2,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+                "version": "6784e1bae6f531c1e9b28249ad10b99366a92b67390abc5ea820fc754781416c",
+                "points": 30,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  64046,
+                  65872
+                ],
+                "mangled": "_ZN2DR3CBT6FileMD4openEPKcN1P19TypedNewMegaShardIdINS4_17mega_id_shard_tagEEEmj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          },
+          {
+            "activityLine": 443,
+            "kind": "localTrial",
+            "turn": 5,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "operator": "widening",
+            "hypothesis": "分离整数扩展 · +564",
+            "step": 1,
+            "input": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+            "candidate": "86d057c6bc98f3c273d28ae24d3f4522dc1cad389dfa4f5b036419d77109bf5d",
+            "before": {
+              "exact": false,
+              "sizeGap": 1,
+              "matched": 45,
+              "unmatchedBytes": 92,
+              "structuralGap": 9,
+              "aligned": 54,
+              "incorrectReferences": 1
+            }
+          },
+          {
+            "activityLine": 448,
+            "kind": "localDecision",
+            "turn": 5,
+            "function": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+            "reason": "no-improvement",
+            "trials": 1,
+            "spent": 3,
+            "limit": 4,
+            "steps": [],
+            "lineEvidence": [
+              {
+                "snapshot": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+                "version": "5eac161d96809ad8d15f4c36c15bfd681377f79accc1c4c6310083e83bc8f420",
+                "points": 28,
+                "file": "src/tests/data_provider_mock.cpp",
+                "span": [
+                  81787,
+                  83688
+                ],
+                "mangled": "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj"
+              }
+            ],
+            "eligibleOperators": {
+              "widening": true,
+              "declarations": true,
+              "_indices": true,
+              "_operands": false,
+              "_expressions": false,
+              "_branches": false
+            },
+            "globalRejections": [
+              "ambiguous-indirect-call",
+              "unstable-cfg"
+            ],
+            "rejectionReasons": {
+              "_operands": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_expressions": [
+                "ambiguous-indirect-call",
+                "unstable-cfg"
+              ],
+              "_branches": [
+                "ambiguous-indirect-call"
+              ]
+            }
+          }
+        ],
+        "differenceGroups": {
+          "initialization": {
+            "functions": 1,
+            "objectExact": 0,
+            "originalInstructions": 2591,
+            "matchedInstructions": 2,
+            "differentInstructions": 2589
+          },
+          "ordinary": {
+            "functions": 44,
+            "objectExact": 12,
+            "originalInstructions": 2589,
+            "matchedInstructions": 24,
+            "differentInstructions": 2565
+          },
+          "runtimeAndUnassigned": {
+            "functions": 0,
+            "objectExact": 0,
+            "originalInstructions": 400,
+            "matchedInstructions": 61,
+            "differentInstructions": 339
+          },
+          "sharedCalls": {
+            "targets": 40,
+            "sites": 304,
+            "differentSites": 304,
+            "differencesSha256": "7cfff863629af1578fa5df2b46f07a7c03a8c9ccc7f919b76984bbef69563cf8"
+          },
+          "loadedData": {
+            "sections": {
+              ".bss": false,
+              ".data": false,
+              ".data.rel.ro": false,
+              ".eh_frame": false,
+              ".eh_frame_hdr": false,
+              ".fini_array": false,
+              ".gcc_except_table": false,
+              ".got": false,
+              ".got.plt": false,
+              ".init_array": false,
+              ".jcr": false,
+              ".rodata": false,
+              ".tm_clone_table": false,
+              "trace_infos_mock_cpp_data_provider": false
+            },
+            "relocationsEqual": false,
+            "originalRelocations": 235,
+            "candidateRelocations": 235,
+            "differences": {
+              ".bss": {
+                "original": {
+                  "address": "0xf4f0",
+                  "size": 7136,
+                  "flags": 3,
+                  "sha256": null
+                },
+                "candidate": {
+                  "address": "0xf510",
+                  "size": 7332,
+                  "flags": 3,
+                  "sha256": null
+                }
+              },
+              ".data": {
+                "original": {
+                  "address": "0xed50",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                },
+                "candidate": {
+                  "address": "0xee28",
+                  "size": 16,
+                  "flags": 3,
+                  "sha256": "60c69a3e87bf5c4f1e546bec45f262690bcf5494c4ecac2616bf2f731afa152a"
+                }
+              },
+              ".data.rel.ro": {
+                "original": {
+                  "address": "0xd538",
+                  "size": 824,
+                  "flags": 3,
+                  "sha256": "7de592043d3613deb65a36d48372038b1b0a910e79f60b360988df59a391e970"
+                },
+                "candidate": {
+                  "address": "0xd558",
+                  "size": 824,
+                  "flags": 3,
+                  "sha256": "7de592043d3613deb65a36d48372038b1b0a910e79f60b360988df59a391e970"
+                }
+              },
+              ".eh_frame": {
+                "original": {
+                  "address": "0x4fa0",
+                  "size": 1996,
+                  "flags": 2,
+                  "sha256": "86090d32eed13d6472d3c1e43037b736cefd2cc767806a869197b410c4589dd7"
+                },
+                "candidate": {
+                  "address": "0x4f80",
+                  "size": 2004,
+                  "flags": 2,
+                  "sha256": "f7ebaced206111190587b865ef9f57f4be2ab23ac4762498e1c590f476a12928"
+                }
+              },
+              ".eh_frame_hdr": {
+                "original": {
+                  "address": "0x4e28",
+                  "size": 372,
+                  "flags": 2,
+                  "sha256": "e2de7681760afa52eb8e7a9ba3860ad9c0922b20bf718692bd9f7d489d0625b7"
+                },
+                "candidate": {
+                  "address": "0x4e0c",
+                  "size": 372,
+                  "flags": 2,
+                  "sha256": "efeef1bd8ac3f23fa1454fcb3f1a46852fe26ab8b4aa168f519b34b3354f7ce6"
+                }
+              },
+              ".fini_array": {
+                "original": {
+                  "address": "0xd870",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                },
+                "candidate": {
+                  "address": "0xd890",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                }
+              },
+              ".gcc_except_table": {
+                "original": {
+                  "address": "0x4d68",
+                  "size": 192,
+                  "flags": 2,
+                  "sha256": "84093919688acb380801e2407ff1c31662b25d4de4cbf3606456f30275aff669"
+                },
+                "candidate": {
+                  "address": "0x4d58",
+                  "size": 180,
+                  "flags": 2,
+                  "sha256": "6c8c4ea00237c3a950cfd9d5b6eefa1bd3d8c18ed3e234feabfdefc39bd8eb6b"
+                }
+              },
+              ".got": {
+                "original": {
+                  "address": "0xda88",
+                  "size": 712,
+                  "flags": 3,
+                  "sha256": "283de789c3f9ae6115e627ecb921b7b39bdaa1b82289eca5e60da0b76d07a502"
+                },
+                "candidate": {
+                  "address": "0xdaa8",
+                  "size": 896,
+                  "flags": 3,
+                  "sha256": "d54f02b97ed5bc2a642756268b41d4b8f7a077e73224e1580d22436834a14db5"
+                }
+              },
+              ".got.plt": {
+                "original": {
+                  "address": "0xf3b8",
+                  "size": 304,
+                  "flags": 3,
+                  "sha256": "d0c45303d1029315c22ef89a09d8bb47260a5b9743cb07256f9be2c64941c393"
+                },
+                "candidate": {
+                  "address": "0xf498",
+                  "size": 120,
+                  "flags": 3,
+                  "sha256": "905ad56697aa67f5248a893af3cdd7df620eed562a80425e03fb14fcfa01e82e"
+                }
+              },
+              ".init_array": {
+                "original": {
+                  "address": "0xd878",
+                  "size": 32,
+                  "flags": 3,
+                  "sha256": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
+                },
+                "candidate": {
+                  "address": "0xd898",
+                  "size": 32,
+                  "flags": 3,
+                  "sha256": "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
+                }
+              },
+              ".jcr": {
+                "original": {
+                  "address": "0xd530",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                },
+                "candidate": {
+                  "address": "0xd550",
+                  "size": 8,
+                  "flags": 3,
+                  "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc"
+                }
+              },
+              ".rodata": {
+                "original": {
+                  "address": "0x4030",
+                  "size": 3381,
+                  "flags": 50,
+                  "sha256": "78ac3397d09f8c5d3ae0d66fb0a361867f4db19850855e431de8912749ebda57"
+                },
+                "candidate": {
+                  "address": "0x4030",
+                  "size": 3367,
+                  "flags": 50,
+                  "sha256": "a14fe6254ac4b5c54f7726824fbfa0d15b6a8dbc6862a37947ccd91a62c661c8"
+                }
+              },
+              ".tm_clone_table": {
+                "original": {
+                  "address": "0xed58",
+                  "size": 0,
+                  "flags": 3,
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                },
+                "candidate": {
+                  "address": "0xee38",
+                  "size": 0,
+                  "flags": 3,
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                }
+              },
+              "trace_infos_mock_cpp_data_provider": {
+                "original": {
+                  "address": "0xed58",
+                  "size": 1632,
+                  "flags": 3,
+                  "sha256": "5d12a6c5061c80a0727b97fe8461208439062982f4cd5b6a09500a1d349e967c"
+                },
+                "candidate": {
+                  "address": "0xee38",
+                  "size": 1632,
+                  "flags": 3,
+                  "sha256": "5d12a6c5061c80a0727b97fe8461208439062982f4cd5b6a09500a1d349e967c"
+                }
+              }
+            }
+          }
+        },
+        "layout": {
+          "toolchainSha256": "e6f4e7273f4403eaba5acff40bc731b4b2742c6c3755ec6c10898e21525fae59",
+          "knownFlags": false,
+          "objects": {
+            "unit_00.o": {
+              "sha256": "79b6053758650e950b4d28ee339db94a93a70ce0f3b01fcdf55c4c23769d113b",
+              "sections": 5,
+              "largestGroup": 42,
+              "functionSections": null,
+              "flagsSha256": "055984f29f3dedf7f46ef810bb12a0dca13d91da7297c26fc5ef1e9f4ad254ff"
+            }
+          },
+          "options": [
+            "helperMode",
+            "helpers",
+            "linkScript",
+            "textBeforeInit"
+          ],
+          "ordersSha256": "8eaa1394593428a8b5206cc7a789e8d96f4237ee8eab84bab815dcc1533d85c5",
+          "orderAvailable": true,
+          "moved": 42,
+          "unpaired": 0,
+          "sameAddressAndEncoding": 0
+        },
+        "score": [
+          0,
+          686,
+          -4,
+          87,
+          2934,
+          985,
+          212,
+          0
+        ],
+        "abiEqual": true,
+        "originalInstructions": 5580,
+        "selectedElfSha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+        "matchedInstructions": 87,
+        "bindingDifferences": 4,
+        "searchObjectMatches": 12,
+        "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "compiledSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "compiledFiles": {
+          "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+        },
+        "headerContract": {
+          "mode": "snapshot",
+          "scheduler": "graph",
+          "graphGeneration": false,
+          "original": {
+            "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "compiled": {
+            "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "changed": [],
+          "built": true
+        },
+        "draftFiles": {
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+          "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "projectSha256": "ccc55bfef43d5113df0e105532880518587ba084550b54fce371847268b96580",
+        "archiveSha256": null,
+        "attempts": [
+          {
+            "turn": 1,
+            "sha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "instructions": 14,
+            "verificationSha256": "eaec1cfc6e083bda2add541a89a17084ddfb4753b3631cee22c5b700d3e220ef",
+            "score": [
+              0,
+              461,
+              -6,
+              14,
+              2964,
+              934,
+              35,
+              0
+            ],
+            "abiEqual": false,
+            "objects": 11
+          },
+          {
+            "turn": 2,
+            "sha256": "699ea14b43c92918381049dfb1a5f47ae97900781a5af6bf5723667426239370",
+            "instructions": 0,
+            "verificationSha256": "0f1d3a7659f30dc380f781f2524158cc9a11a9c4d8731eb90c4760ab82589a75",
+            "score": [
+              0,
+              461,
+              -4,
+              0,
+              2981,
+              973,
+              0,
+              0
+            ],
+            "abiEqual": false,
+            "objects": 11
+          },
+          {
+            "turn": 3,
+            "sha256": "48d16a339858de9c43f7aa864064b290198e1ac03d0e457231fd6bc040b7546f",
+            "instructions": 8,
+            "verificationSha256": "a6cb98a37480d83689c514e3e4366077c62c7aafa2e1ac0152ce5d8461c4e0c9",
+            "score": [
+              0,
+              686,
+              -4,
+              8,
+              2934,
+              985,
+              17,
+              0
+            ],
+            "abiEqual": true,
+            "objects": 12
+          },
+          {
+            "turn": 4,
+            "sha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+            "instructions": 87,
+            "verificationSha256": "3b513876cd9f5626b9e36e65760fa729008bcb70557e6e10d2f45a1d6c96b658",
+            "score": [
+              0,
+              686,
+              -4,
+              87,
+              2934,
+              985,
+              212,
+              0
+            ],
+            "abiEqual": true,
+            "objects": 12
+          }
+        ],
+        "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+        "selectedIndependent": {
+          "exact": false,
+          "decoder": "iced-x86 1.21.0",
+          "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+          "rebuiltSha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+          "originalInstructions": 5580,
+          "rebuiltInstructions": 5428,
+          "matchedInstructions": 87,
+          "originalBytes": 24000,
+          "matchedBytes": 212,
+          "undecoded": 0,
+          "executableMappingsEqual": false,
+          "sectionBoundariesEqual": false,
+          "boundariesConfirmed": false,
+          "relativeMappings": [
+            {
+              "originalBase": "0x6770",
+              "rebuiltBase": "0x6770",
+              "delta": 0,
+              "sections": [
+                {
+                  "original": "0x6770",
+                  "rebuilt": "0x6770",
+                  "delta": 0,
+                  "originalBytes": 23377,
+                  "rebuiltBytes": 23773,
+                  "equalBytesAtOffset": 1486
+                },
+                {
+                  "original": "0xc2c4",
+                  "rebuilt": "0xc450",
+                  "delta": 396,
+                  "originalBytes": 26,
+                  "rebuiltBytes": 26,
+                  "equalBytesAtOffset": 23
+                },
+                {
+                  "original": "0xc2e0",
+                  "rebuilt": "0xc46c",
+                  "delta": 396,
+                  "originalBytes": 9,
+                  "rebuiltBytes": 9,
+                  "equalBytesAtOffset": 9
+                },
+                {
+                  "original": "0xc2f0",
+                  "rebuilt": "0xc480",
+                  "delta": 400,
+                  "originalBytes": 576,
+                  "rebuiltBytes": 208,
+                  "equalBytesAtOffset": 186
+                }
+              ]
+            }
+          ],
+          "ledgerSha256": "30673e3befc3ee19251696ea81d1d73b7c8fce4454b27009e9b8e768eb5e018a"
+        },
+        "schedule": {
+          "origin": "draft-replay",
+          "version": 1,
+          "factsSha256": "a4b462dc3a99cbf75372830dd288f598eded65c886ca2417f30422bd992591e2",
+          "observations": {
+            "delivery": 1,
+            "joint-comparison": 1,
+            "linked": 4,
+            "precheck": 1,
+            "verified": 4
+          },
+          "actions": {
+            "cluster-emission": {
+              "outcomes": {
+                "proposed": 1
+              },
+              "compiles": 0,
+              "links": 0
+            },
+            "isolation-precheck": {
+              "outcomes": {
+                "observed": 1
+              },
+              "compiles": 0,
+              "links": 0
+            },
+            "joint-combined": {
+              "outcomes": {
+                "measured": 1
+              },
+              "compiles": 1,
+              "links": 1
+            },
+            "joint-implementation-only": {
+              "outcomes": {
+                "measured": 1
+              },
+              "compiles": 1,
+              "links": 1
+            },
+            "joint-layout-only": {
+              "outcomes": {
+                "measured": 1
+              },
+              "compiles": 1,
+              "links": 1
+            },
+            "locate-subtree": {
+              "outcomes": {
+                "escalated": 22
+              },
+              "compiles": 0,
+              "links": 0
+            },
+            "probe-full": {
+              "outcomes": {
+                "measured": 1
+              },
+              "compiles": 1,
+              "links": 1
+            },
+            "probe-object": {
+              "outcomes": {
+                "rejected": 50
+              },
+              "compiles": 5,
+              "links": 0
+            },
+            "rebuild-selected": {
+              "outcomes": {
+                "rebuilt": 3
+              },
+              "compiles": 3,
+              "links": 3
+            },
+            "repair-call-sites": {
+              "outcomes": {
+                "rejected": 6
+              },
+              "compiles": 6,
+              "links": 6
+            },
+            "repair-cluster": {
+              "outcomes": {
+                "blocked": 49
+              },
+              "compiles": 0,
+              "links": 0
+            },
+            "repair-compiler": {
+              "outcomes": {
+                "committed": 1,
+                "rejected": 6
+              },
+              "compiles": 7,
+              "links": 7
+            },
+            "repair-function": {
+              "outcomes": {
+                "blocked": 4,
+                "rejected": 71
+              },
+              "compiles": 8,
+              "links": 0
+            },
+            "repair-interface": {
+              "outcomes": {
+                "blocked": 1
+              },
+              "compiles": 0,
+              "links": 0
+            },
+            "repair-layout": {
+              "outcomes": {
+                "committed": 1,
+                "duplicate": 2
+              },
+              "compiles": 1,
+              "links": 1
+            },
+            "select-joint": {
+              "outcomes": {
+                "committed": 1
+              },
+              "compiles": 0,
+              "links": 0
+            }
+          },
+          "pending": {},
+          "pendingKeys": [],
+          "actionCount": 223,
+          "joint": [
+            {
+              "line": 93,
+              "proposal": {
+                "targets": [
+                  "_ZN1P10NameExtentC2ENS_10NameOffsetES1_",
+                  "_ZN6Layout27LAddrTypeShortStringCheckerC2Ev"
+                ],
+                "kind": "lifetime-emission",
+                "actionKey": "69abe7ff04d5df56db445d2c14048151f9e10b9e976ab04ae7ba8ead050fc951"
+              },
+              "before": [
+                0,
+                461,
+                -4,
+                0,
+                2981,
+                973,
+                0,
+                0
+              ],
+              "base": "288a24797fc56a776afad9aff77946f941b3cd1ea9f1ff054545abe200f474ca",
+              "selected": "555ba7c7f9b7ba21ae68671cb0d0b84f305cbed3e2d6ee76a7eeaa1789da2c76",
+              "arms": [
+                {
+                  "arm": "layout-only",
+                  "axis": "compiler-lifetime-aliases",
+                  "actionKey": "d18ad8fbeb67147fa6d5703c2ce3967b2d13dddc6f32348d56b34cf01f8e0de0",
+                  "candidateSha256": "87b15e9393f9a70eac4fa3d127110725df35f0dd981635f3bcc59ea01f25378c",
+                  "objects": 12,
+                  "instructions": 10,
+                  "abiEqual": false,
+                  "dataCompatible": false,
+                  "rank": [
+                    0,
+                    686,
+                    -4,
+                    10,
+                    2934,
+                    973,
+                    24,
+                    0
+                  ],
+                  "matched": false,
+                  "acceptable": true
+                },
+                {
+                  "arm": "implementation-only",
+                  "axis": null,
+                  "actionKey": "3e5f2b05197f0c68670b9b3608435ec787962ebf50726e61de2be05fb7ae5977",
+                  "candidateSha256": "ecc55596d2a3877f9cf9780850a54a6888effbd5a2a5c47d849aad77e2dcb173",
+                  "objects": 12,
+                  "instructions": 0,
+                  "abiEqual": false,
+                  "dataCompatible": false,
+                  "rank": [
+                    0,
+                    686,
+                    -4,
+                    0,
+                    2934,
+                    983,
+                    0,
+                    0
+                  ],
+                  "matched": false,
+                  "acceptable": true
+                },
+                {
+                  "arm": "combined",
+                  "axis": "compiler-lifetime-aliases",
+                  "actionKey": "555ba7c7f9b7ba21ae68671cb0d0b84f305cbed3e2d6ee76a7eeaa1789da2c76",
+                  "candidateSha256": "48d16a339858de9c43f7aa864064b290198e1ac03d0e457231fd6bc040b7546f",
+                  "objects": 12,
+                  "instructions": 8,
+                  "abiEqual": true,
+                  "dataCompatible": false,
+                  "rank": [
+                    0,
+                    686,
+                    -4,
+                    8,
+                    2934,
+                    985,
+                    17,
+                    0
+                  ],
+                  "matched": false,
+                  "acceptable": true
+                }
+              ]
+            }
+          ],
+          "prechecks": [
+            {
+              "line": 341,
+              "newEvidence": 10,
+              "snapshotSha256": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+              "buildConfigSha256": "e854755c910a78c147e9ca35c79f5e5d3a98d4c2db05ae71fe20f0679f93839f",
+              "toolchainSha256": "862d109328828c0f7c361c4d05a662ae446db199e0df11ee16affc992d9e32b3",
+              "findings": {
+                "DWARF_LAYOUT_UNAVAILABLE": 2,
+                "ISOLATION_OBJECT_CHANGED": 2,
+                "MIXED_DECLARATION_UNRESOLVED": 1,
+                "RECORD_LAYOUT_CONFLICT": 2,
+                "TEMPLATE_LAYOUT_UNPROVEN": 3
+              },
+              "conflicts": [
+                {
+                  "type": "DR::CBT::FileBasedAllocator",
+                  "file": "src/tests/data_provider_mock.cpp",
+                  "span": [
+                    13073,
+                    13432
+                  ],
+                  "consumers": [
+                    "_ZN2DR3CBT18FileBasedAllocator12is_allocatedEj",
+                    "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+                    "_ZN2DR3CBT18FileBasedAllocator5allocEPKct"
+                  ],
+                  "minimum": 352,
+                  "observedSize": 344,
+                  "dwarfSize": 400,
+                  "dwarfOffsets": {
+                    "_name": 0,
+                    "_pool": 8,
+                    "_guard": 328,
+                    "_mem": 336,
+                    "_num_blocks": 344,
+                    "_reported": 352
+                  },
+                  "measured": [
+                    1,
+                    344,
+                    [
+                      [
+                        "_pool",
+                        0,
+                        280
+                      ],
+                      [
+                        "_freed",
+                        280,
+                        48
+                      ],
+                      [
+                        "_mem",
+                        328,
+                        8
+                      ],
+                      [
+                        "_guard",
+                        336,
+                        8
+                      ]
+                    ]
+                  ],
+                  "classification": "RECORD_LAYOUT_CONFLICT"
+                },
+                {
+                  "type": "DR::CBT::MemBasedAllocator",
+                  "file": "src/tests/data_provider_mock.cpp",
+                  "span": [
+                    13434,
+                    13642
+                  ],
+                  "consumers": [
+                    "_ZN2DR3CBT17MemBasedAllocator4initEPKcbPvjj"
+                  ],
+                  "minimum": 424,
+                  "observedSize": 528,
+                  "dwarfSize": 424,
+                  "dwarfOffsets": {
+                    "_pool": 0,
+                    "_guard": 416
+                  },
+                  "measured": [
+                    1,
+                    528,
+                    [
+                      [
+                        "_pool",
+                        0,
+                        512
+                      ],
+                      [
+                        "_mem",
+                        512,
+                        8
+                      ],
+                      [
+                        "_guard",
+                        520,
+                        8
+                      ]
+                    ]
+                  ],
+                  "classification": "RECORD_LAYOUT_CONFLICT"
+                }
+              ],
+              "loadTraps": [],
+              "findingsSha256": "0a7e1c6852c9eea978bc75b439dad75e27ba97a865db8a83b5f2fb4b1098dfb2"
+            }
+          ],
+          "interfaces": [
+            {
+              "line": 343,
+              "actionKey": "e78e6e4a5540e6589efda7740e903ada20098c737b12bdb806fc3a4ba3fffa60",
+              "root": "9bd7cc22308e5ceb92173e2b44e7fea4145406b29af731b69e4aec97e71c67b6",
+              "diffDigest": "86bc853a982203d4ddf55db8518a12c20ff4b01ac3b575b1797336f598c2dd5d",
+              "sourceAndInterfaceSha256": "dc507c3fcad6787296f2f7bc488e0f40e89a5293790df484a5e9a34e6c524a71",
+              "outcome": "blocked",
+              "rejectionReason": "no-provider-in-evidence-mode"
+            }
+          ],
+          "woken": [
+            {
+              "line": 344,
+              "turn": 5,
+              "functions": [
+                "_ZN1P5Trace7Emitter5traceIJEEEvNS0_7ChannelENS0_8SeverityEPNS0_9TraceInfoEDpT_",
+                "_ZN1P5Trace7Emitter5traceIJPKcS4_bbS4_bbEEEvNS0_7ChannelENS0_8SeverityEPNS0_9TraceInfoEDpT_",
+                "_ZN2DR3CBT15AllocationGuardIjE16assert_allocatedEj",
+                "_ZN2DR3CBT15AllocationGuardIjE20assert_not_allocatedEj",
+                "_ZN2DR3CBT15AllocationGuardIjE5freedEjPKct",
+                "_ZN2DR3CBT15AllocationGuardIjE9allocatedEjPKct",
+                "_ZN2DR3CBT17MemBasedAllocator4initEPKcbPvjj",
+                "_ZN2DR3CBT18FileBasedAllocator12is_allocatedEj",
+                "_ZN2DR3CBT18FileBasedAllocator4initEPKcbjPNS0_6FileMDE",
+                "_ZN2DR3CBT18FileBasedAllocator5allocEPKct",
+                "_ZN2DR3CBT6MockMD7destroyEv",
+                "_ZNSt10_HashtableIjjSaIjENSt8__detail9_IdentityESt8equal_toIjESt4hashIjENS1_18_Mod_range_hashingENS1_20_Default_ranged_hashENS1_20_Prime_rehash_policyENS1_17_Hashtable_traitsILb0ELb1ELb1EEEE21_M_insert_unique_nodeEmmPNS1_10_Hash_nodeIjLb0EEE"
+              ]
+            }
+          ]
+        },
+        "delivery": {
+          "wholeLibrary": false,
+          "total": 45,
+          "exact": 10,
+          "referenceOnly": false,
+          "error": null,
+          "blockers": {
+            "OBJECT_REPLAY_MISMATCH": 2
+          }
+        },
+        "external": {
+          "project": {
+            "exactObjects": 10,
+            "total": 45,
+            "sandbox": "macOS Seatbelt",
+            "network": false,
+            "verifiedInputs": 10,
+            "verifiedDependencies": 55,
+            "sha256": "3ce5f3c0246ee179cbf8fe421a8aa3161dc51ed769b0e4d3b618d981074db611",
+            "accepted": true,
+            "zipSha256": "edae21a0d2ddb0caa3ab60a7bc72b74000e56584cd2cc3cf12bcefda3eb40d39",
+            "manifestSha256": "1dae4352126fa806636199a9bdff08c47b3dd64d1e405cecb30019eec02e069a",
+            "independent": {
+              "exact": false,
+              "decoder": "iced-x86 1.21.0",
+              "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+              "rebuiltSha256": "3ce5f3c0246ee179cbf8fe421a8aa3161dc51ed769b0e4d3b618d981074db611",
+              "originalInstructions": 5580,
+              "rebuiltInstructions": 366,
+              "matchedInstructions": 87,
+              "originalBytes": 24000,
+              "matchedBytes": 204,
+              "undecoded": 0,
+              "executableMappingsEqual": false,
+              "sectionBoundariesEqual": false,
+              "boundariesConfirmed": false,
+              "relativeMappings": [
+                {
+                  "originalBase": "0x6770",
+                  "rebuiltBase": "0x6770",
+                  "delta": 0,
+                  "sections": [
+                    {
+                      "original": "0x6770",
+                      "rebuilt": "0x6770",
+                      "delta": 0,
+                      "originalBytes": 23377,
+                      "rebuiltBytes": 1270,
+                      "equalBytesAtOffset": 350
+                    },
+                    {
+                      "original": "0xc2c4",
+                      "rebuilt": "0x6c68",
+                      "delta": -22108,
+                      "originalBytes": 26,
+                      "rebuiltBytes": 26,
+                      "equalBytesAtOffset": 23
+                    },
+                    {
+                      "original": "0xc2e0",
+                      "rebuilt": "0x6c84",
+                      "delta": -22108,
+                      "originalBytes": 9,
+                      "rebuiltBytes": 9,
+                      "equalBytesAtOffset": 9
+                    },
+                    {
+                      "original": "0xc2f0",
+                      "rebuilt": "0x6c90",
+                      "delta": -22112,
+                      "originalBytes": 576,
+                      "rebuiltBytes": 64,
+                      "equalBytesAtOffset": 54
+                    }
+                  ]
+                }
+              ],
+              "ledgerSha256": "2ae34959c2aba2172773d233901fc0fc9944e7d244a4e12062063aedd25cdfc2"
+            }
+          },
+          "candidate": {
+            "mode": "candidate",
+            "wholeLibrary": false,
+            "exact": 12,
+            "total": 45,
+            "manifestSha256": "032830b1777b55440f384dd3713ba4ad4dda7b46ae75afaa3318c33e75f5fbe1",
+            "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+            "rebuiltSha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+            "matchedInstructions": 87,
+            "originalInstructions": 5580,
+            "rebuiltInstructions": 5428,
+            "matchedBytes": 212,
+            "originalBytes": 24000,
+            "zipSha256": "6aa05864ad156b4e5acd6c8569e012d698156a811f6acba22d24d72fad1bf2c5"
+          }
+        },
+        "deliveredObjects": 10,
+        "candidateObjects": 12
+      },
+      "graph-target": {
+        "status": "partial",
+        "selectedAttempt": 1,
+        "reason": "header-redeclaration-conflict · src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+        "profile": {
+          "name": "blink-clang-10.0.0",
+          "kind": "blink",
+          "compiler": "clang 10.0.0",
+          "linker": "LLD 10.0.0",
+          "route": "elf-fingerprint"
+        },
+        "toolchainSha256": "862d109328828c0f7c361c4d05a662ae446db199e0df11ee16affc992d9e32b3",
+        "metrics": {
+          "modelCalls": 0,
+          "atlasCalls": 0,
+          "pendingCalls": 0,
+          "unknownUsageCalls": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "compileTrials": 5,
+          "headerChecks": 2,
+          "preprocessTrials": 50,
+          "compiledUnits": 0,
+          "linkOnlyTrials": 0,
+          "successfulLinks": 0,
+          "failedActions": 5,
+          "replayTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0,
+          "localOperators": {},
+          "localOutcomes": {},
+          "interfaceUnfrozen": 0,
+          "interfaceUnfrozenEvents": [],
+          "frozenRegressionTrials": 0,
+          "anchorUses": 0,
+          "anchorRequests": 0
+        },
+        "artifacts": {
+          "index.json": "33e05e2df6af8b6c707cc05ff5e068011ee9e9b02d83b7bf3a1c1238e3fc199b",
+          "report.json": "98e43f454683600d57c27f2bd217c48cf2dd52ea2442174824c8d5f6ea5045c3",
+          "draft-input.json": "2a1d240f65641d2a3570cb672b45e4054cb01dba96487030a55377b0ebe164ed",
+          "schedule.jsonl": "929ee0f05fc7da55b9e1ca068bc432559ab047e2fc4cf10b753a43e2fc1852c4",
+          "dependency-graph.json": "76bf4b8d91e20d955b2c71826c8e76565c367a8562e087e4b40d6b79af62af89",
+          "activity.jsonl": "7a81b8b1e9482ecf1f084339e123069dfe7327a251ec8fca15b6c84924e04713",
+          "metrics.json": "4c339b138fb5202fff2635c930ef697ff2bbdc265263cbaf901fb0063c6efe3a",
+          "project.zip": "465c7361a113d3b434059b7cbae4e1c2304ed42d2cb115a8a1b7c92bc5305881"
+        },
+        "dependencies": {
+          "libdl.so.2": {
+            "origin": "sysroot",
+            "sha256": "bc46c72626d57207bbeac8cdf27e9a7707fb72db57ebe1948aefd788f0fdda1c"
+          },
+          "libstdc++.so.6": {
+            "origin": "sysroot",
+            "sha256": "96a194736910635516c40193128d2df2d7b3c3753456cde40d8b9d4d12684752"
+          },
+          "libm.so.6": {
+            "origin": "sysroot",
+            "sha256": "2ff6a53615516bf6c6e9ae1df288221ecb73bbc5a61e4cbb38a777da3afb0b59"
+          },
+          "libgcc_s.so.1": {
+            "origin": "sysroot",
+            "sha256": "8f148d8b7ed050f93064fafca6df434706844cf8346d5feed8ecce8c67f39c68"
+          },
+          "libpthread.so.0": {
+            "origin": "sysroot",
+            "sha256": "878b0b9d65c7154837e674de16b913959a72824dbfeebb047407c7880a07d3c4"
+          },
+          "libc.so.6": {
+            "origin": "sysroot",
+            "sha256": "773ec4fc22434301be2d7a7df87b08a9dae4badc8062a5fa178046ede56b4be8"
+          }
+        },
+        "headers": {
+          "rootCount": 6,
+          "searchPathSha256": "a708678d1f9d7e63fa0e68bff276831a02b0aff1aca3b9b88a84ccbecb7add18",
+          "languages": [
+            "c++"
+          ],
+          "manifestSha256": "3942553fce8ed796c617687bb2d9f41a2dbfb699580ee77471a1f4ef92e8015d",
+          "targetChecked": 452,
+          "unproven": 250,
+          "reasons": {
+            "no-public-header": 79,
+            "target-header-type-unverified": 166,
+            "unusable-qualified-name": 5
+          },
+          "headers": [
+            "atomic",
+            "cctype",
+            "cmath",
+            "csetjmp",
+            "deque",
+            "exception",
+            "functional",
+            "future",
+            "inttypes.h",
+            "ios",
+            "iosfwd",
+            "libio.h",
+            "locale",
+            "map",
+            "memory",
+            "ostream",
+            "set",
+            "setjmp.h",
+            "stdint.h",
+            "stdio.h",
+            "stdlib.h",
+            "sys/types.h",
+            "time.h",
+            "type_traits",
+            "unistd.h",
+            "unordered_map",
+            "unordered_set",
+            "utility",
+            "vector",
+            "wchar.h",
+            "wctype.h"
+          ],
+          "headerProbes": 2
+        },
+        "localActivity": [],
+        "selectedElfSha256": null,
+        "matchedInstructions": null,
+        "originalInstructions": null,
+        "searchObjectMatches": null,
+        "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+        "compiledSha256": "46e06789d37f25b78814b6bdfc3a2525c9355aff531a3b82f32e1ee9749d0501",
+        "compiledFiles": {
+          "include/tu_00.h": "a51a804be04ae1d3a61d98b9b9ff21f562b89056852759542aefba56edcc145c",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35",
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3"
+        },
+        "headerContract": {
+          "mode": "target",
+          "scheduler": "graph",
+          "graphGeneration": false,
+          "original": {
+            "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "compiled": {
+            "include/tu_00.h": "a51a804be04ae1d3a61d98b9b9ff21f562b89056852759542aefba56edcc145c",
+            "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+            "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+          },
+          "changed": [
+            "include/tu_00.h"
+          ],
+          "built": false,
+          "failure": {
+            "mode": "target",
+            "kind": "header-redeclaration-conflict",
+            "primary": "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+            "missing": "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+            "diagnostics": [
+              "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+              "$SO2SRC_BLINK_ROOT/crt/usr/include/c++/4.8.2/bits/ios_base.h:199:9: note: previous definition is here",
+              "src/tests/data_provider_mock.cpp:106:8: error: redefinition of 'BuffPool'",
+              "include/tu_00.h:1534:44: note: previous definition is here",
+              "src/tests/data_provider_mock.cpp:168:8: error: redefinition of 'QuotaToken'",
+              "include/tu_00.h:3705:44: note: previous definition is here",
+              "src/tests/data_provider_mock.cpp:180:8: error: redefinition of 'TraceInfoInSection'",
+              "include/tu_00.h:1294:44: note: previous definition is here",
+              "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+              "$SO2SRC_BLINK_ROOT/conda/lib/clang/10.0.0/include/stddef.h:104:24: note: expanded from macro 'offsetof'",
+              "src/tests/data_provider_mock.cpp:192:15: error: no member named 'function' in 'TraceInfoInSection'",
+              "src/tests/data_provider_mock.cpp:194:8: error: redefinition of 'DBuffer'",
+              "include/tu_00.h:1403:44: note: previous definition is here",
+              "src/tests/data_provider_mock.cpp:203:60: error: unknown type name 'Emitter'",
+              "src/tests/data_provider_mock.cpp:205:60: error: use of undeclared identifier 'Emitter'",
+              "src/tests/data_provider_mock.cpp:213:80: error: unknown type name 'Emitter'"
+            ]
+          }
+        },
+        "draftFiles": {
+          "src/tests/data_provider_mock.cpp": "b340c5b87fcdcdaf61ad4da8a81b816ce045b89bf9ff15835573a5bffadad3b3",
+          "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+          "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+          "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+        },
+        "projectSha256": "ccc55bfef43d5113df0e105532880518587ba084550b54fce371847268b96580",
+        "archiveSha256": null,
+        "attempts": [],
+        "schedule": {
+          "origin": "draft-replay",
+          "version": 1,
+          "factsSha256": "b5ace272774571bcdf7d6549eb8e47d487a555625a5137c9299b3a48dc223a22",
+          "observations": {
+            "delivery": 1
+          },
+          "actions": {
+            "probe-object": {
+              "outcomes": {
+                "rejected": 50
+              },
+              "compiles": 5,
+              "links": 0
+            }
+          },
+          "pending": {},
+          "pendingKeys": [],
+          "actionCount": 50
+        },
+        "delivery": {
+          "wholeLibrary": false,
+          "total": 45,
+          "exact": 0,
+          "referenceOnly": true,
+          "error": "无法独立重建声明使用闭包 Clang 定界解析失败 src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base' src/tests/data_provider_mock.cpp:106:8: error: redefinition of 'BuffPool'\n",
+          "blockers": {}
+        },
+        "external": {
+          "project": {
+            "accepted": false,
+            "zipSha256": "465c7361a113d3b434059b7cbae4e1c2304ed42d2cb115a8a1b7c92bc5305881",
+            "rejection": "verify_boundaries.py [Errno 2] No such file or directory: '<audit>/project/build-manifest.json'\n"
+          }
+        },
+        "deliveredObjects": 0,
+        "candidateObjects": null
+      }
+    }
+  ],
+  "actionLedger": {
+    "file": "first-actions.jsonl.gz",
+    "sha256": "0875e0cf195fa76d5ee126b29b6604f1a7568316bbff4017d06da99355d93820",
+    "records": 310,
+    "actions": 273
+  }
+}

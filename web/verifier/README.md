@@ -21,6 +21,21 @@
 
 部分定界使用 `web/requirements.txt` 固定的 libclang 18.1.1。扫描器首次加载前，独立子进程核对 Python 结构尺寸和字段偏移、动态库主版本、内存 C 函数的游标、类型及拼写、C++ 特殊成员的符号集合。探针超时、异常退出或布局不符时抛出 `LibClangABIError`，本次交付不会得到对象证明。`boundaries.json.libclang` 保存正常加载的版本与指针宽度。在仓库根目录可直接运行 `web/.venv/bin/python -I -B web/verifier/consumers.py --probe-abi` 检查已安装的库。
 
+## 停滞预检
+
+仅在 `graph` 尚有预算、普通队列已经停滞且有可编译候选时，[调度器](../scheduler.py)才对最佳候选运行[只读预检](../synthesis/precheck.py)。`snapshotSha256`、`buildConfigSha256`、`toolchainSha256` 三个摘要定位一次预检。依赖或编译参数变化会产生新版本。三个摘要相同且已有预检时，不再次做隔离编译。
+
+预检把清单所需源码、构建描述和依赖复制到独立的临时目录。先复用 [consumers](consumers.py)、[layouts](layouts.py) 和 [static_init](static_init.py) 收集实际使用者、布局冲突和初始化存储约束。再由 [isolate](isolate.py) 与 [delivery](delivery.py) 生成带陷阱的临时源码，禁网重建后重算候选函数的对象证据。退出临时目录即清理。查看 `dependency-graph.json` 的 `observations[kind=precheck]` 和 `schedule.jsonl` 中对应的 `precheck`、`evidence-ready` 行。
+
+| 预检证据 | 调度用途 |
+| --- | --- |
+| `RECORD_LAYOUT_CONFLICT` | 保留 Clang 实测尺寸、字段、原始访问下界、DWARF 尺寸及偏移和消费者路径。按值嵌套的记录额外保存出错成员的实际类型、所在 CU 和各层 DIE 及字段布局。多消费者指向同一定义时只触发一次接口试验。 |
+| `ISOLATION_OBJECT_CHANGED` | 比对陷阱替换前后的对象摘要、指令和重定位。记录间接受影响的定义以及可能消失的内联实例。 |
+| `LOAD_TRAP_CONFLICT` | 调用包外检查器的加载期陷阱要求。检查失败后，[回读临时对象](../synthesis/isolation_slots.py)的初始化表重定位，对别名指向的相同函数区间去重，记录原入口、可定位的提供者和纯陷阱数量。没有唯一纯陷阱时，不能把其中一个选作交付依据。 |
+| 初始化与存储阻塞 | 保留对象和使用者约束。出现无法定位的初始化陷阱或编译失败时，保留失败原因。 |
+
+这些观察只用于重新排队。预检不写正式交付目录，不产生交付清单或可发布的对象证明。源文件、选中轮和原始比较报告保持原样。正式发布阶段重新生成隔离工程，重新核定逐函数边界，完整候选和隔离工程分别用包外工具审计。搜索期间接受的 `interfaceUnfrozen` 也只会撤回旧证明并触发重验。若最终不能复验，仍按原有规则撤回或只提供参考包。
+
 ## 整库复验
 
 对标为 `wholeLibrary=true` 的工程，[verify_boundaries.py](../verify_boundaries.py)在禁网环境重编后重新核对原库的可执行映射、指令边界及实际编码、动态接口、装载数据和重定位目标。对象复验另行统计。读取只读数组时会检查整个具名对象，包含内嵌零字节之后的内容。对 RELRO 中整条向量的读取，还需逐个确认内嵌指针的重定位目标。原始 ELF 文件的调试信息、节表与符号排列仍可能不同。

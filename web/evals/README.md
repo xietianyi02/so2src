@@ -62,6 +62,35 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -I web/evals/replay.py results/
   --suite holdout --suite medium --suite complex-cpp --suite multi-tu --suite flash_modules_address_agent
 ```
 
+## 串行调度复核
+
+[M6 P2 对照](../../results/m6-p2/README.md)将固定环回、已知原库从零启动、历史草稿和既有源码包独立重建分开计量。输入清单保存原库、草稿和归档摘要。采用真实编译驱动和完整链接。所有试验都禁止调用外部模型。固定 HTTP 夹具向 `127.0.0.1` 发请求，返回值和用量已事先约定。它可以检验调用顺序、动作成本归属和重试协议，不能估算在线模型成功率或节省的费用。
+
+先按[工具链说明](../TOOLCHAINS.md#安装和验证)安装依赖，准备[容器回归](#跨编译器回归)的本地镜像，按[输入清单](../../results/m6-p2/inputs.json)设置数据路径。使用独立空目录保留所有运行日志，在仓库根执行。
+
+```sh
+export PATH="$PWD/web/.venv/bin:$PATH"
+export SO2SRC_SOURCE_MODE=evidence SO2SRC_TEST_OCI_IMAGE=so2src-issue1-gcc12
+work=$(mktemp -d)
+manifest=results/m6-p2/inputs.json
+python -B web/evals/offline_gates.py --out "$work/gates.json" --archive results/issue-2-m4 \
+  --suite holdout --suite medium --suite complex-cpp --suite multi-tu --suite flash_modules_address_agent
+python -B web/evals/loopback.py --repeat --out "$work/loopback-p2.json"
+python -B web/evals/offline_matrix.py "$manifest" --out "$work/runs" --suite fresh --jobs 2
+python -B web/evals/offline_matrix.py "$manifest" --out "$work/runs" --suite drafts --jobs 2
+python -B web/evals/offline_matrix.py "$manifest" --out "$work/runs" --suite drafts --paired --jobs 2
+python -B web/evals/offline_matrix.py "$manifest" --out "$work/runs" --suite first --target
+python -B web/evals/collect_matrix.py "$manifest" --runs "$work/runs" --out "$work" --jobs 2
+cp "$manifest" "$work/inputs.json"
+python -B web/evals/check_results.py "$work"
+```
+
+- [offline_gates.py](offline_gates.py) 将需要外部 API 的唯一旧盲测入口移出清单。其余测试有任何失败、跳过、缺少真实容器或复建回执都将失败。Python 和 Node 的两个目录分别计数。
+- [loopback.py](loopback.py) 通过本地 HTTP 驱动首轮生成和串行重修，检查一次协同请求、旧证明撤回或恢复、子树越界与锚点回退、三条联合对照、跨 TU 头文件和重复加载期陷阱的诊断与恢复。每例另行从源码 ZIP 重建，验收目标同时包括指令边界、实际编码及正式边界清单。复核归档时使用 `--repeat` 比较两次运行的有序请求、各轮候选、选中轮和独立复验。
+- [offline_matrix.py](offline_matrix.py) 的 `--jobs` 只并行不同库或相互隔离的任务。每个 `graph` 作业内串行执行。`fresh` 使用独立的原库输入目录，不读草稿。`drafts`、`first` 先按下表中的默认头契约运行。`--paired` 额外复制 `legacy` 首次实际编译的逐文件源码与工程计划，重新构建 `graph` 的同输入对照。`--target` 另测推导头。`graph-paired` 和 `graph-target` 只是输出目录标签。调度环境变量只接受 `legacy` 或 `graph`。
+- [collect_matrix.py](collect_matrix.py) 在相同代码版本上检查输入摘要、实际依赖、活动日志、首轮源码、选中 ELF 与导出包。用[仓库外置检查入口](receipts.py)复核 `project.zip` 和 `candidate.zip`，不取用 ZIP 内的验收器。只有参考文件的包记录明确拒绝，未构建的指令数记为 `null`。可用 `differenceGroups` 对齐初始化入口、普通函数、未归属指令、共享调用和数据差异。每个 `schedule` 的行号对应作业原始 `schedule.jsonl`，`localActivity` 的行号对应 `activity.jsonl`。
+- 每套 `*-actions.jsonl.gz` 保存所有图调度动作、临时隔离发现和联合对照，路径前缀替换为环境变量。以 `input`、`run`、`event.line` 定位原始记录。未拿到私有原库时可用 [check_results.py](check_results.py) 核对仓库版本、输入清单、归档动作键与分组统计。这一步不重新编译私有原库。
+
 ## 离线复跑历史草稿
 
 [四个 C++ 库的同稿对照](../../results/cpp-replay-20261212/README.md)比较 `18253d3` 与删除草稿特判后的五次复跑，分别列出原地址指令、静态初始化、候选对象和隔离交付。若 `boundaries.error` 非空且 `exact` 为零，必须记录隔离失败原因，不能把候选命中数计入正式交付。
@@ -140,7 +169,7 @@ cat "$eval_dir/summary.json"
 
 - `W = uncachedInputTokens + 4 × outputTokens`，缓存输入单列。有请求缺少用量时 `W` 与 `totalTokens` 留空。模型未调用时两者为零。
 - `preprocessTrials`、`compileTrials`、`linkOnlyTrials`、`replayTrials` 分别计预处理、目标或全量编译、纯重链和独立复建。成功脚本对应的 `preprocessedUnits`、`compiledUnits` 和 `successfulLinks` 另计产出。单独复建不增加原有 `compileTrials`。
-- `fallbacks`、`failedActions`、`localOutcomes` 和 `localOperators` 记录回退、失败与局部决策。`localTrials` 预算按作业内函数共享，不能用调用轮次乘以预算。`interfaceUnfrozen` 为后续协同重修预留，P1 不允许带着旧证明退化提交。
+- `fallbacks`、`failedActions`、`localOutcomes` 和 `localOperators` 记录回退、失败与局部决策。`localTrials` 预算按作业内函数共享，不能用调用轮次乘以预算。P2 在共享接口协同后以 `interfaceUnfrozen` 统计双指标净增时接受的解冻事件。`interfaceUnfrozenEvents` 保存函数键和两端摘要，拒绝的冻结退化试验另列为 `frozenRegressionTrials`。
 - `anchorRequests` 和 `anchorUses` 分别计实际附有样板的请求次数和附入项次。按 UTF-8 字节估算的输入预算与最终用量回执分列。
 
 #### 费用折算示例

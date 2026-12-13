@@ -87,7 +87,7 @@ flowchart TD
 
 ### 库内生成与调度
 
-批内依赖图决定先还原哪个库。单库执行图管理取证、生成、验证和发布。[M6 P1](https://github.com/xietianyi02/so2src/issues/5)在单库内部增加了两种生成顺序。`SO2SRC_SCHEDULER=legacy` 是默认模式，保持主线的 TU 顺序。设为 `graph` 时，[执行器](web/executor.py)按原库事实安排首轮共享接口和定义，后续仍走共同的试编、选轮与独立验收。未结束的检查点绑定原调度模式。
+批内依赖图决定先还原哪个库。单库执行图管理取证、生成、验证和发布。[M6 P2](https://github.com/xietianyi02/so2src/issues/5)保留两种调度方式。`SO2SRC_SCHEDULER=legacy` 是默认模式，保持主线的 TU 顺序。设为 `graph` 时，[串行调度器](web/scheduler.py)接管首轮骨架与就绪定义簇、后续修订、候选复验和停滞预检。两种方式共用多文件快照、源码安全检查、隔离与包外验收。未结束的检查点绑定原调度模式。
 
 #### 两种模式共用的工程
 
@@ -105,13 +105,17 @@ flowchart TD
 4. [已证样板](web/synthesis/graph_objects.py)只能取自本库当前版本的 `OBJECT_PROVEN` 完整定义。摘录只读，附接口、文件、选项和对象凭据，随输入改变失效。声明、正常退出与异常清理约束随生成和修复请求一起切片。定义到齐后全量编译、链接、复核和隔离复建。缺定义时可单独复验无阻塞的子集，不能计为整库通过。
 5. 离线启动时，生成器根据原型位置、Clang 声明及目标 ABI 测量定位缺失声明。`dependency-graph.json.pendingFunctions` 保留 `PENDING` 根节点与依赖它的调用者。尚可独立验证的同 TU 及其他 TU 簇继续处理。仅有声明或类型测量的单元不能登记对象证明。历史草稿的[头文件契约](web/evals/README.md#离线复跑历史草稿)与从原始 ELF 生成骨架分开记录。
 
-P1 使用串行定义簇。P2 的统一动作评分、接口协同重修及超长函数子树编辑可从 [就绪与纠错](web/synthesis/graph_generation.py)、[局部试编](web/function_repair.py) 和 [输入版本](web/synthesis/versions.py) 接入。当前不解冻已证函数。
+#### 图调度的提交边界
+
+每次动作固定[输入版本](web/synthesis/versions.py)，记录[读写范围、差异证据和成本](web/synthesis/action_ledger.py)。先处理头文件、编译参数和共享接口，再尝试簇、单函数与[子树修订](web/synthesis/subtree_repair.py)，最后对齐发射和链接布局。遇到实现与布局耦合时，[联合修复](web/synthesis/joint_repair.py)从相同快照比较三个对照组。任何候选都必须[复编受影响的 TU 并重链](web/synthesis/trial_build.py)，重新检查全库。
+
+普通动作丢失任一旧证明即回滚。完整候选的[共享接口修复](web/synthesis/co_repair.py)可在目标探针通过后锁定接口，针对使用闭包内至多三个旧函数协同修订一轮。若仍有一个旧证明无法恢复，须同时满足去重指令字节和原函数数严格净增，并通过动态契约、数据、重定位和安全检查。原子提交后撤回该证明并重排队。停滞期[临时隔离](web/synthesis/precheck.py)只提供诊断。交付阶段从选中的可复验快照独立重建。实际结果与已知缺口见 [P2 离线验收](results/m6-p2/README.md)。
 
 ### 差异如何回到源码
 
 - 编译或链接失败时，[诊断器](web/diagnostics.py)区分声明、导入、函数与工具链问题。可重试的问题带着编译器反馈回到 `source`。普通构建轮数由 `SO2SRC_MAX_TURNS` 限制，默认 8 轮。
 - 已链接时，[函数比较器](web/function_diff.py)按入口相对偏移对照指令，[目标文件比较器](web/obj_verify.py)解析重定位和引用目标。`object_exact` 成立的函数进入 `source-map.json` 的 `frozen`，后续试编会检查它们是否退化。
-- `repair-functions` 交给[局部修复](web/function_repair.py)，每个函数另有 `SO2SRC_FUNCTION_ROUNDS` 预算，默认 8 轮。`repair-layout` 尝试[链接布局、顺序或可见性调整](web/layout_align.py)。两条路径都通过 `source` 回到完整构建，可能超过普通构建轮数。
+- `repair-functions` 使用[局部修复](web/function_repair.py)，每个函数另有 `SO2SRC_FUNCTION_ROUNDS` 预算，默认 8 轮。`repair-layout` 尝试[链接布局、顺序或可见性调整](web/layout_align.py)。两条路径都通过 `source` 回到构建流程。串行图调度同时检查作业总轮次预算。
 - 节点受阻、停止搜索或用尽预算时，执行器尝试发布已有结果。若没有已链接候选，部分 C++ 工程还能单独试编有证据的静态初始化定义。`clean` 失败也进入发布，保留失败原因。
 
 取证、局部搜索和模型请求的实现详见[开发指南](web/DEVELOPMENT.md)。安装和参数优先级见[工具链文档](web/TOOLCHAINS.md)。

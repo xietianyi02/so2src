@@ -1,0 +1,1756 @@
+{
+  "schema": 1,
+  "stage": "intermediate-offline-controls",
+  "modulesSha256": "632f4741e4fb6f38123123b1c3de374a5492c721346fc7ba1557ffadbd8fd025",
+  "manifestSha256": "21836f422632922f5f914867b0d819e512ea4c3953d8314e8aaadcd5db6c4651",
+  "modules": {
+    "alias_types.py": "3d838d0e833ce886bb527ed8f6221200ef7033b8e9ce9fa9c65a49ea8b589821",
+    "batch_dependencies.py": "3ce64e451e810b2455c25543ff04ffbb3a943207514b9f4bb6d29e6736a5d000",
+    "blink_toolchain.py": "910baba8566b00e8dc8da2ab0417ff7b5da6b53e7da72ffa31ccbfc9c2d7b9d4",
+    "block_diff.py": "4a6c121b1c1e2bbf858d3a9002d3a67bb5470edd63f75d421607a224d527f9e9",
+    "clang_frontend.py": "4a710496482a179fe18582dac9a87491b68b567d7692d6f306bd398b7f7b5171",
+    "dependency_graph.py": "2a453280289d70d120a23332de2ada6f966243e4b299b221977d2e36fd0e60f9",
+    "diagnostics.py": "6af431858c40c2f8726efbf1da2a1d06d27f8996ad1f71e0ad74dde098c3f9c9",
+    "dwarf_header_gen.py": "e8e52faa415205337b767f72962eb044de0722cf54146b17d238f38453b94786",
+    "elf_verify.py": "06deb9046f892fb2fa8fcf355cb29f6b15ee586daee19a7c88a3c1c21500c82a",
+    "evals/refine.py": "143117e2ba67d04a87e28f58c6893ab653bc9862b2000a51188e7a5fbbbf081a",
+    "executor.py": "fd5ceced682669132a98ea709114e2e98b716d35259c212ea44f7f0221a82993",
+    "forensics/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "forensics/constraints.py": "e8b02e95f1a2528c0688475bdb641d389baf66fd3ca79e4308b66714838017a9",
+    "forensics/dwarf.py": "af703a58a5baf60cc60a296bf6bfaf6930526b81301ebf7096e43e9d21c1e481",
+    "forensics/exception_regions.py": "36286f455246200f5e6caba0de16985235c998d83411eccb1eaf6900f9558efa",
+    "forensics/graph_elf.py": "dd4d9b6a9fb3314481c392ac35b946a370af9194d7e3747ce2a3125b0db1cbde",
+    "forensics/graph_types.py": "c5dc15c9572c369ffa9195fd17e1a1b620a3d570a22183d0d09ab986b2aa07a2",
+    "forensics/header_probe.py": "aff42b20e0d03236835e552c5f25ee24339d82051bdff2ac37e9817f1fdd2d5c",
+    "forensics/ir.py": "f5fa6d1b7e3ba37b0635804feea95d597183e968f4999cc7c98a3b087443ff12",
+    "forensics/source_lines.py": "379da04e28edcdb1be019824faf17c7ee4955ab1bf576d20a92f540903d82ce0",
+    "forensics/stages.py": "867474044c93590116193f784f733b486b9fc9bd3a328df18313724444303245",
+    "forensics/target_headers.py": "4e32b2788439a3502796f4c237245905f33369e24c7bb721e94c35e366359ed4",
+    "function_diff.py": "ab0ede73bd3152c489e794830272f983827bf1f2cfa72ac4f1fde6b3427f188f",
+    "function_discovery.py": "f9215782f232cce5811da08c4de4dbf4a1418699da869ddf51b443c6a95a8df9",
+    "function_evidence.py": "6a5537b35aed806aa1f10c2e976e0e578c9ea46ab738c2cfffec748a77126051",
+    "function_repair.py": "5fa10c3c5f8200a6c57a323d5e0ce574af0ad63e1b3333c2aa7d8b2c2b3b8e0b",
+    "harness.py": "2641433edd6706405e9b20ce160bd60411222bab53be3b7a5ed42465739aa133",
+    "independent_verify.py": "c69d6e4871cfeaab16fa32c2b9f55ba0b3b0846aeaed488b03073378575eedb2",
+    "init_evidence.py": "89cc779bf49e08c4ba92d9ad81cb4deb811ac52c28c8234359febd2fd3f15629",
+    "initializer_alignment.py": "68878dcb793d9104b21e1cb899abfa6ef9d2c06844872aa79f6bb435f4067b33",
+    "install_service.py": "ec6e83369d139e4fd49840f617f8e19d8ef5cddfb66afe37d45c0836a7b5bb27",
+    "instruction_view.py": "558033a95689c13f4804f1225a6aaaa30fe8cf3d2a1017ecdbbe3d1d9f9af6c4",
+    "layout_align.py": "147e6f09eda7580ded945399a44756c11572b8778a83c318933ecb8cf1383bd5",
+    "leaf_probe.py": "1013e1da2e7a7386524f515a4424ecf0a799f8aa410d4acf402b946a55ede8e5",
+    "link_gc.py": "510b1c21f866a13732984151bf27856df53db262a05abf28dfd021375c0c2d21",
+    "local_search.py": "55dae6d5925f2e61810791c88c1785e9c972730e72c89d51d8e63a8177ebabce",
+    "model_agent.py": "42706fd61a4c474bc36cddec441626e056cc5d1648fb391423e8ee60d9e3c925",
+    "model_context.py": "ba0e642af5c5989d6070ee839756984a2069a173af408edde129328634c9a109",
+    "obj_verify.py": "d732d766a0f30f32357c2ada34d09c850f55dfdb1020820888594e1ba6971ac8",
+    "permuter/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "permuter/ast_edits.py": "66fb3942a01662d5e09130d0c0ae45f99249fe918ac74e9b16a459a5347a26df",
+    "permuter/copy_paths.py": "1c0d3a7fd449e8c4d28f7a392f4202a16f7937e237f2a52016153d6e3cc51eaa",
+    "permuter/cxx_abi.py": "57e200375c91752b8607e12cbb4a05cba8fb895db399602502e6233d1f115027",
+    "permuter/emission.py": "f7217d4a092d71e8b9775162ed0f3a1a608870217af64e8f3e1863b16722213b",
+    "permuter/imports.py": "aece073cc19f322d6ec09983667cf39e269e48b39f7811932d2c51c27c13b30d",
+    "permuter/literal_order.py": "b801d8c6ca847ec5be1cecbd62530b0b9c8740ae0753aff774bd4d2ce2764d2e",
+    "permuter/placement.py": "fb54833670ed6b02396ce893028be881fd171723a7a9d2dbea9f7cd484b96b95",
+    "permuter/scalars.py": "3667018c8582b99662f5b8fcb50ce660a24763bac5623985b79c3f097aa23032",
+    "permuter/stages.py": "bd35274e5cc36b616ada5713bd5f7d8c0f26b98eeb8eee304fe42b7bfadaa717",
+    "project_layout.py": "6ef4895c4b190cea5f6f27e66e220632aebac9569c0e16baa2099b31a233aea3",
+    "provider_types.py": "e0d35a984f3e4ba55d2d1a26aafd762fc4d922fbc07223786914fffbe34ce1c0",
+    "rebuild.py": "8275f00e40dead5cd0994dfdf43b667ad884fe05ec68aef41fcf7338539a6795",
+    "requirements.txt": "78c9e3ac1f242be5549e24140078f0badf78742f530dd8088c90eab9c8996caa",
+    "run_metrics.py": "938cbcbe41bd076b15409f59b3496eca51d51cefdb501a1704dc661f00e7453c",
+    "run_progress.py": "7a60c7151d9f417a24efaa929ff8e4e4725e6c8538530ea1996a7bf1e65cb13c",
+    "run_store.py": "8018f324e770468629da909fa9d1e09e2b6cfb17345af6285eec3ac91598f965",
+    "scheduler.py": "344fd1c9e45842f1b390620af6cb17d52ca8688385cc7261ea47a3ec8491c74f",
+    "source_batches.py": "b6e2c0fb2f4fa6d9f753483e44d588dde4915dbf2f08ce9a494beef845bb99d2",
+    "source_safety.py": "706c47b95984ec41e4e8657750655f411706bb46c30bd73fd49e29da01780e7c",
+    "source_view.py": "dc04ec93ec9544916370a979bb3eebffe59f7fa0f7c4fd93efc13cdd63b01a85",
+    "stage_runtime.py": "23643d6b255400c152f1120ac38d9a11bc7b195a44bf919f155b26a5374c2701",
+    "synthesis/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "synthesis/abi_machine.py": "aa1085e4b50195f2814dcea7002214da5757923e6c73685a1b831a5c275bdcd4",
+    "synthesis/abi_probe.py": "463c13e8e4ae7171449c37e68679d76aa9d1f9c3fde0bab4d307efc199d5424b",
+    "synthesis/action_ledger.py": "3356f7e93f33f918761138558ea00a9d84d399524671c8f2d76d32f8b9aad9ed",
+    "synthesis/cluster.py": "66827ce83ceb7384635e2ef043e06f06259288266d004d603f5da87bc68bf65e",
+    "synthesis/cluster_edits.py": "1cbb33ed83f663d6fbdf4a8898f710bc91fb932e3a4e687516dad0933efea508",
+    "synthesis/co_repair.py": "a101a917f0a1625be8f83b97f057c8553ea1a508ea1dd1244836d77c4bcb8661",
+    "synthesis/comparison.py": "2ff0e4e50bcf0c404d89e659b9b734525d9bde5268b859298f412772fcdc80fe",
+    "synthesis/declarations.py": "a03fd108d4f623236d73b529991632846c251a7f0b475b8d359deb9773338627",
+    "synthesis/graph_generation.py": "bff215fe0fba641b2f1af4a99fdcf2a3bbd4a8d6b10935ce5f770155cc36c7c3",
+    "synthesis/graph_objects.py": "61a0ee859c513f1fd2fa3e67fb3c0b95b27b607670d9d4240eb2cdf27ed80d3c",
+    "synthesis/graph_requests.py": "1f82b9ab5fd04041732099a066189f8703547cd8efbd894b3f3b75a62d007322",
+    "synthesis/interface_policy.py": "50148d8d385ff94a06897b8d4af85b3230c6c22d1b6b348832c3d6fce6dd2c29",
+    "synthesis/joint_repair.py": "99f5f9905558a088602a1d36f5a5663ee7ec0dc131e88457e560639fefd2aa1a",
+    "synthesis/linked_checks.py": "6abb05a79114fccd2874040c8ebd40657862604e12bb7064f9a399eb743927a1",
+    "synthesis/precheck.py": "bedf76f00192aaf80baf2be683a25a98d22d61e41b06db7dd18c3c77eb4e22c8",
+    "synthesis/providers.py": "7a9057f136b0d65191074fb897166b6812bfbee8e8b9774c017ef607483a52ec",
+    "synthesis/shared_causes.py": "11d533ed86011fdbad28b6372c61ff295f91df621f09095f32d8d87fac75cc32",
+    "synthesis/stages.py": "10c90e9aeea6acdfa3b5c62fd2a01bebf515ba6ef55577e654e7bbca756767e8",
+    "synthesis/subtree_anchors.py": "0277aa0cb9927d290b0d0511876fb967f7ff806fa56011e884fa5ffc34db1f4c",
+    "synthesis/subtree_ast.py": "eddaf272307b112690cab7bfc48daf538e58a81ec1b2acfb2477a5ac4bb8a9ec",
+    "synthesis/subtree_repair.py": "be4a91e692a3e3fc7bd2676a53fc873cda5bff0cace5c5a1d0af8c84e8933e76",
+    "synthesis/trace.py": "111d4f1d1e500e0957cbe8ae21ecb127b1f3396bcfd4770d3a150547eddf2819",
+    "synthesis/trial_build.py": "1c6a5f8aab046d33d852bf89c3c8935a223d17edb6597d42d4efcb6869471bf2",
+    "synthesis/versions.py": "f4ec0086a9f70d38492dcd7521ba40e72db23e4c95ba9bf35b72e0e0c11c1704",
+    "target_paths.py": "7f9bd6beb7c806f037f4f903b4dc9cfcf5072c9c4b0420a8bf881aac47d603d9",
+    "toolchains/__init__.py": "fc1fca3de0236b82c6358f028e422f4ea3d230d5accb2607ab77536dab6c8f62",
+    "toolchains/build.py": "5b53aefb20f3eb42df72fdc62bbf76dae1f6d05ea86814108be750ecf109b229",
+    "toolchains/fingerprint.py": "66c7d43c29bc366b0ffc9995343f5211ed522197b9bcb645f875f8bf322bf47d",
+    "verifier/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "verifier/consumers.py": "467f1d28cf032532c26090c655bd10622e2dee6291b2c205549e249246f10870",
+    "verifier/delivery.py": "3b6f562bc5533f228fe8b74c88e05c182fc50a3838a7d609d55a0129468504a5",
+    "verifier/isolate.py": "a7f5b0c8ebbd5f9fb66621f6d4b38bd17eba38437a317cce6baff6e165987971",
+    "verifier/layouts.py": "afe2bd6632cee00a365876251352442b43bff8fe7b073e147875dbdbab065b51",
+    "verifier/navigation.py": "992879f2b82bdf1c44ab3a15ac5a1a4a21fce694e7105fef27aaacd498c516c1",
+    "verifier/nested.py": "6ed3a6591eb5801840e9071c9908431ac1f07e4807f8318a598edd4933ea3a58",
+    "verifier/record_bounds.py": "9b904b37e517a9202fd1b3130da009387abf1e6afdf00afe931cbaae43feda64",
+    "verifier/stages.py": "44260599999a27e857d5c399229b1ae0a2ca0843354bc44da50b75e93c00b774",
+    "verifier/static_init.py": "07031afe04afd443e73f9b977846817ecdbe02d154bc0cde60a981e96b2da7b6",
+    "verify_boundaries.py": "8a8a2bc506f2c53978deb5e6542994ad8f368395ef587f74836519d504558f30",
+    "verify_candidate.py": "c841c192adfc30ebc627402358715463764df245f1078a6df4d1d1d50495e2ee",
+    "weak_binding.py": "42812e84a79082f13490f93b4a77c30029aa54970a19449eff607f64dcf7a352",
+    "workbench.py": "0b871ca0926c26f18b1e7f568945796be9784dcc92c3ad4893c1d0bb00348caa"
+  },
+  "suites": {
+    "drafts": {
+      "mode": "offline-draft-replay",
+      "suite": "drafts",
+      "sourceMode": "evidence",
+      "toolFirst": true,
+      "localTrialsPerFunction": 4,
+      "totals": {
+        "legacy": {
+          "inputs": 5,
+          "states": {
+            "partial": 4,
+            "passed": 1
+          },
+          "externalProjects": 5,
+          "externalCandidates": 4,
+          "modelCalls": 0,
+          "compileTrials": 101,
+          "linkOnlyTrials": 16,
+          "localTrials": 1,
+          "localAccepted": 0
+        },
+        "graph": {
+          "inputs": 5,
+          "states": {
+            "partial": 5
+          },
+          "externalProjects": 3,
+          "externalCandidates": 4,
+          "modelCalls": 0,
+          "compileTrials": 119,
+          "linkOnlyTrials": 60,
+          "localTrials": 1,
+          "localAccepted": 0
+        },
+        "graph-paired": {
+          "inputs": 5,
+          "states": {
+            "partial": 5
+          },
+          "externalProjects": 3,
+          "externalCandidates": 5,
+          "modelCalls": 0,
+          "compileTrials": 128,
+          "linkOnlyTrials": 76,
+          "localTrials": 5,
+          "localAccepted": 2
+        }
+      },
+      "intermediateLedger": {
+        "records": 854,
+        "actions": 687,
+        "sha256": "1a24f152f822da5a29a6fb081590852962357abcc34064296da28492912125b5"
+      },
+      "cases": [
+        {
+          "input": "shard",
+          "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+          "draftSha256": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+          "functions": 33,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 6,
+            "searchObjectMatches": 27,
+            "candidateObjects": 27,
+            "deliveredObjects": 23,
+            "originalInstructions": 3732,
+            "matchedInstructions": 3131,
+            "selectedElfSha256": "9c9e483713c996d27695d32a47be3b299f5ab03cb41e351583ee24d696a972e6",
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "compiledSha256": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+            "abiEqual": true,
+            "reason": "最佳第 6 轮 · 3131 / 3732 条同址同编码，601 条待匹配",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "e99b4b59dc55d9fa151fb40230639afef82b4047eb1de8982db32064018e62f1",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "29af6e34c4c75d7d4d6d5d7488c78a353cbd5a2ebaf1ea9afb2755cf663bf11f",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 13,
+              "linkOnlyTrials": 2
+            },
+            "artifacts": {
+              "report.json": "d9e32defb39ec44033fc49134e6e2bec86dbdd41e16bc6b070b03681c5ec4d81",
+              "project.zip": "60edda662e2013dace019ed24d1beeea864522a56f7b5b85b2c93c086d272672",
+              "candidate.zip": "3d843e18e03f9129e90d873815f8a57e01525d26bdc2a9260704db9bc04dd32b"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "compiledSha256": "a443885840499d69cd2cd7d776196602e323398bc2dc0f216a7c2f9875e73494",
+            "reason": "missing-declaration · src/tests/dr_shard_md_mock.cpp:198:5: error: no type named 'byte' in namespace 'P'; did you mean 'gsl::byte'?",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "e99b4b59dc55d9fa151fb40230639afef82b4047eb1de8982db32064018e62f1",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "e99b4b59dc55d9fa151fb40230639afef82b4047eb1de8982db32064018e62f1",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": false,
+              "failure": {
+                "mode": "snapshot",
+                "kind": "missing-declaration",
+                "primary": "src/tests/dr_shard_md_mock.cpp:198:5: error: no type named 'byte' in namespace 'P'; did you mean 'gsl::byte'?",
+                "missing": "src/tests/dr_shard_md_mock.cpp:198:5: error: no type named 'byte' in namespace 'P'; did you mean 'gsl::byte'?",
+                "diagnostics": [
+                  "src/tests/dr_shard_md_mock.cpp:198:5: error: no type named 'byte' in namespace 'P'; did you mean 'gsl::byte'?",
+                  "include/tu_00.h:4848:44: note: 'gsl::byte' declared here",
+                  "src/tests/dr_shard_md_mock.cpp:199:5: error: no type named 'byte' in namespace 'P'; did you mean 'gsl::byte'?"
+                ]
+              }
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "8c071468b2d0a87975c4cd519ad221d1e1148adac18f25fb9ca1387d4eabca4f",
+              "project.zip": "1105705967d0fc533167a07ecf1de288541b4f5bcf266e1328d38b13eb9905f9",
+              "schedule.jsonl": "6e3b619ac05bb79a5cab7758ebb70f39254193f17a83cb428675362348e8f4f8"
+            }
+          },
+          "graph-paired": {
+            "status": "partial",
+            "selectedAttempt": 6,
+            "searchObjectMatches": 23,
+            "candidateObjects": 23,
+            "deliveredObjects": 0,
+            "originalInstructions": 3732,
+            "matchedInstructions": 127,
+            "selectedElfSha256": "60f7237e3b7b58c3899886bbd260c9f0cf6b20f75432cc5339cdda609b7fcd78",
+            "firstBuiltElfSha256": "4cc9c047bb5b78f0ed4735ca589152ef32ac0db28a251041dffb5924f549d973",
+            "compiledSha256": "9c6ba276aa6ee0b57d365594ba97a791c146827744c116960133975f0aeb529c",
+            "abiEqual": true,
+            "reason": "最佳第 6 轮 · 127 / 3732 条同址同编码，3605 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "29af6e34c4c75d7d4d6d5d7488c78a353cbd5a2ebaf1ea9afb2755cf663bf11f",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "29af6e34c4c75d7d4d6d5d7488c78a353cbd5a2ebaf1ea9afb2755cf663bf11f",
+                "include/init_5f90_8.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 4,
+              "localAccepted": 2,
+              "modelCalls": 0,
+              "compileTrials": 20,
+              "linkOnlyTrials": 18
+            },
+            "artifacts": {
+              "report.json": "919d4015c36db23c8524c15c5de7ac30b0ffed6d311f4131c4daf220eb465b1a",
+              "project.zip": "80781ae8ac9a6c979041a84417682a59be32b31bb164a025e62eb137b74671c6",
+              "candidate.zip": "868d43f87ef70c5bec9dbae07bc5b35aea1beaf3908b3c5ae305419c7df5a0e4",
+              "schedule.jsonl": "0af267e92b399cf2ea1009bc297a5cc90cc89a91e929a0bb0531d7184e0688f5"
+            }
+          }
+        },
+        {
+          "input": "provider",
+          "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+          "draftSha256": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+          "functions": 45,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 5,
+            "searchObjectMatches": 28,
+            "candidateObjects": 28,
+            "deliveredObjects": 19,
+            "originalInstructions": 5580,
+            "matchedInstructions": 1573,
+            "selectedElfSha256": "5de7e6146f7e0f6601b9a68139e4437dd660f3f9c8fd63a551f393ac54b39121",
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "compiledSha256": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+            "abiEqual": false,
+            "reason": "最佳第 5 轮 · 1573 / 5580 条同址同编码，4007 条待匹配",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 1,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 18,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "088872e5f7bd0b1ca46cab4ad22f60962e3d108da1ac91705edd8eab35b16fa4",
+              "project.zip": "fc29e03ff34ad5b5f75ae2a8ed5d08a530154f81326593965fd2ffe204d00ed0",
+              "candidate.zip": "383e3d55f839618953daba660167177924f6e2dc0aa8fe07007bd07962d9ddcd"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 4,
+            "searchObjectMatches": 15,
+            "candidateObjects": 15,
+            "deliveredObjects": 11,
+            "originalInstructions": 5580,
+            "matchedInstructions": 85,
+            "selectedElfSha256": "d2d7a9741ab4e7a13cc1bef1fbd4169663fb10dd2bd7c5fecc1d875102795901",
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "compiledSha256": "90dba606471b10e9333e5f75d15b09aba9fadbea422f14f701de5499e8fa8b30",
+            "abiEqual": false,
+            "reason": "最佳第 4 轮 · 85 / 5580 条同址同编码，5495 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 1,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 30,
+              "linkOnlyTrials": 27
+            },
+            "artifacts": {
+              "report.json": "fc2fd917ef1387f03685649447b0fb223e5d6f3039a2f8563b01d27b06cbe277",
+              "project.zip": "94b15870aa08fbea21e5d2c2bdb65f996e2c7997bc1dcf94857c0bd403f3fa8b",
+              "candidate.zip": "41e21c371579844952fdaacea1a9d8a9b236b402a02cba528a99619dcc613eb2",
+              "schedule.jsonl": "1a9f094e4c686018b953a4d95d9feacba3ca89dec2fed6e7fd7c75f076a7a5f8"
+            }
+          },
+          "graph-paired": {
+            "status": "partial",
+            "selectedAttempt": 4,
+            "searchObjectMatches": 15,
+            "candidateObjects": 15,
+            "deliveredObjects": 11,
+            "originalInstructions": 5580,
+            "matchedInstructions": 85,
+            "selectedElfSha256": "d2d7a9741ab4e7a13cc1bef1fbd4169663fb10dd2bd7c5fecc1d875102795901",
+            "firstBuiltElfSha256": "fa2afc46842de213544600b21137423af25b29bb0b1747a5e57a128dd9a6e967",
+            "compiledSha256": "48906368e32ef7cf87034410d4672dc4cd264dad10c1ffb50f747fba22afdc35",
+            "abiEqual": false,
+            "reason": "最佳第 4 轮 · 85 / 5580 条同址同编码，5495 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 1,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 30,
+              "linkOnlyTrials": 27
+            },
+            "artifacts": {
+              "report.json": "37616cdd7de64a65e0626bf08aad4de247724df417448433bd970df9515db97b",
+              "project.zip": "ac368993e1c515175d6385517233d06da1e603ed8245c620356bba31390a8baa",
+              "candidate.zip": "922a16714767e0cabcfea84676e41c9b62766cc7860c2123381a5fcb289cd97c",
+              "schedule.jsonl": "cf05359c53f5f96789768a745e81c7ec08c5dac57687bcc062c28e48e1cc3b05"
+            }
+          }
+        },
+        {
+          "input": "flash-first-run",
+          "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+          "draftSha256": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+          "functions": 11,
+          "legacy": {
+            "status": "passed",
+            "selectedAttempt": 5,
+            "searchObjectMatches": 11,
+            "candidateObjects": 11,
+            "deliveredObjects": 11,
+            "originalInstructions": 2793,
+            "matchedInstructions": 2793,
+            "selectedElfSha256": "759440c94a91307749936331cbb3261620184f8c6c112307e8ae85c8b1e2320a",
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "compiledSha256": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "f765ba6fc1bffbf5997485638b75511ee8c974428193faef519906841b764277",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "cd08d751832ccfecb51c92d1a7d0c06cddb2cc427ec4414da5309526a4106654",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 10,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "f91a226884e412e361176510e5bb98e4f14a1163d22707e8d82c6ff67ef5c4d2",
+              "project.zip": "cb2ca7de4c0f35a1521f0ab1cb692f2351f1ea1eab496644db1100016b180d4b"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 6,
+            "searchObjectMatches": 11,
+            "candidateObjects": 11,
+            "deliveredObjects": 0,
+            "originalInstructions": 2793,
+            "matchedInstructions": 2767,
+            "selectedElfSha256": "4bb69d376d060cc52ed8d2a8348a5db6ffe38bf6a613f7ec1d06d7c389df43d3",
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "compiledSha256": "f2ed7ef3f2b4b2f70514f147fe18f65616fcec11c83a58c182465eeb24949f21",
+            "abiEqual": true,
+            "reason": "最佳第 6 轮 · 2767 / 2793 条同址同编码，26 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "f765ba6fc1bffbf5997485638b75511ee8c974428193faef519906841b764277",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "f765ba6fc1bffbf5997485638b75511ee8c974428193faef519906841b764277",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 19,
+              "linkOnlyTrials": 15
+            },
+            "artifacts": {
+              "report.json": "949fd5da1feb9e078f389378649b4a466834b496002e245ad8f2886f9748d088",
+              "project.zip": "e9d52b2b97cfc23b0e13cd655c8936fa132a7617487e9f8d038f7103e866a69a",
+              "candidate.zip": "524370f3953a27b9fef787838aa380a02c89dd8adf95fb9ed57c6514cdcc5c8d",
+              "schedule.jsonl": "11a72495b2950d7d994289890c6bef43d7acec3ddd83cdfa23d0024852a3eea5"
+            }
+          },
+          "graph-paired": {
+            "status": "partial",
+            "selectedAttempt": 5,
+            "searchObjectMatches": 11,
+            "candidateObjects": 11,
+            "deliveredObjects": 0,
+            "originalInstructions": 2793,
+            "matchedInstructions": 2767,
+            "selectedElfSha256": "d8246de9957e21f2e87f5cd060817503ca94c7f20d9c649dc4c0ff969392feeb",
+            "firstBuiltElfSha256": "4a9553afdbac50fa15da6804397c7419ced162a6c799087f5ad5fb4a1281030c",
+            "compiledSha256": "78c71248ec16a86f77b691707f553e1afebaccaed66bc1c9e4aa00c63b4d7314",
+            "abiEqual": true,
+            "reason": "最佳第 5 轮 · 2767 / 2793 条同址同编码，26 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "cd08d751832ccfecb51c92d1a7d0c06cddb2cc427ec4414da5309526a4106654",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "cd08d751832ccfecb51c92d1a7d0c06cddb2cc427ec4414da5309526a4106654",
+                "include/init_37b0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 13,
+              "linkOnlyTrials": 13
+            },
+            "artifacts": {
+              "report.json": "5ded685f6935be71d723111ac90391531bf30a7a555b67a4e33aa0d773969e11",
+              "project.zip": "202fc6ed6a17827f76a3efdee33c12214d68b0c19dbad056c751e68abb9ca7a6",
+              "candidate.zip": "1ced4583f147fcda32ab28e074e55b56e09d103c5668e35fefeed578354053c4",
+              "schedule.jsonl": "e0ac28a9170ba6ab81739bf56901982675df80db3a474ef065aa92664de08b42"
+            }
+          }
+        },
+        {
+          "input": "regression",
+          "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+          "draftSha256": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+          "functions": 11,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 7,
+            "candidateObjects": 7,
+            "deliveredObjects": 6,
+            "originalInstructions": 4012,
+            "matchedInstructions": 2724,
+            "selectedElfSha256": "cd4a77980e9cc55e0bb768285709ed648f41d3acb1a0e0fff03ee48283e333ea",
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "compiledSha256": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+            "abiEqual": true,
+            "reason": "最佳第 3 轮 · 2724 / 4012 条同址同编码，1288 条待匹配",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "b90d55ec65700b4c414fdc0b25f502137b02cfcf60ebc7f9f9f82c6d9416ca86",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 55,
+              "linkOnlyTrials": 5
+            },
+            "artifacts": {
+              "report.json": "bb396002179475b1d0482dfb283878ed4e12df0eaa8304651f03700e3e5b0d1e",
+              "project.zip": "b002fcadf0a542e597665cd00f6e731e92dd48827c0ece6264432ea6200c0076",
+              "candidate.zip": "d9812b1b47e6520b9d3758519361f9d13bd9f7384fcd8c024941a3453cff9953"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 4,
+            "searchObjectMatches": 7,
+            "candidateObjects": 7,
+            "deliveredObjects": 7,
+            "originalInstructions": 4012,
+            "matchedInstructions": 164,
+            "selectedElfSha256": "af17fceed8a50384d9b2ebe83a936f9d52f687558779150c193b8eae2154d553",
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "compiledSha256": "e7f9b469bac2a1f24a89344fbc3169ef56e980f0c5ad3ec509adb47f6014365c",
+            "abiEqual": true,
+            "reason": "最佳第 4 轮 · 164 / 4012 条同址同编码，3848 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "b90d55ec65700b4c414fdc0b25f502137b02cfcf60ebc7f9f9f82c6d9416ca86",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "b90d55ec65700b4c414fdc0b25f502137b02cfcf60ebc7f9f9f82c6d9416ca86",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 58,
+              "linkOnlyTrials": 11
+            },
+            "artifacts": {
+              "report.json": "010e88ca7189cf00d2904f9f91c514c31b735f460c447e4a7701443d476206d0",
+              "project.zip": "f0fbf1398ae5507dfc0b46ab538a6bf226e7cfba6afa6f22bd13ed9e9479a8a4",
+              "candidate.zip": "d013d471c5107cf9640930ccedbdf3f8f0b939f4445b92337c3689f20c7c90a9",
+              "schedule.jsonl": "410f715e50d1eb723ebc697c5a109cadf6c6fc556794e7ab55b01585020fadc2"
+            }
+          },
+          "graph-paired": {
+            "status": "partial",
+            "selectedAttempt": 4,
+            "searchObjectMatches": 7,
+            "candidateObjects": 7,
+            "deliveredObjects": 7,
+            "originalInstructions": 4012,
+            "matchedInstructions": 164,
+            "selectedElfSha256": "af17fceed8a50384d9b2ebe83a936f9d52f687558779150c193b8eae2154d553",
+            "firstBuiltElfSha256": "d2c50fee7dc1c0b45996593cd32e262bece28df81477f70ce7e06730e96b745b",
+            "compiledSha256": "a42bdb5abdc8a7214b90f57387ad8f1bd5c7a74f17f3b5fcf986b0a637d7f547",
+            "abiEqual": true,
+            "reason": "最佳第 4 轮 · 164 / 4012 条同址同编码，3848 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 58,
+              "linkOnlyTrials": 11
+            },
+            "artifacts": {
+              "report.json": "478e478c6f0c7f2d166def28f369cf9720137446afda53e1ff4a151f26b1a742",
+              "project.zip": "162ff7a3a106cbc9ffafd7e672f68975d5506807ec696414ba4f3edd6dac2d76",
+              "candidate.zip": "f33d046ea1193b389fcd454c0ccb43c576488cb93238dcb1e58b237453cb117d",
+              "schedule.jsonl": "87ba1ff8a8da3ee78015f40868259c816884b093f906c498d0529aab133ef269"
+            }
+          }
+        },
+        {
+          "input": "stripe-followup",
+          "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+          "draftSha256": "50bb851b50243795f6413b235a45a2b3aff5ce7853d9bca46b5b77bc014ea1e7",
+          "functions": 11,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 9,
+            "candidateObjects": 9,
+            "deliveredObjects": 9,
+            "originalInstructions": 4012,
+            "matchedInstructions": 2873,
+            "selectedElfSha256": "85bba4c9d971fabebd54ce821acca7cd659118d1130a0dd6aa87be500c1b3bea",
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "compiledSha256": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+            "abiEqual": true,
+            "reason": "最佳第 3 轮 · 2873 / 4012 条同址同编码，1139 条待匹配",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "e97aed24647938ad616e1d637d193f6cd624546f05c204ad59380a18f26134a2",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "5ce7f291076eefe5c4ab39d74353ef9ff5f806fbedea934e7dd5dfd2d1e2f6a7",
+              "project.zip": "eb2fc7e16ab3ad6c7b38c2441c33af125af032604c257215ee9161da1358b633",
+              "candidate.zip": "494a1b4a4dd90e1e54a045b6040bc8ede0cb93f75f8792c1696408213102d8d6"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 8,
+            "candidateObjects": 8,
+            "deliveredObjects": 8,
+            "originalInstructions": 4012,
+            "matchedInstructions": 151,
+            "selectedElfSha256": "b54ddcf571ecd255fe1f299c2821633f4452292e72b440cf763f99c5b448bb79",
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "compiledSha256": "8f8d70ed9b9fafe836ce80cfc9024f08f3fdd633861d3fd7fb005abe094ea663",
+            "abiEqual": true,
+            "reason": "最佳第 3 轮 · 151 / 4012 条同址同编码，3861 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "e97aed24647938ad616e1d637d193f6cd624546f05c204ad59380a18f26134a2",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "e97aed24647938ad616e1d637d193f6cd624546f05c204ad59380a18f26134a2",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 7,
+              "linkOnlyTrials": 7
+            },
+            "artifacts": {
+              "report.json": "93925221e8aff3b773fe965cbdad29fc8699c972eb3b83c461236bf5d0b89ab2",
+              "project.zip": "46b0192f7c3b477dc72bcb7437f36549249765be69d7f276d4a442ef196286a1",
+              "candidate.zip": "77f530c707f41577ec457c5641bf4cfcf3a026c652a833831f076b219364cdcd",
+              "schedule.jsonl": "073c0d49df8ae4385a8d87bad69b2b0a619898833207aecbe983b29e68bb62b2"
+            }
+          },
+          "graph-paired": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 8,
+            "candidateObjects": 8,
+            "deliveredObjects": 8,
+            "originalInstructions": 4012,
+            "matchedInstructions": 151,
+            "selectedElfSha256": "b54ddcf571ecd255fe1f299c2821633f4452292e72b440cf763f99c5b448bb79",
+            "firstBuiltElfSha256": "ad0f258a9c20f4565d65f79c465776fda29f2c59415295f325e1d0e46582f2ba",
+            "compiledSha256": "e730acf4a0a3173d8df5226a9188ced5538ae49c7a68ef4c87a89f88c9e6d29e",
+            "abiEqual": true,
+            "reason": "最佳第 3 轮 · 151 / 4012 条同址同编码，3861 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "67bdca5698aaf51b4d2b13a5aff47096ccb95c5bbcf1121ab1151701e09eb438",
+                "include/init_58c0_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 7,
+              "linkOnlyTrials": 7
+            },
+            "artifacts": {
+              "report.json": "3d3a82cee9b6ccdfbf8cedfb6f8544392c084558c1bf41cd3a441b2f1a8848ba",
+              "project.zip": "8508106a814576dc0cdead65ab8ba4a975c9e0af306f6bc5ad96b895b8b01fa1",
+              "candidate.zip": "27f3822b4a8cc54541d3fb70f7d36e1fc3b75982c07206a15028d3fee46a4b6f",
+              "schedule.jsonl": "4112c0b6eca9516e973d366a6d88cfe8d20f548b243dfc75ea426023e8d0f429"
+            }
+          }
+        }
+      ],
+      "summarySha256": "96254d339794168548344e4a2f048c3f0f491698044eb2fa111ec9470572d205"
+    },
+    "first": {
+      "mode": "offline-draft-replay",
+      "suite": "first",
+      "sourceMode": "evidence",
+      "toolFirst": true,
+      "localTrialsPerFunction": 4,
+      "totals": {
+        "legacy": {
+          "inputs": 1,
+          "states": {
+            "partial": 1
+          },
+          "externalProjects": 1,
+          "externalCandidates": 1,
+          "modelCalls": 0,
+          "compileTrials": 15,
+          "linkOnlyTrials": 2,
+          "localTrials": 2,
+          "localAccepted": 0
+        },
+        "graph": {
+          "inputs": 1,
+          "states": {
+            "partial": 1
+          },
+          "externalProjects": 1,
+          "externalCandidates": 1,
+          "modelCalls": 0,
+          "compileTrials": 34,
+          "linkOnlyTrials": 20,
+          "localTrials": 5,
+          "localAccepted": 0
+        },
+        "graph-target": {
+          "inputs": 1,
+          "states": {
+            "partial": 1
+          },
+          "externalProjects": 0,
+          "externalCandidates": 0,
+          "modelCalls": 0,
+          "compileTrials": 5,
+          "linkOnlyTrials": 0,
+          "localTrials": 0,
+          "localAccepted": 0
+        }
+      },
+      "intermediateLedger": {
+        "records": 306,
+        "actions": 273,
+        "sha256": "6f6b73e1f5f9ef9ede93aaec5ec8afe204b47763d7cc3ec36ccae5b4a25e551a"
+      },
+      "cases": [
+        {
+          "input": "data_provider",
+          "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+          "draftSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+          "functions": 45,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 12,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "originalInstructions": 5580,
+            "matchedInstructions": 1163,
+            "selectedElfSha256": "1dd467c1484f3a224cc5183a3412bfaa7f68a24fcbd27a0afe0afd93c3819262",
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "compiledSha256": "19257ce0328ab411b1a661ff0d8b677bb6456739cb3c2fbbf4d4c7e59848d37a",
+            "abiEqual": false,
+            "reason": "最佳第 2 轮 · 1163 / 5580 条同址同编码，4417 条待匹配",
+            "headerContract": {
+              "mode": "legacy-inferred",
+              "scheduler": "legacy",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "d1e1ae1e9813ea93df6c39957ddc71791069b684e3386adc5cf0fb63a95991e5",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 2,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 15,
+              "linkOnlyTrials": 2
+            },
+            "artifacts": {
+              "report.json": "6507ffd7aab58ca9106904b34f8e591a264628a1901ce1278eb7ed73d12bef00",
+              "project.zip": "dc89274a7501d8723841a37ca3b962a9fe59f65a88fef626ca43cec7df609181",
+              "candidate.zip": "49050683cf8f668a3ac5b8706a885675654b1f9e9b045782eadad4151a4b325a"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 4,
+            "searchObjectMatches": 12,
+            "candidateObjects": 12,
+            "deliveredObjects": 10,
+            "originalInstructions": 5580,
+            "matchedInstructions": 87,
+            "selectedElfSha256": "ff979ae2db0d6b20c46d6edf12776833c30c78c37b9716e7eebde6b8d404ff25",
+            "firstBuiltElfSha256": "13baff2d3688f23aefee257842dc7b758c8ca164dc886016e1d017f4cd8d6fd6",
+            "compiledSha256": "14555974a119e5797a9ba62b8b6994af9771c6be5894ce4c7d12fe8cdb7f6257",
+            "abiEqual": true,
+            "reason": "最佳第 4 轮 · 87 / 5580 条同址同编码，5493 条待匹配",
+            "headerContract": {
+              "mode": "snapshot",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [],
+              "built": true
+            },
+            "metrics": {
+              "localTrials": 5,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 34,
+              "linkOnlyTrials": 20
+            },
+            "artifacts": {
+              "report.json": "1fa7e220c881e3105965d597f03da535d83c4bf77cf2b3ccee80b6ec854dc337",
+              "project.zip": "c24aa6613e4f31120207783c88f66fab76ed23f08813d054bcaa8c0808b797bf",
+              "candidate.zip": "3a7b5fddc31eb54d555d2b878f7421d4710127b3450e16bcccf8f9fc897ae320",
+              "schedule.jsonl": "43790bf7e7d9ad8c9b1fcaeae8dc0361fce7b1a8d22c6f2f1160a0caaf59b7a4"
+            }
+          },
+          "graph-target": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "compiledSha256": "46e06789d37f25b78814b6bdfc3a2525c9355aff531a3b82f32e1ee9749d0501",
+            "reason": "header-redeclaration-conflict · src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+            "headerContract": {
+              "mode": "target",
+              "scheduler": "graph",
+              "graphGeneration": false,
+              "original": {
+                "include/tu_00.h": "8d6cb4c28d01e9dc45a76b0361a17f05dccfec2adcd50b1e774a87e6638027a2",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "compiled": {
+                "include/tu_00.h": "a51a804be04ae1d3a61d98b9b9ff21f562b89056852759542aefba56edcc145c",
+                "include/init_9160_7.hpp": "eb6f2636de0fa91685fd130bc1c1bdcd9452124e5673a0ee06278891c6d8c55b",
+                "include/so2src_factory_f13344d4a34c7a4d.hpp": "7f15e14a8e1a7642dd926ea6a35bc2dbde502754e799125d0cbba7293d31ea35"
+              },
+              "changed": [
+                "include/tu_00.h"
+              ],
+              "built": false,
+              "failure": {
+                "mode": "target",
+                "kind": "header-redeclaration-conflict",
+                "primary": "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+                "missing": "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+                "diagnostics": [
+                  "src/tests/data_provider_mock.cpp:45:7: error: redefinition of 'ios_base'",
+                  "$SO2SRC_BLINK_ROOT/crt/usr/include/c++/4.8.2/bits/ios_base.h:199:9: note: previous definition is here",
+                  "src/tests/data_provider_mock.cpp:106:8: error: redefinition of 'BuffPool'",
+                  "include/tu_00.h:1534:44: note: previous definition is here",
+                  "src/tests/data_provider_mock.cpp:168:8: error: redefinition of 'QuotaToken'",
+                  "include/tu_00.h:3705:44: note: previous definition is here",
+                  "src/tests/data_provider_mock.cpp:180:8: error: redefinition of 'TraceInfoInSection'",
+                  "include/tu_00.h:1294:44: note: previous definition is here",
+                  "src/tests/data_provider_mock.cpp:191:15: error: no member named 'argument_types' in 'TraceInfoInSection'",
+                  "$SO2SRC_BLINK_ROOT/conda/lib/clang/10.0.0/include/stddef.h:104:24: note: expanded from macro 'offsetof'",
+                  "src/tests/data_provider_mock.cpp:192:15: error: no member named 'function' in 'TraceInfoInSection'",
+                  "src/tests/data_provider_mock.cpp:194:8: error: redefinition of 'DBuffer'",
+                  "include/tu_00.h:1403:44: note: previous definition is here",
+                  "src/tests/data_provider_mock.cpp:203:60: error: unknown type name 'Emitter'",
+                  "src/tests/data_provider_mock.cpp:205:60: error: use of undeclared identifier 'Emitter'",
+                  "src/tests/data_provider_mock.cpp:213:80: error: unknown type name 'Emitter'"
+                ]
+              }
+            },
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "ffcc3735b8e329639366416d819eb9f6191c137094c82a8c0daec7f4b6413be8",
+              "project.zip": "14d9b9bec2c9dd99497f25a33913801cef68432d7db3a8cf231231bee3a12e87",
+              "schedule.jsonl": "d5f0b3999e67dfb1835b019ac88d241e30c360d13ba60874fc80629987362fc6"
+            }
+          }
+        }
+      ],
+      "summarySha256": "cb969cedc05220c119d1b8c7cd4bf749a56b32bde0b63a31c0e9814af1cd0887"
+    },
+    "fresh": {
+      "mode": "offline-known-elf",
+      "suite": "fresh",
+      "sourceMode": "evidence",
+      "toolFirst": true,
+      "localTrialsPerFunction": 4,
+      "totals": {
+        "legacy": {
+          "inputs": 12,
+          "states": {
+            "partial": 8,
+            "passed": 4
+          },
+          "externalProjects": 4,
+          "externalCandidates": 0,
+          "modelCalls": 0,
+          "compileTrials": 338,
+          "linkOnlyTrials": 10,
+          "localTrials": 1,
+          "localAccepted": 1
+        },
+        "graph": {
+          "inputs": 12,
+          "states": {
+            "blocked": 1,
+            "partial": 7,
+            "passed": 4
+          },
+          "externalProjects": 7,
+          "externalCandidates": 1,
+          "modelCalls": 0,
+          "compileTrials": 265,
+          "linkOnlyTrials": 14,
+          "localTrials": 1,
+          "localAccepted": 1
+        }
+      },
+      "intermediateLedger": {
+        "records": 273,
+        "actions": 268,
+        "sha256": "0d25516fdb5f127890aece1055d1083ac2563811b6f5c01b47793e03650e8bcf"
+      },
+      "cases": [
+        {
+          "input": "pair",
+          "originalSha256": "72443b3331c61004357e5d926ae592340c8219231f8f04e8bbf11a70b845ef96",
+          "functions": 2,
+          "legacy": {
+            "status": "passed",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 2,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "originalInstructions": 25,
+            "matchedInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 1,
+              "localAccepted": 1,
+              "modelCalls": 0,
+              "compileTrials": 52,
+              "linkOnlyTrials": 4
+            },
+            "artifacts": {
+              "report.json": "fa8f789a1b9ad7b2ae30255967e91dcf39ca33b75dafdbdd96ddb7fe16ffa5c4",
+              "project.zip": "b40e1d0554a9198fb2eae03ceb8fa6647252c02ea9d76cc4d3c6b75a96e877fe"
+            }
+          },
+          "graph": {
+            "status": "passed",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 2,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "originalInstructions": 25,
+            "matchedInstructions": 25,
+            "selectedElfSha256": "b67ca70dfeb1d62ca8fda1afd000c6d4fe691d111c3989b6b4e324c264b686a6",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 1,
+              "localAccepted": 1,
+              "modelCalls": 0,
+              "compileTrials": 57,
+              "linkOnlyTrials": 5
+            },
+            "artifacts": {
+              "report.json": "38438e4055cc7e3d9b929347761b9f34c9e1ad348e9cc4b17e9cb879e61fdf39",
+              "project.zip": "72e4b0963de9a72fef3fa7088cf0c8b7629b966909e5799ca57a7d1b2f39ee32",
+              "schedule.jsonl": "d1cd9093e112d795b2ba5e80cf42c9553389ee09227375e64be672c42671d1c8"
+            }
+          }
+        },
+        {
+          "input": "branch",
+          "originalSha256": "f801ad2d4d79327b37a1fe7f2830951d46a5c0e2a810fbf58ee97597e1b3433c",
+          "functions": 3,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "reason": "已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 50,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "c65f3cfbc852ee87dc7eddebb830ab95cb145e453bca3f21093530e77a039875",
+              "project.zip": "432a5d33ad1e009dac6462cc557562051c70ae070a25a41381d5c7e55e88e758"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 2,
+            "candidateObjects": 2,
+            "deliveredObjects": 2,
+            "originalInstructions": 21,
+            "matchedInstructions": 15,
+            "selectedElfSha256": "526b6f6cb1d4dcefe13093622965250042d229e2c0c4d2a756f8e16a482be0ed",
+            "abiEqual": true,
+            "reason": "最佳第 1 轮 · 15 / 21 条同址同编码，6 条待匹配",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 55,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "62b5e0be42e0859d98b5e15be390927f2018683a7cce94674a06951b61426eb0",
+              "project.zip": "ea4db369ebe777af0039bab0c64d536948810f5aef0a4aeee5d3568fc299da75",
+              "candidate.zip": "3340fb8fe17d9e752d3cde26396d042667f14eafbbc033a42e9c11a36d012137",
+              "schedule.jsonl": "800f92fbc3ad6837576ba606651b5f4e4856d4b3f7e4783645b3e793bee6ea6d"
+            }
+          }
+        },
+        {
+          "input": "notes",
+          "originalSha256": "687857aec4bd99d99c4f2cc399fd394bcf4f5f9fe42c17c260787e0e57c6e439",
+          "functions": 5,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "reason": "已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "a411f61dd46280f762d7229b0f198e7847a658ba799105f3e23952f0e36b5d27",
+              "project.zip": "ad10b9da8185b402a23267cf22245fe76193d239ee93111cec27ecaf8b567240"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 1,
+            "candidateObjects": null,
+            "deliveredObjects": 1,
+            "originalInstructions": 59,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "b37ac9f7ba054ebe6801a5705fa78c8b87722f0542ad1357a83ff8dbfeefdaea",
+            "abiEqual": false,
+            "reason": "最佳第 1 轮 · 0 / 59 条同址同编码，59 条待匹配 · 待补定义 4",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "1d80547225b17fbe6d7a2ab35007ac9b26ee5ee4a6b7d78b60db933893c45990",
+              "project.zip": "586c41fcce4824dca08af8fd6a5b440268403560938ef25b0327509dd48f71d1",
+              "schedule.jsonl": "833d5c7102c71786676a3f74e83a9fb11f11c50b9fd497172a029545efcebbc3"
+            }
+          }
+        },
+        {
+          "input": "stream_io",
+          "originalSha256": "89da985bc26c0e781aa572eca17e93ee1c684ac4aa63af0a12d0774254d430d8",
+          "functions": 16,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "reason": "已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 100,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "1a9667759cd885a81d0fece415bc106b5205811e15ffa3c510f8e4bcb1650b10",
+              "project.zip": "a869309ebc6e95eaf67c68c50b4d7a3cf42915d2079bb0c2921b624cd68db150"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 7,
+            "candidateObjects": null,
+            "deliveredObjects": 7,
+            "originalInstructions": 287,
+            "matchedInstructions": 31,
+            "selectedElfSha256": "a9e1c75c8952a3a8185e612de7fa5e74a1545924a8176393c3f97057d475830c",
+            "abiEqual": false,
+            "reason": "最佳第 1 轮 · 31 / 287 条同址同编码，256 条待匹配 · 待补定义 7",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 16,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "15e82635b059de45c1a5c99e239a84798ed46c510c32f78077a713b1ed79b510",
+              "project.zip": "75abf5f23c66a8717a351c38563fdd3332b504b9c363b7be4e15ec83f3a3c472",
+              "schedule.jsonl": "f6d30f92c5a5851005693854bab3698e44a74e2669ff9d594739797abfb44502"
+            }
+          }
+        },
+        {
+          "input": "quartz_word",
+          "originalSha256": "c8da05759689966a4cad869ec4619cc540735878381a1e61a5180cdcd8b98d7d",
+          "functions": 3,
+          "legacy": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 3,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "originalInstructions": 11,
+            "matchedInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 50,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "0ae826514cd56d70298e5623827d23ee8750dc0e51dd60b3e5c734fa11dc85c0",
+              "project.zip": "bf18c0aac4de7806d6b61e0f56bd0c242b8a9720a9034d9843d7571f8b87e420"
+            }
+          },
+          "graph": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 3,
+            "candidateObjects": 3,
+            "deliveredObjects": 3,
+            "originalInstructions": 11,
+            "matchedInstructions": 11,
+            "selectedElfSha256": "4f98dd4b7787ca8d0ca32d48cf06ac8bc9a71974f8572666a6ad936881cc0df4",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 54,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "6b99089cd34606de190904367b82bc8831cee59d06c27c49994a9240163a501a",
+              "project.zip": "775e8979d78a25c01081d187e2e5f12fbbf6e90daa2fb509eda8d8bd62439023",
+              "schedule.jsonl": "d82caae5780bf78d504503982fed6a75d88688e6ba12272d947d91855258ad07"
+            }
+          }
+        },
+        {
+          "input": "sealed_leaf",
+          "originalSha256": "10d39d4c3209bda0c2fd7949c29463c77240b2d12ad6026d7cb5e57d025e5ad6",
+          "functions": 1,
+          "legacy": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 1,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "originalInstructions": 3,
+            "matchedInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 50,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "7f4e0e691aaea30960cbc93f92175e1b3b938c21987ee15f65367ef2cb525a89",
+              "project.zip": "2ae43e65288ef9d384f656d4650be27964bb7f34d26b770e88f550a29a1f8d0e"
+            }
+          },
+          "graph": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 1,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "originalInstructions": 3,
+            "matchedInstructions": 3,
+            "selectedElfSha256": "bd6eee9ff4052d8964c895889df75d0b2bc1f0f137d1bf3770518b7a9f56b212",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 52,
+              "linkOnlyTrials": 3
+            },
+            "artifacts": {
+              "report.json": "a12e1e78f55ec81eda85feeffa0ead344090513c20811e2e9a79e3e2850911c1",
+              "project.zip": "892ebb2766ae2698046f40319bb59e666c490509a0747912fc39a7efc7c767dd",
+              "schedule.jsonl": "da65ddc98d877f3c5b71fc229c6f6be08f27b31661c979bc96ac2bf640802676"
+            }
+          }
+        },
+        {
+          "input": "meter_client",
+          "originalSha256": "bb57439a590c5dec6085ab5d891113856e3e337932964b1e664e6946b9e37821",
+          "functions": 1,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 1,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "reason": "已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "251017a6d9f5fd34c66e457cb87a1fdf82362cc53011fff113e289db22ff61cd",
+              "project.zip": "02fd00e00ffe8ef79556ed64ab4ea5d6006948d626779bafc3e296f1ed2693d7"
+            }
+          },
+          "graph": {
+            "status": "blocked",
+            "selectedAttempt": 0,
+            "searchObjectMatches": null,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": null,
+            "matchedInstructions": null,
+            "selectedElfSha256": null,
+            "reason": "未完成共享接口或定义 · missing-offline-declaration",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 0,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "6499cdb8ca64046c1cd31f2254bd6987fbaa4d07e52f2c1184d421cdee43deb5",
+              "schedule.jsonl": "d649dbc3fa92129b3eb43d5e597243d73324fade59acc4d3f226686ef4e0e11d"
+            }
+          }
+        },
+        {
+          "input": "pinned",
+          "originalSha256": "e90d18559e4d483600d0a6424ebc03e692d929f536bf6db50d7f47a79d26826a",
+          "functions": 1,
+          "legacy": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 1,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "originalInstructions": 63,
+            "matchedInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 1,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "b166fde78cb975f225fa72f725e902b6a7f332a7f8be6609619185cdd0352f2f",
+              "project.zip": "75d80e3499cb37fc97628206c0b64afe3a53c781a011cacd6261f7d17a2419dc"
+            }
+          },
+          "graph": {
+            "status": "passed",
+            "selectedAttempt": 1,
+            "searchObjectMatches": 1,
+            "candidateObjects": 1,
+            "deliveredObjects": 1,
+            "originalInstructions": 63,
+            "matchedInstructions": 63,
+            "selectedElfSha256": "969af7b5a0d8310fceb612ae9845cdcb7810d7327cf80bd411b746b3444b5aab",
+            "abiEqual": true,
+            "reason": "隔离源码复建通过",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 3,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "bccdae61e83a7bc65cd120b1fc764dcb8cc611d176c3dbeb8e9ee178e1b02b71",
+              "project.zip": "85365823c543e776a8ea53aa8c56a084eb1c9c245ab14b7c306ff9c5e836f223",
+              "schedule.jsonl": "9e3aad6da411bc8633c7ca7fb7b0fe02a1c407f16efc0fb9ab5c8fc4a5de8d5b"
+            }
+          }
+        },
+        {
+          "input": "orion_cpp_stripe",
+          "originalSha256": "0cc8fecbd399879bc055586032f49fe91f0173b4e54b49088d1b314ac40df4db",
+          "functions": 11,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 4012,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "7fe4be9a41b2d3de5dc51052ed4cede887ec227d122485cada388d7bedea2ad6",
+              "project.zip": "b89b3c39ceb286e5cc552f68cbf75edff88ffda0a8209fb4d96338b0f16a9f69"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 4012,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "305055410539adcd33f014b0dcf6a73a47ac91450bd11cded52692d4a0682e7b",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 未完成共享接口或定义 · missing-offline-declaration",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "a14acd267b92fcdf7430b91cb894012a070d438b0bb752ae20994d5bcc3b81cc",
+              "project.zip": "238ec9b1e2d57cdd3c59da319f6326eacc3b40f5b303948ee2eef1734cd13f10",
+              "schedule.jsonl": "e563ffdf6e2aa4298c92cfbef1c022e8b08ae4138c92f0180f358002390b13ec"
+            }
+          }
+        },
+        {
+          "input": "orion_cpp_flash_modules_address_agent",
+          "originalSha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+          "functions": 11,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 2793,
+            "matchedInstructions": 3,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "cf478e04e96cfc4e02232e17c5596bf6b4f8a777531834bf6596da80ee05f022",
+              "project.zip": "8caf45730730c9045e611dcdc10aee34576a2182deefce31853966cbef62557f"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 2793,
+            "matchedInstructions": 3,
+            "selectedElfSha256": "d4665f8ce438a7208b24fbfec89ab75c28f6ddb69880aecb54fddb0b8ad4811d",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 未完成共享接口或定义 · missing-offline-declaration",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "98a2a564414ecaac2a5fae35c8099f0d78d40b1371acd9b305faf40c9a6462a6",
+              "project.zip": "c9fcb7120852b3f86d98a384a237fb323d4e3ea7274185753aa5bf04ba2f5e90",
+              "schedule.jsonl": "af63fc8f55b185b4d974611dc6bfe241a04a0d55407b8451a4a5a1d7d24bd393"
+            }
+          }
+        },
+        {
+          "input": "shard",
+          "originalSha256": "f6a35f4b663002061333bace084aa50eb43fd6a94d2e60b5badb7babc6aa0a88",
+          "functions": 33,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 3732,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "357358c0e0056ff9c800ce57b5b037bdbfd74926d30b5f67f85d88f077fd8d34",
+              "project.zip": "4eb9366776a5c736c43a14e8b1993c2440bd4cace533d63d92183dc3b32d9e6c"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 3732,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "1c9cc3efff9880bff88587c90535e0592e12e49833ca22686f164a243302b32c",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 未完成共享接口或定义 · missing-offline-declaration",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 5,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "8f80d0eba951cfae2abeda829c07a86b83855694c12d4b09c96fd302571c128c",
+              "project.zip": "191a4b4688a45382f5746856245ba80e1e20b2f23ba622e2528666935d65cda1",
+              "schedule.jsonl": "271908567432567aaaf16b28deafe7ba44c948bf7dac4b2ab6c4e8bbd80d7ac3"
+            }
+          }
+        },
+        {
+          "input": "provider",
+          "originalSha256": "5003a0102a4c991c44a8fc521ec38f5410620bb628cea56d498fdeeefd931bc0",
+          "functions": 45,
+          "legacy": {
+            "status": "partial",
+            "selectedAttempt": 3,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 5580,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 已用尽离线源码证据",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "516e95ffb1c421a92b1853f22459d9f05faf388e41266a3163823855faa01c3f",
+              "project.zip": "2fa6b6dd885d582903fd4a0508b54a592067cc48a7aeec07796e894b5e68a3bd"
+            }
+          },
+          "graph": {
+            "status": "partial",
+            "selectedAttempt": 2,
+            "searchObjectMatches": 0,
+            "candidateObjects": null,
+            "deliveredObjects": 0,
+            "originalInstructions": 5580,
+            "matchedInstructions": 0,
+            "selectedElfSha256": "91382bb7470b4bfd20efb945901a23ebd80628244afb25b56838b2b35aa4b9fb",
+            "abiEqual": false,
+            "reason": "部分静态初始化定义已复建 · 未完成共享接口或定义 · missing-offline-declaration",
+            "metrics": {
+              "localTrials": 0,
+              "localAccepted": 0,
+              "modelCalls": 0,
+              "compileTrials": 6,
+              "linkOnlyTrials": 0
+            },
+            "artifacts": {
+              "report.json": "d3f573c89a185d383925d584e5b38bb260d1e895f4d656f90d2bd5e98ef6cb2b",
+              "project.zip": "ab58262bcd0b4d8ee6a4e91bee2a772a247699a918d809181f7c4c8acf739d45",
+              "schedule.jsonl": "5d3f3a81f8cdd2478eec7826ac925fff2e77b475a49a82795ae0ceb44f8b9acc"
+            }
+          }
+        }
+      ],
+      "summarySha256": "12fdddab5b72f70623c8562313c70d736d58ca761fe4f8587b3069fa5940ec90"
+    }
+  }
+}
