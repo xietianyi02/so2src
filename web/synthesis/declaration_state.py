@@ -22,6 +22,7 @@ def inventory(graph, keys):
             "owner": node.get("memberOf"),
             "linkage": sig.get("linkage"),
             "role": sig.get("role"),
+            "virtual": bool(sig.get("virtual")),
             "status": "unresolved",
             "reason": "unverified-declaration" if sig else "no-dwarf-linkage-signature",
             "implementation": "pending",
@@ -66,7 +67,7 @@ def _identity(node, index):
     signature = node["signature"]
     symbols = {node["name"], *node.get("aliases", ())}
     role, linkage = signature["role"], signature["linkage"]
-    variants = lifetime_symbols(linkage, role, declaration=True)
+    variants = lifetime_symbols(linkage, role, declaration=True, virtual=signature.get("virtual", False))
     if not variants and role == "function":
         variants.add(signature["qualified"].split("::")[-1])
     if not symbols <= variants:

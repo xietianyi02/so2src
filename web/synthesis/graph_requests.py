@@ -8,7 +8,7 @@ import project_layout
 import run_metrics
 import source_batches
 from source_safety import safe_source
-from synthesis import declarations
+from synthesis import cold_start, declarations
 
 
 class Requests:
@@ -36,8 +36,13 @@ class Requests:
         tu = self.compiler.tus[file]
         units = [self.units[k] for k in keys if k in self.units]
         omit = {t["header"] for t in self.compiler.plan} | self.reserved
-        dependencies = "".join(text.decode() for path, text in project_layout.headers(self.compiler.plan).items()
-                               if path not in omit)
+        # Generated storage definitions have a precise initialization
+        # position. They are never part of the TU's declaration preamble.
+        definitions = {path for n in self.graph["entities"].values() if n.get("role") == "initializer"
+                       for path in n.get("definitionHeaders", ())}
+        headers = project_layout.headers(self.compiler.plan)
+        dependencies = "".join(text.decode() for path, text in headers.items()
+                               if path not in omit and path not in definitions)
         dependencies += "".join(snapshot.shared[path].decode() for path in snapshot.inline_headers.get(file, ()))
         translation = dict(file=file, typeDeclarations=tu["headerText"] + dependencies,
                            otherFunctions=[dict(name=v["name"], signature=v["code"].partition("{")[0][:300])
@@ -46,6 +51,11 @@ class Requests:
         profile = dict(self.compiler.profile, language=tu["language"], cflags=self.compiler.flags,
                        translationUnit=translation)
         context, lookup, _ = self.compiler.runner.generation_context(self.work, units, previous, feedback, profile)
+        if context.get("staticDefinitionHeaders"):
+            context["initializerTables"] = {
+                item["header"]: headers["include/" + item["header"]].decode()
+                for item in context["staticDefinitionHeaders"]
+            }
         context.update(model_context.graph_slice(self.graph, keys, input_version=snapshot.version(self.compiler.config),
                                                  anchors=anchors))
         return context, lookup
@@ -70,14 +80,26 @@ class Requests:
             return result
 
         confirm()
-        answer = source_batches.request_batch(request, validate, generate=generate, lookup=lookup,
+        def checked(answer):
+            try:
+                return validate(answer)
+            except ValueError as exc:
+                # The next request might never be admitted. Persist the actual
+                # rejection before the retry, without logging a source fragment.
+                run_metrics.schedule(self.work, "response-rejected", phase=request["phase"],
+                                     action=request.get("action", request["phase"]), inputVersion=version,
+                                     proposalSha256=run_metrics.identity(answer),
+                                     diagnostic=dict(reason="response-validation", message=str(exc)[:1500]))
+                raise
+
+        answer = source_batches.request_batch(request, checked, generate=generate, lookup=lookup,
                         calls=self.calls, checkpoint_dir=self.work / "source-checkpoints")
         confirm()
         if self.calls[-1].get("checkpointHit"):
             run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
         return answer
 
-    def interface(self, snapshot, file, *, previous="", feedback=None, active=None):
+    def interface(self, snapshot, file, *, previous="", feedback=None, active=None, startup=False):
         keys = [k for k in self.compiler.ordered[file] if active is None or k in active]
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "")
@@ -94,6 +116,14 @@ class Requests:
                                                    for n in inline if n["id"] in reserved]
         if initializers:
             context["globalInitializers"] = initializers
+        if startup:
+            context["lockedInterface"] = snapshot.interfaces[file]
+        elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])
+                                      for k in self.compiler.ordered[file]):
+            context["deferInitializers"] = True
+        if language == "c++":
+            context["recordEvidence"] = cold_start.record_evidence(
+                self.graph, keys, self.compiler.manifest.get(file, {}))
 
         def validate(answer):
             header = self.check(answer, declarations=True, language=language)
@@ -101,7 +131,7 @@ class Requests:
                 source_batches.shared_declarations(header, language, [u["name"] for u in ordinary])
             return header
 
-        context.update(phase="interface", action="repair-interface" if feedback else "interface",
+        context.update(phase="interface", action="initializers" if startup else "repair-interface" if feedback else "interface",
                        functions=source_batches.catalog_for([ordinary]))
         return self._ask(snapshot, context, lookup, validate)
 

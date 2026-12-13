@@ -10,6 +10,32 @@ from forensics.dwarf import lifetime_symbols
 from synthesis import declaration_state
 
 
+def record_evidence(facts, keys, manifest):
+    """Keep missing owners, their base classes and field evidence visible.
+
+    These are hypotheses for a source proposal. Never insert a model answer
+    into the measured header manifest or turn unknown bounds into a size.
+    """
+    nodes = facts["entities"]
+    supplied = {"type:{cu:x}:{die:x}".format(**r) for r in manifest.get("types", ())}
+    todo = [nodes[graph.function(k)].get("memberOf") for k in keys]
+    result = {}
+    while todo:
+        identifier = todo.pop()
+        if not identifier or identifier in supplied or identifier in result:
+            continue
+        node = nodes[identifier]
+        result[identifier] = {
+            k: node[k]
+            for k in ("qualified", "layout", "origin", "size", "alignment", "members", "bases",
+                      "virtualMethods", "specialMembers", "templateArguments", "callingConvention")
+        }
+        for child in (*node["members"], *node["bases"]):
+            if not child["type"]["indirect"]:
+                todo.append(child["type"].get("record"))
+    return result
+
+
 def cross_declarations(facts, compiler):
     """Extract only uniquely expressible external signatures for other TUs.
 
@@ -80,7 +106,9 @@ def linked_entries(facts):
         ref = state.get("declaration")
         if not ref or state["role"] not in {"constructor", "destructor"}:
             continue
-        names = lifetime_symbols(state["linkage"], state["role"], declaration=True)
+        names = lifetime_symbols(
+            state["linkage"], state["role"], declaration=True, virtual=state.get("virtual", False)
+        )
         if state["symbol"] in names:
             entries[state["file"], ref["cu"], ref["die"], tuple(sorted(names))].append(key)
     for (_, cu, die, _), keys in entries.items():

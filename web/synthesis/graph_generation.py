@@ -59,6 +59,7 @@ class Generation:
         self.joint_edges = list(cold_start.linked_entries(self.graph))
         self.signatures = set()
         self.activated = {}
+        self.startups = {}
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
 
     def action(self, kind, file, keys, evidence=None):
@@ -201,6 +202,7 @@ class Generation:
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
         previous, feedback = "", None
+        reduced = None
         applied = set()
         shared = self.cross.get(file, {})
         draft = self.drafts[file]
@@ -259,6 +261,11 @@ class Generation:
                 run_metrics.milestone(self.work, "firstInterfaceDeviation", generatedConsumers=0,
                                       file=file, reason=reason, stage="skeleton")
                 self.log("skeleton-rejected", action=action, file=file, diagnostic=feedback)
+                if not self.offline and isinstance(exc, declarations.MissingDeclarations):
+                    excluded = set(graph_objects.dependents(self.graph, exc.missing, declarations=True))
+                    usable = set(active) - excluded
+                    if usable and (not reduced or len(usable) > len(reduced[1])):
+                        reduced = previous, usable, set(active) - usable
                 if self.offline and trial and file in trial.files:
                     if not applied and feedback.get("includeFixes"):
                         applied.update(feedback["includeFixes"])
@@ -271,6 +278,22 @@ class Generation:
                         self.defer({k: reason for k in retired}, feedback)
                 else:
                     retry = not self.offline and not attempt
+                    if not retry and reduced:
+                        header, usable, excluded = reduced
+                        try:
+                            with self.action("reduced-interface", file, usable, feedback):
+                                trial = self.current.edit(file, interface=header)
+                                self.compiler.build(trial, file, skeleton=True, action="reduced-interface",
+                                                    withheld=self.held | excluded, declaration_keys=shared)
+                                self.compiler.pending.update(excluded)
+                                self.obstacle(excluded, "unresolved-interface")
+                                self.commit(trial, file, (), "reduced-interface")
+                                self.ready.add(file)
+                                self.activated[file] = usable
+                                return
+                        except ValueError as error:
+                            self.log("reduced-interface-rejected", file=file,
+                                     diagnostic=_diagnostic(error, usable))
                     if not self.offline and not retry and supported and supported < set(active):
                         try:
                             self.local_interface(file, supported, set(active) - supported)
@@ -282,7 +305,7 @@ class Generation:
                         return
                 run_metrics.record(self.work, "fallback", phase="interface", reason=reason)
 
-    def target_header(self, node, file):
+    def target_header(self, node, file, snapshot=None):
         """Match the actual target depfile to the declaration witness and public include."""
         witness = node.get("targetHeader")
         plan = self.compiler.manifest.get(file, {})
@@ -297,7 +320,7 @@ class Generation:
                             if (r["cu"], r["die"]) == identity), witness)
         if not witness:
             return None
-        included = set(self.current.included.get(file, {}).values())
+        included = set((snapshot or self.current).included.get(file, {}).values())
         headers = plan.get("headers", ())
         return next((h for h in headers if h["declarationHeader"] == witness
                      and {h["sha256"], witness["sha256"]} <= included), None)
@@ -307,7 +330,9 @@ class Generation:
         missing = set()
         consumers = defaultdict(set)
         for edge in self.graph["edges"]:
-            if edge["kind"] in ("inline", "cleanup") and edge["hard"]:
+            header_effect = (edge["kind"] == "initializer-effect"
+                             and self.nodes[edge["from"]]["origin"] in ("system", "standard-library"))
+            if header_effect or edge["kind"] in ("inline", "cleanup") and edge["hard"]:
                 consumers[edge["from"]].add(self.nodes[edge["to"]]["key"])
         for identifier, users in sorted(consumers.items()):
             node = self.nodes[identifier]
@@ -379,6 +404,17 @@ class Generation:
                        for k in keys if k not in self.drafts[file].bodies}
             targets = declaration_state.targets(self.graph, missing)
         else:
+            # A registered, compiler-generated startup is not an ordinary
+            # function definition. Compile independent definitions first.
+            deferred = {self.nodes[e["to"]]["key"] for e in self.graph["edges"]
+                        if e["kind"] == "initializer-effect"}
+            for file, keys in self.compiler.ordered.items():
+                starts = deferred.intersection(keys)
+                if starts and any(not source_batches.compiler_init(self.compiler.names[k]) for k in keys):
+                    self.startups[file] = starts
+                    self.held.update(starts)
+                    self.compiler.pending.update(starts)
+                    self.log("initializers-deferred", file=file, functions=sorted(starts))
             targets = {f: {k for k in keys if self.nodes[graph.function(k)].get("memberOf")}
                        for f, keys in self.compiler.ordered.items()}
         for file, required in sorted(targets.items()):
@@ -420,48 +456,51 @@ class Generation:
         missing = self.inlines()
         self.joint_edges.extend(cold_start.joint_recursion(self.graph))
         self.graph["generationEdges"] = self.joint_edges
+        self.unavailable = set(missing)
+        for key in sorted(self.compiler.names.keys() - self.held):
+            if missing := self.layout_gaps(key, self.current):
+                self.unavailable.update(missing)
+                self.obstacle([key], "unresolved-hard-layout", diagnostic=dict(providers=sorted(missing)))
+        self.facts_ready = {n for n, value in self.nodes.items()
+                            if value["kind"] != "FuncNode" or value.get("external")} - self.unavailable
+        self.record_skeleton()
+
+    def record_skeleton(self):
+        if len(self.ready) == len(self.compiler.plan) and not self.held and not self.unavailable:
+            run_metrics.milestone(self.work, "skeletonPassed", files=sorted(self.ready))
+            self.log("skeleton-passed", files=sorted(self.ready), inputVersion=self.version(), placeholders=[])
+
+    def layout_gaps(self, key, snapshot):
         visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                    for r in self.compiler.manifest.get(f, {}).get("types", ())}
         opaque = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                   for r in self.compiler.manifest.get(f, {}).get("types", ()) if r.get("opaqueSlot")}
-        self.unavailable = set(missing)
         # A successful probe of an outer size cannot substitute for a
         # missing by-value provider. Follow only confirmed hard dependencies.
         needs = defaultdict(set)
         for edge in self.graph["edges"]:
             if edge["hard"] and not edge["satisfied"]:
                 needs[edge["to"]].add(edge["from"])
-        for key in self.compiler.names:
-            if key in self.held:
+        target = graph.function(key)
+        pending = list(needs[target])
+        checked, missing = set(), set()
+        while pending:
+            identifier = pending.pop()
+            if identifier in checked:
                 continue
-            target = graph.function(key)
-            pending = list(needs[target])
-            checked, missing = set(), set()
-            while pending:
-                identifier = pending.pop()
-                if identifier in checked:
-                    continue
-                checked.add(identifier)
-                node = self.nodes[identifier]
-                if node["kind"] == "FuncNode":
-                    continue
-                if node["kind"] == "TypeNode":
-                    system = node.get("origin") in ("standard-library", "system")
-                    file = self.nodes[target]["tu"]
-                    if (node["layout"] != "dwarf-exact" or
-                            system and not self.target_header(node, file) or
-                            not system and identifier not in visible or identifier in opaque):
-                        missing.add(identifier)
-                pending.extend(needs[identifier] - checked)
-            if missing:
-                self.unavailable.update(missing)
-                self.obstacle([key], "unresolved-hard-layout", diagnostic=dict(providers=sorted(missing)))
-        self.facts_ready = {n for n, value in self.nodes.items()
-                            if value["kind"] != "FuncNode" or value.get("external")} - self.unavailable
-        # Never satisfy a missing type by treating a use lower bound as an exact layout.
-        if len(self.ready) == len(self.compiler.plan) and not self.held and not self.unavailable:
-            run_metrics.milestone(self.work, "skeletonPassed", files=sorted(self.ready))
-            self.log("skeleton-passed", files=sorted(self.ready), inputVersion=self.version(), placeholders=[])
+            checked.add(identifier)
+            node = self.nodes[identifier]
+            if node["kind"] == "FuncNode":
+                continue
+            if node["kind"] == "TypeNode":
+                system = node.get("origin") in ("standard-library", "system")
+                file = self.nodes[target]["tu"]
+                if (node["layout"] != "dwarf-exact" or
+                        system and not self.target_header(node, file, snapshot) or
+                        not system and identifier not in visible or identifier in opaque):
+                    missing.add(identifier)
+            pending.extend(needs[identifier] - checked)
+        return missing
 
     def correct(self, file, keys, diagnostic, *, proposal=None):
         """One reversible interface-only correction. No edits to a frozen body."""
@@ -639,6 +678,77 @@ class Generation:
                              message="Shared ABI or field-offset discrepancy"), conflict=issue, affected=users))
                 break
 
+    def finish_initializers(self):
+        """Recompile a complete TU before publishing any deferred startup.
+
+        Keep the old snapshot and the withheld keys intact on rejection or
+        cutoff. Neither a successful compiler exit nor a model's proposed
+        initializer is enough to prove that an ELF entry was emitted.
+        """
+        for file, starts in self.startups.items():
+            if file not in self.ready:
+                continue
+            keys = sorted(starts)
+            feedback, previous = None, ""
+            for attempt in range(2):
+                try:
+                    with self.action("initializers", file, keys, feedback):
+                        previous = self.requests.interface(self.current, file, active=starts, startup=True,
+                                                           previous=previous, feedback=feedback)
+                        header = self.current.interfaces[file].rstrip() + "\n" + previous
+                        skeleton = self.current.edit(file, interface=header)
+                        ordinary = set(self.compiler.ordered[file]) - starts
+                        for k in ordinary:
+                            skeleton.definitions.pop(k, None)
+                        self.compiler.build(skeleton, file, skeleton=True, action="initializers",
+                                            withheld=self.held - starts, declaration_keys=self.cross.get(file, ()))
+                        gaps = set().union(*(self.layout_gaps(k, skeleton) for k in keys))
+                        gaps.update(self.inline_gaps(file, starts, skeleton))
+                        if gaps:
+                            raise cluster.Rejected(dict(primary=dict(reason="unresolved-startup-provider",
+                                message="Missing target layout, header or inline definition"),
+                                affected=keys, providers=sorted(gaps)))
+                        trial = self.current.edit(file, interface=header)
+                        self.compiler.pending.difference_update(starts)
+                        try:
+                            self.compiler.build(trial, file, changed=keys, action="initializers")
+                            if any(trial.checks.get(k, {}).get("reason") == "not-uniquely-emitted"
+                                   or k not in trial.checks for k in keys):
+                                raise ValueError("missing target initializer entry")
+                            if _proven(self.current) - _proven(trial):
+                                raise ValueError("initializer changes a proved object")
+                        finally:
+                            self.compiler.pending.update(starts)
+                        trial.declaration_probes.update(skeleton.declaration_probes)
+                        self.compiler.pending.difference_update(starts)
+                        self.held.difference_update(starts)
+                        self.commit(trial, file, keys, "initializers")
+                        self.log("initializers-committed", file=file, functions=keys, inputVersion=self.version())
+                        break
+                except ValueError as exc:
+                    feedback = _diagnostic(exc, keys)
+                    self.log("initializers-rejected", file=file, diagnostic=feedback)
+                    self.obstacle(keys, "initializer-rejected", pending=not attempt, diagnostic=feedback)
+                    if feedback["primary"]["reason"] == "unresolved-startup-provider":
+                        break
+        if self.startups:
+            self.record_skeleton()
+
+    def inline_gaps(self, file, keys, snapshot):
+        for edge in self.graph["edges"]:
+            if edge["to"] not in {graph.function(k) for k in keys}:
+                continue
+            node = self.nodes[edge["from"]]
+            system = node.get("origin") in ("system", "standard-library")
+            if edge["kind"] == "initializer-effect" and system:
+                if not self.target_header(node, file, snapshot):
+                    yield node["id"]
+            elif edge["kind"] in ("inline", "cleanup") and edge["hard"]:
+                if system and not self.target_header(node, file, snapshot):
+                    yield node["id"]
+                elif not system and not declarations.inline_present(snapshot.indices[file], node):
+                    yield node["id"]
+
     def run(self, out):
         self.log("configuration", configuration=self.compiler.config, flags=self.compiler.flags,
                  toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
@@ -646,6 +756,7 @@ class Generation:
         from scheduler import populate
         try:
             populate(self)
+            self.finish_initializers()
         except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
             # No more requests. Keep only the last atomically committed
             # snapshot, then recompile and independently isolate survivors.

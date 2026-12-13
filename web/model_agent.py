@@ -81,6 +81,15 @@ observed behavior, with the same function signature. Do not repeat a rejected ed
 def instructions(request):
     if not request.get("graphVersion"):
         return INSTRUCTIONS
+    if request.get("action") == "initializers":
+        return INSTRUCTIONS.split("When phase is interface", 1)[0] + """
+Return only source to append to lockedInterface. It is followed by already compiled function
+definitions. Reconstruct namespace-scope storage, tables and dynamic initialization in original
+order. Use the supplied staticDefinitionHeaders exactly once at their documented positions.
+Do not repeat the locked preamble. The compiler emits the startup routines. Never write those
+routines or their internal initialization helpers explicitly. Only genuine project inline
+helpers identified by sharedInlineDefinitions may have bodies here. Respect target headers.
+Return source or use queries to retrieve additional read-only evidence."""
     if request.get("phase") == "cluster":
         return """Repair the evidenced shared C/C++ implementation as one atomic change. Return edits,
 one {id, source} per editableDefinitions entry. Copy each id exactly. For body replace only its
@@ -112,6 +121,18 @@ ending with its semicolon. Use the declaration's local name. The enclosing names
 declarations, bodies, and includes remain locked. Preserve all existing inline implementations.
 Base changes on the target ABI, field witnesses and access widths. Access spans are lower bounds.
 """
+    extra = ""
+    if request.get("phase") == "interface":
+        extra = """
+recordEvidence describes missing declarations and exact fields where available. Preserve all
+known byte offsets and virtual members. A missing size is unknown. Do not redefine a supplied
+class or manufacture a base from padding. Use one virtual destructor declaration for its ABI
+entries. Do not write compiler-generated thunks or startup helpers."""
+        if request.get("deferInitializers"):
+            extra += """
+This pass is for ordinary functions. Declare the globals they reference, including imports.
+Storage with dynamic initialization and the staticDefinitionHeaders are added in a separate
+pass. Keep the declarations compatible with later definitions. Do not emit their initializers."""
     return INSTRUCTIONS.replace("Do not emit function bodies.", """
 The interface may contain only documented project inline implementations requested in
 sharedInlineDefinitions. For sharedInlineDeclarations provide only declarations. A common
@@ -126,7 +147,7 @@ Fold inlineConstraints back into actual sysroot facilities and shared project he
 Use RAII to preserve lifetime, normal exits and exception cleanups. Avoid implementing STL
 internals or copying cleanup blocks. Revisit headers, template arguments and ABI when they differ.
 For any field with a Table suffix, the named Atlas table contains full read-only evidence.
-"""
+""" + extra
 
 
 def setting(name, default, minimum):

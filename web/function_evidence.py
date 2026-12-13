@@ -194,6 +194,14 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
                     qualified=debug.qualified(origin), linkage=debug.linkage(die),
                     external=bool(debug.inherited(die, "external")), fileMD5=files.line_digest(die),
                     role=debug.role(origin), templateArguments=debug.template_arguments(die))
+                # A CU-local abstract subprogram alone proves neither an authored
+                # function nor a compiler-generated initializer. The ELF pass
+                # still needs to identify its concrete caller and side effects.
+                if (origin.tag == "DW_TAG_subprogram" and origin.get_parent().tag == "DW_TAG_compile_unit"
+                        and attribute(origin, "inline") and debug.target(origin) is None
+                        and not any(p.tag in ("DW_TAG_formal_parameter", "DW_TAG_unspecified_parameters")
+                                    for p in origin.iter_children())):
+                    definitions[key]["abstractLocalProcedure"] = True
             spans = [(lo, hi) for lo, hi in ranges(die, dwarf) if lo < hi]
             owners = {}
             site = attribute(die, "call_file")
@@ -234,6 +242,10 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
             instances[instance] = dict(definition=key, originChain=[debug.ref(d) for d in history],
                 callFile=files.file(die, site), callLine=attribute(die, "call_line"),
                 callChain=path[::-1], ranges=spans, callers=callers)
+            owner = die.get_parent()
+            if owner.tag == "DW_TAG_subprogram" and definitions[key].get("abstractLocalProcedure"):
+                instances[instance]["directOwner"] = dict(id=debug.uid(owner), entry=attribute(owner, "low_pc"),
+                                                          symbol=debug.linkage(owner) or spelling(owner))
 
 
 def _flow(insns, index):

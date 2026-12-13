@@ -61,6 +61,11 @@ def prepare(request, lookup, *, overhead=0):
         }
 
     texts = {}
+    if request.get("initializerTables"):
+        texts.update(request.pop("initializerTables"))
+        request["staticDefinitionHeaders"] = [
+            dict(item, sourceTable=item["header"]) for item in request["staticDefinitionHeaders"]
+        ]
     if request.get("phase") == "cluster":
         texts.update(request.pop("clusterTables", {}))
     if request.get("fullInterface"):
@@ -72,6 +77,15 @@ def prepare(request, lookup, *, overhead=0):
         units = []
         for unit in request[field]:
             unit = dict(unit)
+            if field == "globalInitializers" and request.get("graphVersion") and request.get("initializationLedger"):
+                # Keep the ordered call/store ledger and generated header
+                # slices in the packet. Raw redundant views stay addressable.
+                for key in ("asm", "code"):
+                    if len(unit.get(key, "")) > 4096:
+                        table = unit["address"] + "-initializer-" + key
+                        texts[table] = unit[key]
+                        unit[key] = unit[key][:2048]
+                        unit[key + "Table"] = table
             if unit.get("callEvidence"):
                 evidence = unit["callEvidence"]
                 raw = json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
@@ -171,7 +185,7 @@ def graph_slice(graph, keys, *, input_version, anchors=()):
                 calls.append(dict(symbol=provider["name"], key=provider.get("key"), caller=fn["key"],
                                   certainty=edge["confidence"], **{k: edge["evidenceRef"][k]
                                   for k in ("pc", "encoding") if k in edge["evidenceRef"]}))
-            if provider["kind"] != "InlineNode":
+            if provider["kind"] != "InlineNode" or edge["kind"] == "initializer-effect":
                 continue
             item = expansions.setdefault(provider["id"], {
                 k: provider[k] for k in ("id", "qualified", "role", "origin", "linkage",

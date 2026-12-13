@@ -61,6 +61,12 @@ def index(directory, source, tu, profile):
     functions, fields, members, records, parents = defaultdict(list), {}, defaultdict(list), {}, {}
     objects = {}
     stack = [(node, ()) for node in roots]
+    virtual_destructors = set()
+    for node in _nodes(roots):
+        if node.get("kind") == "CXXDestructorDecl" and (
+                node.get("virtual") or any(c.get("kind") in ("OverrideAttr", "FinalAttr")
+                                           for c in node.get("inner", ()))):
+            virtual_destructors.add(node.get("id"))
     while stack:
         node, scope = stack.pop()
         kind = node.get("kind")
@@ -97,8 +103,10 @@ def index(directory, source, tu, profile):
             begin = node.get("range", {}).get("begin", {})
             expanded = begin.get("expansionLoc", {})
             generated = "offset" in expanded and "includedFrom" not in expanded
+            virtual = kind == "CXXDestructorDecl" and (
+                node.get("id") in virtual_destructors or node.get("previousDecl") in virtual_destructors)
             functions[symbol].append(dict(symbol=symbol, name=name, qualified=qualified, span=own,
-                                          macro=generated,
+                                          macro=generated, virtual=virtual,
                                           body=bool(body), hasStatements=bool(body and body.get("inner")),
                                           initializers=any(c.get("kind") == "CXXCtorInitializer" and c.get("inner")
                                                            for c in node.get("inner", ())),
@@ -155,7 +163,7 @@ def source_names(row):
     the symbol, address or relocation identity in an object measurement.
     """
     role = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}.get(row["kind"])
-    return lifetime_symbols(row["symbol"], role, declaration=True)
+    return lifetime_symbols(row["symbol"], role, declaration=True, virtual=row.get("virtual", False))
 
 
 class MissingDeclarations(ValueError):
