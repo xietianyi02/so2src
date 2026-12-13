@@ -1,5 +1,5 @@
 """Per-cluster object measurements and strictly snapshot-bound read-only examples."""
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from hashlib import sha256
 
 from forensics import constraints
@@ -114,20 +114,43 @@ def audit(original, directory, graph, units, selected, indices):
     return observations, conflicts
 
 
+def dependents(graph, keys, *, declarations=False):
+    """One shortest witnessed dependency per suspended function, including recursive components."""
+    edges = defaultdict(list)
+    for edge in graph["edges"]:
+        # A preemptible call does not prove which implementation will run.
+        # Source still needs its uniquely identified link-time declaration.
+        needs_name = declarations and edge["requires"] == "signature" and edge["confidence"] == "preemptible"
+        if needs_name or edge["confidence"] == "confirmed" and (edge["hard"] or edge["requires"] == "signature"):
+            edges[edge["from"]].append(edge)
+    if declarations:
+        origins = defaultdict(list)
+        for node in graph["entities"].values():
+            ref = node.get("signature", {}).get("declaration")
+            if ref:
+                origins["inline:{cu:x}:{die:x}".format(**ref)].append(node["id"])
+        for inline, functions in origins.items():
+            # Exact abstract-origin identity within the CU only. Never
+            # infer a source dependency from matching names or addresses.
+            if len(functions) == 1 and inline in graph["entities"]:
+                edges[functions[0]].append(dict(to=inline, kind="abstract-origin", confidence="confirmed",
+                                                 evidenceRef=graph["entities"][inline]["evidenceRef"]))
+    result = {"func:" + k: dict(root=k) for k in sorted(keys)}
+    todo = deque(result)
+    while todo:
+        current = todo.popleft()
+        for edge in edges[current]:
+            target = edge["to"]
+            if target not in result:
+                result[target] = dict(root=result[current]["root"], provider=current, confidence=edge["confidence"],
+                                      kind=edge["kind"], evidenceRef=edge["evidenceRef"])
+                todo.append(target)
+    return {graph["entities"][node]["key"]: why for node, why in result.items() if node.startswith("func:")}
+
+
 def closure(graph, keys):
     """Suspend actual dependents of a shared deviation, leaving independent work ready."""
-    edges = defaultdict(set)
-    for edge in graph["edges"]:
-        if edge["confidence"] == "confirmed" and (edge["hard"] or edge["requires"] == "signature"):
-            edges[edge["from"]].add(edge["to"])
-    result = set()
-    todo = ["func:" + k for k in keys]
-    while todo:
-        current = todo.pop()
-        if current not in result:
-            result.add(current)
-            todo.extend(edges[current] - result)
-    return sorted(graph["entities"][node]["key"] for node in result if node.startswith("func:"))
+    return sorted(dependents(graph, keys))
 
 
 class Anchors:

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from elftools.elf.elffile import ELFFile
 
 import diagnostics
+from dwarf_header_gen import wrapped
 from elf_verify import dynamic_contract
 from function_repair import location
 import project_layout
@@ -17,58 +18,160 @@ from stage_runtime import write_json
 from synthesis import abi_probe, declarations, graph_objects, versions
 
 
-def evidence_interfaces(work, plan, groups):
-    """Extract declarations only from actual, complete decompiler definitions."""
+@dataclass
+class OfflineInterface:
+    """Own every generated prototype separately, including C++ linkage and namespace wrappers."""
+    preamble: list = field(default_factory=list)
+    prototypes: dict = field(default_factory=dict)
+    bodies: dict = field(default_factory=dict)
+    failures: dict = field(default_factory=dict)
+
+    def add(self, key, prototype, body):
+        if key in self.prototypes or key in self.failures:
+            self.failures[key] = "ambiguous-decompiled-definition"
+            self.prototypes.pop(key, None)
+            self.bodies.pop(key, None)
+            return
+        self.bodies[key], self.prototypes[key] = body, prototype
+
+    def render(self, tu, active, includes):
+        lines = project_layout.include(tu).decode().splitlines()
+        lines.extend(f"#include <{h}>" for h in sorted(includes))
+        for text in self.preamble:
+            lines.extend(text.split("\n"))
+        spans = {}
+        for key, text in self.prototypes.items():
+            if key in active:
+                start = len(lines) + 1
+                lines.extend(text.split("\n"))
+                spans[key] = (start, len(lines))
+        return "\n".join(lines), spans
+
+    @staticmethod
+    def rejected(file, raw, rendered, spans, diagnostics):
+        """Associate only this exact rendering with target diagnostics, never guess a source offset."""
+        if raw.rstrip() != rendered.rstrip().encode():
+            return set()
+        owners = set(diagnostics.get("missingDeclarations", ())) & spans.keys()
+        for row in diagnostics.get("errors", ()):
+            if row.get("kind") == "function-abi" and row.get("key") in spans:
+                owners.add(row["key"])
+        for row in (diagnostics["primary"], *diagnostics.get("additional", ())):
+            if row.get("file") == file and row.get("line"):
+                owners.update(k for k, (lo, hi) in spans.items() if lo <= row["line"] <= hi)
+        return owners
+
+
+def _free_function(fn, unit, graph):
+    """Recover a free C++ function in its DWARF namespace, never infer a class from a demangler.
+
+    Bind to the producing evidence item, not a dictionary indexed by a
+    demangled leaf. The target and the Clang declaration index must still
+    confirm the ELF linkage, including the selected overload.
+    """
+    key = unit.get("key", unit["name"])
+    signature = graph["entities"]["func:" + key].get("signature", {})
+    if (signature.get("role") != "function" or signature.get("origin") != "project"
+            or signature.get("linkage") != unit["name"]):
+        return None
+    names = signature["qualified"].split("::")
+    if (names[:-1] != signature["namespace"] or not all(n.isascii() and n.isidentifier() for n in names)
+            or any(p["artificial"] for p in signature["parameters"])):
+        return None
+    node = fn.child_by_field_name("declarator")
+    while node and node.type not in ("identifier", "qualified_identifier"):
+        node = node.child_by_field_name("declarator")
+    declared, path = node, []
+    while node and node.type == "qualified_identifier":
+        owner = node.child_by_field_name("scope")
+        if not owner or owner.type != "namespace_identifier":
+            return None
+        path.append(owner.text.decode())
+        node = node.child_by_field_name("name")
+    if (not node or node.type != "identifier" or node.text.decode() != names[-1]
+            or path and path != names[:-1]):
+        return None
+    return names[:-1], declared, node.text
+
+
+def evidence_interfaces(work, plan, groups, graph):
+    """Extract full definitions and independently removable prototypes from original evidence."""
     drafts = source_batches.dwarf_drafts(work / "original.so", plan, groups)
     result = {}
     for i, (tu, group) in enumerate(zip(plan, groups, strict=True)):
         language = tu["language"]
-        signatures, bodies = [], {}
-        by_name = {u["name"]: u for u in group}
-        sources = [drafts[i]] if drafts else [u["code"] for u in group]
-        for source in sources:
+        result[tu["source"]] = interface = OfflineInterface()
+        by_name = {u["name"]: u for u in group}  # dwarf_drafts requires globally unique names
+        sources = [(None, drafts[i])] if drafts else [(u, u["code"]) for u in group]
+        for owner, source in sources:
             if not source:
                 continue
             try:
                 tree = source_batches.parse(source, language)
             except ValueError:
                 continue
-            edits = []
+            raw, cursor = source.encode(), 0
             for node in tree.named_children:
                 functions = list(source_batches.descendants(node, "function_definition"))
                 if not functions:
                     continue
+                if drafts:
+                    # Unnamed punctuation, for example the terminator of a
+                    # tag declaration, can lie outside every named child.
+                    if shared := raw[cursor:node.start_byte].strip():
+                        interface.preamble.append(shared.decode())
+                    cursor = node.end_byte
                 if len(functions) != 1:
                     continue
                 fn, = functions
                 body = fn.child_by_field_name("body")
-                unit = by_name.get(source_batches.declarator_name(fn))
+                name = source_batches.declarator_name(fn)
+                unit = owner or by_name.get(name)
                 if not unit or not body or fn.has_error or body.type != "compound_statement":
                     continue
+                key = unit.get("key", unit["name"])
+                lo, hi = body.start_byte - node.start_byte, body.end_byte - node.start_byte
+                proto = node.text[:lo] + b";" + node.text[hi:]
+                code, scopes = node.text, []
+                if name != unit["name"]:
+                    scoped = (_free_function(fn, unit, graph)
+                              if language == "c++" and node == fn else None)
+                    if not scoped:
+                        continue
+                    scopes, qualified, leaf = scoped
+                    a, b = qualified.start_byte - node.start_byte, qualified.end_byte - node.start_byte
+                    proto = proto[:a] + leaf + proto[b:]
+                    code = code[:a] + leaf + code[b:]
+                # Linkers can localize hidden external definitions. A local
+                # ELF binding alone must not change their source linkage.
+                signature = graph["entities"]["func:" + key].get("signature", {})
+                local = unit.get("local") and not (unit.get("hidden") and signature.get("external"))
                 prefix = ""
-                if unit.get("local") and not any(c.type == "storage_class_specifier" for c in fn.named_children):
+                if local and not any(c.type == "storage_class_specifier" for c in fn.named_children):
                     prefix = "static "
                 elif unit.get("hidden"):
                     prefix = '__attribute__((visibility("hidden"))) '
-                if (language == "c++" and not unit.get("local") and not unit["name"].startswith("_Z")
+                if (language == "c++" and not local and not unit["name"].startswith("_Z")
                         and node.type == "function_definition"):
                     prefix = 'extern "C" ' + prefix
-                lo, hi = body.start_byte - node.start_byte, body.end_byte - node.start_byte
-                prototype = prefix + (node.text[:lo] + b";" + node.text[hi:]).decode()
-                if drafts:
-                    edits.append((node.start_byte, node.end_byte, prototype.encode()))
+                interface.add(key, wrapped(scopes, prefix + proto.decode()), wrapped(scopes, prefix + code.decode()))
+            if drafts and (shared := raw[cursor:].strip()):
+                interface.preamble.append(shared.decode())
+        for unit in group:
+            key = unit.get("key", unit["name"])
+            if key not in interface.bodies:
+                signature = graph["entities"]["func:" + key].get("signature", {})
+                if not unit["code"]:
+                    reason = "no-offline-source"
+                elif source_batches.compiler_init(unit["name"]):
+                    reason = "unresolved-compiler-initializer"
+                elif not signature and unit["name"].startswith("_Z"):
+                    reason = "no-dwarf-linkage-signature"
+                elif signature.get("role", "function") != "function":
+                    reason = "unresolved-member-declaration"
                 else:
-                    signatures.append(prototype)
-                key = unit.get("key", unit["name"])
-                if key in bodies:
-                    raise ValueError("ambiguous decompiled definition " + key)
-                bodies[key] = prefix + node.text.decode()
-            if drafts:
-                data = source.encode()
-                for a, b, replacement in reversed(edits):
-                    data = data[:a] + replacement + data[b:]
-                signatures.append(data.decode())
-        result[tu["source"]] = ("\n".join(signatures), bodies)
+                    reason = "unresolved-declaration-identity"
+                interface.failures.setdefault(key, reason)
     return result
 
 
@@ -169,6 +272,7 @@ class Compiler:
                                                target=self.inputs.target))
         self.ordered = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
         self.names = {u.get("key", u["name"]): u["name"] for u in info["units"]}
+        self.pending = set()
         self.imports = {n["name"] for n in graph["entities"].values() if n.get("external")}
         self.imports.update(row.partition("|")[0] for row in dynamic_contract(work / "original.so")["imports"])
         self.globals = {s for n in graph["entities"].values() for s in n.get("symbols", ())}
@@ -177,9 +281,9 @@ class Compiler:
         return next(u.get("key", u["name"]) for u in self.info["units"] if u["address"] == address)
 
     def selected(self, snapshot):
-        return set(snapshot.definitions) | {
+        return (set(snapshot.definitions) | {
             k for file in snapshot.objects for k in self.ordered[file] if source_batches.compiler_init(self.names[k])
-        }
+        }) - self.pending
 
     def check_globals(self, path, index, keys):
         """Refuse invented externally linked storage, including hidden definitions."""

@@ -5,11 +5,56 @@ Lift with SLEIGH and track byte-addressed registers and two disjoint regions
 control flow, ambiguous external transfers and unknown memory effects.
 """
 
+from dataclasses import dataclass
+
 from iced_x86 import Decoder, FlowControl, Mnemonic
 import pypcode
 import z3
 
 from forensics.dwarf import lifetime_symbols
+
+
+MAX_BYTES = 8192
+MAX_INSTRUCTIONS = 256
+MAX_BLOCKS = 32
+MAX_OPERATIONS = 4096
+MAX_QUERIES = 32
+TIMEOUT_MS = 125
+RESOURCE_LIMIT = 1_000_000
+
+
+class BudgetExceeded(ValueError):
+    def __init__(self, function, resource, limit, detail=""):
+        self.evidence = dict(function=function, resource=resource, limit=limit, detail=detail)
+        super().__init__(f"budget-exceeded: {function} {resource} ({limit}) {detail}".rstrip())
+
+
+@dataclass
+class Budget:
+    """One instance per disposable function, including checks on its result."""
+    function: str
+    blocks: int = 0
+    instructions: int = 0
+    operations: int = 0
+    queries: int = 0
+
+    def charge(self, key, maximum, count=1):
+        value = getattr(self, key) + count
+        if value > maximum:
+            raise BudgetExceeded(self.function, key, maximum)
+        setattr(self, key, value)
+
+    def solve(self, ctx, *constraints):
+        self.charge("queries", MAX_QUERIES)
+        solver = z3.Solver(ctx=ctx)
+        solver.set(timeout=TIMEOUT_MS, rlimit=RESOURCE_LIMIT)
+        solver.add(*constraints)
+        result = solver.check()
+        if result == z3.unknown:
+            # Never use a partial model or turn unknown into a comparison.
+            raise BudgetExceeded(self.function, "solver", dict(timeoutMs=TIMEOUT_MS, rlimit=RESOURCE_LIMIT),
+                                 solver.reason_unknown())
+        return result, solver
 
 
 def resize(value, bits, *, signed=False):
@@ -21,14 +66,12 @@ def resize(value, bits, *, signed=False):
     return value
 
 
-def equal(left, right):
+def equal(left, right, budget=None):
     test = z3.simplify(left == right)
     if z3.is_true(test):
         return True
-    solver = z3.Solver(ctx=left.ctx)
-    solver.set(timeout=1000)
-    solver.add(z3.Not(test))
-    return solver.check() == z3.unsat
+    result, _ = (budget or Budget("equality")).solve(left.ctx, z3.Not(test))
+    return result == z3.unsat
 
 
 def little(parts):
@@ -40,21 +83,24 @@ def truth(condition, bits):
                  z3.BitVecVal(0, bits, ctx=condition.ctx))
 
 
-def constant_delta(address, base):
+def constant_delta(address, base, budget=None):
     distance = z3.simplify(address - base, bv_extract_prop=False)
     if z3.is_bv_value(distance):
         return distance.as_signed_long()
     # Split register writes can leave Extract(Concat(...)) unnormalized.
     # A sample is only a hypothesis: require equality for all inputs.
-    solver = z3.Solver(ctx=address.ctx)
-    solver.check()
+    budget = budget or Budget("address")
+    result, solver = budget.solve(address.ctx)
+    if result != z3.sat:
+        raise ValueError("no model for ABI address")
     hint = solver.model().eval(distance, model_completion=True)
-    return hint.as_signed_long() if equal(distance, hint) else None
+    return hint.as_signed_long() if equal(distance, hint, budget) else None
 
 
 class Machine:
-    def __init__(self, processor, size):
+    def __init__(self, processor, size, name):
         self.processor = processor
+        self.budget = Budget(name)
         self.values = {}
         self.original = {}
         self.size = size
@@ -64,6 +110,9 @@ class Machine:
         self.object = self.reg("RDI")
         self.arg = self.reg("RSI")
         self.stack = self.reg("RSP")
+
+    def equal(self, left, right):
+        return equal(left, right, self.budget)
 
     def bytes_at(self, space, offset, size):
         result = []
@@ -97,7 +146,7 @@ class Machine:
     def locate(self, pointer, width):
         for region, base, lo, hi in (("stack", self.stack, -65536, 128),
                                      ("object", self.object, 0, self.size)):
-            delta = constant_delta(pointer, base)
+            delta = constant_delta(pointer, base, self.budget)
             if delta is not None and lo <= delta and delta + width <= hi:
                 return region, delta
         raise ValueError("unsupported or out-of-bounds ABI memory access")
@@ -181,7 +230,7 @@ def lifetime_match(item, name, operation):
 
 
 def temporary(state, address, size):
-    offset = constant_delta(address, state.stack)
+    offset = constant_delta(address, state.stack, state.budget)
     if offset is None or not -65536 <= offset <= -size:
         raise ValueError("missing addressable temporary")
     return offset
@@ -194,7 +243,7 @@ def destruction(item, state, value):
         if len(dtors) != 1:
             raise ValueError("missing or ambiguous destructor")
         start = temporary(state, dtors[0], item["size"])
-        if not equal(state.bytes_at("stack", start, 1), resize(value, 8)):
+        if not state.equal(state.bytes_at("stack", start, 1), resize(value, 8)):
             raise ValueError("direct destructor received a different object")
 
 
@@ -210,12 +259,21 @@ class Processor:
         if len(self.image.functions.get(name, ())) != 1:
             raise ValueError("missing or ambiguous ABI probe " + name)
         (section, start, length), = self.image.functions[name]
-        if not 0 < length <= 8192:
+        if length > MAX_BYTES:
+            raise BudgetExceeded(name, "bytes", MAX_BYTES)
+        if length <= 0:
             raise ValueError("unsupported ABI probe extent")
         code = self.image.data(section)[start:start+length]
         sites = self.image.relocations[section]
-        state = Machine(self, size)
+        state = Machine(self, size, name)
+        # Calls terminate straight-line regions. Any other non-linear
+        # transfer still fails closed rather than choosing a branch to lift.
+        entry = True
         for ins in Decoder(64, code, ip=start):
+            state.budget.charge("instructions", MAX_INSTRUCTIONS)
+            if entry:
+                state.budget.charge("blocks", MAX_BLOCKS)
+                entry = False
             if ins.is_invalid:
                 break
             if ins.flow_control == FlowControl.RETURN:
@@ -225,6 +283,7 @@ class Processor:
                 if len(targets) != 1 or not targets[0] or not targets[0].name:
                     raise ValueError("ambiguous ABI probe call")
                 state.external(targets[0].name)
+                entry = True
                 continue
             if ins.flow_control != FlowControl.NEXT:
                 raise ValueError("nonlinear ABI probe")
@@ -234,6 +293,7 @@ class Processor:
             ops = self.sleigh.translate(code[ins.ip-start:ins.next_ip-start], base_address=ins.ip).ops
             if not ops or ops[0].opcode.name != "IMARK" or ops[0].inputs[0].size != ins.len:
                 raise ValueError("probe instruction boundary mismatch")
+            state.budget.charge("operations", MAX_OPERATIONS, len(ops) - 1)
             for op in ops[1:]:
                 state.operation(op)
         raise ValueError("unterminated ABI probe")
@@ -248,7 +308,7 @@ class Processor:
         data = read.bytes_at("object", start, end - start)
         field = z3.Extract(shift + bits - 1, shift, data)
         expected = resize(field, 64, signed=item["signed"])
-        if read.stores or not equal(read.reg("RAX"), expected):
+        if read.stores or not read.equal(read.reg("RAX"), expected):
             raise ValueError("bitfield read shift, mask or signedness mismatch")
         write = self.run(item["write"], size)
         if not write.stores:
@@ -262,7 +322,7 @@ class Processor:
             mask = sum(1 << bit for bit in range(8) if 0 <= delta + bit < bits)
             source = z3.LShR(incoming, delta) if delta >= 0 else incoming << -delta
             expected = (write.original[i] & ~mask) | (resize(source, 8) & mask)
-            if not equal(current, expected):
+            if not write.equal(current, expected):
                 raise ValueError("bitfield write changed the wrong bits")
         return dict(readShift=shift, writeMask=hex(((1 << bits) - 1) << shift), byteStart=start,
                     signed=item["signed"], preservedSurroundingBits=True)
@@ -273,22 +333,22 @@ class Processor:
             return self.direct(item)
         size = item["size"]
         first = self.run(item["callee"], size)
-        if not equal(resize(first.reg("RAX"), 8), first.bytes_at("object", 0, 1)):
+        if not first.equal(resize(first.reg("RAX"), 8), first.bytes_at("object", 0, 1)):
             raise ValueError("callee did not receive an invisible reference")
         ret = self.run(item["return"], size, allow_calls=True)
         slots = [p for k, p, _ in ret.calls if k == item["produce"]]
-        if len(slots) != 1 or not equal(slots[0], ret.object) or not equal(ret.reg("RAX"), ret.object):
+        if len(slots) != 1 or not ret.equal(slots[0], ret.object) or not ret.equal(ret.reg("RAX"), ret.object):
             raise ValueError("indirect return slot mismatch")
         calls = self.run(item["caller"], size, allow_calls=True)
         sinks = [p for k, p, _ in calls.calls if k == item["consume"]]
         if len(sinks) != 1:
             raise ValueError("missing by-value transfer")
         temporary(calls, sinks[0], size)
-        related = [(k, source) for k, p, source in calls.calls if equal(p, sinks[0])]
+        related = [(k, source) for k, p, source in calls.calls if calls.equal(p, sinks[0])]
         boundary = next(i for i, (k, _) in enumerate(related) if k == item["consume"])
         if item["construction"]:
             constructors = [src for k, src in related[:boundary] if lifetime_match(item, k, item["operation"])]
-            if len(constructors) != 1 or not equal(constructors[0], calls.object):
+            if len(constructors) != 1 or not calls.equal(constructors[0], calls.object):
                 raise ValueError("wrong by-value temporary constructor or source")
         if item["destruction"]:
             dtors = [k for k, _ in related[boundary+1:] if lifetime_match(item, k, "destructor")]
@@ -305,12 +365,12 @@ class Processor:
         """
         size = item["size"]
         first = self.run(item["callee"], size, allow_calls=True)
-        if not equal(resize(first.reg("RAX"), 8), resize(first.object, 8)):
+        if not first.equal(resize(first.reg("RAX"), 8), resize(first.object, 8)):
             raise ValueError("unconfirmed direct integer argument")
         destruction(item, first, first.object)
         ret = self.run(item["return"], size, allow_calls=True)
         results = [v for (k, _, _), v in zip(ret.calls, ret.results, strict=True) if k == item["produce"]]
-        if len(results) != 1 or not equal(resize(ret.reg("RAX"), 8), resize(results[0], 8)):
+        if len(results) != 1 or not ret.equal(resize(ret.reg("RAX"), 8), resize(results[0], 8)):
             raise ValueError("unconfirmed direct integer return")
         destruction(item, ret, results[0])
         caller = self.run(item["caller"], size, allow_calls=True)
@@ -320,12 +380,12 @@ class Processor:
         boundary, value = sinks[0]
         if item["construction"]:
             sources = [(p, src) for k, p, src in caller.calls[:boundary] if lifetime_match(item, k, item["operation"])]
-            if len(sources) != 1 or not equal(sources[0][1], caller.object):
+            if len(sources) != 1 or not caller.equal(sources[0][1], caller.object):
                 raise ValueError("wrong direct temporary constructor or source")
             expected = caller.bytes_at("stack", temporary(caller, sources[0][0], size), 1)
         else:
             expected = caller.bytes_at("object", 0, 1)
-        if not equal(resize(value, 8), expected):
+        if not caller.equal(resize(value, 8), expected):
             raise ValueError("unexpected argument to direct call")
         return dict(invisibleReference=False, implicitReturnSlot=False, directInteger=True,
                     temporaryCalls=[k for state in (caller, first) for k, _, _ in state.calls])

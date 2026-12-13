@@ -19,6 +19,8 @@
 - 调用者隔离后，最后一次使用消失可能使编译器省略内联定义。只有 Clang 确认同一 TU 的内联声明、对象符号表确认定义缺失，才从原候选重新生成一份带 `used` 属性的工程。`isolationRounds[].retainInline` 记录本轮保留发射的符号。所有提名对象及存储必须同时重新通过原审计，否则撤回缺失项，再从原候选复验。
 - 追溯差额时，对照 `boundaries.json` 中的 `candidateObjects`、`demotions`、`isolationRounds` 与 `exact`。`schedule.jsonl` 追加相应撤回事件供调度分析。包外验证不读取调度建议来决定是否放行。真实五稿及撤回路径见 [M6 P1 对照](../../results/m6-p1/README.md)。
 
+部分定界使用 `web/requirements.txt` 固定的 libclang 18.1.1。扫描器首次加载前，独立子进程核对 Python 结构尺寸和字段偏移、动态库主版本、内存 C 函数的游标、类型及拼写、C++ 特殊成员的符号集合。探针超时、异常退出或布局不符时抛出 `LibClangABIError`，本次交付不会得到对象证明。`boundaries.json.libclang` 保存正常加载的版本与指针宽度。在仓库根目录可直接运行 `web/.venv/bin/python -I -B web/verifier/consumers.py --probe-abi` 检查已安装的库。
+
 ## 整库复验
 
 对标为 `wholeLibrary=true` 的工程，[verify_boundaries.py](../verify_boundaries.py)在禁网环境重编后重新核对原库的可执行映射、指令边界及实际编码、动态接口、装载数据和重定位目标。对象复验另行统计。读取只读数组时会检查整个具名对象，包含内嵌零字节之后的内容。对 RELRO 中整条向量的读取，还需逐个确认内嵌指针的重定位目标。原始 ELF 文件的调试信息、节表与符号排列仍可能不同。

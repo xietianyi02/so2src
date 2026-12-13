@@ -11,7 +11,7 @@ import obj_verify
 import project_layout
 from rebuild import digest
 import run_metrics
-from synthesis.abi_machine import Processor
+from synthesis.abi_machine import BudgetExceeded, Processor
 
 
 def special_members(record):
@@ -70,16 +70,25 @@ def _type(spec, records, cpp):
 
 
 def _signatures(graph, functions, records, cpp):
-    """C linkage does not encode parameter or return types in the symbol."""
+    """C does not encode signatures. Ordinary C++ names also omit return types."""
     names = {"type:{cu:x}:{die:x}".format(**item): item["name"] for item in records}
+    unique = {}
+    for key in functions:
+        signature = graph["entities"]["func:" + key].get("signature")
+        if signature:
+            name = signature["qualified"]
+            unique[name] = unique.get(name, 0) + 1
     for key in functions:
         fn = graph["entities"]["func:" + key]
         signature = fn.get("signature")
         if not signature or signature["role"] != "function" or signature["origin"] != "project":
             continue
         name = signature["qualified"]
-        if (not name.isascii() or not all(s.isidentifier() for s in name.split("::"))
-                or fn["name"] != name.split("::")[-1]):
+        parts = name.split("::")
+        if not name.isascii() or not all(s.isidentifier() for s in parts):
+            continue
+        if fn["name"] != parts[-1] and not (cpp and signature.get("linkage") == fn["name"]
+                and signature["namespace"] == parts[:-1] and unique[name] == 1):
             continue
         result = _type(signature["result"], names, cpp)
         params = [_type(p, names, cpp) for p in signature["parameters"]]
@@ -192,6 +201,9 @@ def inspect_object(path, spec):
                     row = dict(item, kind=kind)
                     try:
                         row.update(ok=True, **measure(item))
+                    except BudgetExceeded as exc:
+                        row.update(ok=False, status="budget-exceeded", budget=exc.evidence, error=str(exc))
+                        errors.append(row)
                     except (ValueError, z3.Z3Exception, pypcode.BadDataError, pypcode.DecoderError,
                             pypcode.LowlevelError, pypcode.UnimplError) as exc:
                         row.update(ok=False, error=str(exc))

@@ -103,6 +103,7 @@ flowchart TD
 2. 指针可以只看前向声明，普通调用需要签名。只有未满足的布局、按值 ABI 和真实内联、模板、清理依赖参与 Tarjan 缩点。[就绪队列](web/synthesis/graph_generation.py)优先生成可为多个调用者提供证据的簇，按原 TU 与入口顺序写回，不随请求次序重排发射。
 3. 每簇写回后立即[完整编译对应 TU](web/synthesis/cluster.py)，连同可用的同库对象重新对账。无法唯一发射或解析的引用保持待定。共享偏移或调用约定偏差暂停受影响的使用者，允许一次接口修订。新接口须重新通过探针和对象检查，丢失旧证明则回滚。
 4. [已证样板](web/synthesis/graph_objects.py)只能取自本库当前版本的 `OBJECT_PROVEN` 完整定义。摘录只读，附接口、文件、选项和对象凭据，随输入改变失效。声明、正常退出与异常清理约束随生成和修复请求一起切片。定义到齐后全量编译、链接、复核和隔离复建。缺定义时可单独复验无阻塞的子集，不能计为整库通过。
+5. 离线启动时，生成器根据原型位置、Clang 声明及目标 ABI 测量定位缺失声明。`dependency-graph.json.pendingFunctions` 保留 `PENDING` 根节点与依赖它的调用者。尚可独立验证的同 TU 及其他 TU 簇继续处理。仅有声明或类型测量的单元不能登记对象证明。历史草稿的[头文件契约](web/evals/README.md#离线复跑历史草稿)与从原始 ELF 生成骨架分开记录。
 
 P1 使用串行定义簇。P2 的统一动作评分、接口协同重修及超长函数子树编辑可从 [就绪与纠错](web/synthesis/graph_generation.py)、[局部试编](web/function_repair.py) 和 [输入版本](web/synthesis/versions.py) 接入。当前不解冻已证函数。
 

@@ -158,6 +158,12 @@ def source_names(row):
     return lifetime_symbols(row["symbol"], role, declaration=True)
 
 
+class MissingDeclarations(ValueError):
+    def __init__(self, keys):
+        self.missing = sorted(keys)
+        super().__init__("missing or incorrectly linked declarations " + ", ".join(self.missing))
+
+
 def check_interface(index, graph, keys, *, language, allow_lifetime=False, reserved=()):
     """Only actual, evidenced shared inline definitions may appear before the body requests."""
     if index is None:
@@ -183,7 +189,7 @@ def check_interface(index, graph, keys, *, language, allow_lifetime=False, reser
         if names and not names.intersection(visible):
             missing.append(key)
     if missing:
-        raise ValueError("missing or incorrectly linked declarations " + ", ".join(sorted(missing)))
+        raise MissingDeclarations(missing)
 
 
 def check_bodies(index, graph, keys):
@@ -234,38 +240,3 @@ def digest_interface(index, source, tu, end, symbols):
     text = source[tu["source"]][:end]
     return dict(sha256=sha256(text).hexdigest(), signatures=signatures(index, symbols),
                 globals=index["objects"] if index else {})
-
-
-def rejected_prototypes(data, file, diagnostics, symbols):
-    """Retire uniquely located decompiler prototypes. Never cut a type, body or macro.
-
-    A column may be a display column rather than a UTF-8 byte offset. Require
-    a single declaration covering the complete diagnostic line instead.
-    """
-    root = source_batches.parse(data.decode(), "c")
-    remove = {}
-    for row in (diagnostics["primary"], *diagnostics.get("additional", ())):
-        if row.get("file") != file or not row.get("line"):
-            continue
-        line = row["line"] - 1
-        covering = [n for n in root.named_children if n.start_point.row <= line <= n.end_point.row]
-        if len(covering) != 1 or covering[0].type != "declaration":
-            continue
-        node, = covering
-        if any(n.type in ("struct_specifier", "union_specifier", "enum_specifier")
-               and n.child_by_field_name("body") for n in node.named_children):
-            continue
-        declarations = node.children_by_field_name("declarator")
-        if len(declarations) != 1 or declarations[0].type == "init_declarator":
-            continue
-        names = {source_batches.declarator_name(n)
-                 for n in source_batches.descendants(node, "function_declarator")}
-        if len(names) != 1:
-            continue
-        name, = names
-        candidates = [key for key, symbol in symbols.items() if symbol == name]
-        if len(candidates) == 1:
-            remove[(node.start_byte, node.end_byte)] = candidates[0]
-    for start, end in sorted(remove, reverse=True):
-        data = data[:start] + data[end:]
-    return data.decode(), set(remove.values())

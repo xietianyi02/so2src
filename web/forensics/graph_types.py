@@ -141,6 +141,7 @@ def _signature(facts, die, dwarf, files):
             break
     result = describe(debug.target(die))
     sig = dict(result=result, parameters=params, variadic=variadic, qualified=debug.qualified(decl),
+               external=bool(debug.inherited(die, "external")),
                linkage=debug.linkage(die), role=debug.role(decl), **files.declaration(die))
     for address, _ in pc_ranges:
         dest = facts.by_address.get(address)

@@ -52,9 +52,13 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/
 
 1. [取证阶段](forensics/stages.py)在 `graph` 模式生成 `dependency-graph.json` 与 `declaration-plan.json`。[事实图](dependency_graph.py)以原库摘要、CU 与 DIE、原函数键定位实体。`factsSha256` 覆盖输入和原始事实。`revision` 随候选观测追加，冲突保留来源。软调用关系影响排序，未满足、已确认的硬依赖才参与 Tarjan 缩点。`sccs[].reasons` 记录放行数、调用者、置信度、代价、等待及稳定键。
 2. [类型生成](dwarf_header_gen.py)沿声明文件与作用域解析项目类型，区分前向声明和按值提供者。对系统类型，[目标头定位](forensics/target_headers.py)保留实现文件和公共头的证据，目标编译器的依赖文件再确认实际包含项。声明路径跨工具链版本时，保留完整实现头相对路径与目标文件 SHA-256。Apple Clang 21 以 `-E -dI -nostdinc` 在目标搜索目录中建立反向包含索引，按公开宿主头对枚举、别名、嵌套类型和记录做[目标编译器语法检查](forensics/header_probe.py)。名称、可访问性和已知尺寸必须在无诊断的重试中通过。`headerChecks` 单列语法检查，不计为对象编译。`declaration-plan.json` 保存 `systemTypes`、`unprovenSystemTypes`、`headerProbes`。禁止以宿主 STL 代替未找到的目标版本。构造与析构在骨架中仅声明。带内联证据的项目定义在类型检查后按使用 TU 提供，正常和异常路径复用同一实现。跨 CU 的 C++ 实例只有在项目文件路径、DWARF 5 行表文件校验值、声明行、外部链接身份和编译参数都相同时才尝试[共用内联头](project_layout.py)。生成一个定义后，分别在各 TU 验证声明归属、实际包含及发射的对象。`inline-header` 记录各自的提供者、文件版本及复用结果。同名类型和 CU 内部链接不会因此合并。
-3. [骨架编译](synthesis/cluster.py)核对 Clang 声明身份、可见性、全局存储及实际符号。目标编译器在单独目录编译 [ABI 探针](synthesis/abi_probe.py)。布局常量由 pyelftools 0.32 从目标文件读取。适用时检查成员偏移与 C 链接签名。小型非平凡对象检查参数、返回槽和特殊成员的调用重定位。位域同时检查读、写以及相邻位保持。
-4. [探针解释器](synthesis/abi_machine.py)只静态分析临时辅助函数。iced-x86 1.21.0 解码 x86-64 SysV，pypcode 4.1.0 使用 SLEIGH 提升指令，z3-solver 4.13.3.0 对寄存器、对象和栈的位向量等式求反例。仅在反例不可满足时确认。分歧控制流、未知访存、尚不支持的传参类别和求解超时保留失败诊断。探针不会执行目标代码或进入正式编译输入。
+3. [骨架编译](synthesis/cluster.py)核对 Clang 声明身份、可见性、全局存储及实际符号。目标编译器在单独目录编译 [ABI 探针](synthesis/abi_probe.py)。布局常量由 pyelftools 0.32 从目标文件读取。适用时检查成员偏移、C 链接签名和可唯一定位的 C++ 自由函数签名。小型非平凡对象检查参数、返回槽和特殊成员的调用重定位。位域同时检查读、写以及相邻位保持。
+4. [探针解释器](synthesis/abi_machine.py)只静态分析临时辅助函数。iced-x86 1.21.0 解码 x86-64 SysV，pypcode 4.1.0 使用 SLEIGH 提升指令，z3-solver 4.13.3.0 对寄存器、对象和栈的位向量等式求反例。仅在反例不可满足时确认。每个辅助函数最多 8,192 字节、256 条指令、32 个直线块、4,096 项 P-code 操作和 32 次求解。每次 Z3 检查设置 125 毫秒超时和 1,000,000 资源单位上限。资源耗尽或返回 `unknown` 时，`abi-probes.jsonl` 记录 `budget-exceeded`、受影响函数和限制，不读取模型，其他检查继续。分歧控制流、未知访存和不支持的传参类别均保留失败诊断。探针不会执行目标代码或进入正式编译输入。
 5. `abi-probes.jsonl` 区分实际测量与缺乏可测类型或签名。无可用离线定义时仍可单独测量类型头。`header-measurement` 只供定位，不能计为共享骨架就绪。`skeletonPassed` 还要求各 TU 通过、硬依赖无阻塞。
+
+离线证据模式逐个登记原型和定义。要恢复 C++ 自由函数的命名空间，必须先把限定声明、所在 CU 和 DWARF 链接名关联到对应的反编译项，再由 Clang 核对声明和定义，交给目标编译器实测。隐藏符号经链接后可能显示为局部绑定，`DW_AT_external` 用于核对原始链接属性。
+
+缺失原型、编译错误位置唯一落在某个原型内、声明身份或函数 ABI 失配时，`pendingFunctions` 标出根节点和反向依赖。可抢占调用依赖其已定位的链接声明，实际运行时目标仍保持未决。内联来源要匹配同一 CU 的抽象声明。跨 TU 撤回触发 `interface-withdrawn`，重新检查收缩后的活跃原型。没有独立对象证明时，头文件测量和候选声明均不能生成可交付工程。
 
 #### 逐簇对账与失效
 

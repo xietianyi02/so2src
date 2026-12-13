@@ -163,6 +163,7 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
         profile = spec.get("profile", {})
         facts = None if whole else consumers.scan(source, files, profile, units, plan)
         if facts:
+            ledger["libclang"] = facts["libclang"]
             ledger["functionStatics"] = facts["localStatics"]
             unresolved = info.get("unprovenSystemTypes", {})
             if unresolved:
@@ -270,7 +271,7 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
         if whole and len(locations) < len(units):
             extra = navigation.locations(dest, units, spec.get("profile", {}))
             locations = {**extra, **locations}
-    except (ValueError, OSError, KeyError, ELFError, subprocess.SubprocessError) as exc:
+    except (ValueError, OSError, KeyError, ELFError, subprocess.SubprocessError, consumers.LibClangABIError) as exc:
         if whole:
             # Whole-library verification already ran. Do not turn a partial
             # audit failure into an unverified alternative to the passed build.

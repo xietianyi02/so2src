@@ -118,6 +118,35 @@ REQUIRE(!__is_standard_layout(struct Slot) || __builtin_offsetof(Slot, value) ==
         self.assertIn(header, (self.export / self.header).read_text())
         self.external_proof(1)
 
+    def test_libclang_isolated_probe_precedes_scanning_and_checks_layout_and_version(self):
+        consumers.check_abi.cache_clear()
+        self.addCleanup(consumers.check_abi.cache_clear)
+        receipt = consumers.check_abi()
+        self.assertIn("clang version " + receipt["package"].split(".")[0] + ".", receipt["version"])
+        self.assertIs(receipt, consumers.check_abi())
+        with patch.object(consumers, "_version", return_value="clang version 0.0.1"):
+            with self.assertRaisesRegex(RuntimeError, "major version mismatch"):
+                consumers._probe_abi()
+        with patch.object(consumers, "_String", consumers.Cursor), patch.object(consumers, "_version") as read:
+            with self.assertRaisesRegex(RuntimeError, "structure layout"):
+                consumers._probe_abi()
+            read.assert_not_called()
+        consumers.check_abi.cache_clear()
+        with patch.object(consumers.subprocess, "run", return_value=Mock(returncode=-11, stderr="")):
+            with self.assertRaisesRegex(RuntimeError, "ABI probe exited -11"):
+                consumers._collect([], {}, [], [])
+            with self.assertRaisesRegex(RuntimeError, "libclang scanner"):
+                consumers.scan(self.root, [], {}, [], [])
+
+    def test_libclang_failure_cannot_certify_a_candidate(self):
+        self.prepare("int f(int x){return x;}", "int f(int x){return x;}")
+        with patch.object(consumers, "scan", side_effect=consumers.LibClangABIError("ABI probe failed")):
+            ledger = self.publish()
+        self.assertEqual(ledger["candidateObjects"], 1)
+        self.assertEqual(ledger["exact"], 0)
+        self.assertIn("ABI probe failed", ledger["error"])
+        self.assertFalse((self.export / "build-manifest.json").exists())
+
     def test_unproved_system_types_contract_only_live_by_value_consumers(self):
         header = ("namespace vendor { struct Item { int n; }; enum Mode:unsigned { opt }; }"
                   "using Data=vendor::Item; typedef vendor::Mode Flag;")

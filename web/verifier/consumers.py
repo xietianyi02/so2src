@@ -4,17 +4,22 @@ Run libclang in a fresh process. Only project locations in the locked build
 inputs may supply edit ranges. USRs for records are scoped by translation unit.
 """
 from collections import defaultdict, deque
+from functools import lru_cache
 from hashlib import sha256
+from importlib.metadata import version
 import ctypes
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from clang.cindex import Cursor, CursorKind as C, Diagnostic, Index, LinkageKind, StorageClass, TypeKind as T, conf
+from clang import cindex
+from clang.cindex import (Cursor, CursorKind as C, Diagnostic, Index, LinkageKind, StorageClass,
+                          Type, TypeKind as T, conf)
 
 import clang_frontend
 import rebuild
@@ -35,7 +40,85 @@ class _StringSet(ctypes.Structure):
     _fields_ = [("strings", ctypes.POINTER(_String)), ("count", ctypes.c_uint)]
 
 
-def _manglings(node):
+class LibClangABIError(RuntimeError):
+    """The isolated CIndex ABI probe failed. Never continue with candidate data."""
+
+
+def _layouts():
+    """Check the native C layout before the first by-value call into CIndex."""
+    pointer = struct.calcsize("@P")
+    if not hasattr(cindex, "_CXString"):
+        raise LibClangABIError("CIndex binding has no recognized CXString layout")
+    for typ, fmt, fields in (
+        (_String, "@PI0P", {"data": 0, "flags": pointer}),
+        (_StringSet, "@PI0P", {"strings": 0, "count": pointer}),
+        (cindex._CXString, "@PI0P", {"spelling": 0, "free": pointer}),
+        (Cursor, "@II3P", {"_kind_id": 0, "xdata": 4, "data": struct.calcsize("@II0P")}),
+        (Type, "@I2P", {"_kind_id": 0, "data": struct.calcsize("@I0P")}),
+    ):
+        if (ctypes.sizeof(typ) != struct.calcsize(fmt) or ctypes.alignment(typ) != ctypes.alignment(ctypes.c_void_p)
+                or any(getattr(getattr(typ, k, None), "offset", None) != v for k, v in fields.items())):
+            raise LibClangABIError("CIndex structure layout mismatch: " + typ.__name__)
+
+
+def _version():
+    # Do not replace the Python binding's own result handlers.
+    lib = ctypes.CDLL(conf.get_filename())
+    read, text, dispose = lib.clang_getClangVersion, lib.clang_getCString, lib.clang_disposeString
+    read.argtypes, read.restype = [], _String
+    text.argtypes, text.restype = [_String], ctypes.c_char_p
+    dispose.argtypes, dispose.restype = [_String], None
+    value = read()
+    try:
+        return (text(value) or b"").decode("ascii")
+    finally:
+        dispose(value)
+
+
+def _probe_abi():
+    """Only execute in a sacrificial interpreter, with no project inputs."""
+    _layouts()
+    actual, package = _version(), version("libclang")
+    major = actual.partition("clang version ")[2].partition(".")[0]
+    if not major.isdigit() or major != package.partition(".")[0]:
+        raise LibClangABIError(f"libclang major version mismatch: {actual!r}, Python package {package}")
+    index = Index.create()
+    source = "int abi_readback(int value) { return value; }"
+    unit = index.parse("probe.c", args=["-xc", "-std=c11"], unsaved_files=[("probe.c", source)])
+    entries = list(unit.cursor.get_children())
+    if list(unit.diagnostics) or len(entries) != 1:
+        raise LibClangABIError("in-memory CIndex translation unit failed")
+    fn, = entries
+    if (fn.kind != C.FUNCTION_DECL or fn.spelling != "abi_readback" or fn.type.kind != T.FUNCTIONPROTO
+            or fn.result_type.kind != T.INT or [p.kind for p in fn.type.argument_types()] != [T.INT]
+            or fn.extent.start.offset != 0 or fn.extent.end.offset != len(source)):
+        raise LibClangABIError("CIndex CXCursor/CXString/CXType round trip failed")
+    # Exercise the additional CXStringSet interface used for lifetime aliases.
+    code = "struct Lifetime { Lifetime(); ~Lifetime(); };"
+    cpp = index.parse("probe.cpp", args=["-xc++"], unsaved_files=[("probe.cpp", code)])
+    methods = [n for n in cpp.cursor.walk_preorder() if n.kind in (C.CONSTRUCTOR, C.DESTRUCTOR)]
+    if (list(cpp.diagnostics) or {n.kind for n in methods} != {C.CONSTRUCTOR, C.DESTRUCTOR}
+            or not all(n.mangled_name and n.mangled_name in _manglings(n, probe=True) for n in methods)):
+        raise LibClangABIError("CIndex CXStringSet round trip failed")
+    return dict(version=actual, package=package, pointerBytes=ctypes.sizeof(ctypes.c_void_p))
+
+
+@lru_cache(maxsize=1)
+def check_abi():
+    # Even an incompatible clang_getClangVersion can corrupt a caller's
+    # stack. Run every native operation of the preflight behind a process
+    # boundary before loading the same library in the scanner.
+    try:
+        proc = subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve(), "--probe-abi"],
+                              cwd=Path(__file__).resolve().parent, text=True, capture_output=True, timeout=15)
+        if proc.returncode:
+            raise LibClangABIError(f"libclang ABI probe exited {proc.returncode}: {proc.stderr[-500:]}")
+        return json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        raise LibClangABIError(f"libclang ABI probe unavailable: {exc}") from exc
+
+
+def _manglings(node, *, probe=False):
     """The CIndex Python wrapper exposes only one constructor/destructor variant.
 
     Use CIndex's complete set, including deleting destructors, via the same
@@ -51,8 +134,12 @@ def _manglings(node):
     dispose.argtypes, dispose.restype = [handle], None
     result = get(node)
     if not result:
+        if probe:
+            raise LibClangABIError("missing libclang CXStringSet")
         return [node.mangled_name]
     try:
+        if (result.contents.count > 16 or result.contents.count and not result.contents.strings):
+            raise LibClangABIError("invalid libclang CXStringSet")
         return [text(result.contents.strings[i]).decode() for i in range(result.contents.count)]
     finally:
         dispose(result)
@@ -329,7 +416,8 @@ def _unit(tu, profile, inputs, keys):
 
 
 def _collect(inputs, profile, units, plan):
-    result = dict(records={}, layouts={}, globals={}, functions={}, edges=[], groups=[], localStatics=[], assertions=[])
+    result = dict(libclang=check_abi(), records={}, layouts={}, globals={}, functions={}, edges=[], groups=[],
+                  localStatics=[], assertions=[])
     for tu in plan:
         if tu["source"] not in inputs or not rebuild.valid_input(tu["source"]):
             raise ValueError("定界源文件未登记")
@@ -356,6 +444,8 @@ def scan(folder, inputs, profile, units, plan):
                    units=[dict(name=u["name"], key=u.get("key", u["name"]), address=u["address"]) for u in units])
     proc = subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve()], cwd=folder,
                           input=json.dumps(request), text=True, capture_output=True, timeout=90)
+    if proc.returncode == 78 or proc.returncode < 0:
+        raise LibClangABIError(f"libclang scanner exited {proc.returncode}: {proc.stderr[-500:]}")
     if proc.returncode:
         raise ValueError("无法独立重建声明使用闭包 " + proc.stderr[-500:])
     return json.loads(proc.stdout)
@@ -443,7 +533,10 @@ def used_records(facts):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(_collect(**json.load(sys.stdin))))
+        print(json.dumps(_probe_abi() if sys.argv[1:] == ["--probe-abi"] else _collect(**json.load(sys.stdin))))
+    except LibClangABIError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(78) from None
     except ValueError as error:
         # Return the actual candidate diagnostic, not the host's traceback.
         raise SystemExit(str(error)) from None

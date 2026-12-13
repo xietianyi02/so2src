@@ -50,7 +50,7 @@ cat "$out/graph/summary.json"
 
 `protocol.json` 保存输入和模块摘要、模式、图版本、工具优先开关与预算。更换样本时，`partial` 和 `blocked` 也应保留输出。`graph` 模式下按以下顺序检查。
 
-1. `dependency-graph.json` 的 `originalSha256`、`factsSha256` 对应原始证据。`initialDAG` 和 `frontier` 分别记录初始和当前依赖。未解析目标、冲突和候选观测分列。
+1. `dependency-graph.json` 的 `originalSha256`、`factsSha256` 对应原始证据。`initialDAG` 和 `frontier` 分别记录初始和当前依赖。未解析目标、冲突和候选观测分列。`pendingFunctions` 按节点给出 `missing-offline-declaration`、具体原因、根节点、必要的调用边或内联实例证据。检查 `schedule.jsonl` 中的 `pending`、`interface-withdrawn`、`partial-build` 可区分缺声明造成的局部撤回与没有任何独立函数可试编。
 2. `declaration-plan.json` 与 `abi-probes.jsonl` 关联类型 DIE、目标头和实测结果。`cluster-ledger.jsonl` 核对输入版本、源文件范围、编译配置、对象摘要、已证明及失配函数。
 3. `schedule.jsonl` 记录就绪与阻塞、实际请求、样板使用和失效、纠错与回滚、局部搜索、冻结、依赖重链、选轮和交付撤回。`metrics.milestones` 记录首次阻塞、共享骨架通过、首个完整 TU、首次无占位完整链接、首次对象证明和首次接口偏差等事件发生时的轮次、累计时间、请求和试编数。`generatedConsumers` 是发现共同偏差前已经生成的相关定义数。未发生的事件没有对应键。`initializerOnlyFallback` 区分单独的初始化回退。
 4. 对照 `report.json`、`result.json` 和[交付复验](../verifier/README.md#从逐簇对账到交付)。`independentExact` 只表示实际复建后的独立整库匹配。没有构建件时不填成功率。离线证据和本机固定 HTTP 回答均不提供真实在线成本数据。

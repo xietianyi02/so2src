@@ -22,7 +22,7 @@ import project_layout
 from rebuild import digest
 import run_metrics
 from stage_runtime import read_json
-from synthesis import abi_probe, graph_objects
+from synthesis import abi_machine, abi_probe, graph_objects
 import toolchains
 from workbench import Workspace
 
@@ -86,13 +86,27 @@ class Graph(unittest.TestCase):
                           SO2SRC_MODEL_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
                           SO2SRC_MODEL_API_KEY="test-only", SO2SRC_SOURCE_MODE="")
 
-    def execute(self, *, passed=True):
+    def execute(self, *, passed=True, evidence=None):
         ws = Workspace(self.path.parent, self.root / "job")
         runner = Runner(ws)
         self.addCleanup(runner.lock.close)
         ws.create_batch(dict(name="original", start=True, libs=list(ws.library.paths)))
-        with patch("forensics.stages.KUNA", self.root / "no-decompiler"):
-            runner.work(until_empty=True)
+        if evidence is None:
+            with patch("forensics.stages.KUNA", self.root / "no-decompiler"):
+                runner.work(until_empty=True)
+        else:
+            units = {u["address"]: u["name"] for u in elf_verify.inspect(self.path)["units"]}
+
+            def recover(args, *unused, **kwargs):
+                address = int(args[args.index("--addr") - 1], 16)
+                code = evidence.get(units[address])
+                if not code:
+                    return dict(code=1, stderr="no offline source")
+                return dict(code=0, stdout=json.dumps(dict(functions=[dict(address=address, code=code)])))
+
+            self.errors = []
+            with patch("forensics.stages.KUNA", Path(sys.executable)), patch("forensics.stages.execute", recover):
+                runner.work(until_empty=True)
         job, = ws.store.summaries()
         self.assertFalse(self.errors)
         work = runner.root / job["id"]
@@ -266,6 +280,41 @@ class Graph(unittest.TestCase):
             return abi_probe.measure(Runner.__new__(Runner), self.root, source, tu, plan, profile,
                                      profile.get("cflags") or ["-O2"], value, manifest["types"])
         return check, graph, files, tu, manifest
+
+    def test_abi_probe_limits_are_local_and_preserve_only_complete_measurements(self):
+        self.compile("""
+        struct Word { unsigned flag : 2; Word(const Word &); ~Word(); };
+        Word copy(Word input) { return input; }
+        """)
+        check, *_ = self.probe()
+        for parameter, cap, kind in (("MAX_INSTRUCTIONS", 1, "instructions"), ("MAX_BLOCKS", 1, "blocks"),
+                                    ("MAX_OPERATIONS", 0, "operations"), ("MAX_QUERIES", 0, "queries"),
+                                    ("MAX_BYTES", 1, "bytes")):
+            with self.subTest(resource=kind), patch.object(abi_machine, parameter, cap):
+                row = check()
+                self.assertFalse(row["ok"])
+                self.assertTrue(any(r["ok"] and r["kind"] == "sizeof" for r in row["checks"]))
+                limited = [r for r in row["errors"] if r.get("status") == "budget-exceeded"]
+                self.assertIn(kind, {r["budget"]["resource"] for r in limited})
+                for r in limited:
+                    self.assertFalse(r["ok"])
+                    self.assertTrue(r["budget"]["function"] in row["helpers"])
+                    self.assertFalse({"actual", "writeMask", "invisibleReference", "callerTemporary"} & r.keys())
+        self.assertTrue(check()["ok"])
+
+    def test_abi_unknown_cannot_supply_a_model_or_an_equality_proof(self):
+        z3 = abi_machine.z3
+        x, y = z3.BitVecs("x y", 64)
+        with patch.object(z3, "Solver") as factory:
+            solver = factory.return_value
+            solver.check.return_value = z3.unknown
+            solver.reason_unknown.return_value = "timeout"
+            for test in (abi_machine.constant_delta, abi_machine.equal):
+                with self.assertRaisesRegex(abi_machine.BudgetExceeded, "timeout"):
+                    test(x, y)
+            solver.set.assert_called_with(timeout=abi_machine.TIMEOUT_MS, rlimit=abi_machine.RESOURCE_LIMIT)
+            self.assertEqual(solver.set.call_count, 2)
+            solver.model.assert_not_called()
 
     def test_nested_bits_base_and_nontrivial_transfers_are_measured_in_target_objects(self):
         source = """
@@ -666,11 +715,133 @@ class Graph(unittest.TestCase):
         self.assertEqual(first["action"], "repair-interface")
         self.assertEqual(set(first["declaration"]["globals"]), {"total"})
 
+    def test_pending_offline_dependency_does_not_block_ready_cxx_siblings(self):
+        source = """
+        extern "C" __attribute__((noinline)) int missing(int x){return x + 3;}
+        extern "C" int dependent(int x){return missing(x) * x;}
+        namespace arithmetic { using Count = unsigned; Count leaf(Count value) { return value + 9; } }
+        """
+        self.compile(source)
+        leaf, = [u["name"] for u in elf_verify.inspect(self.path)["units"] if u["name"].startswith("_Z")]
+        work, schedule = self.execute(passed=False, evidence={
+            "dependent": "int dependent(int renamed){return missing(renamed) * renamed;}",
+            leaf: "arithmetic::Count arithmetic::leaf(arithmetic::Count input){int unrelated; return input + 9;}"})
+        facts = dependency_graph.read(work)
+        pending = facts["pendingFunctions"]
+        self.assertEqual(set(pending), {"func:missing", "func:dependent"})
+        self.assertEqual(pending["func:dependent"]["provider"], "func:missing")
+        self.assertEqual(pending["func:dependent"]["detail"], "pending-provider")
+        self.assertEqual(pending["func:missing"]["detail"], "no-offline-source")
+        self.assertTrue(all(r["status"] == "PENDING" and r["reason"] == "missing-offline-declaration"
+                            for r in pending.values()))
+        self.assertEqual([e["functions"] for e in schedule if e["event"] == "interface"], [[leaf]])
+        self.assertTrue(any(r["kind"] == "function-abi" and r["ok"] and r["key"] == leaf
+                            for batch in lines(work / "abi-probes.jsonl") for r in batch["checks"]))
+        delivered = read_json(work / "delivery/boundaries.json")
+        self.assertEqual((delivered["exact"], delivered["total"]), (1, 3))
+        self.assertFalse(delivered["replay"]["network"])
+        self.assertFalse((work / "candidate.zip").exists())
+        self.assertEqual(run_metrics.read(work)["modelCalls"], 0)
+
+    def compile_units(self, files):
+        objects = []
+        for name, source in files.items():
+            (self.root / name).write_text(source)
+            objects.append(name + ".o")
+            subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-fPIC", "-O2", "-g",
+                            "-fno-inline", "-c", name, "-o", objects[-1]], cwd=self.root, check=True)
+        subprocess.run([toolchains.ZIG, "ld.lld", "-shared", *objects, "-o", self.path], cwd=self.root, check=True)
+
+    def test_cross_tu_shared_declarations_remain_complete_when_prototypes_are_partitioned(self):
+        self.compile_units({
+            "provider.c": "struct Cell {int i;}; int fetch(const struct Cell *p) {return p->i;}",
+            "caller.cpp": """
+                struct Cell {int i;};
+                extern "C" int fetch(const Cell *);
+                extern "C" int invoke(const Cell *h, int k){return fetch(h) + k;}
+            """,
+        })
+        work, _ = self.execute(evidence={
+            "fetch": "int fetch(const struct Cell *item) {return item->i;}",
+            "invoke": "int invoke(const Cell *p, int n) {return fetch(p) + n;}"})
+        self.assertEqual(dependency_graph.read(work)["pendingFunctions"], {})
+        self.assertEqual(read_json(work / "delivery/boundaries.json")["exact"], 2)
+        self.assertEqual(run_metrics.read(work)["modelCalls"], 0)
+
+    def test_offline_bad_prototype_and_its_cross_tu_callers_are_retracted_before_definitions(self):
+        self.compile_units({
+            "caller.cpp": """
+                extern "C" int invalid(int);
+                extern "C" int user(int x){return invalid(x) + 7;}
+                extern "C" int consumer(int x){return user(x) - 2;}
+                extern "C" int first(int x){return x * 3;}
+            """,
+            "provider.cpp": """
+                extern "C" int invalid(int x){return x + 1;}
+                extern "C" __attribute__((visibility("hidden"))) int second(int x){return x - 3;}
+            """,
+        })
+        work, events = self.execute(passed=False, evidence={
+            "invalid": "int invalid(UnknownType x) {return x + 1;}",
+            "user": "int user(int j){return invalid(j) + 7;}",
+            "consumer": "int consumer(int arg){return user(arg) - 2;}",
+            "first": "int first(int x){return x * 3;}", "second": "int second(int n){return n - 3;}"})
+        pending = dependency_graph.read(work)["pendingFunctions"]
+        self.assertEqual(set(pending), {"func:invalid", "func:user", "func:consumer"})
+        self.assertEqual({r["root"] for r in pending.values()}, {"invalid"})
+        self.assertTrue(any(e["event"] == "interface-withdrawn" for e in events))
+        self.assertEqual({k for e in events if e["event"] == "cluster-start" for k in e["functions"]},
+                         {"first", "second"})
+        ledger = read_json(work / "delivery/boundaries.json")
+        self.assertEqual((ledger["exact"], ledger["total"]), (2, 5), ledger.get("error"))
+        for path in (work / "attempt-1/src").rglob("*.cpp"):
+            self.assertNotIn("UnknownType", path.read_text())
+        self.assertFalse((work / "candidate.zip").exists())
+        self.assertEqual(run_metrics.read(work)["modelCalls"], 0)
+
+    def test_offline_inline_origin_and_unavailable_declaration_share_a_pending_root(self):
+        self.compile("""
+        extern "C" int item(int x) {return x + 5;}
+        extern "C" int use(int x) {return item(x) * x;}
+        extern "C" int peer(int x) {return x + 15;}
+        """)
+        work, _ = self.execute(passed=False, evidence={
+            "use": "int use(int x){return item(x) * x;}", "peer": "int peer(int y){return y + 15;}"})
+        facts = dependency_graph.read(work)
+        user = facts["pendingFunctions"]["func:use"]
+        self.assertEqual(user["root"], "item")
+        self.assertEqual(user["kind"], "inline")
+        self.assertEqual(facts["entities"][user["provider"]]["declaration"],
+                         facts["entities"]["func:item"]["signature"]["declaration"])
+        self.assertEqual(read_json(work / "delivery/boundaries.json")["exact"], 1)
+
+    def test_linkage_and_abi_rejections_leave_the_third_definition_active(self):
+        self.compile("""
+        namespace ops {
+        int one(int a) {return a + 1;}
+        int two(int a) {return a * a;}
+        int three(int a) {return a * 7;}
+        }
+        """)
+        units = elf_verify.inspect(self.path)["units"]
+        a, b, c = [u["name"] for u in sorted(units, key=lambda u: u["address"])]
+        work, _ = self.execute(passed=False, evidence={
+            a: "int ops::one(float value){return value + 1;}",
+            b: "long long ops::two(int j){return j*j;}",
+            c: "int ops::three(int x){return x * 7;}"})
+        pending = dependency_graph.read(work)["pendingFunctions"]
+        self.assertEqual({r["key"]: r["detail"] for r in pending.values()},
+                         {a: "interface-identity", b: "abi-probe"})
+        ledger = read_json(work / "delivery/boundaries.json")
+        self.assertEqual({f["key"] for f in ledger["functions"] if f["status"] == "EXACT_OBJECT"}, {c})
+
     def test_header_only_measurement_is_never_a_skeleton_or_a_proof(self):
         self.compile("struct Row {int value;}; int read(Row x) {return x.value;}")
         self.errors = []
         work, events = self.execute(passed=False)
         self.assertEqual(read_json(work / "report.json")["status"], "blocked")
+        pending, = dependency_graph.read(work)["pendingFunctions"].values()
+        self.assertEqual((pending["status"], pending["reason"]), ("PENDING", "missing-offline-declaration"))
         self.assertTrue(any(e["event"] == "header-measurement" and e["ok"] for e in events))
         self.assertFalse(any(e["event"] in {"object-check", "linked", "skeleton-passed"} for e in events))
         log, = lines(work / "abi-probes.jsonl")

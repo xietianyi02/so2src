@@ -15,6 +15,9 @@ from synthesis.graph_requests import Requests
 def _diagnostic(error, keys):
     if isinstance(error, cluster.Rejected):
         return error.diagnostic
+    if isinstance(error, declarations.MissingDeclarations):
+        return dict(primary=dict(reason="interface-identity", message=str(error)[:1000]),
+                    affected=error.missing, missingDeclarations=error.missing)
     return dict(primary=dict(reason="interface-identity", message=str(error)[:1000]), affected=sorted(keys))
 
 
@@ -48,7 +51,10 @@ class Generation:
         self.sequence = sum(1 for _ in run_metrics._rows(self.ledger))
         self.groups = [[self.requests.units[k] for k in self.compiler.ordered[tu["source"]]
                        if k in self.requests.units] for tu in self.compiler.plan]
-        self.drafts = (cluster.evidence_interfaces(work, self.compiler.plan, self.groups) if self.offline else {})
+        self.drafts = (cluster.evidence_interfaces(work, self.compiler.plan, self.groups, self.graph)
+                       if self.offline else {})
+        self.graph["pendingFunctions"] = {}
+        self.activated = {}
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
 
     def log(self, event, **fields):
@@ -65,6 +71,28 @@ class Generation:
         self.reasons.append(reason)
         self.log("blocked", reason=reason, functions=affected, temporary=pending, diagnostic=diagnostic)
         run_metrics.milestone(self.work, "firstBlocker", stage="source", reason=reason, functions=affected)
+
+    def defer(self, causes, diagnostic=None):
+        """Reserve only unsupported nodes and their confirmed reverse dependency closure."""
+        reason = "missing-offline-declaration"
+        pending = self.graph["pendingFunctions"]
+        nodes = {}
+        for key, origin in graph_objects.dependents(self.graph, causes, declarations=True).items():
+            identifier = graph.function(key)
+            if identifier in pending:
+                continue
+            node = self.nodes[identifier]
+            nodes[identifier] = dict(status="PENDING", file=node["tu"], key=key, reason=reason,
+                                     detail=causes[key] if key in causes else "pending-provider",
+                                     signatureRef=node.get("signatureRef"), **origin)
+        if not nodes:
+            return
+        pending.update(nodes)
+        keys = {n["key"] for n in nodes.values()}
+        self.compiler.pending.update(keys)
+        self.repair_queue.difference_update(keys)
+        self.log("pending", reason=reason, nodes=nodes)
+        self.obstacle(keys, reason, diagnostic=diagnostic)
 
     def commit(self, trial, file, keys, action):
         previous, current = self.current, self.version()
@@ -134,13 +162,6 @@ class Generation:
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
         previous, feedback = "", None
-        if self.offline:
-            previous, bodies = self.drafts[file]
-            missing = [k for k in keys if k not in bodies]
-            if missing:
-                self.obstacle(graph_objects.closure(self.graph, missing), "missing-offline-declaration",
-                              diagnostic=dict(primary=dict(reason="missing-offline-declaration",
-                                    message="No unambiguous decompiled signature or initializer"), affected=missing))
         applied = set()
         # One model correction. Offline, each removal must shrink the set,
         # and the target may suggest a system include only once.
@@ -152,12 +173,15 @@ class Generation:
             self.log(action, file=file, inputVersion=self.version(), functions=active, feedback=feedback)
             trial = None
             try:
-                if not self.offline:
+                if self.offline:
+                    previous, spans = self.drafts[file].render(self.compiler.tus[file], set(active), applied)
+                else:
                     previous = self.requests.interface(self.current, file, previous=previous, feedback=feedback)
                 trial = self.current.edit(file, interface=previous)
                 self.compiler.build(trial, file, skeleton=True, action=action, withheld=self.held)
                 self.commit(trial, file, (), action)
                 self.ready.add(file)
+                self.activated[file] = set(active)
                 if attempt:
                     self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
                 return
@@ -170,17 +194,13 @@ class Generation:
                 if self.offline and trial and file in trial.files:
                     if not applied and feedback.get("includeFixes"):
                         applied.update(feedback["includeFixes"])
-                        previous = "".join(f"#include <{h}>\n" for h in sorted(applied)) + previous
                         self.obstacle(active, reason, pending=True, diagnostic=feedback)
                     else:
-                        retired = set()
-                        if self.compiler.tus[file]["language"] == "c":
-                            previous, retired = declarations.rejected_prototypes(trial.files[file], file, feedback,
-                                                         {k: self.compiler.names[k] for k in active})
+                        retired = self.drafts[file].rejected(file, trial.files[file], previous, spans, feedback)
                         if not retired:
                             self.obstacle(active, reason, diagnostic=feedback)
                             return
-                        self.obstacle(graph_objects.closure(self.graph, retired), reason, diagnostic=feedback)
+                        self.defer({k: reason for k in retired}, feedback)
                 else:
                     retry = not self.offline and not attempt
                     self.obstacle(active, reason, pending=retry, diagnostic=feedback)
@@ -191,10 +211,20 @@ class Generation:
     def target_header(self, node, file):
         """Match the actual target depfile to the declaration witness and public include."""
         witness = node.get("targetHeader")
+        plan = self.compiler.manifest.get(file, {})
+        if node["kind"] == "TypeNode":
+            # A checked nested type can inherit its declaration file from
+            # the enclosing class. Merely including the right file cannot
+            # rescue a failed accessibility or layout measurement.
+            identity = node["cu"], node["die"]
+            if any((r["cu"], r["die"]) == identity for r in plan.get("unprovenSystemTypes", ())):
+                return None
+            witness = next((r["declarationHeader"] for r in plan.get("systemTypes", ())
+                            if (r["cu"], r["die"]) == identity), witness)
         if not witness:
             return None
         included = set(self.current.included.get(file, {}).values())
-        headers = self.compiler.manifest.get(file, {}).get("headers", ())
+        headers = plan.get("headers", ())
         return next((h for h in headers if h["declarationHeader"] == witness
                      and {h["sha256"], witness["sha256"]} <= included), None)
 
@@ -209,7 +239,9 @@ class Generation:
             node = self.nodes[identifier]
             files = {self.nodes[graph.function(k)]["tu"] for k in users}
             for file in sorted(files & self.ready):
-                own = sorted(users.intersection(self.compiler.ordered[file]))
+                own = sorted(users.intersection(self.compiler.ordered[file]) - self.held)
+                if not own:
+                    continue
                 index = self.current.indices[file]
                 if node["origin"] in ("system", "standard-library"):
                     if header := self.target_header(node, file):
@@ -261,10 +293,31 @@ class Generation:
         return [self.nodes[n]["key"] for n in groups[ready[0]]["members"]]
 
     def prepare(self):
+        if self.offline:
+            # Establish the cross-TU cut before probing even the first caller.
+            missing = {k: self.drafts[file].failures.get(k, "no-offline-evidence")
+                       for file, keys in self.compiler.ordered.items()
+                       for k in keys if k not in self.drafts[file].bodies}
+            if missing:
+                self.defer(missing)
         for file in self.compiler.tus:
             self.skeleton(file)
             if self.offline and file not in self.ready:
                 self.measure_headers(file)
+        # A later TU may disprove a prototype referenced by a previously
+        # measured sibling. Rebuild its reduced interface before generating
+        # any definitions. Each iteration removes at least one active key.
+        if self.offline:
+            while stale := [f for f in sorted(self.ready) if self.activated[f] & self.held]:
+                for file in stale:
+                    self.ready.remove(file)
+                    trial = self.current.edit(file, interface="")
+                    for table in (trial.objects, trial.indices, trial.included):
+                        table.pop(file, None)
+                    trial.render(self.compiler.plan, self.compiler.ordered)
+                    self.current = trial
+                    self.log("interface-withdrawn", file=file, functions=sorted(self.activated[file] & self.held))
+                    self.skeleton(file)
         missing = self.inlines()
         visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                    for r in self.compiler.manifest.get(f, {}).get("types", ())}
@@ -276,6 +329,8 @@ class Generation:
             if edge["hard"] and not edge["satisfied"]:
                 needs[edge["to"]].add(edge["from"])
         for key in self.compiler.names:
+            if key in self.held:
+                continue
             target = graph.function(key)
             pending = list(needs[target])
             checked, missing = set(), set()
@@ -362,7 +417,7 @@ class Generation:
         checked = self.requests.check
         try:
             if self.offline:
-                bodies = {k: source_batches.definition(checked(self.drafts[file][1][k], language=lang),
+                bodies = {k: source_batches.definition(checked(self.drafts[file].bodies[k], language=lang),
                                                        self.compiler.names[k], lang, set()) for k in keys}
             else:
                 if set(keys) - self.requests.units.keys():
@@ -375,8 +430,10 @@ class Generation:
         except cluster.Rejected as exc:
             diagnostic = exc.diagnostic
             self.log("cluster-rejected", file=file, functions=keys, diagnostic=diagnostic)
-            if diagnostic["primary"]["reason"] in ("declaration-conflict", "missing-import",
-                                                   "missing-data-definition", "layout-assertion"):
+            reason = diagnostic["primary"]["reason"]
+            if self.offline and reason in ("declaration-conflict", "missing-import", "unresolved-identifier"):
+                self.defer({k: reason for k in keys}, diagnostic)
+            elif reason in ("declaration-conflict", "missing-import", "missing-data-definition", "layout-assertion"):
                 self.correct(file, keys, diagnostic, proposal=bodies)
             else:
                 self.obstacle(keys, "definition-compile", diagnostic=diagnostic)
@@ -409,7 +466,8 @@ class Generation:
         payload = dict(agent="graph", functions=sorted(selected), missing=missing,
                        modelCall=None if self.offline else self.requests.summary())
         if missing:
-            self.obstacle(missing, "unsatisfied-dependencies")
+            if unresolved := set(missing) - self.held:
+                self.obstacle(unresolved, "unsatisfied-dependencies")
             reason = self.reasons[0] if self.reasons else "unsatisfied-dependencies"
             # Only try a partial build when an independent component has an
             # actual measurement. No unverified placeholders or candidate.zip.
@@ -427,7 +485,8 @@ class Generation:
             run_metrics.record(self.work, "fallback", phase="definitions", reason="independent-clusters")
             return dict(turn=1, opt="-O2", diagnosis={}, language=self.compiler.info["language"],
                         framePointer=False, status="running", reason="仅复验无阻塞且已有对象证据的定义",
-                        partialGraph=dict(files=files, missing=withheld, reason=reason)), payload
+                        partialGraph=dict(files=files, missing=withheld, reason=reason,
+                                          pending=self.graph["pendingFunctions"])), payload
         self.compiler.publish_source(self.current, out)
         self.anchors.invalidate("full-build-revalidation")
         info = self.compiler.info
