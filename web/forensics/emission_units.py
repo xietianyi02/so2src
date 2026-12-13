@@ -1,6 +1,7 @@
 """Distinguish separate function emission from a continuous TU using independent DWARF and ELF witnesses."""
 from collections import Counter, defaultdict
 from hashlib import sha256
+from itertools import pairwise
 
 from elftools.common.exceptions import DWARFError, ELFError
 from elftools.elf.constants import SH_FLAGS
@@ -8,7 +9,7 @@ from elftools.elf.elffile import ELFFile
 from iced_x86 import FlowControl
 
 from function_diff import decode
-from obj_verify import Image
+from obj_verify import Image, PC32, PLT32
 import project_layout
 
 
@@ -79,8 +80,30 @@ def _placement_witness(image, index, intervals, rows, ranges, sequences):
     independent = [r["key"] for r, _, b in bodies.values() if _covered(ranges, b) and _covered(sequences, b)]
     runs = [[lo, hi] for lo, hi in sequences
             if sum(lo <= a and b <= hi for _, _, (a, b) in bodies.values()) > 1]
-    drift = len({int(r["candidateAddress"], 16) - a for r, _, (a, _) in bodies.values()}) > 1
-    inversion = next(([a, b] for a, b in zip(starts, starts[1:]) if a > b), None)
+    relations = []
+
+    def constrain(kind, left, right, **details):
+        a, _, first = bodies[left]
+        b, _, second = bodies[right]
+        # An independent third function cannot override affirmative evidence
+        # for this pair in either DWARF table.
+        if any(lo <= min(first[0], second[0]) and max(first[1], second[1]) <= hi
+               for table in (ranges, sequences) for lo, hi in table):
+            return False
+        relations.append(dict(kind=kind, keys=[a["key"], b["key"]], symbols=[a["name"], b["name"]],
+                              intervals=[list(first), list(second)], **details))
+        return True
+
+    inversion = None
+    for left, right in pairwise(bodies):
+        a, b = bodies[left][2][0], bodies[right][2][0]
+        if a > b and constrain("order-inversion", left, right) and not inversion:
+            inversion = [a, b]
+    deltas = {off: int(r["candidateAddress"], 16) - a for off, (r, _, (a, _)) in bodies.items()
+              if r["key"] in independent}
+    for left, right in pairwise(deltas):
+        if deltas[left] != deltas[right]:
+            constrain("address-drift", left, right, deltas=[deltas[left], deltas[right]])
     code = image.data(index)
     calls = []
     for offset, (row, size, _) in bodies.items():
@@ -91,15 +114,13 @@ def _placement_witness(image, index, intervals, rows, ranges, sequences):
                     or ins.target not in bodies or ins.target == offset or not ins.field):
                 continue
             field = offset + pc + ins.field[0]
-            if field not in image.relocations[index]:
+            if field not in image.relocations[index] and constrain("resolved-call", offset, ins.target, field=field):
                 calls.append(dict(caller=row["key"], callee=bodies[ins.target][0]["key"], field=field))
-    if not independent and (runs or any(all(lo <= a and b <= hi for _, _, (a, b) in bodies.values())
-                                        for lo, hi in ranges)):
-        return
-    if inversion or calls or (drift and len(independent) >= 2):
+    if relations:
         return dict(section=index, symbols=sorted(r["name"] for r, _, _ in bodies.values()),
                     independent=independent, continuousRuns=runs, orderInversion=inversion,
-                    differentAddressDeltas=drift, resolvedLocalCalls=calls)
+                    differentAddressDeltas=len(set(deltas.values())) > 1, resolvedLocalCalls=calls,
+                    relations=relations)
 
 
 def placement_evidence(job):
@@ -136,14 +157,44 @@ def placement_evidence(job):
     return result
 
 
-def confirm_placement(folder, witnesses):
-    """The original group must actually have become separately movable."""
+def _separated(image, groups, relation):
+    spans = []
+    for name in relation["symbols"]:
+        entries = image.functions[name]
+        if len(entries) != 1 or entries[0][0] not in groups:
+            return False
+        spans.append(entries[0])
+    if len(spans) != 2 or spans[0][0] == spans[1][0]:
+        return False
+    if relation["kind"] != "resolved-call":
+        return relation["kind"] in ("order-inversion", "address-drift")
+    # In a combined trial the caller itself may have changed. Find the edge
+    # again by its decoded relocation target, never by the old field offset.
+    section, start, size = spans[0]
+    for ins in (decode(image.data(section)[start:start+size], start) or {}).values():
+        if not ins.field or ins.insn.flow_control not in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH):
+            continue
+        field = ins.insn.ip + ins.field[0]
+        ref = image.relocations[section].get(field)
+        if ref and ref.kind in (PC32, PLT32):
+            target = ref.value + ref.addend + ins.insn.next_ip - field
+            if (ref.section, target) == spans[1][:2]:
+                return True
+    return False
+
+
+def confirm_placement(folder, witnesses, *, details=None):
+    """A split must release a specific witnessed constraint in each affected ET_REL."""
     for obj, evidence in witnesses.items():
         with (folder / obj).open("rb") as file:
-            groups = _groups(ELFFile(file))
+            image = Image(ELFFile(file))
+            groups = _groups(image.elf)
             indices = {index for index, spans in groups.items() for names in spans.values()
                        if names.intersection(evidence["symbols"])}
-            if len(indices) < 2:
+            confirmed = [r for r in evidence.get("relations", ()) if _separated(image, groups, r)]
+            if details is not None:
+                details[obj] = dict(groupSplit=len(indices) > 1, confirmedRelations=confirmed)
+            if len(indices) < 2 or not confirmed:
                 raise ValueError("unconfirmed-independent-placement")
 
 

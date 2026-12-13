@@ -185,11 +185,12 @@ class Repair:
             else:
                 folder.replace(out)
         self.requests.anchors.invalidate("committed-graph-repair")
-        action.finish("committed", writeSet=writes(self.raw, source), verificationScope=scope,
+        action.finish("selected" if "interfaceSelection" in extra else "committed",
+                      writeSet=writes(self.raw, source), verificationScope=scope,
                       snapshotSha256=trial["snapshotSha256"], candidateSha256=report["candidateSha256"],
                       proposedConfigurationSha256=run_metrics.identity(options))
         run_metrics.schedule(self.work, "repair-selected", turn=self.turn, priorVersion=self.requests.version,
-                             accepted=record["acceptedHypotheses"], frozen=sorted(self.frozen),
+                             accepted=record["acceptedHypotheses"], frozenBefore=sorted(self.frozen),
                              files=project_layout.versions(source), configuration=run_metrics.identity(options),
                              actionKey=action.key, **extra)
         changes = dict(turn=self.turn, diagnosis={}, status="running", rejectedAttempts=self.history,
@@ -479,6 +480,10 @@ def rebuild_selected(runner, state, info, out, settings, linked):
                                    phase="repair")
         if not logs[-1]["code"] and versions.version(out / "candidate.so") != record["candidateSha256"]:
             logs.append(dict(command="graph-reproduction", code=1, stderr="候选摘要与选中试验不一致", stdout=""))
+        if (not logs[-1]["code"] and "interfaceSelection" in record
+                and record["interfaceObjects"] != {tu["source"]: versions.version(out / tu["object"])
+                                                    for tu in info["translationUnits"]}):
+            logs.append(dict(command="graph-reproduction", code=1, stderr="接口修复的对象摘要与选中试验不一致", stdout=""))
         if logs[-1]["code"]:
             action.finish("rejected", logs[-1]["stderr"][-900:])
         else:

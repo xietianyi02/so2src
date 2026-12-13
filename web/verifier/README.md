@@ -61,7 +61,10 @@ SO2SRC_LIBDIR="$run/dependencies" web/.venv/bin/python -I web/verify_boundaries.
 
 1. [回读初始化表](load_barriers.py)逐槽检查 ET_REL 的 `SHT_INIT_ARRAY`、指针对齐、完整的 `R_X86_64_64` 重定位、目标区间和陷阱编码。必须恰有一个合成陷阱和一个不同的原入口陷阱。原入口须唯一对应本 TU 已隔离并归档的未恢复函数，且不在待验集合内。别名歧义、额外陷阱和无法追溯的入口都不能复用。
 2. [重新生成](static_init.py)只省去额外的合成注册。保留原构造入口及其优先级、其他注册、隔离摘录、存储契约和全部待验项。`guardedBy` 将移除的初始化对应到现有陷阱。首次拒绝保留在 `isolationRounds[].refused`，另记 `retryWithExistingBarriers`。
-3. 在空目录禁网重建。重跑对象审计和每个受保护 TU 的唯一纯陷阱检查，逐项复核注册顺序、符号与纯陷阱状态。链接产物的 `DT_INIT_ARRAY` 必须实际含有指向该入口的相对重定位，入口编码须与目标文件相同。成功记录 `reusedBarriers` 和两次目标文件摘要。存储与包外复验仍须通过，无法确认时不签发证明。
+3. 在空目录禁网重建。重跑对象审计和每个受保护 TU 的唯一纯陷阱检查，逐项复核注册顺序、符号、长度与纯陷阱状态。对 `STB_LOCAL` 函数，按编译单元和目标文件、链接库的 `STT_FILE` 记录确定归属。同名局部函数可分属不同文件，归属仍有歧义时拒绝。
+4. 用 pyelftools 0.32 从 `DT_RELA` 和 ELF 重定位节交叉核对。每个入口须位于可执行节，编码须与目标文件相同，并且在 `DT_INIT_ARRAY` 里恰有一个对应的 `R_X86_64_RELATIVE` 槽位。所有复用入口的地址和槽位必须一一对应，槽位先后须符合原注册优先级。全部通过后才写入 `reusedBarriers` 的两次对象摘要及 `linkedEntry`。存储与包外复验仍须通过。
+
+按[工具链指南](../TOOLCHAINS.md#安装和验证)安装后，在仓库根目录执行 `web/.venv/bin/python -B -m unittest discover -s web/tests -v -k test_m6_p2_fixup_delivery -k test_m6_p2_audit_traps`，复核多 TU 同名、逆序优先级、重复注册和真实链接产物篡改。
 
 在 `boundaries.json` 中，`candidateObjects` 记录初始待验数，`demotions` 逐项列出撤回原因和使用路径，`isolationRounds` 记录每次禁网重编的拒绝项或证明集合。`initializers`、`isolatedObjects`、`preservedStorage` 和 `loadTraps` 分别保存初始化事件、剥离范围、存储证据及加载期陷阱所属对象。`originalEffects` 关联可定位的原库写入、GOT 加载后对目标的写入、参数传递或退出注册位置。仅将这些位置用于归因。这些记录均不增加已恢复函数数。显式默认的特殊成员按 Clang 声明和 ABI 变体定位。若产生未申报的别名或辅助定义，对象审计仍会拒绝。参见[相同候选的隔离对照](../../results/m6-p2-fixup/barriers.json)和[真实构建正反例](../tests/test_m6_p2_fixup_delivery.py)。
 

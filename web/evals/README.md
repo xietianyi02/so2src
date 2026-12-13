@@ -98,7 +98,39 @@ python -B web/evals/check_results.py "$work"
 - [offline_matrix.py](offline_matrix.py) 的 `--jobs` 只并行不同库或相互隔离的任务。每个 `graph` 作业内串行执行。`fresh` 使用独立的原库输入目录，不读草稿。`drafts`、`first` 先按下表中的默认头契约运行。`--paired` 额外复制 `legacy` 首次实际编译的逐文件源码与工程计划，重新构建 `graph` 的同输入对照。`--target` 另测推导头。`graph-paired` 和 `graph-target` 只是输出目录标签。调度环境变量只接受 `legacy` 或 `graph`。
 - [collect_matrix.py](collect_matrix.py) 在相同代码版本上检查输入摘要、实际依赖、活动日志、首轮源码、选中 ELF 与导出包。用[仓库外置检查入口](receipts.py)复核 `project.zip` 和 `candidate.zip`，不取用 ZIP 内的验收器。只有参考文件的包记录明确拒绝，未构建的指令数记为 `null`。可用 `differenceGroups` 对齐初始化入口、普通函数、未归属指令、共享调用和数据差异。每个 `schedule` 的行号对应作业原始 `schedule.jsonl`，`localActivity` 的行号对应 `activity.jsonl`。
 - 每套 `*-actions.jsonl.gz` 保存所有图调度动作、临时隔离发现和联合对照，路径前缀替换为环境变量。以 `input`、`run`、`event.line` 定位原始记录。未拿到私有原库时可用 [check_results.py](check_results.py) 核对仓库版本、输入清单、归档动作键与分组统计。这一步不重新编译私有原库。
-- [fixup.py](fixup.py) 先按预检和交付记录寻找原账本中有加载期冲突且只交付参考包的作业。重新验证旧候选、禁网构建并隔离，记录相同待验集合上的首次拒绝、复用入口、最终重建和包外核验。核对旧预检的真实目标文件摘要和槽位区间、重建后的初始化优先级、未受影响的注册、原有撤回原因及每个证明键。跨版本对照另核对原账本摘要、数据、配置、依赖、全部 `legacy` 选中结果及五稿配对的逐文件输入与首轮 ELF。已归档的 [barriers.json](../../results/m6-p2-fixup/barriers.json) 和 [comparison.json](../../results/m6-p2-fixup/comparison.json) 可以直接用 `python -B web/evals/check_results.py results/m6-p2-fixup` 复核。
+- [fixup.py](fixup.py) 先按预检和交付记录寻找原账本中有加载期冲突且只交付参考包的作业。重新验证旧候选、禁网构建并隔离，记录相同待验集合上的首次拒绝、复用入口、最终重建和包外核验。核对旧预检的真实目标文件摘要和槽位区间、重建后的初始化优先级、未受影响的注册、原有撤回原因及每个证明键。跨版本对照另核对原账本摘要、数据、配置、依赖、全部 `legacy` 选中结果及五稿配对的逐文件输入与首轮 ELF。归档与生产代码、测试清单绑定。在 `a540db9` 的独立检出中执行 `python -B web/evals/check_results.py results/m6-p2-fixup` 可复核当时的 [barriers.json](../../results/m6-p2-fixup/barriers.json) 和 [comparison.json](../../results/m6-p2-fixup/comparison.json)。
+
+合并审计的[协同范围与复编](../tests/test_m6_p2_audit_scope.py)、[声明换序与分节](../tests/test_m6_p2_audit_search.py)、[跨 TU 加载入口](../tests/test_m6_p2_audit_traps.py)均使用合成输入。按[工具链说明](../TOOLCHAINS.md#安装和验证)准备宿主 Clang、Zig 和 Python 依赖后，可单独运行这组回归。
+
+```sh
+SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/tests -v -p 'test_m6_p2_audit_*.py'
+```
+
+### 合并审计反例复测
+
+在 `a540db9` 和 `m6-p2.4` 上分别运行同一组合成输入。固定 graph 调度和每函数 4 次局部试编预算。接口试验使用本机 HTTP 应答。以下反例只衡量对应的工程约束。
+
+| 输入 | `a540db9` | `m6-p2.4` |
+| --- | --- | --- |
+| 记录或协同函数内的宏改变闭包外函数 | 两条路径均获准，各解冻 2 个函数 | 均拒绝。闭包外邻居原先已冻结时也拒绝。正常对照仍因净增 14 字节、0 个函数而拒绝 |
+| 保持原库和首轮候选的 `.text` 不变，插入无关声明或带井号的注释 | 6 组中 2 组整库通过 | 6 组均整库通过，各试编 2 次、接纳 2 次、交付 1 个对象 |
+| 调用对连续，只有第三个函数分节 | 选中整 TU 分节，18 条同址同编码指令 | 未触发分节，保留 10 条。两版均证明 2 个对象且整库 `partial` |
+| 两个 TU 的局部构造入口同名 | 2 个候选，交付 0 个 | 2 个候选，交付 2 个。异名对照仍交付 2 个 |
+| 选中后注入复编失败 | 回退到第 1 轮，仍记 1 次解冻 | 回退到第 1 轮，0 次解冻。成功路径重复复验仍只记 1 次 |
+
+混合 CU 回落的 8 条指令来自无关边界触发的整 TU 分节。收紧后该调用对保留连续布局。另用真实 ET_REL 检验确认步骤，单独拆出第三个函数、内联消去端点或移除调用都不能证明目标调用对已拆开。
+
+按[原输入清单](../../results/m6-p2-fixup/inputs.json)复跑 12 个已知原始 ELF 的 24 个冷启动作业。两种调度的状态、候选及交付对象数、同址指令数和选中 ELF 摘要逐项与 [a540db9](../../results/m6-p2-fixup/fresh.json) 一致。legacy 和 graph 整库各通过 4/12，有交付的库分别为 4/12 和 7/12。graph 另有 7 个 `partial` 和 1 个缺少离线声明的 `blocked`。固定 HTTP 环回两轮各通过 9/9，每轮 50 次本机请求，两个接口用例各增加一次基准预处理。冷启动和固定环回均不计入陌生库盲测。
+
+历史重放单独取 [a540db9 的五份配对输入](../../results/m6-p2-fixup/drafts.json)，逐文件核对 legacy 首次编译的源码和工程计划，用 `--headers snapshot` 从头重跑 graph。25 个已验证轮次的 ELF 摘要、同址同编码指令数和评分与旧归档逐轮一致。选中结果经包外复验，以下数字依次为候选对象、交付对象、同址同编码指令。两个 Stripe 输入来自同一原库。
+
+| 历史草稿 | `a540db9` 配对 | `m6-p2.4` 配对 | 终态 |
+| --- | --- | --- | --- |
+| dr_shard_md T1 | 27 / 23 / 3131 | 27 / 23 / 3131 | partial |
+| data_provider T3 | 28 / 19 / 1573 | 28 / 19 / 1573 | partial |
+| Flash 首轮 | 11 / 11 / 2793 | 11 / 11 / 2793 | passed |
+| Stripe 初稿 | 8 / 7 / 2825 | 8 / 7 / 2825 | partial |
+| Stripe 后续 | 9 / 9 / 2873 | 9 / 9 / 2873 | partial |
 
 ## 离线复跑历史草稿
 
@@ -181,7 +213,7 @@ cat "$eval_dir/summary.json"
 
 - `W = uncachedInputTokens + 4 × outputTokens`，缓存输入单列。有请求缺少用量时 `W` 与 `totalTokens` 留空。模型未调用时两者为零。
 - `preprocessTrials`、`compileTrials`、`linkOnlyTrials`、`replayTrials` 分别计预处理、目标或全量编译、纯重链和独立复建。成功脚本对应的 `preprocessedUnits`、`compiledUnits` 和 `successfulLinks` 另计产出。单独复建不增加原有 `compileTrials`。
-- `fallbacks`、`failedActions`、`localOutcomes` 和 `localOperators` 记录回退、失败与局部决策。`localTrials` 预算按作业内函数共享，不能用调用轮次乘以预算。P2 在共享接口协同后以 `interfaceUnfrozen` 统计双指标净增时接受的解冻事件。`interfaceUnfrozenEvents` 保存函数键和两端摘要，拒绝的冻结退化试验另列为 `frozenRegressionTrials`。
+- `fallbacks`、`failedActions`、`localOutcomes` 和 `localOperators` 记录回退、失败与局部决策。`localTrials` 预算按作业内函数共享，不能用调用轮次乘以预算。自 `m6-p2.4` 起，接口动作的 `selected` 仅表示选中快照。`repair-selected.frozenBefore` 记录旧证明，复编与复验成功后的 `freeze.functions` 记录新证明。`interfaceUnfrozen` 按动作键统计已生效的解冻事件，每次事件可涉及多个函数。`interfaceUnfrozenEvents` 保存函数键和两端摘要，拒绝的冻结退化试验另列为 `frozenRegressionTrials`。
 - `anchorRequests` 和 `anchorUses` 分别计实际附有样板的请求次数和附入项次。按 UTF-8 字节估算的输入预算与最终用量回执分列。
 
 #### 费用折算示例

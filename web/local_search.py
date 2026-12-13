@@ -3,6 +3,7 @@
 import os
 
 import run_metrics
+import source_tokens
 from permuter.ast_edits import (
     apply,
     canonical,
@@ -51,7 +52,7 @@ def candidates(fragment, language, row, *, context=None):
 
 
 def proposals(fragment, language, row, *, context=None, locations=None):
-    if not enabled(row, language) or b"#" in fragment:
+    if not enabled(row, language) or source_tokens.has_directive(fragment):
         return
     roots, prefix = context if context is not None else (standalone(fragment, language), 0)
     # Drop nodes outside this definition, including macros and included headers.

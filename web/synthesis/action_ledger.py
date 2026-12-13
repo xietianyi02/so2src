@@ -9,7 +9,7 @@ import project_layout
 import run_metrics
 from run_metrics import identity
 
-RULE = "m6-p2.3"
+RULE = "m6-p2.4"
 
 
 def ranges(source):

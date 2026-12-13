@@ -278,7 +278,7 @@ class BuildStages:
         if stage != "link":
             try:
                 inspect_units = []
-                preprocess = False
+                preprocess = stage == "preprocess"
                 for i in active:
                     tu = units[i]
                     source = safe_source((directory / tu["source"]).read_text(), language=tu["language"],
@@ -299,6 +299,8 @@ class BuildStages:
                             owned.add(tu["header"])
                             owned.update(name for group in project for name in group.get("extraHeaders", ()))
                         check_expanded(directory / Path(tu["object"]).with_suffix(".i"), tu["language"], owned, **policy)
+                    if stage == "preprocess":
+                        return [log]
                     if sweep_failures is not None and stage == "object" and not target_object and not layout:
                         failure_key = sweep_failures.key(directory, units, ccflags)
                         cached = sweep_failures.lookup(failure_key)
@@ -428,6 +430,13 @@ class BuildStages:
         changes = dict(
             built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason
         )
+        if ok and s.get("scheduler") == "graph" and (out / "repair.json").is_file():
+            # Only a reproduced snapshot can renew a model round. The local
+            # compiler trial budget stays job-wide in activity.jsonl.
+            pending = read_json(out / "repair.json").get("interfaceSelection")
+            if pending and pending["functions"]:
+                changes["functionRounds"] = {k: n for k, n in s.get("functionRounds", {}).items()
+                                             if k not in pending["functions"]}
         if not ok:
             if (out / "repair-build.json").is_file():
                 # Trials used this exact source and configuration. A failed

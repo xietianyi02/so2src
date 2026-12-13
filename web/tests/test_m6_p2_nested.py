@@ -1,5 +1,6 @@
 """Reconcile the two layout formats produced by real temporary isolation runs."""
 from copy import deepcopy
+from hashlib import sha256
 import json
 from types import SimpleNamespace
 import unittest
@@ -164,7 +165,17 @@ class PrecheckRecovery(Loopback, unittest.TestCase):
         fix, = [e for e in events if e.get("actionKind") == "repair-interface"]
         self.assertLess(events.index(observed), events.index(fix))
         self.assertEqual(observed["newEvidence"], 2)
-        self.assertEqual(fix["outcome"], "committed")
+        self.assertEqual(fix["outcome"], "selected")
+        observations = dependency_graph.read(work)["observations"]
+        commit, = [o for o in observations if o["kind"] == "interface-commit"]
+        verified, = [o for o in observations if o["kind"] == "verified" and o["turn"] == fix["turn"]]
+        self.assertLess(verified["revision"], commit["revision"])
+        proof = work / f"attempt-{fix['turn']}/verify.json"
+        self.assertEqual(commit["evidenceRef"], dict(artifact=str(proof.relative_to(work)),
+                         sha256=sha256(proof.read_bytes()).hexdigest(), actionKey=fix["actionKey"]))
+        self.assertEqual(commit["decision"], fix["verdict"])
+        self.assertEqual(commit["removed"], [])
+        self.assertFalse(any(e["event"] == "interfaceUnfrozen" for e in events))
         self.assertEqual({e["type"] for e in fix["triggerEvidence"]["evidence"]}, {"ns::Frame", "ns::Frame::Slot"})
         self.assertEqual(fix["initialLosses"], [])
         probe, = fix["probes"]

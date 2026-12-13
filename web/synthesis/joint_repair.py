@@ -80,7 +80,7 @@ def _measure(job, proposal, arm, axis, source, config):
 
         def inspect(folder, report):
             if axis == "independent":
-                emission_units.confirm_placement(folder, job.placement_proofs)
+                emission_units.confirm_placement(folder, job.placement_proofs, details=result.setdefault("placement", {}))
                 result["confirmedObjects"] = sorted(job.placement_proofs)
             mapping = functions.source_map(folder, job.units, job.info["language"])
             result["orders"] = comparison.orders(job.work, folder, job.project, mapping, config,

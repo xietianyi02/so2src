@@ -132,7 +132,7 @@ def decide(units, before, after, *, closure, targets, attempted, probe_ok):
         delta_functions = new["functions"] - old["functions"]
         result.update(before=old, after=new, lost=sorted(lost), gained=sorted(gained),
                       deltaBytes=delta_bytes, deltaFunctions=delta_functions)
-        if not lost <= closure or not attempted <= closure:
+        if not (lost | gained | attempted) <= closure:
             raise Refused("outside-consumer-closure")
         if len(attempted) > budget["maxCoRepair"] or not attempted <= frozen or not lost <= attempted:
             raise Refused("invalid-co-repair-scope")

@@ -3,7 +3,6 @@ from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import dependency_graph
 import function_repair as functions
 import model_agent
 import model_context
@@ -12,7 +11,7 @@ import project_layout
 import run_metrics
 import source_batches
 from source_safety import safe_source
-from synthesis import abi_probe, declarations, graph_objects, shared_causes, shared_layout
+from synthesis import abi_probe, declarations, edit_scope, graph_objects, shared_causes, shared_layout
 from synthesis import interface_policy as policy
 from synthesis.action_ledger import writes
 from verifier import consumers
@@ -45,6 +44,7 @@ def _replace_record(job, record, answer):
     body = raw[lo:hi]
     if not 0 <= lo < hi <= len(raw) or body == decl.text:
         raise policy.Refused("unchanged-or-invalid-record")
+    edit_scope.check(body, decl.text)
     def locked(data):
         root = source_batches.parse((data + b";").decode(), language)
         return Counter(n.text for n in source_batches.descendants(root, "function_definition"))
@@ -141,6 +141,7 @@ def _adapt(job, group, source, mapping, measured, broken):
         safe = safe_source(answer, language=lang, **project_layout.source_policy(job.project))
         body = source_batches.definition(safe, job.rows[key]["name"], lang, set()).encode()
         if body != previous.encode():
+            edit_scope.check(previous.encode(), body)
             changes[key] = body
     if not changes:
         return source, {}
@@ -195,13 +196,23 @@ def _repaired(job, group, source, folder, report, mapping):
 def _experiment(job, group, action):
     closure = set(group["closure"])
     budget = policy.limits(closure, job.frozen)
-    revised = proposal(job, group)
+    locked = revised = proposal(job, group)
     action.details.update(writeSet=writes(job.raw, revised))
     _probe(job, group, revised, action)
-    mapping = {}
+    original = edit_scope.baseline(job)
+    record = group["record"]
+    file, (lo, hi) = record["file"], record["span"]
+    end = hi + len(locked[file]) - len(job.raw[file])
+    replacement = (file, job.raw[file][lo:hi], locked[file][lo:end])
+    mapping, locations, patches = {}, {}, {}
 
     def build(source, force=()):
         def inspect(folder, report):
+            edits = [replacement]
+            for key, body in patches.items():
+                ref = locations["functions"][key]
+                edits.append((ref["file"], functions.fragment(locked, ref), body))
+            edit_scope.confirm(original, folder, edits)
             _repaired(job, group, source, folder, report, mapping)
         report, error = job.trials.measure(source, job.config, collect=True, action=action, inspect=inspect,
                                            force=force, loss_scope=closure)
@@ -217,8 +228,8 @@ def _experiment(job, group, action):
                           initialTrial=report["trial"], initialCandidateSha256=report["candidateSha256"])
     if len(broken) > budget["maxCoRepair"]:
         raise policy.Refused("co-repair-limit")
-    locked, locations, patches = revised, dict(mapping), {}
     if broken:
+        locations = dict(mapping)
         action.details["coRepairRounds"] = 1
         revised, patches = _adapt(job, group, locked, locations, measured, broken)
         # The interface is locked. Even an unchanged answer must be independently recompiled.
@@ -246,25 +257,13 @@ def _experiment(job, group, action):
             raise policy.Refused("unproved-adaptation")
     before = project_layout.fingerprint(job.raw)
     after = project_layout.fingerprint(revised)
-    event = dict(functions=verdict["lost"], root=group["root"], reason=group["reason"], beforeSha256=before,
-                 afterSha256=after, deltaBytes=verdict["deltaBytes"], deltaFunctions=verdict["deltaFunctions"],
-                 **budget)
-    extra = dict(interfaceDecision=verdict, interfaceRoot=group["root"], requeued=verdict["lost"])
-    if verdict["lost"]:
-        extra["interfaceUnfrozen"] = event
-        # A new input version is eligible for a new model round. Local trial
-        # budgets remain job-wide and are read from activity.jsonl.
-        for key in verdict["lost"]:
-            job.rounds.pop(key, None)
+    event = dict(actionKey=action.key, functions=verdict["lost"], root=group["root"], reason=group["reason"],
+                 beforeSha256=before, afterSha256=after, deltaBytes=verdict["deltaBytes"],
+                 deltaFunctions=verdict["deltaFunctions"], **budget)
     names = sorted(patches.keys() | set(verdict["improved"]))
-    result = job.commit(revised, report, names, group["reason"], action, **extra)
-    if verdict["lost"]:
-        run_metrics.record(job.work, "interfaceUnfrozen", turn=job.turn, actionKey=action.key, **event)
-    dependency_graph.observe(job.graph, "interface-commit", turn=job.turn, evidence=dict(
-        artifact="schedule.jsonl", actionKey=action.key), decision=verdict, root=group["root"],
-        removed=verdict["lost"], ready=verdict["lost"], beforeSha256=before, afterSha256=after)
-    dependency_graph.save(job.work, job.graph)
-    return result
+    return job.commit(revised, report, names, group["reason"], action,
+                      interfaceDecision=verdict, interfaceSelection=event,
+                      interfaceObjects=report["trial"]["objectDigests"])
 
 
 def attempt(job, issues):

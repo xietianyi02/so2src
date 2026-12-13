@@ -24,6 +24,38 @@ def observe(work, event, turn, artifact, **details):
     dependency_graph.save(work, graph)
 
 
+def _interface_commit(work, out, turn, report, mapping, exact):
+    """Publish a selected transaction once, only on matching post-rebuild proofs."""
+    path = out / "repair.json"
+    if not path.is_file():
+        return
+    record = read_json(path)
+    event = record.get("interfaceSelection")
+    if not event:
+        return
+    decision = record["interfaceDecision"]
+    key = event["actionKey"]
+    frozen = set(record["verificationScope"]["frozen"])
+    if (report["candidateSha"] != record["candidateSha256"]
+            or mapping["sha256"] != event["afterSha256"] or not decision["accepted"]
+            or sorted(frozen - set(exact)) != decision["lost"] or decision["lost"] != event["functions"]
+            or sorted(set(exact) - frozen) != decision["gained"]):
+        run_metrics.schedule(work, "rollback", turn=turn, actionKey=key, reason="interface-replay-mismatch")
+        return
+    graph = dependency_graph.read(work)
+    if not any(o["kind"] == "interface-commit" and o["evidenceRef"].get("actionKey") == key
+               for o in graph["observations"]):
+        proof = out / "verify.json"
+        dependency_graph.observe(graph, "interface-commit", turn=turn,
+            evidence=dict(artifact=str(proof.relative_to(work)), sha256=digest(proof), actionKey=key),
+            decision=decision, root=event["root"], removed=decision["lost"], ready=decision["lost"],
+            beforeSha256=event["beforeSha256"], afterSha256=event["afterSha256"])
+        dependency_graph.save(work, graph)
+    if event["functions"] and not any(r.get("kind") == "interfaceUnfrozen" and r.get("actionKey") == key
+                                      for r in run_metrics._rows(work / "activity.jsonl")):
+        run_metrics.record(work, "interfaceUnfrozen", turn=turn, **event)
+
+
 def stage(work, name, turn, changes, payload):
     """Record real stage results, including failures before the first definition."""
     if not (work / "schedule.jsonl").is_file():
@@ -58,6 +90,7 @@ def stage(work, name, turn, changes, payload):
                 frozen=exact, sourceSha256=mapping["sha256"], best=changes.get("best"))
         run_metrics.schedule(work, "freeze", turn=turn, functions=exact, best=changes.get("best"),
                              nextAction=changes.get("diagnosis", {}).get("action"))
+        _interface_commit(work, out, turn, payload, mapping, exact)
         if exact:
             run_metrics.milestone(work, "firstObjectProven", turn=turn, functions=exact)
     if name == "publish":

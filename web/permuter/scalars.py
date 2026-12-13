@@ -1,6 +1,7 @@
 """Conservative scalar expressions on the target x86-64 Linux data model."""
 
 from permuter.ast_edits import canonical, children, nodes, only, scalar, span, unwrap
+import source_tokens
 
 WIDTHS = {"unsigned char": 8, "unsigned short": 16, "unsigned int": 32,
           "unsigned long": 64, "unsigned long long": 64}
@@ -90,30 +91,66 @@ def variable(stmt):
     return var
 
 
+def _transparent(decl):
+    """A stationary declaration must have no observable initialization or cleanup."""
+    if decl.get("kind") in ("TypeAliasDecl", "TypedefDecl"):
+        return all(n is decl or (n.get("kind", "").endswith("Type") and n["kind"] != "VariableArrayType")
+                   for n in nodes([decl]))
+    if (decl.get("kind") != "VarDecl" or decl.get("storageClass") or decl.get("tls")
+            or not (scalar(decl) in INTEGERS | {"float", "double", "long double"} or scalar(decl).endswith("*"))):
+        return False
+    if not children(decl):
+        return not decl.get("init")
+    return all(n.get("kind") in ("IntegerLiteral", "FloatingLiteral", "CXXNullPtrLiteralExpr",
+                                 "ImplicitCastExpr", "ParenExpr") for n in nodes(children(decl)))
+
+
+def _bindings(stmt, text):
+    declared = {d[k] for d in children(stmt) for k in ("id", "name")}
+    # Clang IDs track dependencies even through aliases and casts. Also guard
+    # outer names that would become shadowed, including type names for which
+    # the JSON AST does not serialize a TypeLoc.
+    reads = set(source_tokens.words(text))
+    for node in nodes([stmt]):
+        for ref in (node.get("referencedDecl", {}), node.get("decl", {})):
+            reads.update(ref[k] for k in ("id", "name") if k in ref)
+        if alias := node.get("type", {}).get("typeAliasDeclId"):
+            reads.add(alias)
+    return declared, reads
+
+
 def declarations(block, raw, prefix):
-    """Only cross other independent built-in scalar declarations. Preserve intervening bytes."""
+    """Swap independent integer locals while preserving stationary declarations in place."""
     pending = []
+    previous = None
     for stmt in children(block):
         var = variable(stmt)
         bounds = span(stmt, prefix, raw)
-        if not var or not bounds or any("expansionLoc" in loc for n in nodes([stmt])
-                                       for loc in n.get("range", {}).values()):
+        if (not bounds or stmt.get("kind") != "DeclStmt" or not children(stmt)
+                or not all(d.get("name") and d.get("id") for d in children(stmt))
+                or not var and not all(_transparent(d) for d in children(stmt))
+                or any("expansionLoc" in loc for n in nodes([stmt])
+                       for loc in (n.get("loc", {}), *n.get("range", {}).values()))):
+            pending.clear()
+            previous = None
+            continue
+        if previous is not None and source_tokens.has_directive(raw[previous:bounds[0]]):
+            pending.clear()
+        previous = bounds[1]
+        text = raw[slice(*bounds)]
+        if source_tokens.has_directive(text):
             pending.clear()
             continue
-        names = {n["referencedDecl"].get("name") for n in nodes([var]) if "referencedDecl" in n}
-        current = var["name"]
+        current, names = _bindings(stmt, text)
         crossed, reads = set(), set()
         for other, refs, left in reversed(pending):
-            if b"#" in raw[left[1]:bounds[0]]:
+            if not var or not current.isdisjoint(refs) or not other.isdisjoint(names):
                 break
-            # Include an outer declaration whose unqualified lookup would change
-            # after shadowing. Both moving definitions and all intervening uses count.
-            if (current not in refs | reads and other not in names | reads and not crossed.intersection(names)
-                    and not refs.intersection(crossed)):
-                yield "交换局部声明", [(*left, raw[slice(*bounds)]), (*bounds, raw[slice(*left)])]
-            crossed.add(other)
+            if left and other.isdisjoint(reads) and crossed.isdisjoint(refs):
+                yield "交换局部声明", [(*left, text), (*bounds, raw[slice(*left)])]
+            crossed.update(other)
             reads.update(refs)
-        pending.append((current, names, bounds))
+        pending.append((current, names, bounds if var else None))
 
 
 def widening(block, raw, prefix):
