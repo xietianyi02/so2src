@@ -1,0 +1,364 @@
+{
+  "schema": 1,
+  "source": "fresh-known-elf",
+  "scheduler": "graph",
+  "provider": "codex",
+  "model": "gpt-6.2-sol",
+  "reasoning": "high",
+  "protocolSha256": "dbd0533191056b59a45c58622ef127cb5c533b750f69704163d1211cce3588f9",
+  "modulesSha256": "3eee9e71587f3f9f6c11bb183a20848438bf1d4cd78db43e8556947c5b4c436e",
+  "limits": {
+    "maxModelCalls": 64,
+    "maxRawTokens": 1800000
+  },
+  "totalUsage": {
+    "modelCalls": 10,
+    "inputTokens": 2058055,
+    "cachedInputTokens": 0,
+    "outputTokens": 27796,
+    "totalTokens": 2085851
+  },
+  "cases": [
+    {
+      "id": "K10",
+      "functions": 11,
+      "status": "partial",
+      "wholeLibraryPassed": false,
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "delivery": {
+        "UNRECOVERED": 11
+      },
+      "nominatedObjects": 0,
+      "projectSha256": "c1db8af80d8b74e8a12d4e5e1f310c56814e0bdefade4217f40cc46ab39d03c6",
+      "externalReplayAccepted": false,
+      "candidateArchive": false,
+      "milestones": {
+        "firstBlocker": {
+          "turn": 1,
+          "stage": "source",
+          "reason": "interface-identity",
+          "modelCalls": 5,
+          "totalTokens": 942340,
+          "compileTrials": 3,
+          "elapsedSeconds": 350.914
+        },
+        "firstFullTU": null,
+        "firstObjectProven": null,
+        "firstNonPlaceholderLink": null,
+        "initializerOnlyFallback": {
+          "turn": 1,
+          "modelCalls": 5,
+          "totalTokens": 942340,
+          "compileTrials": 3,
+          "elapsedSeconds": 351.287
+        }
+      },
+      "generation": {
+        "skeletonPassed": false,
+        "skeletonRejections": [
+          {
+            "action": "interface",
+            "reason": "interface-identity",
+            "missingDeclarationIds": [
+              "K10.F010"
+            ]
+          }
+        ],
+        "selected": 0,
+        "missing": 11
+      },
+      "actions": [
+        {
+          "actionKind": "headers-only",
+          "outcome": "observed",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "interface",
+          "outcome": "rejected",
+          "modelCalls": 5,
+          "totalTokens": 942340,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "repair-interface",
+          "outcome": "interrupted",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 0
+        }
+      ],
+      "candidateComparison": {
+        "instructions": 3,
+        "originalInstructions": 2793,
+        "unmatchedOriginal": 2790
+      },
+      "compileTrials": 4,
+      "interfaceBytes": {
+        "firstPayload": 439736,
+        "inlineConstraints": 157064,
+        "globalInitializers": 122156
+      },
+      "usage": {
+        "modelCalls": 5,
+        "inputTokens": 929213,
+        "cachedInputTokens": 0,
+        "uncachedInputTokens": 929213,
+        "outputTokens": 13127,
+        "totalTokens": 942340,
+        "unknownUsageCalls": 0,
+        "pendingCalls": 0,
+        "retryCalls": 0,
+        "atlasCalls": 4,
+        "remainingRawTokens": 857660,
+        "stop": "insufficient-raw-tokens",
+        "requests": [
+          {
+            "ordinal": 1,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 439736,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 177366,
+            "cachedInputTokens": 0,
+            "outputTokens": 451,
+            "rawTokens": 177817
+          },
+          {
+            "ordinal": 2,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 446561,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 180484,
+            "cachedInputTokens": 0,
+            "outputTokens": 361,
+            "rawTokens": 180845
+          },
+          {
+            "ordinal": 3,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 451079,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 181922,
+            "cachedInputTokens": 0,
+            "outputTokens": 1382,
+            "rawTokens": 183304
+          },
+          {
+            "ordinal": 4,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 470308,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 189623,
+            "cachedInputTokens": 0,
+            "outputTokens": 1390,
+            "rawTokens": 191013
+          },
+          {
+            "ordinal": 5,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 499720,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 199818,
+            "cachedInputTokens": 0,
+            "outputTokens": 9543,
+            "rawTokens": 209361
+          }
+        ]
+      },
+      "receiptSha256": {
+        "model-budget.json": "4edf96b3b0f945f7b3e55698033613393101d5bd0b1f6af7e3f83133ccd14361",
+        "model-calls.jsonl": "9d507cfd4f80ce1a414f5b60a9458b4b487f4cae92bff6bc26905e115a5476c8",
+        "activity.jsonl": "0e9963d62eb2a8f40cd700fa710bfa45d9f416931143d3878737de3451fa1ffd",
+        "metrics.json": "1f93edd2fcf46e700a1dd41e6fddbbdd5e84970468cd55bff8e53434aabc03bf",
+        "schedule.jsonl": "44804a456617b262eff433a5812a941da410441d7373290d1cb964231d3420a6",
+        "report.json": "7208ff2f4ac62ff17430539ec2b30f6f3fefcfae6e740bfabf29ecb1c88b2c3f"
+      }
+    },
+    {
+      "id": "K09",
+      "functions": 11,
+      "status": "partial",
+      "wholeLibraryPassed": false,
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "delivery": {
+        "UNRECOVERED": 11
+      },
+      "nominatedObjects": 0,
+      "projectSha256": "4ddc666cbfc461b8be4a17be5f1310d65eef4e8a427f35ae5f9f1e3537b3393d",
+      "externalReplayAccepted": false,
+      "candidateArchive": false,
+      "milestones": {
+        "firstBlocker": {
+          "turn": 1,
+          "stage": "source",
+          "reason": "insufficient-raw-tokens",
+          "modelCalls": 5,
+          "totalTokens": 1143511,
+          "compileTrials": 2,
+          "elapsedSeconds": 371.59
+        },
+        "firstFullTU": null,
+        "firstObjectProven": null,
+        "firstNonPlaceholderLink": null,
+        "initializerOnlyFallback": {
+          "turn": 1,
+          "modelCalls": 5,
+          "totalTokens": 1143511,
+          "compileTrials": 2,
+          "elapsedSeconds": 371.67
+        }
+      },
+      "generation": {
+        "skeletonPassed": false,
+        "skeletonRejections": [],
+        "selected": 0,
+        "missing": 11
+      },
+      "actions": [
+        {
+          "actionKind": "headers-only",
+          "outcome": "observed",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "interface",
+          "outcome": "interrupted",
+          "modelCalls": 5,
+          "totalTokens": 1143511,
+          "compileTrials": 0
+        }
+      ],
+      "candidateComparison": {
+        "instructions": 0,
+        "originalInstructions": 4012,
+        "unmatchedOriginal": 4012
+      },
+      "compileTrials": 3,
+      "interfaceBytes": {
+        "firstPayload": 560500,
+        "inlineConstraints": 212006,
+        "globalInitializers": 123045
+      },
+      "usage": {
+        "modelCalls": 5,
+        "inputTokens": 1128842,
+        "cachedInputTokens": 0,
+        "uncachedInputTokens": 1128842,
+        "outputTokens": 14669,
+        "totalTokens": 1143511,
+        "unknownUsageCalls": 0,
+        "pendingCalls": 0,
+        "retryCalls": 0,
+        "atlasCalls": 4,
+        "remainingRawTokens": 656489,
+        "stop": "insufficient-raw-tokens",
+        "requests": [
+          {
+            "ordinal": 1,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 560500,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 219535,
+            "cachedInputTokens": 0,
+            "outputTokens": 778,
+            "rawTokens": 220313
+          },
+          {
+            "ordinal": 2,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 569257,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 222797,
+            "cachedInputTokens": 0,
+            "outputTokens": 751,
+            "rawTokens": 223548
+          },
+          {
+            "ordinal": 3,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 578028,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 226055,
+            "cachedInputTokens": 0,
+            "outputTokens": 1284,
+            "rawTokens": 227339
+          },
+          {
+            "ordinal": 4,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 585835,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 229648,
+            "cachedInputTokens": 0,
+            "outputTokens": 1516,
+            "rawTokens": 231164
+          },
+          {
+            "ordinal": 5,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 589306,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 230807,
+            "cachedInputTokens": 0,
+            "outputTokens": 10340,
+            "rawTokens": 241147
+          }
+        ]
+      },
+      "receiptSha256": {
+        "model-budget.json": "7394c917f0ac1dd4c37242a3d83758d779c7f4f682a9f850b8b7153dd40db11a",
+        "model-calls.jsonl": "840dcef224cbce190535a311ef163c13b34f0ed9c05ac71a5936b9a34b0ebeb1",
+        "activity.jsonl": "052aa6be9b9bd0cd497302fc2dc82796f7b257aa8719e592d0cd9e0c7e1423b5",
+        "metrics.json": "d28ad78267764a578e0f77dbdac67637ecea960ae26ac888e6310dea86d47085",
+        "schedule.jsonl": "bc85b5919047a0f84961711e573f4043d3ab431dac3b6931973d730eaad25fc0",
+        "report.json": "a2974d122b2f991be584227709110e98742fc7b190b9988a208a64c7a2f0b02d"
+      }
+    }
+  ]
+}
