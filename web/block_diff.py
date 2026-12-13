@@ -633,6 +633,14 @@ def compare(left, right, resolve_left, resolve_right, *, cleanup=False):
     eligible["_branches"] = not branch_error
     if branch_error:
         rejected["_branches"] = [branch_error]
+    elif not cleanup and {r["flipped"] for r in anchors} == {True, False}:
+        # Once effects pair by truth, the changed fallthroughs are the only
+        # positive evidence for hinting. Recompute these PCs after each edit.
+        ends = [{hex(r.insn.ip): hex(r.insn.next_ip) for r in rows} for rows in (a, b)]
+        local_ranges["_branches"] = [
+            dict(original=[r["original"], ends[0][r["original"]]],
+                 candidate=[r["candidate"], ends[1][r["candidate"]]])
+            for r in anchors if r["flipped"]]
     block_pairs = [dict(original=_range(ab[i]), candidate=_range(bb[j]))
                    for i, j in sorted(pairs.items())]
     return dict(originalBlocks=len(ab), candidateBlocks=len(bb), pairedBlocks=len(pairs),
@@ -645,3 +653,40 @@ def compare(left, right, resolve_left, resolve_right, *, cleanup=False):
                 localCandidate=any(eligible.values()), eligibleOperators=eligible, rejectionReasons=rejected,
                 indirectCallPairs=indirect, branchAnchors=anchors, blockPairs=block_pairs,
                 localRanges=local_ranges, globalRejections=reasons)
+
+
+def anchored_window(left, right, alignment, exact):
+    """Keep only contiguous exact pairs at both ends. A mnemonic pair is a hint."""
+    old = _blocks(list(left.values()))[0]
+    new = _blocks(list(right.values()))[0]
+    pairs = {(tuple(p["original"]), tuple(p["candidate"])) for p in alignment.get("blockPairs", ())}
+
+    def paired(a, b):
+        # Functions beyond the sequence aligner's complexity limit have
+        # no middle alignment. Only lock independently confirmed end blocks.
+        if pairs and (tuple(_range(a)), tuple(_range(b))) not in pairs:
+            return False
+        return _shape(a) == _shape(b) and exact(a, b)
+
+    first = last = 0
+    limit = min(len(old), len(new))
+    while first < limit and paired(old[first], new[first]):
+        first += 1
+    while first + last < limit and paired(old[-last-1], new[-last-1]):
+        last += 1
+    if not first or not last or first + last >= limit:
+        raise ValueError("no-stable-two-sided-window")
+    def middle(blocks):
+        return [row for block in blocks[first:-last] for row in block]
+
+    a, b = middle(old), middle(new)
+    # Refine a changed block to the actual changed instructions. Never
+    # infer a source byte from a call ordinal or line number alone.
+    lo = hi = 0
+    while lo < min(len(a), len(b)) and exact([a[lo]], [b[lo]]):
+        lo += 1
+    while lo + hi < min(len(a), len(b)) and exact([a[-hi-1]], [b[-hi-1]]):
+        hi += 1
+    if lo + hi >= min(len(a), len(b)):
+        raise ValueError("missing-corresponding-instruction")
+    return (old[:first], old[-last:]), (new[:first], new[-last:]), a[lo:len(a)-hi], b[lo:len(b)-hi]

@@ -1,7 +1,5 @@
 """Conservative scalar expressions on the target x86-64 Linux data model."""
 
-import itertools
-
 from permuter.ast_edits import canonical, children, nodes, only, scalar, span, unwrap
 
 WIDTHS = {"unsigned char": 8, "unsigned short": 16, "unsigned int": 32,
@@ -93,19 +91,29 @@ def variable(stmt):
 
 
 def declarations(block, raw, prefix):
-    items = children(block)
-    for first, second in itertools.pairwise(items):
-        a, b = variable(first), variable(second)
-        if not a or not b:
+    """Only cross other independent built-in scalar declarations. Preserve intervening bytes."""
+    pending = []
+    for stmt in children(block):
+        var = variable(stmt)
+        bounds = span(stmt, prefix, raw)
+        if not var or not bounds or any("expansionLoc" in loc for n in nodes([stmt])
+                                       for loc in n.get("range", {}).values()):
+            pending.clear()
             continue
-        # Include name collisions with an outer declaration that would be shadowed.
-        if any(n.get("referencedDecl", {}).get("name") == other["name"]
-               for v, other in ((a, b), (b, a)) for n in nodes(children(v))):
-            continue
-        left, right = span(first, prefix, raw), span(second, prefix, raw)
-        if not left or not right or raw[left[1]:right[0]].strip():
-            continue
-        yield "交换局部声明", [(left[0], right[1], raw[slice(*right)] + raw[left[1]:right[0]] + raw[slice(*left)])]
+        names = {n["referencedDecl"].get("name") for n in nodes([var]) if "referencedDecl" in n}
+        current = var["name"]
+        crossed, reads = set(), set()
+        for other, refs, left in reversed(pending):
+            if b"#" in raw[left[1]:bounds[0]]:
+                break
+            # Include an outer declaration whose unqualified lookup would change
+            # after shadowing. Both moving definitions and all intervening uses count.
+            if (current not in refs | reads and other not in names | reads and not crossed.intersection(names)
+                    and not refs.intersection(crossed)):
+                yield "交换局部声明", [(*left, raw[slice(*bounds)]), (*bounds, raw[slice(*left)])]
+            crossed.add(other)
+            reads.update(refs)
+        pending.append((current, names, bounds))
 
 
 def widening(block, raw, prefix):

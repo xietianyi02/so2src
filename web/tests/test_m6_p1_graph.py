@@ -69,7 +69,7 @@ class Graph(unittest.TestCase):
                     errors.append(str(error))
                     self.send_error(503, "no fixture")
                     return
-                answer = dict(choices=[dict(message=dict(content=json.dumps(dict(reply, queries=[]))))],
+                answer = dict(choices=[dict(message=dict(content=json.dumps({"queries": [], **reply})))],
                               usage=dict(prompt_tokens=100, completion_tokens=7,
                                          prompt_tokens_details=dict(cached_tokens=20)))
                 self.send_response(200)

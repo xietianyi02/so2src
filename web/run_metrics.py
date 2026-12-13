@@ -179,7 +179,7 @@ def _phase(row):
         return "interface"
     if row.get("kind") in ("localTrial", "localAccepted", "localDecision"):
         return "local"
-    if phase == "initializer-preamble" or row.get("kind") in ("frozen", "interfaceUnfrozen"):
+    if phase in ("initializer-preamble", "subtree") or row.get("kind") in ("frozen", "interfaceUnfrozen"):
         return "repair"
     return "definitions"
 

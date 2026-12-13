@@ -105,7 +105,9 @@ def _anchored(family, block, changes, raw, prefix, points):
             if bounds and test == changes[0][:2]:
                 return any(bounds[0] <= p < test[1] for p in points)
         return False
-    if family in (widening, declarations):
+    if family is declarations:
+        return all(any(a <= p < b for p in points) for a, b, _ in changes)
+    if family is widening:
         lo, hi = min(a for a, _, _ in changes), max(b for _, b, _ in changes)
         touched = [s for stmt in children(block) if (s := span(stmt, prefix, raw))
                    and s[0] < hi and lo < s[1]]

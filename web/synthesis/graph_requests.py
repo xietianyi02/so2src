@@ -206,3 +206,34 @@ class RepairRequests:
         if feedback := getattr(self, "precheck", None):
             facts["isolationFeedback"] = feedback
         return dict(facts, action="repair-functions", editableDefinition=dict(ref, key=key), file=ref["file"])
+
+    def subtree(self, key, unit, language, window, edit, feedback):
+        """A window request has no complete function, TU preamble or unrelated disassembly."""
+        self.confirm()
+        binding = edit["binding"]
+        lo, hi = window["original"]
+        anchors = self.anchors.select([key], self.source, self.version)
+        request = model_context.graph_slice(self.graph, [key], input_version=self.version, anchors=anchors)
+        request["callSites"] = [row for row in request["callSites"] if "pc" in row and
+                                lo <= int(str(row["pc"]), 0) < hi]
+        instances = {v["instance"] for v in window["inline"]}
+        request["inlineConstraints"] = [
+            dict(row, instances=selected) for row in request["inlineConstraints"]
+            if (selected := [r for r in row["instances"] if r.get("instance") in instances])]
+        calls = [v for v in unit.get("callEvidence", {}).get("calls", ()) if lo <= int(v["pc"], 16) < hi]
+        source = self.source[binding["file"]][slice(*binding["byteSpan"])].decode()
+        asm = "\n".join(f'{r["pc"]} {r["encoding"]} {r["instruction"]}' for r in window["assembly"]["original"])
+        request.update(phase="subtree", action="repair-subtree", file=binding["file"],
+                       toolchain=dict(language=language, configurationSha256=self.receipt["configuration"]),
+                       editableSubtree=binding, previous=source, locks=edit["locks"],
+                       functions=[dict(name=unit["name"], address=unit["address"], asm=asm)],
+                       pcWindow={side: [hex(v) for v in window[side]] for side in ("original", "candidate")},
+                       adjacentAnchors=window["adjacent"], candidateWindow=window["assembly"]["candidate"],
+                       visibleDeclarations=edit["context"]["declarations"],
+                       liveVariables=edit["context"]["variables"], callDifferences=dict(window["calls"], evidence=calls),
+                       cleanupConstraints=dict(scopeTree=window["scopeTree"], original=window["originalRegions"],
+                                               candidate=window["regions"]),
+                       feedback=feedback)
+        answer, call = model_agent.generate(request, log_path=self.work / "model-calls.jsonl")
+        self.confirm()
+        return answer, call

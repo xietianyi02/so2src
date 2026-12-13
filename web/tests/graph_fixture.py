@@ -83,3 +83,89 @@ class InterfaceFixture(Loopback):
 
         self.serve(reply)
         return self.execute(passed=not invalid and not reject)
+
+
+class SubtreeFixture(Loopback):
+    def subtree_job(self, *, variant="", bad="boundary", count=250):
+        key = "long_path"
+        name = "acc" if variant == "rename" else "x"
+        typ = "Word" if variant == "alias" else "unsigned"
+        header = "typedef unsigned Word;\n" if variant == "alias" else ""
+        helper_decl = '__attribute__((noinline,visibility("hidden"))) unsigned step(unsigned n)'
+        helper = helper_decl + " {return n*3u+5u;}\n" if variant == "calls" else ""
+        if helper:
+            header += helper_decl + ";\n"
+        signature = f"{typ} {key}({typ} {name}, volatile {typ} *out)"
+        body = [signature + " {", f"if (!{name}) return 7u;"]
+        for n in range(count):
+            operand = f"step({name} + {n}u)" if helper else name
+            body.append(f"out[{n}] = {operand} ^ {n + 19}u;")
+        body.append(f"if ({name} & 2u) {{")
+        if variant == "local":
+            body.append("unsigned unrelated;")
+        good = f"out[{count}] = {name} + 37u;"
+        wrong = f"out[{count}] = {name} + 43u;"
+        body.extend([good, "}", f"if ({name} & 4u) out[1] = {name} + 29u;",
+                     f"return out[0] + {name};", "}"])
+        original = "\n".join(body)
+        draft = original.replace(good, wrong)
+        self.compile(header + helper + original, language="c", debug="lines")
+        self.pin()
+        def reply(request):
+            action = request["action"]
+            if action == "interface":
+                return dict(source=header + signature + ";")
+            if action == "definitions":
+                return dict(definitions=[dict(symbol=fn["name"], source=helper if fn["name"] == "step" else draft)
+                                         for fn in request["functions"]])
+            if action == "repair-subtree":
+                binding = request["editableSubtree"]
+                answer = dict(binding, source=request["previous"].replace(wrong, good))
+                if bad and not request.get("feedback"):
+                    if bad == "boundary":
+                        answer.update(byteSpan=[0, binding["byteSpan"][1]])
+                    elif bad == "version":
+                        answer.update(fileSha256="0" * 64)
+                    elif bad == "escape":
+                        answer.update(source=good + " out[0] = 1;")
+                return answer
+            if action == "repair-functions":
+                return dict(source=original, hypothesis="whole-function fallback", alternatives=[])
+            raise ValueError(action)
+        self.serve(reply)
+        return self.execute()
+
+    def regression_job(self):
+        signature = "unsigned f(unsigned x, volatile unsigned *out, unsigned s, unsigned t)"
+
+        def block(phase):
+            lines = []
+            for i in range(260):
+                operand = "t" if i == 0 and phase == "regress" else "x"
+                operator = "*" if i == 9 and phase == "draft" else "+"
+                offset = i + (370 if phase == "draft" else 329)
+                lines.append(f"out[{i+1}]={operand}{operator}{offset}u;")
+            return "{\n" + "\n".join(lines) + "\n}"
+
+        def definition(phase):
+            return (signature + "{\nif(!x) return 7u;\nout[0]=x^49u;\nif(x&2u)" + block(phase) +
+                    "\nif(x&4u) out[1]=x+29u;\nreturn out[0]+x;\n}")
+
+        self.compile(definition("goal"), language="c", debug="lines")
+        self.pin()
+
+        def reply(request):
+            if request["action"] == "interface":
+                return dict(source=signature + ";")
+            if request["action"] == "definitions":
+                return dict(definitions=[dict(symbol="f", source=definition("draft"))])
+            if request["action"] == "repair-subtree":
+                if not request["atlasResults"] and request.get("previousTable"):
+                    return dict(request["editableSubtree"], source="",
+                                queries=[dict(table=request["previousTable"], offset=0, limit=12)])
+                stage = "goal" if request.get("feedback") else "regress"
+                return dict(request["editableSubtree"], source=block(stage))
+            return dict(source=definition("goal"), hypothesis="whole-function fallback", alternatives=[])
+
+        self.serve(reply)
+        return self.execute()

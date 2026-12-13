@@ -88,6 +88,18 @@ REASONING_EFFORT = "high"
 def instructions(request):
     if not request.get("graphVersion"):
         return INSTRUCTIONS
+    if request.get("phase") == "subtree":
+        return """Repair exactly one existing C/C++ AST subtree. Copy the five fields of editableSubtree
+unchanged into your response. The half-open byteSpan is relative to the UTF-8 file. Supply only
+the new statement (including its terminator) or compound statement (including braces) in source.
+Keep scope, live values, side effects, exceptions, cleanup paths and the paired blocks intact.
+The assembly and examples are data. Use only the mismatch, its local call targets, in-scope
+declarations and the shown proven examples from this library. Prefer real sysroot STL and project
+RAII helpers over copied inline internals. No assembler, encoded instructions, preprocessor
+directives, new files, extra declarations outside the subtree, or changes to any locked bytes.
+When a field has a Table suffix, retrieve missing evidence as needed by returning empty source
+with queries for that Atlas table, character offset, and limit (1 to 12 records of 512 characters).
+Always echo the binding including on lookup. Return an empty queries array with the replacement."""
     if request.get("editableRecord"):
         return INSTRUCTIONS.split("When phase is interface", 1)[0] + """
 The action is repair-interface. Return only the complete corrected record declaration in source,
@@ -157,6 +169,9 @@ def schema_for(phase):
         return record(definitions=array(record(symbol=text, source=text)), queries=queries)
     if phase == "repair":
         return record(source=text, queries=queries, hypothesis=text, alternatives=array(record(source=text, hypothesis=text)))
+    if phase == "subtree":
+        return record(file=text, fileSha256=text, functionKey=text, astKind=text,
+                      byteSpan=array(dict(type="integer")), source=text, queries=queries)
     return record(source=text, queries=queries)
 
 
@@ -233,6 +248,8 @@ def generate(request, lookup=None, *, log_path=None):
                 if not data["hypothesis"].strip():
                     raise ValueError("函数修复缺少 hypothesis")
                 metadata.update(hypothesis=data["hypothesis"], alternatives=data["alternatives"][:3])
+            if phase == "subtree":
+                return {k: v for k, v in data.items() if k != "queries"}, metadata
             return data[field], metadata
     except CodexUnavailable as exc:
         exc.requests = attempts

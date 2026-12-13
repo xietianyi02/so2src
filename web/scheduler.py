@@ -12,7 +12,7 @@ import project_layout
 import run_metrics
 import source_batches
 from stage_runtime import read_json, write_json
-from synthesis import co_repair, graph_generation, precheck, shared_causes, trial_build, versions
+from synthesis import co_repair, graph_generation, precheck, shared_causes, subtree_repair, trial_build, versions
 from synthesis.action_ledger import Ledger, writes
 from synthesis.graph_requests import RepairRequests
 from verifier import consumers
@@ -222,6 +222,10 @@ class Repair:
         if name in self.blocked_interfaces:
             run_metrics.record(self.work, "localDecision", turn=self.turn, function=name,
                                reason="unresolved-shared-interface")
+            return
+        if result := subtree_repair.attempt(self, name):
+            return result
+        if self.rounds.get(name, 0) >= functions.FUNCTION_ROUNDS:
             return
         evidence = dict(key=name, comparison=run_metrics.identity(self.rows[name]),
                         quality=functions.quality(self.rows[name]), precheck=self.issues)

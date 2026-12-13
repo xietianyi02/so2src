@@ -204,7 +204,7 @@ def _budget(request, texts, overhead):
     Count the actual table handles in every estimate. The payload envelope
     includes lookup counters and a response instruction added by model_agent.
     """
-    if request.get("phase") not in ("definitions", "repair") or len(request.get("functions", ())) != 1:
+    if request.get("phase") not in ("definitions", "repair", "subtree") or len(request.get("functions", ())) != 1:
         return
     limit = 5000
     paged = []
@@ -252,6 +252,13 @@ def _budget(request, texts, overhead):
     if "translationUnit" in request:
         tu = request["translationUnit"] = dict(request["translationUnit"])
     anchors = request["provenIdiomAnchors"] = list(request.get("provenIdiomAnchors", ()))
+    if request.get("phase") == "subtree":
+        for key, keep in (("candidateWindow", 8), ("previous", 900), ("visibleDeclarations", 8),
+                          ("liveVariables", 8), ("cleanupConstraints", 0), ("callDifferences", 0)):
+            if estimate() > limit:
+                page(request, key, keep)
+        if estimate() > limit:
+            page(unit, "asm", 1300)
     # Atlas has the full catalogue. Remove unrelated sections before the
     # relevant proof. Lowest-ranked examples leave the packet first.
     if estimate() > limit and len(request.get("tables", {})) > 4:
@@ -289,6 +296,12 @@ def _budget(request, texts, overhead):
         if estimate() <= limit:
             break
         page(owner, key, keep)
+    if estimate() > limit:
+        if request.get("phase") == "subtree":
+            for key in ("visibleDeclarations", "liveVariables", "candidateWindow", "callDifferences",
+                        "requiredTypes", "signatures", "locks", "adjacentAnchors"):
+                if estimate() > limit:
+                    page(request, key)
     if estimate() > limit:
         budget["overLimitReason"] = "required-context"
     budget["estimatedInputTokens"] = estimate()
