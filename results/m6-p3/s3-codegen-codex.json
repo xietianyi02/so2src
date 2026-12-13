@@ -1,0 +1,1443 @@
+{
+  "schema": 2,
+  "gate": "codegen",
+  "source": "fresh-known-elf",
+  "scheduler": "graph",
+  "provider": "codex",
+  "model": "gpt-6.2-sol",
+  "reasoning": "high",
+  "protocolSha256": "dbd0533191056b59a45c58622ef127cb5c533b750f69704163d1211cce3588f9",
+  "modulesSha256": "65ad61e378e9d43b5185f0c931b098a189fceda2d24aa577b35a0c4b5174bfae",
+  "limits": {
+    "maxModelCalls": 64,
+    "maxRawTokens": 1800000
+  },
+  "totalUsage": {
+    "modelCalls": 53,
+    "inputTokens": 1819530,
+    "cachedInputTokens": 403072,
+    "outputTokens": 53889,
+    "totalTokens": 1873419
+  },
+  "cases": [
+    {
+      "id": "K10",
+      "functions": 11,
+      "status": "partial",
+      "wholeLibraryPassed": false,
+      "verifiedExactObjects": 1,
+      "verifiedUnionBytes": 11,
+      "delivery": {
+        "UNRECOVERED": 10,
+        "EXACT_OBJECT": 1
+      },
+      "nominatedObjects": 5,
+      "projectSha256": "13b78449763035fecefe8989079da8349fd7da9d4e20a1df23da40762dbf2701",
+      "externalReplayAccepted": true,
+      "candidateArchive": false,
+      "milestones": {
+        "firstBlocker": {
+          "turn": 1,
+          "stage": "source",
+          "reason": "unresolved-hard-layout",
+          "modelCalls": 5,
+          "totalTokens": 232610,
+          "compileTrials": 4,
+          "elapsedSeconds": 331.678
+        },
+        "firstFullTU": null,
+        "firstObjectProven": {
+          "turn": 1,
+          "modelCalls": 8,
+          "totalTokens": 278122,
+          "compileTrials": 5,
+          "elapsedSeconds": 367.949
+        },
+        "firstNonPlaceholderLink": null,
+        "initializerOnlyFallback": null
+      },
+      "generation": {
+        "skeletonPassed": false,
+        "skeletonRejections": [],
+        "selected": 5,
+        "missing": 6
+      },
+      "progress": {
+        "initializerEffects": {
+          "K10.F011": 350
+        },
+        "deferred": [
+          "K10.F011"
+        ],
+        "committed": [],
+        "definitionRequests": 20,
+        "validationRejections": [
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "119d1353f4467a10696abc067f3d70de4fcd011ac6abb3b7229367c9844a052c"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "ad91c27a2a8c604229ffd3a8cd73dc6d285b55236df779df84d559433265400a"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "c1b5475cbbeb27b66be8021978118e75ec7c26347c7a4d574d38f3bfd56a0b2e"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "c1b5475cbbeb27b66be8021978118e75ec7c26347c7a4d574d38f3bfd56a0b2e"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "917d139d104234ce0f6fb08bde3a663b47eb13372211298e002fbebbad19bd5f"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "917d139d104234ce0f6fb08bde3a663b47eb13372211298e002fbebbad19bd5f"
+          },
+          {
+            "phase": "interface",
+            "action": "initializers",
+            "proposalSha256": "6c0692885058f235615aca4493b8b140a07245b0086d5a7ac9ddba5026fe2459"
+          }
+        ],
+        "emptyDefinitionRejections": {
+          "K10.F001": 2,
+          "K10.F006": 1,
+          "K10.F008": 2,
+          "K10.F009": 1
+        },
+        "layoutWithdrawals": [
+          {
+            "observedSize": 4,
+            "consumers": {
+              "K10.F003": {
+                "edges": 3,
+                "throughBase": false,
+                "embeddedFields": 2
+              },
+              "K10.F004": {
+                "edges": 3,
+                "throughBase": false,
+                "embeddedFields": 2
+              },
+              "K10.F005": {
+                "edges": 3,
+                "throughBase": false,
+                "embeddedFields": 2
+              },
+              "K10.F006": {
+                "edges": 3,
+                "throughBase": false,
+                "embeddedFields": 2
+              }
+            }
+          },
+          {
+            "observedSize": 8,
+            "consumers": {
+              "K10.F003": {
+                "edges": 2,
+                "throughBase": false,
+                "embeddedFields": 1
+              },
+              "K10.F004": {
+                "edges": 2,
+                "throughBase": false,
+                "embeddedFields": 1
+              },
+              "K10.F005": {
+                "edges": 2,
+                "throughBase": false,
+                "embeddedFields": 1
+              },
+              "K10.F006": {
+                "edges": 2,
+                "throughBase": false,
+                "embeddedFields": 1
+              }
+            }
+          },
+          {
+            "observedSize": 32,
+            "consumers": {
+              "K10.F003": {
+                "edges": 2,
+                "throughBase": true,
+                "embeddedFields": 0
+              },
+              "K10.F004": {
+                "edges": 2,
+                "throughBase": true,
+                "embeddedFields": 0
+              },
+              "K10.F005": {
+                "edges": 2,
+                "throughBase": true,
+                "embeddedFields": 0
+              },
+              "K10.F006": {
+                "edges": 2,
+                "throughBase": true,
+                "embeddedFields": 0
+              }
+            }
+          },
+          {
+            "observedSize": 80,
+            "consumers": {
+              "K10.F003": {
+                "edges": 1,
+                "throughBase": false,
+                "embeddedFields": 0
+              },
+              "K10.F004": {
+                "edges": 1,
+                "throughBase": false,
+                "embeddedFields": 0
+              },
+              "K10.F005": {
+                "edges": 1,
+                "throughBase": false,
+                "embeddedFields": 0
+              },
+              "K10.F006": {
+                "edges": 1,
+                "throughBase": false,
+                "embeddedFields": 0
+              }
+            }
+          }
+        ],
+        "observations": [
+          {
+            "id": "K10.F001",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K10.F002",
+            "object": {
+              "status": "OBJECT_PROVEN",
+              "objectBytes": 11,
+              "matchedBytes": 11
+            },
+            "delivery": "EXACT_OBJECT"
+          },
+          {
+            "id": "K10.F003",
+            "object": {
+              "status": "OBJECT_PROVEN",
+              "objectBytes": 89,
+              "matchedBytes": 89
+            },
+            "delivery": "UNRECOVERED",
+            "blocker": "UNPROVEN_RECORD_LAYOUT"
+          },
+          {
+            "id": "K10.F004",
+            "object": {
+              "status": "OBJECT_PROVEN",
+              "objectBytes": 30,
+              "matchedBytes": 30
+            },
+            "delivery": "UNRECOVERED",
+            "blocker": "UNPROVEN_RECORD_LAYOUT"
+          },
+          {
+            "id": "K10.F005",
+            "object": {
+              "status": "OBJECT_PROVEN",
+              "objectBytes": 30,
+              "matchedBytes": 30
+            },
+            "delivery": "UNRECOVERED",
+            "blocker": "UNPROVEN_RECORD_LAYOUT"
+          },
+          {
+            "id": "K10.F006",
+            "object": {
+              "status": "OBJECT_PROVEN",
+              "objectBytes": 30,
+              "matchedBytes": 30
+            },
+            "delivery": "UNRECOVERED",
+            "blocker": "UNPROVEN_RECORD_LAYOUT"
+          },
+          {
+            "id": "K10.F007",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K10.F008",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K10.F009",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K10.F010",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K10.F011",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "actionKind": "headers-only",
+          "outcome": "observed",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "interface",
+          "outcome": "committed",
+          "modelCalls": 5,
+          "totalTokens": 232610,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 3,
+          "totalTokens": 45512,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "observed",
+          "modelCalls": 3,
+          "totalTokens": 43821,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "repair-interface",
+          "outcome": "committed",
+          "modelCalls": 1,
+          "totalTokens": 31480,
+          "compileTrials": 3
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 1,
+          "totalTokens": 31480,
+          "compileTrials": 4
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "observed",
+          "modelCalls": 3,
+          "totalTokens": 46664,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "rejected",
+          "modelCalls": 3,
+          "totalTokens": 46874,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 2,
+          "totalTokens": 31161,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 1,
+          "totalTokens": 14870,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 2,
+          "totalTokens": 31590,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "rejected",
+          "modelCalls": 3,
+          "totalTokens": 46699,
+          "compileTrials": 0
+        },
+        {
+          "actionKind": "initializers",
+          "outcome": "interrupted",
+          "modelCalls": 8,
+          "totalTokens": 373289,
+          "compileTrials": 0
+        },
+        {
+          "actionKind": "probe-full",
+          "outcome": "measured",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 1
+        }
+      ],
+      "candidateComparison": {
+        "instructions": 0,
+        "originalInstructions": 2793,
+        "unmatchedOriginal": 2793
+      },
+      "compileTrials": 18,
+      "interfaceBytes": {
+        "firstPayload": 53362,
+        "inlineConstraints": 1002,
+        "globalInitializers": 0
+      },
+      "usage": {
+        "modelCalls": 34,
+        "inputTokens": 914471,
+        "cachedInputTokens": 136704,
+        "uncachedInputTokens": 777767,
+        "outputTokens": 30099,
+        "totalTokens": 944570,
+        "unknownUsageCalls": 0,
+        "pendingCalls": 0,
+        "retryCalls": 0,
+        "atlasCalls": 16,
+        "remainingRawTokens": 855430,
+        "stop": "insufficient-raw-tokens",
+        "requests": [
+          {
+            "ordinal": 1,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 53362,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 30334,
+            "cachedInputTokens": 0,
+            "outputTokens": 1023,
+            "rawTokens": 31357
+          },
+          {
+            "ordinal": 2,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 72792,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 38142,
+            "cachedInputTokens": 0,
+            "outputTokens": 934,
+            "rawTokens": 39076
+          },
+          {
+            "ordinal": 3,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 85084,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 43243,
+            "cachedInputTokens": 0,
+            "outputTokens": 1432,
+            "rawTokens": 44675
+          },
+          {
+            "ordinal": 4,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 114470,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 53432,
+            "cachedInputTokens": 0,
+            "outputTokens": 1799,
+            "rawTokens": 55231
+          },
+          {
+            "ordinal": 5,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 121044,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 55558,
+            "cachedInputTokens": 0,
+            "outputTokens": 6713,
+            "rawTokens": 62271
+          },
+          {
+            "ordinal": 6,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6208,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14483,
+            "cachedInputTokens": 9344,
+            "outputTokens": 132,
+            "rawTokens": 14615
+          },
+          {
+            "ordinal": 7,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6339,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14517,
+            "cachedInputTokens": 0,
+            "outputTokens": 156,
+            "rawTokens": 14673
+          },
+          {
+            "ordinal": 8,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 11812,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 16113,
+            "cachedInputTokens": 0,
+            "outputTokens": 111,
+            "rawTokens": 16224
+          },
+          {
+            "ordinal": 9,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5471,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14263,
+            "cachedInputTokens": 9344,
+            "outputTokens": 184,
+            "rawTokens": 14447
+          },
+          {
+            "ordinal": 10,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5581,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14298,
+            "cachedInputTokens": 9344,
+            "outputTokens": 221,
+            "rawTokens": 14519
+          },
+          {
+            "ordinal": 11,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5961,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14370,
+            "cachedInputTokens": 0,
+            "outputTokens": 485,
+            "rawTokens": 14855
+          },
+          {
+            "ordinal": 12,
+            "action": "repair-interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 51925,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 29759,
+            "cachedInputTokens": 0,
+            "outputTokens": 1721,
+            "rawTokens": 31480
+          },
+          {
+            "ordinal": 13,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6159,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14477,
+            "cachedInputTokens": 0,
+            "outputTokens": 216,
+            "rawTokens": 14693
+          },
+          {
+            "ordinal": 14,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6616,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14569,
+            "cachedInputTokens": 0,
+            "outputTokens": 114,
+            "rawTokens": 14683
+          },
+          {
+            "ordinal": 15,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 14182,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 16960,
+            "cachedInputTokens": 0,
+            "outputTokens": 328,
+            "rawTokens": 17288
+          },
+          {
+            "ordinal": 16,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6518,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14569,
+            "cachedInputTokens": 9344,
+            "outputTokens": 129,
+            "rawTokens": 14698
+          },
+          {
+            "ordinal": 17,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 14336,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 17137,
+            "cachedInputTokens": 0,
+            "outputTokens": 408,
+            "rawTokens": 17545
+          },
+          {
+            "ordinal": 18,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6425,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14544,
+            "cachedInputTokens": 0,
+            "outputTokens": 87,
+            "rawTokens": 14631
+          },
+          {
+            "ordinal": 19,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6418,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14594,
+            "cachedInputTokens": 0,
+            "outputTokens": 179,
+            "rawTokens": 14773
+          },
+          {
+            "ordinal": 20,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 11614,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 16134,
+            "cachedInputTokens": 0,
+            "outputTokens": 254,
+            "rawTokens": 16388
+          },
+          {
+            "ordinal": 21,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6593,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14689,
+            "cachedInputTokens": 9344,
+            "outputTokens": 181,
+            "rawTokens": 14870
+          },
+          {
+            "ordinal": 22,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6549,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14823,
+            "cachedInputTokens": 0,
+            "outputTokens": 181,
+            "rawTokens": 15004
+          },
+          {
+            "ordinal": 23,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 11321,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 16408,
+            "cachedInputTokens": 0,
+            "outputTokens": 178,
+            "rawTokens": 16586
+          },
+          {
+            "ordinal": 24,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5786,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14592,
+            "cachedInputTokens": 0,
+            "outputTokens": 218,
+            "rawTokens": 14810
+          },
+          {
+            "ordinal": 25,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5983,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14650,
+            "cachedInputTokens": 0,
+            "outputTokens": 218,
+            "rawTokens": 14868
+          },
+          {
+            "ordinal": 26,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 12235,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 16876,
+            "cachedInputTokens": 0,
+            "outputTokens": 145,
+            "rawTokens": 17021
+          },
+          {
+            "ordinal": 27,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 48615,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 29302,
+            "cachedInputTokens": 0,
+            "outputTokens": 392,
+            "rawTokens": 29694
+          },
+          {
+            "ordinal": 28,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 65903,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 36316,
+            "cachedInputTokens": 0,
+            "outputTokens": 492,
+            "rawTokens": 36808
+          },
+          {
+            "ordinal": 29,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 69329,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 37626,
+            "cachedInputTokens": 0,
+            "outputTokens": 447,
+            "rawTokens": 38073
+          },
+          {
+            "ordinal": 30,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 84446,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 43900,
+            "cachedInputTokens": 29056,
+            "outputTokens": 332,
+            "rawTokens": 44232
+          },
+          {
+            "ordinal": 31,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 105296,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 103014,
+            "cachedInputTokens": 51584,
+            "outputTokens": 9375,
+            "rawTokens": 112389
+          },
+          {
+            "ordinal": 32,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 61793,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 33331,
+            "cachedInputTokens": 0,
+            "outputTokens": 355,
+            "rawTokens": 33686
+          },
+          {
+            "ordinal": 33,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 70593,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 37173,
+            "cachedInputTokens": 0,
+            "outputTokens": 435,
+            "rawTokens": 37608
+          },
+          {
+            "ordinal": 34,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 77395,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 40275,
+            "cachedInputTokens": 9344,
+            "outputTokens": 524,
+            "rawTokens": 40799
+          }
+        ]
+      },
+      "receiptSha256": {
+        "model-budget.json": "ccc5c8e99772c8c38fcdfd07123e73a7262bdce38ae1c4600bb2b7ccfda057d2",
+        "model-calls.jsonl": "7fe2598edfa518c3b5484fcec68bf21493900d684cf4a8d8212a3ac0cfdd6b31",
+        "activity.jsonl": "549285661593bfab566ce8a846adfb661ee958deb1ce96091a025c152bf33588",
+        "metrics.json": "b48287900a8ca358324d0970f82accd682bb8bfed3e9d89a1c3d6b5b570e043e",
+        "schedule.jsonl": "4a7a3b614ea1b849a6d523628bee3c4d268ea45de4c8844e1ef7c7572145ffae",
+        "report.json": "715ceae9e6cbbd598ba82748664c5c4a1bb45d35548ac379a17bbe8d62c79507"
+      }
+    },
+    {
+      "id": "K09",
+      "functions": 11,
+      "status": "partial",
+      "wholeLibraryPassed": false,
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "delivery": {
+        "UNRECOVERED": 11
+      },
+      "nominatedObjects": 0,
+      "projectSha256": "e81c8ab1f84b57ca501c6fbc1cfb4c473a4206ed3c90b13f01be7a4513f05a3c",
+      "externalReplayAccepted": false,
+      "candidateArchive": false,
+      "milestones": {
+        "firstBlocker": {
+          "turn": 1,
+          "stage": "source",
+          "reason": "declaration-index",
+          "modelCalls": 5,
+          "totalTokens": 381664,
+          "compileTrials": 3,
+          "elapsedSeconds": 341.876
+        },
+        "firstFullTU": null,
+        "firstObjectProven": null,
+        "firstNonPlaceholderLink": null,
+        "initializerOnlyFallback": {
+          "turn": 1,
+          "modelCalls": 19,
+          "totalTokens": 928849,
+          "compileTrials": 13,
+          "elapsedSeconds": 768.706
+        }
+      },
+      "generation": {
+        "skeletonPassed": false,
+        "skeletonRejections": [
+          {
+            "action": "interface",
+            "reason": "declaration-index",
+            "missingDeclarationIds": []
+          },
+          {
+            "action": "repair-interface",
+            "reason": "interface-identity",
+            "missingDeclarationIds": [
+              "K09.F008"
+            ]
+          }
+        ],
+        "selected": 0,
+        "missing": 11
+      },
+      "progress": {
+        "initializerEffects": {
+          "K09.F011": 356
+        },
+        "deferred": [
+          "K09.F011"
+        ],
+        "committed": [],
+        "definitionRequests": 9,
+        "validationRejections": [
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "a2434cc82eaae344c656fe4f2cecbee862999e93cd6d13e7085bd523f8e61671"
+          },
+          {
+            "phase": "definitions",
+            "action": "definitions",
+            "proposalSha256": "9064da89f36c206ee73aa2bf9b2f0870321d5c53cd60c1a4b2babd3c7d2dbd9b"
+          }
+        ],
+        "emptyDefinitionRejections": {},
+        "layoutWithdrawals": [],
+        "observations": [
+          {
+            "id": "K09.F001",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F002",
+            "object": {
+              "status": "PENDING",
+              "reason": "not-uniquely-emitted"
+            },
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F003",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F004",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F005",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F006",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F007",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F008",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F009",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F010",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "NO_UNIQUE_OBJECT"
+          },
+          {
+            "id": "K09.F011",
+            "object": {},
+            "delivery": "UNRECOVERED",
+            "blocker": "LENGTH_MISMATCH"
+          }
+        ]
+      },
+      "actions": [
+        {
+          "actionKind": "headers-only",
+          "outcome": "observed",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "interface",
+          "outcome": "rejected",
+          "modelCalls": 5,
+          "totalTokens": 381664,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "repair-interface",
+          "outcome": "rejected",
+          "modelCalls": 1,
+          "totalTokens": 153269,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "reduced-interface",
+          "outcome": "rejected",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "evidence-interface",
+          "outcome": "rejected",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "evidence-interface",
+          "outcome": "committed",
+          "modelCalls": 0,
+          "totalTokens": 0,
+          "compileTrials": 2
+        },
+        {
+          "actionKind": "repair-interface",
+          "outcome": "committed",
+          "modelCalls": 1,
+          "totalTokens": 21492,
+          "compileTrials": 3
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "committed",
+          "modelCalls": 1,
+          "totalTokens": 21492,
+          "compileTrials": 4
+        },
+        {
+          "actionKind": "definitions",
+          "outcome": "rejected",
+          "modelCalls": 9,
+          "totalTokens": 251746,
+          "compileTrials": 1
+        },
+        {
+          "actionKind": "initializers",
+          "outcome": "interrupted",
+          "modelCalls": 3,
+          "totalTokens": 120678,
+          "compileTrials": 0
+        }
+      ],
+      "candidateComparison": {
+        "instructions": 0,
+        "originalInstructions": 4012,
+        "unmatchedOriginal": 4012
+      },
+      "compileTrials": 14,
+      "interfaceBytes": {
+        "firstPayload": 163002,
+        "inlineConstraints": 51958,
+        "globalInitializers": 0
+      },
+      "usage": {
+        "modelCalls": 19,
+        "inputTokens": 905059,
+        "cachedInputTokens": 266368,
+        "uncachedInputTokens": 638691,
+        "outputTokens": 23790,
+        "totalTokens": 928849,
+        "unknownUsageCalls": 0,
+        "pendingCalls": 0,
+        "retryCalls": 0,
+        "atlasCalls": 13,
+        "remainingRawTokens": 871151,
+        "stop": "insufficient-raw-tokens",
+        "requests": [
+          {
+            "ordinal": 1,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 163002,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 67032,
+            "cachedInputTokens": 9344,
+            "outputTokens": 948,
+            "rawTokens": 67980
+          },
+          {
+            "ordinal": 2,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 166960,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 68417,
+            "cachedInputTokens": 0,
+            "outputTokens": 336,
+            "rawTokens": 68753
+          },
+          {
+            "ordinal": 3,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 182019,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 74954,
+            "cachedInputTokens": 9344,
+            "outputTokens": 1068,
+            "rawTokens": 76022
+          },
+          {
+            "ordinal": 4,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 190272,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 77978,
+            "cachedInputTokens": 74880,
+            "outputTokens": 651,
+            "rawTokens": 78629
+          },
+          {
+            "ordinal": 5,
+            "action": "interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 198734,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 81132,
+            "cachedInputTokens": 0,
+            "outputTokens": 9148,
+            "rawTokens": 90280
+          },
+          {
+            "ordinal": 6,
+            "action": "repair-interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 186750,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 149967,
+            "cachedInputTokens": 74624,
+            "outputTokens": 3302,
+            "rawTokens": 153269
+          },
+          {
+            "ordinal": 7,
+            "action": "repair-interface",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 25780,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 21195,
+            "cachedInputTokens": 9344,
+            "outputTokens": 297,
+            "rawTokens": 21492
+          },
+          {
+            "ordinal": 8,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 5908,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 29047,
+            "cachedInputTokens": 18688,
+            "outputTokens": 261,
+            "rawTokens": 29308
+          },
+          {
+            "ordinal": 9,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 14816,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 17564,
+            "cachedInputTokens": 9344,
+            "outputTokens": 184,
+            "rawTokens": 17748
+          },
+          {
+            "ordinal": 10,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 16528,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 36304,
+            "cachedInputTokens": 18048,
+            "outputTokens": 633,
+            "rawTokens": 36937
+          },
+          {
+            "ordinal": 11,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 30873,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 22386,
+            "cachedInputTokens": 0,
+            "outputTokens": 485,
+            "rawTokens": 22871
+          },
+          {
+            "ordinal": 12,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 5,
+            "inputBytes": 31606,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 22603,
+            "cachedInputTokens": 0,
+            "outputTokens": 1665,
+            "rawTokens": 24268
+          },
+          {
+            "ordinal": 13,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 6405,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 14532,
+            "cachedInputTokens": 0,
+            "outputTokens": 173,
+            "rawTokens": 14705
+          },
+          {
+            "ordinal": 14,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 19148,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 18818,
+            "cachedInputTokens": 0,
+            "outputTokens": 367,
+            "rawTokens": 19185
+          },
+          {
+            "ordinal": 15,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 23081,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 20024,
+            "cachedInputTokens": 0,
+            "outputTokens": 302,
+            "rawTokens": 20326
+          },
+          {
+            "ordinal": 16,
+            "action": "definitions",
+            "phase": "definitions",
+            "attempt": 1,
+            "lookupRound": 4,
+            "inputBytes": 27067,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 64572,
+            "cachedInputTokens": 42752,
+            "outputTokens": 1826,
+            "rawTokens": 66398
+          },
+          {
+            "ordinal": 17,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 1,
+            "inputBytes": 63176,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 34511,
+            "cachedInputTokens": 0,
+            "outputTokens": 513,
+            "rawTokens": 35024
+          },
+          {
+            "ordinal": 18,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 2,
+            "inputBytes": 78936,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 40852,
+            "cachedInputTokens": 0,
+            "outputTokens": 362,
+            "rawTokens": 41214
+          },
+          {
+            "ordinal": 19,
+            "action": "initializers",
+            "phase": "interface",
+            "attempt": 1,
+            "lookupRound": 3,
+            "inputBytes": 84061,
+            "cliSuccess": true,
+            "reserved": 872000,
+            "inputTokens": 43171,
+            "cachedInputTokens": 0,
+            "outputTokens": 1269,
+            "rawTokens": 44440
+          }
+        ]
+      },
+      "receiptSha256": {
+        "model-budget.json": "1fdb0a1c1562ebad817bb71dfb789d373cd4e293286a3a2ba6b64c0f265909fa",
+        "model-calls.jsonl": "1d9ce0ee20fe85c37a7444f8d61b209df96034e72b9541de1da42302b9d2f4e1",
+        "activity.jsonl": "a65815be686a7f8671b377de9881f057c5f3a15cee037cc1642e194f635db121",
+        "metrics.json": "01afc38f844d7a2d6dc2d654d7238eb19c63b90580149d9f31dcf3caf6cf44d6",
+        "schedule.jsonl": "9a7507748b03144220e80cdc183273690fe23468375b6f18caabc3a1b4fff3c1",
+        "report.json": "050ce804309ac59d128a26411f862ee0f8512ce7bd09e979776840395e1aac08"
+      }
+    }
+  ]
+}

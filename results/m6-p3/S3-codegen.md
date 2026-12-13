@@ -1,5 +1,51 @@
 # S3 对象生成、内联归属与初始化头文件
 
+## 真实原库冷启动
+
+2026-12-14 在 `aa46fda440dbbb3ed307fa11cb4347ca39787992` 上按[协议](protocol.json)核对工具、已知原库和直接依赖摘要。使用 Codex CLI 0.177.3、`gpt-6.2-sol`、`high`、单工作进程，禁止模型使用工具。先 Flash 后 Stripe，两次都使用独立空目录，没有读取先前源码、历史检查点或封存输入。单作业最多 64 次请求和 1,800,000 原始 Token，翻页、缓存输入和失败响应计入用量。没有进行盲测和双臂降本实验。详见[逐请求和逐函数账本](s3-codegen-codex.json)。
+
+| 已知库 | 整库 | 生成期对象证明 | 提名对象 | 包外 EXACT_OBJECT | 并集字节 | 首次完整 TU | 首次无占位链接 |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| Flash · K10 | partial | 5 | 5 | 1/11 | 11 | 未达到 | 未达到 |
+| Stripe · K09 | partial | 0 | 0 | 0/11 | 0 | 未达到 | 未达到 |
+
+[前一轮](S3-progress.md)两库均为 0/11。本次只有 Flash 增加 1 个正式对象。两库都没有完整候选包。复算分别使用运行目录和独立归档，结果逐字节一致。生成期对象对账、完整链接、包外对象复验分别记录。
+
+### Flash
+
+第 5 次请求后首次阻塞，耗时 331.678 秒。F007 所用的 F006 内联实例不再与独立入口重复请求，仍缺 80 字节所属类及基类的布局证明。第 8 次请求后 F006 首次通过生成期对象对账，耗时 367.949 秒。随后目标编译器为 F002 报出缺少导入声明。一次接口修订后 F002 通过，先前对 F006 的测量也复查通过。
+
+| 入口 | 本次证据 | 最终结果 |
+| --- | --- | --- |
+| F002 | 目标对象与原库匹配，包外隔离重建及对账通过 | `EXACT_OBJECT`，11 字节 |
+| F003 至 F006 | 4 个对象共 179 字节在生成期匹配，交付阶段均触及未证布局 | 全部撤回 |
+| F001、F008 | F001 首次编译报作用域错误，随后两次提交空正文。F008 两次提交空正文 | 未生成可交付定义 |
+| F007 | 内联提供者身份已解析，硬布局依赖仍不满足 | 挂起 |
+| F009、F010 | 两个不同所属类的析构入口各经历一次局部纠错，仍未唯一发射 | 拒绝提交 |
+| F011 | 初始化提案未通过源码语法范围检查。纠错取证阶段剩余 855,430 Token，低于单次预留 872,000 | 停发请求，隔离复建普通函数 |
+
+这 4 个被撤回的对象都依赖同一组 4 项 `MIXED_DECLARATION_UNRESOLVED`。按编译器观测的草稿大小，4 和 8 字节的类型分别经两层和一层按值字段传递，32 字节的类型经基类边传递，80 字节的类型由方法直接访问。32 字节仅是草稿测量，原库中的对应声明没有大小证据。两库逐个核对的 6 个直接依赖均无可用 DWARF。无法依据草稿反推原始基类布局。应先从原始 ELF 及已允许依赖寻找可交叉验证的继承和字段证据，不能仅补写方法体或跳过未证消费者。四条路径重复覆盖同一组函数，不能相加或推断修复其中一项即可交付。
+
+此次没有整库候选或完整 TU，不再退回纯初始化工程。对照记录中 2,793 条原指令均未取得整库匹配，部分工程只有 F002 通过独立交付。源码包 SHA-256 为 `13b78449763035fecefe8989079da8349fd7da9d4e20a1df23da40762dbf2701`，保存在私有归档中。
+
+### Stripe
+
+第 5 次请求后首次阻塞，耗时 341.876 秒。目标编译通过，宿主 Clang 为目标编译器自带的 x86 内建头报出未声明的内建函数。接口修订后索引可读，仅 F008 缺少声明身份。直接删掉 F008 和消费者后，旧接口仍保留了不属于剩余集合的内联实现，因此复查拒绝。对本地声明逐步缩小范围后，F001 和 F002 独立进入正文编译，F003 至 F010 均挂起。
+
+F001 的两次修订分别因汇编或符号标签禁令、缺少完整定义而拒绝。F002 的导入声明修订通过编译，实际没有唯一发射，计为缺失。F011 的初始化提案在追加取证阶段停机，剩余 871,151 Token。最终仅留下初始化回退，包外未接受参考工程，4,012 条原指令均未取得整库匹配。
+
+### 回执与门禁
+
+| 已知库 | CLI 请求 | 其中追加取证 | 普通正文请求含翻页 | 输入 | 其中缓存 | 输出 | 原始 Token |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Flash | 34 | 16 | 20 | 914,471 | 136,704 | 30,099 | 944,570 |
+| Stripe | 19 | 13 | 9 | 905,059 | 266,368 | 23,790 | 928,849 |
+| 合计 | 53 | 29 | 29 | 1,819,530 | 403,072 | 53,889 | 1,873,419 |
+
+每次调用前按 CLI 的完整上下文窗口预留 872,000 Token。两库均因余额不足以预留下一次请求停发，均无重试、未知用量及待结算请求。回执按请求 ID 逐条核对。追加取证和正文请求可能重合。Flash 的 6 次空正文拒绝由单项响应摘要与唯一符号身份交叉验证，涉及 F001、F006、F008 和 F009。摘要无法证明当时是否还附带了取证查询。
+
+[本次离线冒烟](s3-codegen-smoke.json)与[上次](s3-progress-smoke.json)的五组记录逐项相同。双 TU 对照通过，2 个对象共 18 字节。四个已知 C++ 库共 100 个入口均为部分结果，正式对象为 0。没有外部模型请求。复算时工具检查运行模块与协议摘要、全部原函数和私有作业回执。第三方复算需要同一私有归档，仓库不含业务源码或模型原始回复。 实测版本 195 项相关测试全部通过。补充匿名审计和模型配置测试后，共 210 项通过，无跳过。执行的是 S3 快速门禁，重型矩阵留到 S5。
+
 ## 先验证失配原因
 
 取[上一轮](S3-progress.md) Flash 的最后一次已提交源码快照。按调度事件、对象账本及工程内每个源文件的 SHA-256 核对，复现原始测量，再用同一台目标编译器只改变编译选项。[固定源码的四组实测](s3-flag-probe.json)属于历史草稿离线诊断，外部模型调用为 0。
@@ -36,7 +82,16 @@ PYTHONPATH=web:web/tests web/.venv/bin/python -B -m unittest -v \
   test_m6_p1_graph test_dependency_graph test_model_requests test_m6_p2_fixup_headers \
   test_m6_p2_headers.HeaderDriver.test_gcc_conditional_includes_are_not_host_clang_includes \
   test_m6_p2_headers.HeaderBindings test_run_progress test_project_layout test_source_batches \
-  test_source_safety test_initializer_alignment test_cpp_mapping test_value_paths
+  test_source_safety test_initializer_alignment test_cpp_mapping test_value_paths test_model_settings
 web/.venv/bin/python -B web/evals/s3_flag_probe.py "${S3_RUNS:?}/K10" \
   "$S3_RUNS/diagnostic/K10/input.json" | diff -u results/m6-p3/s3-flag-probe.json -
+```
+
+在首次加入本报告真实作业账本的提交上复算。下列命令只做离线复建、比对和回执核算。
+
+```sh
+web/.venv/bin/python -B web/evals/s3_smoke.py --runs "$S3_RUNS/final-offline" \
+  --control "$S3_RUNS/final-offline/pair" | diff -u results/m6-p3/s3-codegen-smoke.json -
+web/.venv/bin/python -B web/evals/s3_codex.py --gate codegen \
+  "$S3_RUNS/codegen-live/K10" "$S3_RUNS/codegen-live/K09" | diff -u results/m6-p3/s3-codegen-codex.json -
 ```

@@ -100,6 +100,71 @@ class Accounting(unittest.TestCase):
 
 
 class Generation(unittest.TestCase):
+    def test_only_unambiguous_empty_answers_are_counted(self):
+        def rejection(text):
+            return {
+                "event": "response-rejected",
+                "action": "definitions",
+                "proposalSha256": run_metrics.identity(
+                    [{"symbol": "private", "source": text}]
+                ),
+            }
+
+        events = [rejection(""), rejection(""), rejection("not empty")]
+        for count in (1, 2):
+            units = [{"name": "private"}] * count
+            base = {"functions": [{"id": str(i)} for i in range(count)]}
+            ledger = {"functions": [{}] * count, "memory": {}}
+            diagnosis = s3_codex.codegen_diagnostics(events, units, base, ledger)
+            self.assertEqual(
+                diagnosis["emptyDefinitionRejections"], {"0": 2} if count == 1 else {}
+            )
+            self.assertNotIn("private", str(diagnosis))
+
+    def test_coincident_layout_withdrawals_preserve_each_anonymous_path(self):
+        units = [{"name": "alpha"}, {"name": "beta"}]
+        baseline = {"functions": [{"id": "A"}, {"id": "B"}]}
+        rows = []
+        for unit in units:
+            edge = {"from": "owner", "to": unit["name"], "kind": "member-access"}
+            inherited = {
+                "record": "private",
+                "uses": [
+                    {"from": "private", "to": "owner", "kind": "base-class"},
+                    edge,
+                ],
+            }
+            issue = {
+                "record": "owner",
+                "uses": [edge],
+                "blocker": "UNPROVEN_RECORD_LAYOUT",
+                "otherLayouts": [inherited],
+            }
+            rows.append(
+                {
+                    "status": "UNRECOVERED",
+                    "blocker": issue["blocker"],
+                    "evidence": issue,
+                }
+            )
+        ledger = {
+            "functions": rows,
+            "memory": {"unprovenRecords": [{"record": "owner", "observedSize": 20}]},
+        }
+        result = s3_codex.codegen_diagnostics([], units, baseline, ledger)[
+            "layoutWithdrawals"
+        ]
+        self.assertEqual([g["observedSize"] for g in result], [20, None])
+        self.assertEqual(
+            [sorted(g["consumers"]) for g in result], [["A", "B"], ["A", "B"]]
+        )
+        self.assertTrue(result[1]["consumers"]["B"]["throughBase"])
+        self.assertNotIn("private", str(result))
+        self.assertNotIn("alpha", str(result))
+        rows[0]["evidence"]["otherLayouts"][0]["uses"][0]["to"] = "different"
+        with self.assertRaisesRegex(ValueError, "broken record"):
+            s3_codex.codegen_diagnostics([], units, baseline, ledger)
+
     def test_direct_diagnostic_and_unfinished_scope_are_distinct(self):
         units = [{"name": "a"}, {"name": "b", "key": "b-local"}]
         baseline = {"functions": [{"id": "F001"}, {"id": "F002"}]}

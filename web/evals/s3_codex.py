@@ -283,7 +283,53 @@ def measured_objects(folder, schedule):
     return last
 
 
-def summarize(root, protocol, modules, pin, baseline, *, progress=False):
+def codegen_diagnostics(schedule, units, baseline, ledger):
+    """Identify empty single-entry answers and overlapping record losses without publishing names."""
+    rows = baseline["functions"]
+    blanks = {}
+    for unit, base in zip(units, rows, strict=True):
+        proposal = run_metrics.identity([{"symbol": unit["name"], "source": ""}])
+        blanks.setdefault(proposal, []).append(base["id"])
+    rejected = Counter()
+    for event in schedule:
+        if event["event"] == "response-rejected" and event.get("action") == "definitions":
+            matches = blanks.get(event.get("proposalSha256"), ())
+            if len(matches) == 1:
+                rejected[matches[0]] += 1
+
+    # Sizes describe compiler observations of proposals. They do not prove the original layout.
+    sizes = {r["record"]: r["observedSize"] for r in ledger["memory"].get("unprovenRecords", ())}
+    groups = {}
+    for row, base in zip(ledger["functions"], rows, strict=True):
+        if row.get("blocker") != "UNPROVEN_RECORD_LAYOUT":
+            continue
+        issue = row["evidence"]
+        if row["status"] != "UNRECOVERED" or issue["blocker"] != row["blocker"]:
+            raise ValueError("layout withdrawal disagrees with delivery")
+        for item in (issue, *issue.get("otherLayouts", ())):
+            record = item["record"]
+            cursor = record
+            kinds = []
+            for edge in item["uses"]:
+                if not cursor or edge["from"] != cursor or not edge["to"]:
+                    raise ValueError("broken record consumption path")
+                cursor = edge["to"]
+                kinds.append(edge["kind"])
+            group = groups.setdefault(record, {"observedSize": sizes.get(record), "consumers": {}})
+            if not kinds or base["id"] in group["consumers"]:
+                raise ValueError("missing or duplicate record consumption path")
+            group["consumers"][base["id"]] = {
+                "edges": len(kinds),
+                "throughBase": "base-class" in kinds,
+                "embeddedFields": kinds.count("field-value"),
+            }
+    return {
+        "emptyDefinitionRejections": dict(sorted(rejected.items())),
+        "layoutWithdrawals": sorted(groups.values(), key=lambda v: -len(v["consumers"])),
+    }
+
+
+def summarize(root, protocol, modules, pin, baseline, *, gate=None):
     meta = read(root / "protocol.json")
     limits = protocol["limits"]
     if (
@@ -342,7 +388,7 @@ def summarize(root, protocol, modules, pin, baseline, *, progress=False):
     quality = delivery(original, folder, case, result, index)
     extra = {}
     unissued = set()
-    if progress:
+    if gate:
         objects = measured_objects(folder, schedule)
         unissued = {
             k
@@ -350,6 +396,9 @@ def summarize(root, protocol, modules, pin, baseline, *, progress=False):
             if v["status"] == "PENDING" and v["reason"] == "not-uniquely-emitted"
         }
         extra["progress"] = progress_summary(folder, schedule, index["units"], baseline)
+        ledger = read(folder / "src/boundaries.json")
+        if gate == "codegen":
+            extra["progress"].update(codegen_diagnostics(schedule, index["units"], baseline, ledger))
         extra["progress"]["observations"] = [
             {
                 "id": base["id"],
@@ -359,9 +408,7 @@ def summarize(root, protocol, modules, pin, baseline, *, progress=False):
                 "delivery": row["status"],
                 **pick(row, "blocker"),
             }
-            for row, base in zip(
-                read(folder / "src/boundaries.json")["functions"], baseline["functions"], strict=True
-            )
+            for row, base in zip(ledger["functions"], baseline["functions"], strict=True)
         ]
     stages = metrics["milestones"]
     fallback = any(e["stage"] == "initializer-candidate" for e in result["events"])
@@ -525,7 +572,7 @@ def report(roots, *, gate=None):
             raise ValueError("expected distinct, pinned known inputs")
         seen.add(source)
         pin, baseline = known[source]
-        jobs.append(summarize(root, protocol, modules, pin, baseline, progress=bool(gate)))
+        jobs.append(summarize(root, protocol, modules, pin, baseline, gate=gate))
     return {
         "schema": 2 if gate else 1,
         **({"gate": gate} if gate else {}),

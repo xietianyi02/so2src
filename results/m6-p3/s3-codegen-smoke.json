@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "source": "fresh-known-elf",
+  "mode": "evidence",
+  "scheduler": "graph",
+  "protocolSha256": "dbd0533191056b59a45c58622ef127cb5c533b750f69704163d1211cce3588f9",
+  "limits": {
+    "maxModelCalls": 64,
+    "maxRawTokens": 1800000
+  },
+  "modulesSha256": "65ad61e378e9d43b5185f0c931b098a189fceda2d24aa577b35a0c4b5174bfae",
+  "s2SummarySha256": "cc3b34c560eac9849039ff00fd8b9756744b2d2562c927d0568eb46aea7d2473",
+  "cases": [
+    {
+      "id": "K01",
+      "functions": 2,
+      "status": "passed",
+      "milestones": {
+        "firstBlocker": false,
+        "firstFullTU": true,
+        "firstObjectProven": true,
+        "firstNonPlaceholderLink": true,
+        "initializerOnlyFallback": false
+      },
+      "verifiedExactObjects": 2,
+      "verifiedUnionBytes": 18,
+      "modelCalls": 0,
+      "rawTokens": 0
+    },
+    {
+      "id": "K09",
+      "functions": 11,
+      "status": "partial",
+      "milestones": {
+        "firstBlocker": true,
+        "firstFullTU": false,
+        "firstObjectProven": false,
+        "firstNonPlaceholderLink": false,
+        "initializerOnlyFallback": true
+      },
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "modelCalls": 0,
+      "rawTokens": 0,
+      "confirmedMembers": 0,
+      "sameConfirmedMembersAsS2": true,
+      "confirmedMemberOutcomes": {},
+      "pendingMemberRoots": {},
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 10
+      },
+      "outsidePendingBlockers": {
+        "K09.F001": "definition-compile"
+      }
+    },
+    {
+      "id": "K10",
+      "functions": 11,
+      "status": "partial",
+      "milestones": {
+        "firstBlocker": true,
+        "firstFullTU": false,
+        "firstObjectProven": false,
+        "firstNonPlaceholderLink": false,
+        "initializerOnlyFallback": true
+      },
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "modelCalls": 0,
+      "rawTokens": 0,
+      "confirmedMembers": 0,
+      "sameConfirmedMembersAsS2": true,
+      "confirmedMemberOutcomes": {},
+      "pendingMemberRoots": {},
+      "pending": {
+        "outside-pending-set": 1,
+        "missing-offline-declaration": 10
+      },
+      "outsidePendingBlockers": {
+        "K10.F001": "definition-compile"
+      }
+    },
+    {
+      "id": "K11",
+      "functions": 33,
+      "status": "partial",
+      "milestones": {
+        "firstBlocker": true,
+        "firstFullTU": false,
+        "firstObjectProven": false,
+        "firstNonPlaceholderLink": false,
+        "initializerOnlyFallback": true
+      },
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "modelCalls": 0,
+      "rawTokens": 0,
+      "confirmedMembers": 8,
+      "sameConfirmedMembersAsS2": true,
+      "confirmedMemberOutcomes": {
+        "pending-provider": [
+          "K11.F013"
+        ],
+        "unresolved-inline-provider": [
+          "K11.F014"
+        ],
+        "offline-body-unavailable": [
+          "K11.F027",
+          "K11.F029",
+          "K11.F030",
+          "K11.F031",
+          "K11.F032"
+        ],
+        "definition-compile": [
+          "K11.F028"
+        ]
+      },
+      "pendingMemberRoots": {
+        "K11.F013": "K11.F012"
+      },
+      "pending": {
+        "outside-pending-set": 3,
+        "missing-offline-declaration": 25,
+        "offline-body-unavailable": 5
+      },
+      "outsidePendingBlockers": {
+        "K11.F001": "definition-compile",
+        "K11.F014": "unresolved-inline-provider",
+        "K11.F028": "definition-compile"
+      }
+    },
+    {
+      "id": "K12",
+      "functions": 45,
+      "status": "partial",
+      "milestones": {
+        "firstBlocker": true,
+        "firstFullTU": false,
+        "firstObjectProven": false,
+        "firstNonPlaceholderLink": false,
+        "initializerOnlyFallback": true
+      },
+      "verifiedExactObjects": 0,
+      "verifiedUnionBytes": 0,
+      "modelCalls": 0,
+      "rawTokens": 0,
+      "confirmedMembers": 18,
+      "sameConfirmedMembersAsS2": true,
+      "confirmedMemberOutcomes": {
+        "pending-provider": [
+          "K12.F020",
+          "K12.F023"
+        ],
+        "unresolved-inline-provider": [
+          "K12.F021",
+          "K12.F034"
+        ],
+        "offline-body-unavailable": [
+          "K12.F022",
+          "K12.F028",
+          "K12.F030",
+          "K12.F031",
+          "K12.F032",
+          "K12.F033",
+          "K12.F039",
+          "K12.F043",
+          "K12.F044"
+        ],
+        "definition-compile": [
+          "K12.F024",
+          "K12.F027",
+          "K12.F029",
+          "K12.F035",
+          "K12.F040"
+        ]
+      },
+      "pendingMemberRoots": {
+        "K12.F020": "K12.F019",
+        "K12.F023": "K12.F042"
+      },
+      "pending": {
+        "outside-pending-set": 8,
+        "missing-offline-declaration": 28,
+        "offline-body-unavailable": 9
+      },
+      "outsidePendingBlockers": {
+        "K12.F001": "definition-compile",
+        "K12.F021": "unresolved-inline-provider",
+        "K12.F024": "definition-compile",
+        "K12.F027": "definition-compile",
+        "K12.F029": "definition-compile",
+        "K12.F034": "unresolved-inline-provider",
+        "K12.F035": "definition-compile",
+        "K12.F040": "definition-compile"
+      }
+    }
+  ]
+}
