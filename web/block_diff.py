@@ -160,6 +160,7 @@ def _sites(blocks, edges, resolver, factory):
 
 def _pair_sites(left, right, pairs):
     paired = []
+    ambiguous = False
     for sites in (left, right):
         for rows in sites.values():
             for _, (flow, name, shape) in rows:
@@ -167,7 +168,9 @@ def _pair_sites(left, right, pairs):
                     if flow != FlowControl.INDIRECT_CALL:
                         return [], "unresolved-direct-call"
                     if shape is None:
-                        return [], "ambiguous-indirect-call"
+                        ambiguous = True
+    if ambiguous:
+        return [], "ambiguous-indirect-call"
     for i in left:
         if i not in pairs:
             return [], "unpaired-block"
@@ -181,6 +184,87 @@ def _pair_sites(left, right, pairs):
                 paired.append(dict(original=hex(x.insn.ip), candidate=hex(y.insn.ip),
                                    block=i, ordinal=ordinal, kind=old[2][0][0], operand=old[2][0][1:]))
     return paired, None
+
+
+_LOCAL_SCALARS = ("widening", "declarations", "_indices")
+_EXTENSIONS = {Mnemonic.MOVSX, Mnemonic.MOVSXD, Mnemonic.MOVZX}
+
+
+def _range(block):
+    return [hex(block[0].insn.ip), hex(block[-1].insn.next_ip)]
+
+
+def _scalar_evidence(left, right, factory):
+    """A different relocation field or a changed branch displacement is insufficient."""
+    def signature(row):
+        insn = row.insn
+        if insn.flow_control != FlowControl.NEXT:
+            return None
+        regs = tuple((r.register, r.access) for r in factory.info(insn).used_registers())
+        return (insn.mnemonic, regs) if regs else None
+
+    old = [s for r in left if (s := signature(r))]
+    new = [s for r in right if (s := signature(r))]
+    if not old or not new or old == new:
+        return False
+
+    def spills(rows):
+        # Materialization can introduce a full-width stack store/load
+        # even with unchanged surrounding registers. Aligning a run of
+        # MOVs by mnemonic may split that pair, so inspect the whole block.
+        slots, count = set(), 0
+        for row in rows:
+            insn = row.insn
+            if insn.mnemonic != Mnemonic.MOV or insn.memory_base not in (Register.RBP, Register.RSP):
+                continue
+            if insn.op1_kind == OpKind.REGISTER:
+                slots.update(_memory(factory, insn, _WRITE))
+            if insn.op0_kind == OpKind.REGISTER and slots.intersection(_memory(factory, insn, _READ)):
+                count += 1
+        return count
+
+    common = SequenceMatcher(None, _shape(left), _shape(right), autojunk=False)
+    if common.ratio() < 0.7:
+        return False
+    for kind, i, end, j, stop in common.get_opcodes():
+        a, b = left[i:end], right[j:stop]
+        if kind == "equal":
+            if any(signature(x) != signature(y) for x, y in zip(a, b, strict=True)):
+                return True
+        elif any(r.insn.mnemonic in _EXTENSIONS or r.insn.mnemonic == Mnemonic.MOV and
+                 r.insn.op0_kind == r.insn.op1_kind == OpKind.REGISTER for r in (*a, *b)):
+            return True
+    return spills(left) != spills(right)
+
+
+def _scalar_pairs(ab, bb, ae, be, pairs, sites_a, sites_b, factory, regions):
+    """Local evidence survives a remote CFG or indirect-call ambiguity only."""
+    def neighborhood(edges, count):
+        neighbors = [[] for _ in range(count)]
+        for i, kind, j in edges:
+            neighbors[i].append((kind, j))
+            neighbors[j].append(("in:" + kind, i))
+        return neighbors
+
+    def protected(block, ranges):
+        return any(block[0].insn.ip < hi and lo < block[-1].insn.next_ip
+                   or block[0].insn.ip <= pad < block[-1].insn.next_ip for lo, hi, pad, _ in ranges)
+
+    left = neighborhood(ae, len(ab))
+    right = neighborhood(be, len(bb))
+    result = []
+    for i, j in sorted(pairs.items()):
+        a, b = ab[i], bb[j]
+        x, y = a[-1].insn, b[-1].insn
+        if ((i == 0) != (j == 0) or x.flow_control != y.flow_control
+                or x.condition_code != y.condition_code or x.flow_control == FlowControl.INDIRECT_BRANCH
+                or Counter((k, pairs.get(n)) for k, n in left[i]) != Counter(right[j])
+                or protected(a, regions[0]) or protected(b, regions[1])):
+            continue
+        _, error = _pair_sites({i: sites_a[i]}, {j: sites_b[j]}, {i: j})
+        if not error and _scalar_evidence(a, b, factory):
+            result.append(dict(original=_range(a), candidate=_range(b)))
+    return result
 
 
 def _successors(rows):
@@ -248,7 +332,163 @@ def _trace(path, calls, factory):
     return result
 
 
-def _branches(a, b, calls, factory):
+def _diamonds(blocks, edges, calls, regions, factory):
+    """Find branch windows bounded by a common join, outside protected code.
+
+    The suffix after the join need not be pairable (e.g. a remote cleanup
+    pad). Follow only single-successor corridors, with no loop or extra entry.
+    """
+    outgoing, incoming = {}, Counter()
+    for i, kind, j in edges:
+        outgoing.setdefault(i, {})[kind] = j
+        incoming[j] += 1
+    handlers = {pad for _, _, pad, _ in regions}
+    unsafe = {i for i, block in enumerate(blocks) if any(
+        r.insn.ip in handlers or any(lo <= r.insn.ip < hi for lo, hi, _, _ in regions)
+        or r.insn.ip in calls and calls[r.insn.ip][1] == _UNKNOWN for r in block)}
+    reachable, todo = set(), [0]
+    while todo:
+        i = todo.pop()
+        if i not in reachable and blocks[i][0].insn.ip not in handlers:
+            reachable.add(i)
+            todo.extend(outgoing.get(i, {}).values())
+
+    def arm(i):
+        path, seen = [], set()
+        while i not in seen and i not in unsafe:
+            if incoming[i] > 1:
+                return i, _trace(path, calls, factory)
+            seen.add(i)
+            path.extend(blocks[i])
+            links = outgoing.get(i, {})
+            if len(links) != 1:
+                break
+            i, = links.values()
+        return None, None
+
+    windows = {}
+    for i in sorted(reachable - unsafe):
+        links = outgoing.get(i, {})
+        branch = blocks[i][-1].insn
+        if branch.flow_control != _COND or branch.condition_code == ConditionCode.NONE or len(links) != 2:
+            continue
+        taken, other = links["branch"], links["next"]
+        join, yes = arm(taken)
+        end, no = arm(other)
+        if (join is None or join == i or end != join or incoming[join] != 2
+                or yes is None or no is None or yes == no):
+            continue
+        header = _trace(blocks[i], calls, factory)
+        after = _trace(blocks[join], calls, factory)
+        if header and after:
+            windows[i] = (branch, join, header, after, (yes, no), (blocks[taken], blocks[other]))
+    return windows
+
+
+def _paired_diamonds(ab, bb, ae, be, pairs, ai, bi, regions, factory):
+    left = _diamonds(ab, ae, ai, regions[0], factory)
+    right = _diamonds(bb, be, bi, regions[1], factory)
+    result = []
+    for i, (x, end, prefix, suffix, arms, blocks) in left.items():
+        if pairs.get(i) not in right:
+            continue
+        y, join, before, after, swapped, targets = right[pairs[i]]
+        opposite = x.copy()
+        opposite.negate_condition_code()
+        if (pairs.get(end) == join and opposite.condition_code == y.condition_code
+                and prefix == before and suffix == after and arms == swapped[::-1]):
+            result.append(dict(original=hex(x.ip), candidate=hex(y.ip), flipped=True,
+                               arms=[[hex(u[0].insn.ip), hex(v[0].insn.ip)]
+                                     for u, v in zip(blocks, targets[::-1], strict=True)],
+                               join=[hex(ab[end][0].insn.ip), hex(bb[join][0].insn.ip)]))
+    return result
+
+
+def _cleanup_view(rows, calls, regions):
+    """Split off bounded, straight-line landing pads and label each protected call.
+
+    Unknown layouts (shared normal/exception blocks, missing PCs or an indirect
+    exit from a pad) do not provide evidence for a branch rewrite.
+    """
+    pcs = {r.insn.ip for r in rows}
+    pads = sorted({pad for _, _, pad, _ in regions})
+    if not pads or set(pads) - pcs:
+        return None
+    normal = [r for r in rows if r.insn.ip < pads[0]]
+    if not normal or not _successors(normal):
+        return None
+    effects = {}
+    for pad, end in zip(pads, pads[1:] + [rows[-1].insn.next_ip], strict=True):
+        trace = []
+        for row in rows:
+            if not pad <= row.insn.ip < end:
+                continue
+            if row.insn.ip in calls:
+                if calls[row.insn.ip][1] == _UNKNOWN:
+                    return None
+                trace.append(calls[row.insn.ip])
+            elif row.insn.flow_control != FlowControl.NEXT or row.insn.is_ip_rel_memory_operand:
+                return None
+            elif row.insn.mnemonic != Mnemonic.NOP:
+                trace.append(row.raw)
+        effects[pad] = tuple(trace)
+    protected = {}
+    limits = pcs | {rows[-1].insn.next_ip}
+    for lo, hi, pad, filters in regions:
+        if lo not in pcs or hi not in limits or lo >= hi:
+            return None
+        for row in rows:
+            if lo <= row.insn.ip < hi:
+                if row.insn.ip in protected or row.insn.ip >= pads[0]:
+                    return None
+                protected[row.insn.ip] = filters, effects[pad]
+    labelled = {ip: (site, protected.get(ip)) for ip, site in calls.items()}
+    return normal, labelled, protected, Counter(effects.values())
+
+
+def _arm_effects(path, calls, factory):
+    """Compare normal paths split at a common call, including its cleanup.
+
+    After the first paired call a shared epilogue may use a different return
+    register. Only ignore register copies and normalize the destination of
+    register-only immediate arithmetic. All memory operations, call identities,
+    exception actions and immediates must still match in execution order.
+    This is a routing heuristic. The AST and real compiler remain mandatory.
+    """
+    prefix, suffix = [], []
+    anchored = False
+    for row in path:
+        insn = row.insn
+        if not anchored:
+            prefix.append(row)
+            anchored = insn.ip in calls
+            continue
+        if insn.ip in calls:
+            suffix.append(calls[insn.ip])
+        elif insn.flow_control == _JUMP or insn.mnemonic == Mnemonic.NOP:
+            continue
+        elif insn.is_ip_rel_memory_operand:
+            return None
+        elif (insn.op0_kind == OpKind.REGISTER and RegisterExt.is_gpr32(insn.op0_register)
+              and insn.op0_register != Register.ESP):
+            if (insn.mnemonic == Mnemonic.MOV and insn.op1_kind == OpKind.REGISTER
+                    and insn.op1_register != Register.ESP):
+                continue
+            if insn.mnemonic in (Mnemonic.INC, Mnemonic.DEC):
+                suffix.append((insn.code,))
+            elif insn.mnemonic in (Mnemonic.ADD, Mnemonic.SUB) and insn.op1_kind in (
+                    OpKind.IMMEDIATE32, OpKind.IMMEDIATE8TO32):
+                suffix.append((insn.code, insn.immediate(1)))
+            else:
+                suffix.append(row.raw)
+        else:
+            suffix.append(row.raw)
+    start = _trace(prefix, calls, factory)
+    if anchored and start is not None:
+        return start, suffix
+
+
+def _branches(a, b, calls, factory, protected=None):
     """Pair a bounded acyclic CFG by condition truth, allowing jump-only splits and shared exits."""
     if not any(r.insn.flow_control == _COND for r in a):
         return [], "no-conditional-branch"
@@ -284,7 +524,11 @@ def _branches(a, b, calls, factory):
         if not ex:
             left = _trace(paths[0], calls[0], factory)
             if left is None or left != _trace(paths[1], calls[1], factory):
-                return [], "branch-effects-mismatch"
+                if protected is None:
+                    return [], "branch-effects-mismatch"
+                old = _arm_effects(paths[0], calls[0], factory)
+                if old is None or old != _arm_effects(paths[1], calls[1], factory):
+                    return [], "branch-effects-mismatch"
             continue
         flip = x.condition_code != y.condition_code
         if flip:
@@ -293,8 +537,10 @@ def _branches(a, b, calls, factory):
             if opposite.condition_code != y.condition_code:
                 return [], "noncomplementary-condition"
             ey = ey[::-1]
-        anchors[x.ip, y.ip] = dict(original=hex(x.ip), candidate=hex(y.ip), flipped=flip,
-                                    arms=[[hex(u), hex(v)] for u, v in zip(ex, ey)])
+        if protected is None or (flip and not protected[0].keys() & {x.ip, *ex}
+                                  and not protected[1].keys() & {y.ip, *ey}):
+            anchors[x.ip, y.ip] = dict(original=hex(x.ip), candidate=hex(y.ip), flipped=flip,
+                                       arms=[[hex(u), hex(v)] for u, v in zip(ex, ey)])
         for pair in zip(ex, ey, strict=True):
             work.append((pair, (list(paths[0]), list(paths[1]))))
     if any(r.insn.mnemonic != Mnemonic.NOP and r.insn.ip not in covered[i]
@@ -350,9 +596,34 @@ def compare(left, right, resolve_left, resolve_right, *, cleanup=False):
         reasons.append("instruction-gap")
     eligible = {operator: not reasons for operator in _SCALARS}
     rejected = {operator: list(reasons) for operator in _SCALARS if reasons}
+    local_ranges = {}
+    # Never authorize a known target discrepancy or unresolved direct
+    # transfer. An ambiguous indirect site itself is never an edit anchor.
+    if (reasons and not set(reasons) - {"unstable-cfg", "instruction-gap", "unpaired-block",
+                                        "ambiguous-indirect-call"} and not any(differences.values())
+            and cleanup is not True and aligned * 3 >= 2 * max(len(a), len(b))):
+        scoped = _scalar_pairs(ab, bb, ae, be, pairs, sites_a, sites_b, factory, cleanup or ((), ()))
+        if scoped:
+            for operator in _LOCAL_SCALARS:
+                eligible[operator] = True
+                rejected.pop(operator, None)
+                local_ranges[operator] = scoped
     anchors = []
     if cleanup:
         branch_error = "exception-cleanup-unproven"
+        if (cleanup is not True and call_error not in ("ambiguous-indirect-call", "unresolved-direct-call")
+                and not any(differences.values())):
+            av, bv = _cleanup_view(a, ai, cleanup[0]), _cleanup_view(b, bi, cleanup[1])
+            if av and bv and av[3] == bv[3]:
+                anchors, _ = _branches(av[0], bv[0], (av[1], bv[1]), factory, (av[2], bv[2]))
+            if not anchors:
+                anchors = _paired_diamonds(ab, bb, ae, be, pairs, ai, bi, cleanup, factory)
+            if anchors:
+                branch_error = None
+                ends = [{hex(r.insn.ip): hex(r.insn.next_ip) for r in rows} for rows in (a, b)]
+                local_ranges["_branches"] = [dict(original=[r["original"], ends[0][r["original"]]],
+                                                   candidate=[r["candidate"], ends[1][r["candidate"]]])
+                                             for r in anchors]
     elif call_error in ("unresolved-direct-call", "ambiguous-indirect-call"):
         branch_error = call_error
     elif any(differences.values()):
@@ -362,8 +633,7 @@ def compare(left, right, resolve_left, resolve_right, *, cleanup=False):
     eligible["_branches"] = not branch_error
     if branch_error:
         rejected["_branches"] = [branch_error]
-    block_pairs = [dict(original=[hex(ab[i][0].insn.ip), hex(ab[i][-1].insn.next_ip)],
-                        candidate=[hex(bb[j][0].insn.ip), hex(bb[j][-1].insn.next_ip)])
+    block_pairs = [dict(original=_range(ab[i]), candidate=_range(bb[j]))
                    for i, j in sorted(pairs.items())]
     return dict(originalBlocks=len(ab), candidateBlocks=len(bb), pairedBlocks=len(pairs),
                 originalEdges=len(ae), candidateEdges=len(be), pairedEdges=edges,
@@ -373,4 +643,5 @@ def compare(left, right, resolve_left, resolve_right, *, cleanup=False):
                 registerChanges=register_changes, sequenceEdits=changes,
                 structuralGap=edge_gap + gap + sum(abs(v) for v in differences.values()) + int(first is not None),
                 localCandidate=any(eligible.values()), eligibleOperators=eligible, rejectionReasons=rejected,
-                indirectCallPairs=indirect, branchAnchors=anchors, blockPairs=block_pairs)
+                indirectCallPairs=indirect, branchAnchors=anchors, blockPairs=block_pairs,
+                localRanges=local_ranges, globalRejections=reasons)

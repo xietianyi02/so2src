@@ -21,6 +21,7 @@ import elf_verify
 from executor import KUNA, Runner, write_json
 import function_evidence
 from function_diff import decode
+from forensics import source_lines
 from function_repair import improves, source_map
 import independent_verify
 import link_gc
@@ -146,6 +147,21 @@ class ToolFirst(unittest.TestCase):
             self.assertFalse(any(result["eligibleOperators"].values()))
             self.assertIn(reason, result["rejectionReasons"]["widening"])
 
+    def test_scalar_gate_can_use_one_block_but_never_an_unknown_direct_call(self):
+        def compare(a, b, tail):
+            left, right = [decode(bytes.fromhex(body + tail), 0) for body in (a, b)]
+            return block_diff.compare(left, right, lambda _: "<unknown>", lambda _: "<unknown>")
+        # The join has two reaching definitions for the indirect target.
+        a, b = "89f8 85ff 7403 4889f0 ", "4889f8 85ff 7403 4889f0 "
+        alignment = compare(a, b, "ffd0 c3")
+        self.assertIn("ambiguous-indirect-call", alignment["globalRejections"])
+        for op in ("widening", "declarations", "_indices"):
+            self.assertTrue(alignment["eligibleOperators"][op])
+            self.assertEqual(alignment["localRanges"][op], [alignment["blockPairs"][0]])
+        self.assertFalse(alignment["eligibleOperators"]["_branches"])
+        self.assertFalse(compare(a, b, "ffd0 e800000000 c3")["localCandidate"])
+        self.assertFalse(compare(a, a, "ffd0 c3")["localCandidate"])
+
     def test_branch_gate_pairs_truth_arms_and_preserves_side_effects(self):
         def check(branch, cleanup=False):
             a = decode(bytes.fromhex("85ff 7406 e800000000 c3 e800000000 c3"), 0)
@@ -161,6 +177,26 @@ class ToolFirst(unittest.TestCase):
         self.assertFalse(list(local_search.candidates(raw, "c", {"object": {"alignment": {"localCandidate": True}}})))
         self.assertEqual({op for op, _, _ in local_search.proposals(raw, "c++", {"object": {"alignment": ok}})},
                          {"_branches"})
+
+    def test_local_diamond_stops_at_paired_join_before_unrelated_handler(self):
+        def diamond(branch, values, pad):
+            yes, no = values
+            body = (f"85ff {branch}07 b8{yes}000000 eb05 b8{no}000000 "
+                    f"83c003 85c0 7405 e800000000 c3 {pad}")
+            return decode(bytes.fromhex(body), 0)
+        left = diamond("74", ("01", "02"), "90c3")
+
+        def route(start, values=("02", "01")):
+            right = diamond("75", values, "c3")
+            regions = ((start, 28, 29, ()),)
+            return block_diff.compare(left, right, lambda _: "notify", lambda _: "notify",
+                                      cleanup=(regions, regions))
+        result = route(23)
+        self.assertEqual(result["branchAnchors"][0]["join"], ["0x10", "0x10"])
+        self.assertIn("_branches", result["localRanges"])
+        self.assertFalse(route(11)["eligibleOperators"]["_branches"])
+        self.assertFalse(route(23, ("03", "01"))["eligibleOperators"]["_branches"])
+        self.assertFalse(route(16)["eligibleOperators"]["_branches"])
 
     def test_failed_probe_reuses_only_identical_preprocessed_input(self):
         run_metrics.begin(self.root)
@@ -294,6 +330,32 @@ class ToolFirst(unittest.TestCase):
         self.assertEqual([s["operator"] for s in decision["steps"]], ["widening"])
         self.assertEqual(decision["reason"], "object-exact")
 
+    def _remote_call(self):
+        code = ("using U=unsigned; using W=unsigned long; using Target=W(*)(); "
+                "void escape(); W f(U x, Target callback) { if(x){%s} escape(); return callback(); }")
+        return self._local_case(code % "const W a=x+3u; return a;", code % "return x+3u;")
+
+    def test_distant_ambiguous_call_does_not_block_a_mapped_scalar_trial(self):
+        row, decision, _ = self._remote_call()
+        alignment = row["object"]["alignment"]
+        self.assertIn("ambiguous-indirect-call", alignment["globalRejections"])
+        self.assertEqual(len(alignment["localRanges"]["widening"]), 1)
+        self.assertGreater(decision["lineEvidence"][0]["points"], 0)
+        self.assertEqual(decision["lineEvidence"][0]["version"], alignment["candidateVersion"])
+        self.assertEqual((decision["trials"], decision["reason"]), (1, "object-exact"))
+        self.assertEqual([s["operator"] for s in decision["steps"]], ["widening"])
+
+    def test_changed_probe_code_cannot_authorize_any_scoped_rewrite(self):
+        read = source_lines.read
+
+        def changed(*args):
+            return {(name, "stale"): ranges for (name, _), ranges in read(*args).items()}
+
+        with patch.object(source_lines, "read", side_effect=changed):
+            _, decision, _ = self._remote_call()
+        self.assertEqual(decision["lineEvidence"][0]["points"], 0)
+        self.assertEqual((decision["trials"], decision["steps"]), (0, []))
+
     def test_long_branch_with_imports_only_routes_to_branches(self):
         prefix = "".join(f"p[{i}]=x+{i};" for i in range(20))
         code = ('extern "C" int hot(int); extern "C" int cold(int); int f(int x,volatile int* p){' +
@@ -305,6 +367,18 @@ class ToolFirst(unittest.TestCase):
         self.assertEqual(alignment["originalCalls"], 2)
         self.assertTrue(any(a["flipped"] for a in alignment["branchAnchors"]))
         self.assertEqual([op for op, eligible in alignment["eligibleOperators"].items() if eligible], ["_branches"])
+        self.assertEqual([s["operator"] for s in decision["steps"]], ["_branches"])
+        self.assertEqual(decision["reason"], "object-exact")
+
+    def test_early_guard_before_unrelated_raii_reaches_the_compiler(self):
+        code = ("struct Hold { Hold(); ~Hold(); }; int left(int); int right(int); "
+                "using Key=int; Key f(Key k){ int spare; if(%s){return left(k)+7;} "
+                "Hold guard; return right(k)+1; }")
+        row, decision, _ = self._local_case(code % "__builtin_expect((k!=0)?1L:0L,0)", code % "k!=0", "-O2")
+        alignment = row["object"]["alignment"]
+        self.assertTrue(alignment["eligibleOperators"]["_branches"], alignment)
+        self.assertIn("_branches", alignment["localRanges"])
+        self.assertGreater(decision["lineEvidence"][0]["points"], 0)
         self.assertEqual([s["operator"] for s in decision["steps"]], ["_branches"])
         self.assertEqual(decision["reason"], "object-exact")
 

@@ -50,7 +50,7 @@ def candidates(fragment, language, row, *, context=None):
         yield label, code
 
 
-def proposals(fragment, language, row, *, context=None):
+def proposals(fragment, language, row, *, context=None, locations=None):
     if not enabled(row, language) or b"#" in fragment:
         return
     roots, prefix = context if context is not None else (standalone(fragment, language), 0)
@@ -59,15 +59,26 @@ def proposals(fragment, language, row, *, context=None):
     if not blocks:
         return
     families = applicable(row, language)
-    if _branches in families:
-        hazardous = {"CXXTryStmt", "CXXCatchStmt", "CXXThrowExpr", "CXXBindTemporaryExpr",
-                     "CXXConstructExpr", "ExprWithCleanups", "CleanupAttr", "GotoStmt", "IndirectGotoStmt"}
-        if any(n.get("kind") in hazardous for n in nodes(blocks)):
-            families.remove(_branches)
+    branch_sites = _branch_sites(roots) if _branches in families else set()
+    ranges = row["object"]["alignment"].get("localRanges", {})
 
     def edits(family):
+        scoped = ranges.get(family.__name__)
+        points = None
         for block in blocks:
-            yield from family(block, fragment, prefix)
+            if family is _branches:
+                stream = _branches(block, fragment, prefix, branch_sites)
+            else:
+                stream = family(block, fragment, prefix)
+            for label, changes in stream:
+                if scoped is not None:
+                    if points is None:
+                        pc_ranges = [tuple(int(pc, 16) for pc in r["candidate"]) for r in scoped]
+                        points = {pos - prefix for pc, stop, pos in (locations() if locations else ())
+                                  if any(lo < stop and pc < hi for lo, hi in pc_ranges)}
+                    if not _anchored(family, block, changes, fragment, prefix, points):
+                        continue
+                yield label, changes
 
     pending = {family.__name__: edits(family) for family in families}
     seen = set()
@@ -82,6 +93,24 @@ def proposals(fragment, language, row, *, context=None):
             if candidate and candidate != fragment and candidate not in seen:
                 seen.add(candidate)
                 yield operator, f"{label} · +{changes[0][0]}", candidate
+
+
+def _anchored(family, block, changes, raw, prefix, points):
+    """Match the actual expression, never an adjacent statement on the same line."""
+    if not points:
+        return False
+    if family is _branches:
+        for stmt, _, test, _, _ in _conditions(block, raw, prefix):
+            bounds = span(stmt, prefix, raw)
+            if bounds and test == changes[0][:2]:
+                return any(bounds[0] <= p < test[1] for p in points)
+        return False
+    if family in (widening, declarations):
+        lo, hi = min(a for a, _, _ in changes), max(b for _, b, _ in changes)
+        touched = [s for stmt in children(block) if (s := span(stmt, prefix, raw))
+                   and s[0] < hi and lo < s[1]]
+        return bool(touched) and all(any(a <= p < b for p in points) for a, b in touched)
+    return all(any(a <= p < b for p in points) for a, b, _ in changes)
 
 
 def _indices(block, raw, prefix):
@@ -137,8 +166,43 @@ def _statement(node, raw, prefix):
         return a, end
 
 
-def _branches(block, raw, prefix):
+_CLEANUPS = {"CXXConstructExpr", "CXXTemporaryObjectExpr", "CXXBindTemporaryExpr",
+             "CXXInheritedCtorInitExpr", "ExprWithCleanups", "CleanupAttr"}
+_CONTROL = {"CXXTryStmt", "CXXCatchStmt", "CXXThrowExpr", "GotoStmt", "IndirectGotoStmt",
+            "LabelStmt", "CaseStmt", "DefaultStmt", "CoroutineBodyStmt", "LambdaExpr"}
+
+
+def _branch_sites(roots):
+    """Follow active scopes. Completed expressions and sibling blocks do not stay live."""
+    safe = set()
+    pending = [(node, False) for node in roots]
+    exits = {"ReturnStmt", "BreakStmt", "ContinueStmt", "CallExpr", "CXXMemberCallExpr",
+             "CXXOperatorCallExpr", "CXXNewExpr", "CXXDeleteExpr"}
+    while pending:
+        node, live = pending.pop()
+        kind = node.get("kind")
+        if kind in _CONTROL | _CLEANUPS:
+            continue
+        if kind == "IfStmt":
+            hazards = _CONTROL | _CLEANUPS | (exits if live else set())
+            if not any(n.get("kind") in hazards for n in nodes([node])):
+                safe.add(id(node))
+        for child in children(node):
+            pending.append((child, live))
+            if child.get("kind") == "DeclStmt":
+                for var in children(child):
+                    if var.get("kind") == "VarDecl" and any(
+                            n.get("kind") == "CleanupAttr" or n.get("storageDuration") == "automatic"
+                            or n.get("kind") in _CLEANUPS - {"ExprWithCleanups"} and scalar(n) == scalar(var)
+                            for n in nodes([var])):
+                        live = True
+    return safe
+
+
+def _branches(block, raw, prefix, safe):
     for stmt, _, test, yes, no in _conditions(block, raw, prefix):
+        if id(stmt) not in safe:
+            continue
         expr = raw[slice(*test)]
         for hint in (0, 1):
             code = b"__builtin_expect((%s) ? 1L : 0L, %d)" % (expr, hint)

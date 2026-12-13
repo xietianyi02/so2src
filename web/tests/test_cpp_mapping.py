@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import clang_frontend
 from function_repair import fragment, source_map, splice
 import project_layout
 
@@ -71,6 +72,28 @@ int use() { return Box<int>::value(5); }
         changed, updated = splice(raw, mapped, {template: fragments[template].replace(b"+ 1", b"+ 10")})
         self.assertEqual(changed, {key: data.replace(b"v + 1", b"v + 10") for key, data in raw.items()})
         self.assertEqual(updated["pinned"], mapped["pinned"])
+
+    def test_complete_and_base_constructor_identities_require_unique_file_span(self):
+        code = """struct Box { Box(int); Box(long); ~Box(); };
+typedef int Element;
+Box::Box(Element renamed) { int extra; }
+Box::Box(long different) {}
+Box::~Box() {}
+"""
+        names = ["_ZN3BoxC2Ei", "_ZN3BoxC2El", "_ZN3BoxD2Ev"]
+        files, units = self.draft((code, names))
+        mapping = source_map(self.root, units, "c++")
+        self.assertEqual(set(mapping["functions"]), set(names))
+        first = mapping["functions"][names[0]]
+        roots = clang_frontend.tree(self.root, {"source": first["file"], "language": "c++"}, {})
+        raw = files[first["file"]]
+        self.assertIn(b"renamed", fragment(files, first))
+        self.assertIsNone(clang_frontend.locate_definition(roots, raw, first["span"], {names[1]}))
+        self.assertIsNone(clang_frontend.locate_definition(roots, raw, (0, len(raw)), names))
+        identity = clang_frontend.locate_definition(roots, raw, first["span"], {names[0], "Box::Box(int)"})
+        self.assertEqual(identity.mangled, "_ZN3BoxC1Ei")
+        self.assertNotIn("_ZN3BoxD0Ev", clang_frontend.locate_definition(
+            roots, raw, mapping["functions"][names[2]]["span"], names).symbols)
 
     def test_shared_template_body_cannot_be_edited_per_instance(self):
         body = """template<class T> struct Box { static int value(T); };

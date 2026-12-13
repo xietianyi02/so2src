@@ -1,6 +1,7 @@
 """Clang indexes complete, materialized translation units, never isolated C++ methods."""
 
 from collections import defaultdict
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -152,10 +153,26 @@ def extent(node, prefix, length):
     return None
 
 
-def definitions(roots, prefix, raw):
-    """Unique name per body. Shared template definitions cannot be edited per instance."""
+@dataclass(frozen=True)
+class Definition:
+    mangled: str
+    start: int
+    end: int
+    pinned: bool
+    declaration: dict
+
+    @property
+    def symbols(self):
+        from forensics.dwarf import lifetime_symbols
+        role = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}
+        return lifetime_symbols(self.mangled, role.get(self.declaration["kind"]), declaration=True)
+
+
+def definition_nodes(roots, prefix, raw):
+    """One declaration identity per physical body, including instantiated templates."""
     types = {"FunctionDecl", "CXXMethodDecl", "CXXConstructorDecl", "CXXDestructorDecl", "CXXConversionDecl"}
     bodies = defaultdict(set)
+    declarations = {}
     ranges = {}
     pinned = set()
     stack = [(node, None, False) for node in roots]
@@ -176,6 +193,7 @@ def definitions(roots, prefix, raw):
                     continue
                 if name:
                     bodies[span].add(name)
+                    declarations[span] = node
                 ranges[span] = (min(decl[0], ranges.get(span, decl)[0]), span[1])
                 if nested or template:
                     pinned.add(span)
@@ -183,8 +201,22 @@ def definitions(roots, prefix, raw):
         if kind == "FunctionTemplateDecl":
             template = node
         stack.extend((child, template, nested or kind != "TranslationUnitDecl") for child in children)
-    return [(next(iter(names)), *ranges[span], span in pinned) for span, names in bodies.items()
-            if len(names) == 1]
+    return [Definition(next(iter(names)), *ranges[span], span in pinned, declarations[span])
+            for span, names in bodies.items() if len(names) == 1]
+
+
+def definitions(roots, prefix, raw):
+    """Unique name per body. Shared template definitions cannot be edited per instance."""
+    return [(d.mangled, d.start, d.end, d.pinned) for d in definition_nodes(roots, prefix, raw)]
+
+
+def locate_definition(roots, raw, bounds, symbols):
+    """Intersect the authenticated file range with one AST definition in this TU."""
+    start, end = bounds
+    matches = [d for d in definition_nodes(roots, 0, raw)
+               if start <= d.start < d.end <= end and d.symbols.intersection(symbols)]
+    if len(matches) == 1:
+        return matches[0]
 
 
 def check_policy(roots):

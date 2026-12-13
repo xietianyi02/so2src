@@ -8,13 +8,12 @@ from functools import cached_property
 from hashlib import sha256
 import json
 
-from elftools.common.exceptions import ELFError, DWARFError
-from elftools.dwarf.callframe import FDE
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 from iced_x86 import Decoder, FlowControl, MemorySizeExt, Mnemonic
 
 from function_diff import decode, describe
+from forensics import exception_regions, source_lines
 import block_diff
 import run_metrics
 from rebuild import project_units
@@ -279,21 +278,8 @@ class Image:
         return None
 
     @cached_property
-    def cleanup_offsets(self):
-        """Diagnostic only. An unparseable exception table cannot authorize a CFG edit."""
-        if not any(s.name.startswith(".gcc_except_table") for s in self.sections):
-            return set()
-        try:
-            dwarf = self.elf.get_dwarf_info(follow_links=False)
-            if not dwarf.has_EH_CFI():
-                return None
-            # In ET_REL identical offsets in different sections conservatively
-            # block both functions. Never use a guessed mapping for a cleanup.
-            offsets = {entry["initial_location"] for entry in dwarf.EH_CFI_entries()
-                       if isinstance(entry, FDE) and entry.lsda_pointer is not None}
-            return offsets or None
-        except (ELFError, DWARFError, KeyError, ValueError, IndexError, TypeError, AssertionError, NotImplementedError):
-            return None
+    def cleanup_regions(self):
+        return exception_regions.coverage(self)
 
     @cached_property
     def plt(self):
@@ -518,10 +504,13 @@ def compare_body(original, obj, unit, span, *, assembly=True):
                     return label(obj.object_target(rel, bias, row, None))
             return label(obj.function(sec, row.target)) if row.target is not None else "<unknown>"
 
-        cleanup = any(image.cleanup_offsets is None or address in image.cleanup_offsets
-                      for image, address in ((original, base), (obj, start)))
+        regions = (exception_regions.for_body(original, None, base, len(old)),
+                   exception_regions.for_body(obj, sec, start, size))
+        cleanup = True if None in regions else regions if any(regions) else False
         alignment = block_diff.compare(left, right, old_call, new_call, cleanup=cleanup)
         if alignment:
+            if alignment.get("localRanges"):
+                alignment["candidateVersion"] = source_lines.fingerprint(obj, span)
             result["alignment"] = alignment
     if assembly and not result["object_exact"]:
         result["assembly"] = [

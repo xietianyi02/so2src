@@ -18,6 +18,7 @@ import link_gc
 import source_batches
 import project_layout
 from permuter import placement
+from forensics import source_lines
 from rebuild import project_units
 from elf_verify import compare_with_functions
 from stage_runtime import read_json, write_json
@@ -120,7 +121,13 @@ def source_map(out, units, language):
         records = []
         if tu["language"] == "c++":
             roots = clang_frontend.tree(out, tu, profile)
-            records = clang_frontend.definitions(roots, 0, raw)
+            for decl in clang_frontend.definition_nodes(roots, 0, raw):
+                # Clang reports the complete-object constructor/destructor.
+                # An ELF may expose just its base variant. Never index a
+                # shared physical body twice or substitute variants in proof.
+                owners = decl.symbols.intersection(names)
+                symbol = next(iter(owners)) if len(owners) == 1 else None
+                records.append((symbol, decl.start, decl.end, decl.pinned or symbol != decl.mangled))
             if not roots:
                 unresolved.append(file)
                 # Explicit per-symbol fragments from generation are usable only
@@ -452,6 +459,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
     selected = state["diagnosis"].get("names", [])
     project = info.get("translationUnits", [])
     owners = {a: tu for tu in project for a in tu["addresses"]}
+    linkage = {u.get("key", u["name"]): u["name"] for u in units}
     mapping = source_map(prior, units, language)
     reusable_objects = all((prior / tu["object"]).is_file() for tu in project)
 
@@ -547,6 +555,37 @@ def _repair_snapshot(runner, state, info, prior, raw):
     # Context offsets are absolute within the single file Clang parsed.
     from threading import Lock
     trees, tree_lock = {}, Lock()
+    line_tables, line_lock = {}, Lock()
+
+    def locations_for(unit, source, fingerprint):
+        """Compile a throwaway DWARF companion once per TU snapshot on demand.
+
+        A line-table build is counted as compiler work, never as an AST trial.
+        It cannot replace a normal object in a measurement or the delivery.
+        """
+        path = unit.get("source", "candidate.c")
+        obj = unit.get("object", "candidate.o")
+        key = fingerprint, path
+        with line_lock:
+            if key not in line_tables:
+                if profile["kind"] == "blink":
+                    debug = ["-debug-info-kind=line-tables-only", "-dwarf-version=4",
+                             "-fdebug-compilation-dir=.", "-dwarf-column-info"]
+                else:
+                    debug = ["-gline-tables-only" if profile["kind"] == "host" else "-g1",
+                             "-gdwarf-4", "-gcolumn-info"]
+                with TemporaryDirectory(dir=out) as temp:
+                    folder = Path(temp)
+                    project_layout.materialize(folder, source, project)
+                    probe = dict(profile, ldflags=config["ldflags"], layout=config["layout"])
+                    logs = runner.build_files(folder, info["soname"], state.get("opt", "-O2"), language,
+                                              state.get("framePointer", False), linked, probe,
+                                              [*config["flags"], *debug], libraries, info["dependencies"],
+                                              stage="object", project=project, target_object=unit.get("object"),
+                                              metrics_dir=work, measurement_phase="local")
+                    line_tables[key] = ({} if logs[-1]["code"] else
+                                        source_lines.read(folder / obj, path, source[path]))
+            return line_tables[key]
 
     def context_for(unit, source):
         tu = unit or {"language": language, "source": "candidate.c"}
@@ -572,6 +611,7 @@ def _repair_snapshot(runner, state, info, prior, raw):
         current, index, row = raw, mapping, rows[name]
         score = quality(row)
         steps = []
+        mapped = []
         used = spent[name]
         trials = 0
         limit = local_search.budget()
@@ -594,21 +634,31 @@ def _repair_snapshot(runner, state, info, prior, raw):
             ref = index["functions"][name]
             body = fragment(current, ref)
             roots = context_for(unit, current)
-            start, end = ref["span"]
-            located = [(a, b) for symbol, a, b, _ in clang_frontend.definitions(roots, 0, current[ref["file"]])
-                       if symbol == evidence[name]["name"] and start <= a < b <= end]
-            if len(located) != 1:
+            start, _ = ref["span"]
+            located = clang_frontend.locate_definition(roots, current[ref["file"]], ref["span"],
+                                                        {linkage[name], name})
+            if not located or unit and unit["source"] != ref["file"]:
                 stop = "unlocated"
                 break
             progress = False
             attempted = False
-            for operator, label, candidate in local_search.proposals(body, lang, row, context=(roots, start)):
+            context = ([located.declaration], start)
+            def locations():
+                version = alignment.get("candidateVersion")
+                table = locations_for(unit, current, index["sha256"]) if version else {}
+                points = table.get((linkage[name], version), ())
+                if not mapped or mapped[-1]["snapshot"] != index["sha256"]:
+                    mapped.append(dict(snapshot=index["sha256"], version=version, points=len(points),
+                                       file=ref["file"], span=ref["span"], mangled=located.mangled))
+                return points
+
+            for operator, label, candidate in local_search.proposals(body, lang, row, context=context, locations=locations):
                 if used + trials >= limit:
                     break
                 digest = sha256(candidate).hexdigest()
                 try:
                     checked = safe_source(candidate.decode(), language=lang, **project_layout.source_policy(project))
-                    candidate = source_batches.definition(checked, evidence[name]["name"], lang, set()).encode()
+                    candidate = source_batches.definition(checked, linkage[name], lang, set()).encode()
                     digest = sha256(candidate).hexdigest()
                     if digest in seen or digest in known:
                         continue
@@ -642,7 +692,8 @@ def _repair_snapshot(runner, state, info, prior, raw):
                         "no-improvement" if attempted else "no-safe-variant")
                 break
         outcome = dict(function=name, reason=stop, trials=trials, spent=used + trials, limit=limit,
-                       steps=steps, eligibleOperators=alignment.get("eligibleOperators", {}),
+                       steps=steps, lineEvidence=mapped, eligibleOperators=alignment.get("eligibleOperators", {}),
+                       globalRejections=alignment.get("globalRejections", []),
                        rejectionReasons=alignment.get("rejectionReasons", {}))
         run_metrics.record(work, "localDecision", turn=turn, **outcome)
         return best, outcome
@@ -801,9 +852,16 @@ def _repair_snapshot(runner, state, info, prior, raw):
                    int(rows[n]["address"],16) in owners and (work / "init-evidence.json").is_file()]
         if offline:
             startup = []
-        for name in set(selected) - set(names) - set(startup):
+        init_file = work / "init-evidence.json"
+        initializers = read_json(init_file).get("initializers", {}) if init_file.is_file() else {}
+        for name in sorted(set(selected) - set(names) - set(startup)):
+            address = rows.get(name, {}).get("address")
+            compiler_entry = (linkage.get(name, "").startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
+                              and initializers.get(address, {}).get("name") == linkage[name])
             run_metrics.record(work, "localDecision", turn=turn, function=name,
-                               reason="upstream-resolved" if name in frozen else "unlocated")
+                               address=address, evidence="init-evidence.json" if compiler_entry else None,
+                               reason="upstream-resolved" if name in frozen else
+                               "generated-initializer" if compiler_entry else "unlocated")
         if not names and not startup:
             return (
                 dict(

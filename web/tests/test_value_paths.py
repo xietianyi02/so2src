@@ -121,12 +121,46 @@ class Transformations(unittest.TestCase):
                 self.check_family(guard, "翻转提前返回")
                 self.assertEqual(len(self.check_family(guard, "条件分支预测")), 2)
 
+    def test_guard_does_not_inherit_sibling_lifetimes_or_other_arms(self):
+        for typ, name, extra in (("unsigned", "x", ""), ("Id", "x", ""),
+                                 ("Id", "token", ""), ("Id", "token", "int unrelated;")):
+            with self.subTest(typ=typ, name=name, extra=extra):
+                code = ("using Id=unsigned; struct Guard { Guard(); ~Guard(); }; "
+                        f"int f({typ} {name}){{ {{ Guard done; }} {extra}"
+                        f"if({name}>2) return 1; if({name}==2){{ Guard active; return 2; }}"
+                        "Guard later; return 3;}")
+                self.assertEqual(len(self.check_family(code, "翻转提前返回")), 1)
+                self.assertEqual(len(self.check_family(code, "条件分支预测")), 2)
+
     def test_no_cfg_rewrite_across_nontrivial_lifetime(self):
         for text in ("Guard g; if (x) return 1;", "if (x) { Guard g; return 1; }",
                      "try { if (x) return 1; } catch (...) {return 2;}"):
             code = "struct Guard { ~Guard(); }; int f(int x){" + text + "return 3;}"
             self.assertFalse(self.variants(code, "翻转提前返回"))
             self.assertFalse(self.variants(code, "条件分支预测"))
+
+    def test_completed_temporary_and_live_non_exiting_scalar_branch(self):
+        prefix = "struct Handle { Handle(); ~Handle(); }; int read(const Handle &); "
+        for code in ("int f(){ int a=read(Handle()); if(a) return 1; return 0; }",
+                     "int f(int a){ Handle alive; if(a) a+=1; return a; }"):
+            self.assertEqual(len(self.check_family(prefix + code, "条件分支预测")), 2)
+
+    def test_localized_width_does_not_escape_its_line_table_range(self):
+        row = dict(object=dict(alignment=dict(eligibleOperators={"widening": True},
+            localRanges={"widening": [dict(candidate=["0x10", "0x18"])]})))
+        for narrow, wide, arg, extra in (("unsigned", "unsigned long", "n", ""),
+                                         ("Key", "Size", "n", ""), ("Key", "Size", "input", ""),
+                                         ("Key", "Size", "input", "int spare;")):
+            raw = ("typedef unsigned Key; using Size=unsigned long; "
+                   f"{wide} f({narrow} {arg}){{ {extra} if({arg}) {{ return {arg}+2u; }} "
+                   f"{{ return {arg}+7u; }} }}").encode()
+            unscoped = dict(object=dict(alignment=dict(eligibleOperators={"widening": True})))
+            self.assertEqual(len(list(local_search.proposals(raw, "c++", unscoped))), 2)
+            self.assertFalse(list(local_search.proposals(raw, "c++", row)))
+            points = [(12, 20, raw.index(b"+7u")), (26, 30, raw.index(b"+2u"))]
+            proposal, = local_search.proposals(raw, "c++", row, locations=lambda: points)
+            self.assertIn(f"= ({arg}+7u);".encode(), proposal[-1])
+            self.assertIn(f"return {arg}+2u;".encode(), proposal[-1])
 
     def test_no_speculation_across_side_effects_or_short_circuit(self):
         for code in (
