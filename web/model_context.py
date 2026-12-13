@@ -71,21 +71,21 @@ def prepare(request, lookup, *, overhead=0):
     if request.get("fullInterface"):
         texts["full-interface"] = request.pop("fullInterface")
         request["interfaceTable"] = "full-interface"
+    if request.get("graphVersion") and request.get("phase") == "interface":
+        # Store the original rows before the per-function previews below.
+        # Initializer ordering and shared declaration requirements stay inline.
+        for field in ("inlineConstraints", "globalInitializers"):
+            if rows := request.pop(field, None):
+                table = "full-" + field
+                texts[table] = compact_json(rows)
+                request[field + "Table"] = table
+                request[field + "Count"] = len(rows)
     for field in ("functions", "globalInitializers"):
         if field not in request:
             continue
         units = []
         for unit in request[field]:
             unit = dict(unit)
-            if field == "globalInitializers" and request.get("graphVersion") and request.get("initializationLedger"):
-                # Keep the ordered call/store ledger and generated header
-                # slices in the packet. Raw redundant views stay addressable.
-                for key in ("asm", "code"):
-                    if len(unit.get(key, "")) > 4096:
-                        table = unit["address"] + "-initializer-" + key
-                        texts[table] = unit[key]
-                        unit[key] = unit[key][:2048]
-                        unit[key + "Table"] = table
             if unit.get("callEvidence"):
                 evidence = unit["callEvidence"]
                 raw = json.dumps(evidence, ensure_ascii=False, separators=(",", ":"))
@@ -220,9 +220,11 @@ def _budget(request, texts, overhead):
     Count the actual table handles in every estimate. The payload envelope
     includes lookup counters and a response instruction added by model_agent.
     """
-    if request.get("phase") not in ("definitions", "repair", "subtree") or len(request.get("functions", ())) != 1:
+    interface = request.get("phase") == "interface"
+    if not interface and (request.get("phase") not in ("definitions", "repair", "subtree")
+                          or len(request.get("functions", ())) != 1):
         return
-    limit = 5000
+    limit = 21000 if interface else 5000
     paged = []
     budget = request["budget"] = dict(method="estimated-utf8-bytes/3", estimatedInputTokens=limit,
                                       target=[2000, limit], paged=paged, overLimitReason=None)
@@ -263,10 +265,29 @@ def _budget(request, texts, overhead):
             paged.append(key)
         owner[key + "Table"] = name
 
-    unit = request["functions"][0]
     tu = {}
     if "translationUnit" in request:
         tu = request["translationUnit"] = dict(request["translationUnit"])
+    if interface:
+        # Prefer identifiers and the locked declarations to raw evidence.
+        # Large TUs can still retrieve every field, including diagnostic history.
+        for owner, fields in (
+            (request, ("instructionTargets", "providerTypeEvidence", "contract", "callSites", "requiredTypes")),
+            (tu, ("otherFunctions", "typeOffsets")),
+            (request, ("recordEvidence", "tables", "previous", "feedback", "initializationLedger")),
+            (tu, ("typeDeclarations",)),
+            (request, ("signatures", "lockedInterface", "sharedInlineDefinitions", "functions")),
+        ):
+            for field in fields:
+                if estimate() <= limit:
+                    break
+                if len(compact_json(owner.get(field))) > 1024:
+                    page(owner, field)
+        budget["estimatedInputTokens"] = estimate()
+        if budget["estimatedInputTokens"] > limit:
+            budget["overLimitReason"] = "required-context"
+        return
+    unit = request["functions"][0]
     anchors = request["provenIdiomAnchors"] = list(request.get("provenIdiomAnchors", ()))
     if request.get("phase") == "subtree":
         for key, keep in (("candidateWindow", 8), ("previous", 900), ("visibleDeclarations", 8),

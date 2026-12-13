@@ -81,9 +81,8 @@ class Generation:
         self.log("blocked", reason=reason, functions=affected, temporary=pending, diagnostic=diagnostic)
         run_metrics.milestone(self.work, "firstBlocker", stage="source", reason=reason, functions=affected)
 
-    def defer(self, causes, diagnostic=None):
+    def defer(self, causes, diagnostic=None, *, reason="missing-offline-declaration"):
         """Reserve only unsupported nodes and their confirmed reverse dependency closure."""
-        reason = "missing-offline-declaration"
         pending = self.graph["pendingFunctions"]
         nodes = {}
         for key, origin in graph_objects.dependents(self.graph, causes, declarations=True, signatures=self.signatures).items():
@@ -186,41 +185,54 @@ class Generation:
                      declarationVersion=probe["version"])
             return
 
-    def local_interface(self, file, active, excluded=()):
-        local, _ = self.drafts[file].render(self.compiler.tus[file], active, ())
-        with self.action("evidence-interface", file, active):
-            trial = self.current.edit(file, interface=local)
-            self.compiler.build(trial, file, skeleton=True, action="evidence-interface",
-                                withheld=self.held.union(excluded), declaration_keys=self.cross.get(file, ()))
+    def local_interface(self, file, active, excluded=(), *, header=None):
+        action = "reduced-interface" if header is not None else "evidence-interface"
+        if header is None:
+            header, _ = self.drafts[file].render(self.compiler.tus[file], active, ())
+        with self.action(action, file, active):
+            trial = self.current.edit(file, interface=header)
+            self.compiler.build(trial, file, skeleton=True, action=action,
+                                withheld=set(self.compiler.ordered[file]) - active,
+                                declaration_keys=self.cross.get(file, ()))
             if excluded:
-                self.compiler.pending.update(excluded)
-                self.obstacle(excluded, "unresolved-interface")
-            self.commit(trial, file, (), "evidence-interface")
+                self.defer(dict.fromkeys(excluded, "unresolved-interface"), reason="unresolved-interface")
+            self.commit(trial, file, (), action)
             self.ready.add(file)
-            self.activated[file] = active
+            self.activated[file] = set(active)
 
-    def recover_local_interface(self, file, active, supported):
-        """A parsable draft may still have the wrong linkage. Reprobe each strictly smaller cut."""
-        excluded = set(active) - supported
-        while True:
-            excluded.update(set(active).intersection(
-                graph_objects.dependents(self.graph, excluded, declarations=True)))
-            usable = set(active) - excluded
-            if not usable:
-                return False
-            try:
-                self.local_interface(file, usable, excluded)
-                return True
-            except ValueError as error:
-                self.log("reduced-interface-rejected", file=file, diagnostic=_diagnostic(error, usable))
-                if not isinstance(error, declarations.MissingDeclarations) or not usable.intersection(error.missing):
-                    return False
-                excluded.update(usable.intersection(error.missing))
+    def recover_interface(self, file, active, supported, reduced):
+        """Rebuild a strictly smaller declaration cut before committing any exclusion."""
+        active = set(active)
+        choices = [(header, active - usable) for header, usable in reduced]
+        choices.append((None, active - supported))
+        for header, excluded in sorted(choices, key=lambda pair: len(pair[1])):
+            while True:
+                blocked = graph_objects.dependents(self.graph, excluded, declarations=True,
+                                                   signatures=self.signatures)
+                usable = active - blocked.keys()
+                if not usable:
+                    break
+                try:
+                    self.local_interface(file, usable, excluded, header=header)
+                    return True
+                except ValueError as error:
+                    self.log("reduced-interface-rejected", file=file, diagnostic=_diagnostic(error, usable))
+                    if not isinstance(error, declarations.MissingDeclarations) or not usable.intersection(error.missing):
+                        break
+                    excluded.update(usable.intersection(error.missing))
+        return False
+
+    def stop_requests(self, error):
+        reason = error.reason if isinstance(error, model_budget.Stop) else "provider-unavailable"
+        self.requests.stopped = reason
+        self.log("generation-stopped", reason=reason, inputVersion=self.version())
+        return reason
 
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
         previous, feedback = "", None
-        reduced = None
+        reduced = []
+        supported = set()
         applied = set()
         shared = self.cross.get(file, {})
         draft = self.drafts[file]
@@ -232,12 +244,16 @@ class Generation:
             unsupported = {k for k in keys if self.nodes[graph.function(k)].get("memberOf") in emitted
                            and (k, file) not in self.signatures}
             if unsupported:
-                self.compiler.pending.update(unsupported)
-                self.obstacle(unsupported, "unverified-closed-record-member")
+                reason = "unverified-closed-record-member"
+                self.defer(dict.fromkeys(unsupported, reason), reason=reason)
             active = set(keys) - self.held
             # If all declarations are available, try the actual shared
             # skeleton before asking for another interface.
             supported = {k for k in active if k in draft.bodies or (k, file) in self.signatures}
+            if self.requests.stopped:
+                if active and not self.recover_interface(file, active, supported, reduced):
+                    self.defer(dict.fromkeys(active, self.requests.stopped), reason=self.requests.stopped)
+                return
             if active and supported == active:
                 try:
                     self.local_interface(file, active)
@@ -274,6 +290,11 @@ class Generation:
                     if attempt:
                         self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
                     return
+            except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+                reason = self.stop_requests(exc)
+                if not self.recover_interface(file, active, supported, reduced):
+                    self.defer(dict.fromkeys(active, reason), reason=reason)
+                return
             except ValueError as exc:
                 feedback = _diagnostic(exc, active)
                 reason = feedback["primary"]["reason"]
@@ -281,10 +302,7 @@ class Generation:
                                       file=file, reason=reason, stage="skeleton")
                 self.log("skeleton-rejected", action=action, file=file, diagnostic=feedback)
                 if not self.offline and isinstance(exc, declarations.MissingDeclarations):
-                    excluded = set(graph_objects.dependents(self.graph, exc.missing, declarations=True))
-                    usable = set(active) - excluded
-                    if usable and (not reduced or len(usable) > len(reduced[1])):
-                        reduced = previous, usable, set(active) - usable
+                    reduced.append((previous, set(active) - set(exc.missing)))
                 if self.offline and trial and file in trial.files:
                     if not applied and feedback.get("includeFixes"):
                         applied.update(feedback["includeFixes"])
@@ -296,25 +314,10 @@ class Generation:
                             return
                         self.defer({k: reason for k in retired}, feedback)
                 else:
-                    retry = not self.offline and not attempt
-                    if not retry and reduced:
-                        header, usable, excluded = reduced
-                        try:
-                            with self.action("reduced-interface", file, usable, feedback):
-                                trial = self.current.edit(file, interface=header)
-                                self.compiler.build(trial, file, skeleton=True, action="reduced-interface",
-                                                    withheld=self.held | excluded, declaration_keys=shared)
-                                self.compiler.pending.update(excluded)
-                                self.obstacle(excluded, "unresolved-interface")
-                                self.commit(trial, file, (), "reduced-interface")
-                                self.ready.add(file)
-                                self.activated[file] = usable
-                                return
-                        except ValueError as error:
-                            self.log("reduced-interface-rejected", file=file,
-                                     diagnostic=_diagnostic(error, usable))
-                    if (not self.offline and not retry and supported and supported < set(active)
-                            and self.recover_local_interface(file, active, supported)):
+                    retry = not self.offline and not attempt and not self.requests.stopped
+                    if not retry and not self.offline:
+                        if not self.recover_interface(file, active, supported, reduced):
+                            self.defer(dict.fromkeys(active, reason), feedback, reason=reason)
                         return
                     self.obstacle(active, reason, pending=retry, diagnostic=feedback)
                     if not retry:
@@ -369,7 +372,7 @@ class Generation:
                 elif declarations.inline_present(index, node):
                     self.log("inline-visible", provider=identifier, functions=own, file=file)
                     continue
-                if node["origin"] != "project" or self.offline:
+                if node["origin"] != "project" or self.offline or self.requests.stopped:
                     missing.add(identifier)
                     self.obstacle(own, "unresolved-inline-provider")
                     continue
@@ -392,6 +395,9 @@ class Generation:
                         if header:
                             self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
                                      header=header, sha256=project_layout.versions(trial.shared)[header])
+                except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+                    missing.add(identifier)
+                    self.obstacle(own, self.stop_requests(exc))
                 except ValueError as exc:
                     missing.add(identifier)
                     self.obstacle(own, "unresolved-inline-provider", diagnostic=_diagnostic(exc, own))
@@ -506,17 +512,16 @@ class Generation:
         # A later TU may disprove a prototype referenced by a previously
         # measured sibling. Rebuild its reduced interface before generating
         # any definitions. Each iteration removes at least one active key.
-        if self.offline:
-            while stale := [f for f in sorted(self.ready) if self.activated[f] & self.held]:
-                for file in stale:
-                    self.ready.remove(file)
-                    trial = self.current.edit(file, interface="")
-                    for table in (trial.objects, trial.indices, trial.included):
-                        table.pop(file, None)
-                    trial.render(self.compiler.plan, self.compiler.ordered)
-                    self.current = trial
-                    self.log("interface-withdrawn", file=file, functions=sorted(self.activated[file] & self.held))
-                    self.skeleton(file)
+        while stale := [f for f in sorted(self.ready) if self.activated[f] & self.held]:
+            for file in stale:
+                self.ready.remove(file)
+                trial = self.current.edit(file, interface="")
+                for table in (trial.objects, trial.indices, trial.included):
+                    table.pop(file, None)
+                trial.render(self.compiler.plan, self.compiler.ordered)
+                self.current = trial
+                self.log("interface-withdrawn", file=file, functions=sorted(self.activated[file] & self.held))
+                self.skeleton(file)
         missing = self.inlines()
         self.joint_edges.extend(cold_start.joint_recursion(self.graph))
         self.graph["generationEdges"] = self.joint_edges
@@ -751,6 +756,9 @@ class Generation:
                     self.obstacle(keys, "lost-object-proof", diagnostic=dict(lost=sorted(lost)))
                     return
                 self.commit(trial, file, keys, action)
+        except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+            self.obstacle(keys, self.stop_requests(exc))
+            return
         except ValueError as exc:
             self.obstacle(keys, "invalid-definition", diagnostic=_diagnostic(exc, keys))
             return
@@ -778,7 +786,7 @@ class Generation:
         initializer is enough to prove that an ELF entry was emitted.
         """
         for file, starts in self.startups.items():
-            if file not in self.ready:
+            if file not in self.ready or self.requests.stopped:
                 continue
             keys = sorted(starts)
             feedback, previous = None, ""
@@ -861,9 +869,7 @@ class Generation:
         except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
             # No more requests. Keep only the last atomically committed
             # snapshot, then recompile and independently isolate survivors.
-            reason = exc.reason if isinstance(exc, model_budget.Stop) else "provider-unavailable"
-            self.log("generation-stopped", reason=reason, inputVersion=self.version())
-            self.obstacle(self.absent(self.current), reason)
+            self.obstacle(self.absent(self.current), self.stop_requests(exc))
         self.finish_helpers()
         missing = sorted(self.absent(self.current))
         selected = self.compiler.selected(self.current).difference(missing)
@@ -883,8 +889,12 @@ class Generation:
             # actual measurement. No unverified placeholders or candidate.zip.
             # Declarations suffice when compiling a caller. A partial link
             # still cannot depend on a withheld definition, even via PLT.
-            subset = selected - set(graph_objects.dependents(self.graph, missing, declarations=True))
-            if not subset.intersection(_proven(self.current)):
+            measured = {k for k in selected if self.current.checks.get(k, {}).get("objectComparisonSha256")
+                        and self.current.checks[k]["status"] in ("OBJECT_PROVEN", "REPAIR")}
+            withheld = self.compiler.names.keys() - measured
+            frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
+            subset = measured - graph_objects.dependents(frontier, withheld, declarations=True).keys()
+            if not subset:
                 return dict(status="blocked", halt=True, reason="未完成共享接口或定义 · " + reason), payload
             partial = self.current.edit(None)
             partial.definitions = {k: v for k, v in partial.definitions.items() if k in subset}
@@ -898,6 +908,7 @@ class Generation:
             return dict(turn=1, opt="-O2", diagnosis={}, language=self.compiler.info["language"],
                         framePointer=False, status="running", reason="仅复验无阻塞且已有对象证据的定义",
                         partialGraph=dict(files=files, missing=withheld, reason=reason,
+                                          stopped=self.requests.stopped,
                                           pending=self.graph["pendingFunctions"])), payload
         self.compiler.publish_source(self.current, out)
         self.anchors.invalidate("full-build-revalidation")

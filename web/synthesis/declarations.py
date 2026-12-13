@@ -61,12 +61,7 @@ def index(directory, source, tu, profile, *, failure=None):
     functions, fields, members, records, parents = defaultdict(list), {}, defaultdict(list), {}, {}
     objects = {}
     stack = [(node, ()) for node in roots]
-    virtual_destructors = set()
-    for node in _nodes(roots):
-        if node.get("kind") == "CXXDestructorDecl" and (
-                node.get("virtual") or any(c.get("kind") in ("OverrideAttr", "FinalAttr")
-                                           for c in node.get("inner", ()))):
-            virtual_destructors.add(node.get("id"))
+    virtual_destructors = clang_frontend.virtual_destructors(roots)
     while stack:
         node, scope = stack.pop()
         kind = node.get("kind")
@@ -103,8 +98,7 @@ def index(directory, source, tu, profile, *, failure=None):
             begin = node.get("range", {}).get("begin", {})
             expanded = begin.get("expansionLoc", {})
             generated = "offset" in expanded and "includedFrom" not in expanded
-            virtual = kind == "CXXDestructorDecl" and (
-                node.get("id") in virtual_destructors or node.get("previousDecl") in virtual_destructors)
+            virtual = kind == "CXXDestructorDecl" and symbol in virtual_destructors
             functions[symbol].append(dict(symbol=symbol, name=name, qualified=qualified, span=own,
                                           macro=generated, virtual=virtual,
                                           body=bool(body), hasStatements=bool(body and body.get("inner")),
@@ -135,7 +129,8 @@ def index(directory, source, tu, profile, *, failure=None):
 
 def matches_inline(row, node):
     if node["linkage"]:
-        return row["symbol"] in lifetime_symbols(node["linkage"], node["role"], declaration=True)
+        return row["symbol"] in lifetime_symbols(node["linkage"], node["role"], declaration=True,
+                                                 virtual=row.get("virtual", False))
     return row["qualified"] == node["qualified"]
 
 

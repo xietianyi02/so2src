@@ -91,7 +91,9 @@ order. Use the supplied staticDefinitionHeaders exactly once at their documented
 Do not repeat the locked preamble. The compiler emits the startup routines. Never write those
 routines or their internal initialization helpers explicitly. Only genuine project inline
 helpers identified by sharedInlineDefinitions may have bodies here. Respect target headers.
-Return source or use queries to retrieve additional read-only evidence."""
+The globalInitializersTable holds the full original routines. Fields ending in Table
+are read-only Atlas tables. Query by character offset and limit of 1 to 12 records of
+512 characters. Return source or use queries to retrieve additional evidence."""
     if request.get("phase") == "cluster":
         return """Repair the evidenced shared C/C++ implementation as one atomic change. Return edits,
 one {id, source} per editableDefinitions entry. Copy each id exactly. For body replace only its

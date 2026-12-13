@@ -93,6 +93,12 @@ class Repair:
         self.turn = state["turn"] + 1
         self.original = self.work / "original.so"
         self.info = read_json(self.work / "index.json")
+        if partial := state.get("partialGraph"):
+            files = set(partial["files"])
+            plan = [tu for tu in self.info["translationUnits"] if tu["source"] in files]
+            if not plan or {tu["source"] for tu in plan} != files:
+                raise ValueError("inconsistent partial repair inputs")
+            self.info["translationUnits"] = plan
         self.units, self.project = self.info["units"], self.info["translationUnits"]
         self.profile = state["profile"]
         self.built = read_json(self.prior / "toolchain.json")
@@ -380,6 +386,17 @@ class Repair:
 
     def run(self):
         queue = self.queue()
+        if self.state.get("partialGraph"):
+            # There is no whole-library layout baseline. Keep all original
+            # rows for comparison, but edit and rebuild only selected bodies.
+            if result := joint_repair.attempt(self, queue):
+                return result
+            for group in queue:
+                for key in group:
+                    if result := self.local(key):
+                        return result
+            return dict(status="partial", halt=True, reason="独立子集没有新的可验证修复",
+                        rejectedAttempts=self.history, functionRounds=self.rounds), dict(calls=self.calls)
         self.placement_proofs = emission_units.placement_evidence(self) if queue else {}
         # Binding helpers consume declarations and can make a subsequent
         # combined proposal impossible. Resolve measured initializer/member

@@ -71,19 +71,17 @@ def lifetime_symbols(symbol, role, *, declaration=False, virtual=False):
     values = {symbol} if symbol else set()
     if symbol and role in ("constructor", "destructor"):
         code = "C" if role == "constructor" else "D"
-        # The source declaration covers C1/C2 or D1/D2. Never use this
-        # equivalence for resolving a specific call or comparing objects.
-        deleting = declaration and virtual and role == "destructor"
-        variants = ("1", "2", "4") if declaration else ("4",)
-        for variant in (*variants, "0") if deleting else variants:
+        # Only a virtual destructor declaration covers the deleting entry.
+        # No call, relocation or object comparison may use that relation.
+        if declaration and virtual and role == "destructor" and symbol.startswith("_ZN"):
+            if symbol.endswith(("D0Ev", "D1Ev", "D2Ev", "D4Ev")):
+                values.update(symbol[:-3] + n + "Ev" for n in ("0", "1", "2"))
+            return values
+        for variant in (("1", "2", "4") if declaration else ("4",)):
             owner, marker, args = symbol.rpartition(code + variant + "E")
             if marker:
-                if deleting and owner.startswith("_ZN") and args == "v":
-                    values.update(owner + code + n + "E" + args for n in ("0", "1", "2"))
-                    break
-                if variant == "0":
-                    continue
                 values.update(owner + code + n + "E" + args for n in ("1", "2"))
+                break
     return values
 
 

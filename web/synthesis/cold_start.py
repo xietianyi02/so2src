@@ -130,7 +130,7 @@ def joint_recursion(facts):
 
 
 def linked_entries(facts):
-    """Complete/base ABI variants with a common DIE require one source definition."""
+    """Group concrete entries of the same lifetime declaration, including virtual D0."""
     entries = defaultdict(list)
     for key, state in facts["declarationStates"].items():
         ref = state.get("declaration")
@@ -140,7 +140,11 @@ def linked_entries(facts):
             state["linkage"], state["role"], declaration=True, virtual=state.get("virtual", False)
         )
         if state["symbol"] in names:
-            entries[state["file"], ref["cu"], ref["die"], tuple(sorted(names))].append(key)
+            # The abstract DWARF spelling may contain C4/D4 while the
+            # concrete entries use C1/C2 or D0/D1/D2.
+            concrete = lifetime_symbols(state["symbol"], state["role"], declaration=True,
+                                        virtual=state.get("virtual", False))
+            entries[state["file"], ref["cu"], ref["die"], tuple(sorted(concrete))].append(key)
     for (_, cu, die, _), keys in entries.items():
         if len(keys) < 2:
             continue

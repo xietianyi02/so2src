@@ -131,10 +131,13 @@ class VerificationStages:
         changes = dict(
             status="matched" if match else "partial", reason=reason, feedback=feedback
         )
-        if s.get("partialGraph"):
-            changes.update(status="partial", halt=True, reason="部分定义仍被阻断 · " + s["partialGraph"]["reason"])
-        elif not match:
+        partial = s.get("partialGraph")
+        if partial:
+            changes.update(status="partial", reason="部分定义仍被阻断 · " + partial["reason"])
+        if partial or not match:
             selected = set(read_json(out / "units.json"))
+            if partial:
+                selected.difference_update(partial["missing"])
             source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
             active = [u for u in source_rows if not u.get("object_exact")
                       and ("object" in u or u["classification"] in
@@ -146,6 +149,9 @@ class VerificationStages:
                     f"映射字节相同，独立验证器的指令边界待确认 · "
                     f"{audit['matchedBytes']} / {audit['originalBytes']} 字节"
                 ))
+            elif partial and (not names or partial.get("stopped") or (model_budget.summary(work) or {}).get("stop")):
+                # Never run whole-library layout recovery with missing definitions.
+                changes.update(halt=True)
             elif names:
                 changes.update(diagnosis=dict(action="repair-functions", names=names))
             elif not active:

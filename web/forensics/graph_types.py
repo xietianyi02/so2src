@@ -143,7 +143,7 @@ def _signature(facts, die, dwarf, files):
     sig = dict(result=result, parameters=params, variadic=variadic, qualified=debug.qualified(decl),
                external=bool(debug.inherited(die, "external")),
                linkage=debug.linkage(die), role=debug.role(decl), **files.declaration(die))
-    if sig["role"] == "destructor" and attribute(decl, "virtuality"):
+    if sig["role"] == "destructor" and debug.inherited(die, "virtuality"):
         sig["virtual"] = True
     owner_die = debug.method_owner(decl)
     if owner_die and decl.get_parent() != owner_die:

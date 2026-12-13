@@ -198,6 +198,20 @@ def extent(node, prefix, length):
     return None
 
 
+def virtual_destructors(roots):
+    """Join out-of-line redeclarations to the virtual method in this Clang AST."""
+    names = set()
+    stack = list(roots)
+    while stack:
+        node = stack.pop()
+        children = node.get("inner", ())
+        if node.get("kind") == "CXXDestructorDecl" and node.get("mangledName"):
+            if node.get("virtual") or any(c.get("kind") in ("OverrideAttr", "FinalAttr") for c in children):
+                names.add(node["mangledName"])
+        stack.extend(children)
+    return names
+
+
 @dataclass(frozen=True)
 class Definition:
     mangled: str
@@ -210,7 +224,8 @@ class Definition:
     def symbols(self):
         from forensics.dwarf import lifetime_symbols
         role = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}
-        return lifetime_symbols(self.mangled, role.get(self.declaration["kind"]), declaration=True)
+        return lifetime_symbols(self.mangled, role.get(self.declaration["kind"]), declaration=True,
+                                virtual=self.declaration.get("virtual", False))
 
 
 def definition_nodes(roots, prefix, raw):
@@ -220,6 +235,7 @@ def definition_nodes(roots, prefix, raw):
     declarations = {}
     ranges = {}
     pinned = set()
+    virtual = virtual_destructors(roots)
     stack = [(node, None, False) for node in roots]
     while stack:
         node, template, nested = stack.pop()
@@ -238,7 +254,7 @@ def definition_nodes(roots, prefix, raw):
                     continue
                 if name:
                     bodies[span].add(name)
-                    declarations[span] = node
+                    declarations[span] = dict(node, virtual=True) if name in virtual else node
                 ranges[span] = (min(decl[0], ranges.get(span, decl)[0]), span[1])
                 if nested or template:
                     pinned.add(span)

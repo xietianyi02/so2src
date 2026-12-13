@@ -12,6 +12,7 @@ import run_metrics
 FILE = "model-budget.json"
 CEILINGS = {"maxModelCalls": 64, "maxRawTokens": 1_800_000}
 HTTP_OUTPUT = 16_384
+CLI_OUTPUT = 32_768
 
 
 class Stop(RuntimeError):
@@ -40,7 +41,7 @@ def _positive(value):
 
 
 def cli_ceiling(model):
-    """Reserve an entire joint context window for one ephemeral, tool-free CLI invocation."""
+    """The CLI window bounds a request, it does not measure its cost."""
     home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     try:
         catalog = json.loads((home / "models_cache.json").read_bytes())
@@ -88,13 +89,19 @@ def _load(path):
         ):
             raise ValueError
         for key, row in data["requests"].items():
+            # Pre-split CLI entries already charged an entire context. Keep
+            # their original reservations intact when resuming a job.
+            legacy = row["joint"] and "contextWindow" not in row
             if (
                 not key
                 or type(row["joint"]) is not bool
                 or not all(_positive(row[k]) for k in ("inputBound", "outputBound", "reserved"))
-                or row["reserved"] != row["outputBound"] + (0 if row["joint"] else row["inputBound"])
-                or row["joint"]
-                and row["inputBound"] >= row["outputBound"]
+                or row["reserved"] != row["outputBound"] + (0 if legacy else row["inputBound"])
+                or legacy and row["inputBound"] >= row["outputBound"]
+                or row["joint"] and not legacy and (
+                    not _positive(row["contextWindow"]) or row["reserved"] > row["contextWindow"]
+                    or row["outputBound"] != CLI_OUTPUT
+                )
                 or row["rawTokens"] is not None
                 and not _positive(row["rawTokens"])
             ):
@@ -203,7 +210,7 @@ def dispatch(log_path):
         yield
 
 
-def reserve(work, *, input_bound, output_bound, joint=False):
+def reserve(work, *, input_bound, output_bound, joint=False, window=None):
     key = uuid4().hex
     with _transaction(work) as data:
         reason = _reason(data)
@@ -211,12 +218,13 @@ def reserve(work, *, input_bound, output_bound, joint=False):
             if (
                 not _positive(output_bound)
                 or not _positive(input_bound)
-                or joint
-                and input_bound >= output_bound
+                or joint and (not _positive(window) or output_bound != CLI_OUTPUT)
             ):
                 reason = "unbounded-request"
+            elif joint and input_bound + output_bound > window:
+                reason = "context-window-exceeded"
             else:
-                amount = output_bound if joint else input_bound + output_bound
+                amount = input_bound + output_bound
                 if _raw(data) + amount > data["limits"]["maxRawTokens"]:
                     reason = "insufficient-raw-tokens"
         if reason:
@@ -229,6 +237,8 @@ def reserve(work, *, input_bound, output_bound, joint=False):
                 "reserved": amount,
                 "rawTokens": None,
             }
+            if joint:
+                row["contextWindow"] = window
             data["requests"][key] = row
     if reason:
         run_metrics.schedule(work, "model-stop", reason=reason)
@@ -251,8 +261,8 @@ def settle(work, entry):
             total = row["rawTokens"] = usage["inputTokens"] + usage["outputTokens"]
             if (
                 total > row["reserved"]
-                or not row["joint"]
-                and (usage["inputTokens"] > row["inputBound"] or usage["outputTokens"] > row["outputBound"])
+                or usage["inputTokens"] > row["inputBound"]
+                or usage["outputTokens"] > row["outputBound"]
             ):
                 reason = "provider-exceeded-reservation"
         data["stop"] = reason or _reason(data)

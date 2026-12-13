@@ -19,6 +19,7 @@ class Requests:
         self.compiler_helpers = {}
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
+        self.stopped = None
         self.policy = project_layout.source_policy(compiler.plan)
         self.reserved = {p for unit in compiler.manifest.values() for p in unit.get("sharedInlines", {}).values()}
 
@@ -80,25 +81,15 @@ class Requests:
                 raise ValueError("stale request version") from exc
 
         def generate(context, read):
+            if self.stopped:
+                raise ValueError(self.stopped)
             confirm()
             result = model_agent.generate(context, read, log_path=self.work / "model-calls.jsonl")
             confirm()  # Reject before the answer can become a checkpoint.
             return result
 
         confirm()
-        def checked(answer):
-            try:
-                return validate(answer)
-            except ValueError as exc:
-                # The next request might never be admitted. Persist the actual
-                # rejection before the retry, without logging a source fragment.
-                run_metrics.schedule(self.work, "response-rejected", phase=request["phase"],
-                                     action=request.get("action", request["phase"]), inputVersion=version,
-                                     proposalSha256=run_metrics.identity(answer),
-                                     diagnostic={"reason": "response-validation", "message": str(exc)[:1500]})
-                raise
-
-        answer = source_batches.request_batch(request, checked, generate=generate, lookup=lookup,
+        answer = source_batches.request_batch(request, validate, generate=generate, lookup=lookup,
                         calls=self.calls, checkpoint_dir=self.work / "source-checkpoints")
         confirm()
         if self.calls[-1].get("checkpointHit"):
@@ -152,7 +143,7 @@ class Requests:
     def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "", anchors=anchors)
-        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders"):
+        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders", "initializerTables"):
             context.pop(key, None)
         if inline:
             rows = [dict(name=inline["linkage"] or inline["qualified"], qualified=inline["qualified"],

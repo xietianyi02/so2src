@@ -100,7 +100,8 @@ class Interface:
             if decl.cu != cu:
                 continue
             owner = dwarf.method_owner(decl)
-            names = dwarf.lifetime_symbols(dwarf.linkage(die), dwarf.role(decl), declaration=True)
+            names = dwarf.lifetime_symbols(dwarf.linkage(die), dwarf.role(decl), declaration=True,
+                                            virtual=bool(dwarf.inherited(die, "virtuality")))
             if not names and not owner and dwarf.inherited(die, "external"):
                 names.add(spelling(decl))
             pcs = {defined[n] for n in names if n in defined}
@@ -198,11 +199,12 @@ class Interface:
         """A concrete signature may repair an incomplete specification, never a namesake."""
         original = _params(decl)
         role, linkage = dwarf.role(decl), dwarf.linkage(decl)
-        variants = dwarf.lifetime_symbols(linkage, role, declaration=True)
+        virtual = bool(dwarf.inherited(decl, "virtuality"))
+        variants = dwarf.lifetime_symbols(linkage, role, declaration=True, virtual=virtual)
         candidates = {}
         for instance in self.instances[decl.offset]:
             if not variants.intersection(
-                dwarf.lifetime_symbols(dwarf.linkage(instance), role, declaration=True)
+                dwarf.lifetime_symbols(dwarf.linkage(instance), role, declaration=True, virtual=virtual)
             ):
                 continue
             params = _params(instance)

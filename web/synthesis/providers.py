@@ -64,9 +64,11 @@ def _start(provider, model, request, step, retry, payload, timeout, attempts, lo
     reserved = None
     if model_budget.enabled(log_path):
         joint = provider == "codex"
-        reserved = model_budget.reserve(log_path.parent, input_bound=envelope,
-                                        output_bound=model_budget.cli_ceiling(model) if joint else model_budget.HTTP_OUTPUT,
-                                        joint=joint)
+        reserved = model_budget.reserve(
+            log_path.parent, input_bound=envelope, joint=joint,
+            output_bound=model_budget.CLI_OUTPUT if joint else model_budget.HTTP_OUTPUT,
+            window=model_budget.cli_ceiling(model) if joint else None,
+        )
     entry["requestId"] = run_metrics.request_id(
         log_path, reserved_id=reserved, provider=provider, model=model, phase=phase, file=entry["file"],
         lookupRound=step + 1, attempt=retry + 1, timeoutSeconds=timeout,
@@ -103,7 +105,8 @@ def invoke(command, opts, payload, request, step, attempts, timeout, retries, lo
     answer = Path(command[command.index("--output-last-message") + 1])
     for retry in range(retries + 1):
         answer.unlink(missing_ok=True)
-        envelope = len(payload.encode()) + sum(len(os.fsencode(arg)) for arg in command)
+        # The CLI also inserts its own system preamble, outside the user payload.
+        envelope = model_budget.http_envelope(payload) + 16_384 + sum(len(os.fsencode(arg)) for arg in command)
         if "--output-schema" in command:
             envelope += Path(command[command.index("--output-schema") + 1]).stat().st_size
         entry = _start("codex", model, request, step, retry, payload, timeout, attempts, log_path,
