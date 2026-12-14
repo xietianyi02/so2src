@@ -7,7 +7,7 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 
 import dependency_graph
-from forensics import ir, minidebug, static_objects, target_headers
+from forensics import ir, minidebug, source_paths, static_objects, target_headers
 import function_evidence
 import init_evidence
 import project_layout
@@ -61,8 +61,11 @@ class EvidenceStages:
         typed = {}
         if graph_mode and not retained and ledger["initializers"]:
             with original.open("rb") as stream:
-                typed = static_objects.plans(ELFFile(stream), info["translationUnits"], declarations, ledger)
+                typed = static_objects.plans(ELFFile(stream), info["translationUnits"], declarations, ledger,
+                                             profile=profile)
+        names = source_paths.Names()
         for tu in info["translationUnits"]:
+            fallback = Path(tu["source"]).stem + "_initializers.hpp"
             for address in tu["addresses"]:
                 function = ledger["initializers"].get(hex(address))
                 if not function:
@@ -70,26 +73,31 @@ class EvidenceStages:
                 if address in typed:
                     for block in typed[address]:
                         start, end = block["start"], block["end"]
-                        header = f"init_{address:x}_{start}.hpp"
+                        origin = source_paths.header_origin(block["path"], block["lines"], "initializer")
+                        path = names.header(origin, fallback)
                         contents = ["#pragma once", block["declaration"], *block["definitions"], ""]
-                        tu.setdefault("extraHeaders", {})["include/" + header] = "\n".join(contents)
+                        tu.setdefault("extraHeaders", {})[path] = "\n".join(contents)
+                        tu["headerOrigins"][path] = origin
                         function.setdefault("sourceIncludes", []).append(dict(
-                            header=header, rows=[start, end], first=function["events"][start]["pc"],
+                            header=path.removeprefix("include/"), rows=[start, end], first=function["events"][start]["pc"],
                             last=function["events"][end-1]["pc"], count=len(block["definitions"]),
                             function=block["target"], typed=True))
                     continue
                 for run in init_evidence.factory_runs(function):
-                    header = f"init_{address:x}_{run[0]['start']}.hpp"
+                    origin = dict(kind="initializer")
+                    path = names.header(origin, fallback)
                     api_name, api, definitions = init_evidence.factory_headers(run)
                     extra = tu.setdefault("extraHeaders", {})
-                    extra["include/"+header] = definitions
+                    extra[path] = definitions
+                    tu["headerOrigins"][path] = origin
                     if "include/"+api_name not in extra:
                         extra["include/"+api_name] = api
                         tu["headerText"] = tu["headerText"].replace("#pragma once\n",
                             f'#pragma once\n#include "{api_name}"\n',1)
-                    function.setdefault("sourceIncludes", []).append(dict(header=header, rows=[run[0]["start"],run[-1]["end"]],
-                            first=function["events"][run[0]["start"]]["pc"], last=function["events"][run[-1]["end"]-1]["pc"],
-                            count=len(run), function=run[0]["function"]))
+                    start, end = run[0]["start"], run[-1]["end"]
+                    function.setdefault("sourceIncludes", []).append(dict(
+                        header=path.removeprefix("include/"), rows=[start, end], first=function["events"][start]["pc"],
+                        last=function["events"][end-1]["pc"], count=len(run), function=run[0]["function"]))
         write_json(work / "init-evidence.json", ledger)
         if info["dependencies"]:
             linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
@@ -186,7 +194,7 @@ class EvidenceStages:
         if run_metrics.enabled() or graph_mode:
             details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode)
             if graph_mode and not retained:
-                project_layout.shared_inline_headers(info["translationUnits"], declarations, details)
+                project_layout.shared_inline_headers(info["translationUnits"], declarations, details, names)
             write_json(work / "function-evidence.json", details)
             notes.extend(details["notes"])
             analysis = ir.collect(original, info, recovered)

@@ -5,7 +5,6 @@ import os
 import sys
 from functools import partial
 from hashlib import sha256
-from pathlib import Path
 
 import diagnostics
 import init_evidence
@@ -162,10 +161,13 @@ class SourceStages:
                 includes = []
                 for address in starts:
                     fn = data["initializers"][address]
-                    for inc in reversed(fn.get("sourceIncludes", ())):
+                    fragments = fn.get("sourceIncludes", ())
+                    includes.extend(fragments)
+                    # Delete in reverse so event indices stay valid. Present the
+                    # includes to the model in original initialization order.
+                    for inc in reversed(fragments):
                         lo, hi = inc["rows"]
                         fn["events"][lo:hi] = []
-                        includes.append(inc)
                 context["initializationLedger"] = init_evidence.compact(data, starts)
                 if includes:
                     context["staticDefinitionHeaders"] = includes
@@ -210,7 +212,8 @@ class SourceStages:
 
     def generate_project(self, work, units, previous, feedback, profile, plan):
         parts = project_layout.texts(previous, plan) if previous else [""] * len(plan)
-        dependencies = "".join(text for tu in plan for n,text in tu.get("extraHeaders", {}).items() if Path(n).name.startswith(("dep_", "so2src_factory_")))
+        dependencies = "".join(text for tu in plan for n, text in tu.get("extraHeaders", {}).items()
+                               if n.startswith(("include/dep_", "include/so2src_factory_")))
         drafts, calls = [], []
         index = {int(u["address"], 16): u for u in units}
         for tu, prior in zip(plan, parts, strict=True):

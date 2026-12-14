@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 import posixpath
 
 from dwarf_header_gen import QUALIFIERS, RECORDS, attribute, spelling
+from forensics.source_paths import relative_file
 
 
 def ref(die):
@@ -303,7 +304,7 @@ class SourceFiles:
             if values and len(values) == 16 and any(values):
                 return bytes(values).hex()
 
-    def declaration(self, die):
+    def declaration(self, die, *, project_path=False):
         history = list(chain(die))
         decl = history[-1]
         origin = next((d for d in history if "DW_AT_decl_file" in d.attributes), decl)
@@ -331,5 +332,11 @@ class SourceFiles:
             provenance = "standard-library" if standard else "system"
         else:
             provenance = "project"
-        return dict(file=filename, line=attribute(origin, "decl_line"), namespace=namespaces,
-                    origin=provenance, targetHeader=witness, declaration=ref(decl))
+        result = dict(file=filename, line=attribute(origin, "decl_line"), namespace=namespaces,
+                      origin=provenance, targetHeader=witness, declaration=ref(decl))
+        if project_path and provenance == "project":
+            # The declaration and the concrete instance can belong to different CUs.
+            directory = text(attribute(origin.cu.get_top_DIE(), "comp_dir"))
+            if path := relative_file(filename, directory):
+                result["projectPath"] = path
+        return result

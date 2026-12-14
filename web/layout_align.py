@@ -414,7 +414,7 @@ def discard_unused_results(folder, parts, project, paths, old_symbols, profile):
     from init_evidence import collect, unused_factory_results
 
     if not any(
-        Path(h).name.startswith("so2src_factory_") for tu in project for h in tu.get("extraHeaders", ())
+        h.startswith("include/so2src_factory_") for tu in project for h in tu.get("extraHeaders", ())
     ):
         return
     programs = []
@@ -444,7 +444,7 @@ def discard_unused_results(folder, parts, project, paths, old_symbols, profile):
         raw = body.encode()
         edits = []
         headers = {
-            Path(h).stem for h in tu.get("extraHeaders", ()) if Path(h).name.startswith("so2src_factory_")
+            Path(h).stem for h in tu.get("extraHeaders", ()) if h.startswith("include/so2src_factory_")
         }
         if headers and tu["language"] == "c++":
             nodes = clang_tree(folder, tu, profile)

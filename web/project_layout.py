@@ -13,6 +13,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.dwarf.descriptions import describe_form_class
 from elftools.dwarf.ranges import BaseAddressEntry
 from dwarf_header_gen import attribute, header
+from forensics import source_paths
 from toolchains import recorded_flags
 
 Snapshot = dict[str, bytes]
@@ -35,12 +36,10 @@ def ranges(die, dwarf):
 
 
 def source_path(name, index, language):
-    path = PurePosixPath(name)
-    parts = path.parts if not path.is_absolute() and ".." not in path.parts else (path.name,)
-    parts = [re.sub(r"[^a-zA-Z0-9_.-]", "_", p).lstrip(".") for p in parts]
-    path = PurePosixPath("src", *(p for p in parts if p))
-    if path == PurePosixPath("src"):
-        path /= f"tu_{index:02}"
+    relative = source_paths.relative_file(name) or source_paths.relative_file(PurePosixPath(name).name)
+    path = PurePosixPath(relative or f"tu_{index:02}")
+    if len(path.parts) == 1 or path.parts[0] != "src":
+        path = "src" / path
     return str(path.with_suffix(".cpp" if language == "c++" else ".c"))
 
 
@@ -150,18 +149,17 @@ def infer(elf, dwarf, units, language):
     grouped = {}
     for unit in units:
         grouped.setdefault(owners[unit["address"]], []).append(unit)
-    result, used = [], set()
+    result, names = [], source_paths.Names()
     for i, (key, funcs) in enumerate(grouped.items()):
         name, lang, cu, flags = details.get(key, ("", language, None, []))
-        path = source_path(name, i, lang)
-        if path in used:
-            path = str(PurePosixPath(path).with_suffix("")) + f"_{i}" + PurePosixPath(path).suffix
-        while path in used:
-            path = str(PurePosixPath(path).with_suffix("")) + "_2" + PurePosixPath(path).suffix
-        used.add(path)
+        directory = attribute(cu.get_top_DIE(), "comp_dir", b"").decode(errors="replace") if cu else ""
+        original = source_paths.relative_file(name, directory)
+        path = names.reserve(source_path(original or name, i, lang))
+        types = names.reserve(f"include/so2src_types_{PurePosixPath(path).stem}.h")
         contents, skipped = header(cu)
         result.append(dict(source=path, language=lang, flags=flags, evidence=key[0], originalFile=name,
-                           header=f"include/tu_{i:02}.h", headerText=contents, unsupportedTypes=skipped,
+                           originalPath=original, headerOrigins={}, header=types,
+                           headerText=contents, unsupportedTypes=skipped,
                            initializersOnly=bool(funcs and all(u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
                                                                for u in funcs)),
                            object=f"unit_{i:02}.o", cuOffset=cu.cu_offset if cu else None, addresses=[u["address"] for u in funcs]))
@@ -278,7 +276,7 @@ def complete_headers(plan, pending, declarations, graph):
         tu["headerText"] = preamble + suffix
 
 
-def shared_inline_headers(plan, declarations, evidence):
+def shared_inline_headers(plan, declarations, evidence, names):
     """Reserve a common source header, without merging the CUs or their proofs.
 
     A matching project path or linkage name alone cannot certify a shared
@@ -296,13 +294,17 @@ def shared_inline_headers(plan, declarations, evidence):
             continue
         witness = [node[k] for k in ("file", "fileMD5", "line", "qualified", "linkage", "role")]
         identity = sha256(json.dumps([*witness, tu["flags"]], ensure_ascii=True).encode()).hexdigest()
-        groups.setdefault(identity, []).append((tu, "inline:" + key))
-    for identity, users in groups.items():
-        if len({tu["source"] for tu, _ in users}) < 2:
+        groups.setdefault(identity, []).append((tu, "inline:" + key, node))
+    for users in groups.values():
+        if len({tu["source"] for tu, _, _ in users}) < 2:
             continue
-        name = "include/inline_" + identity + ".hpp"
-        for tu, provider in users:
+        paths = {node.get("projectPath") for _, _, node in users}
+        path = paths.pop() if len(paths) == 1 else None
+        origin = source_paths.header_origin(path, [node["line"] for _, _, node in users], "inline")
+        name = names.header(origin, "inline.hpp")
+        for tu, provider, _ in users:
             tu.setdefault("extraHeaders", {})[name] = "#pragma once\n"
+            tu.setdefault("headerOrigins", {})[name] = origin
             declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
 
 
@@ -344,7 +346,7 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                             cu, external=exported, target=target, manifest=manifest, defined=defined, bindings=bindings,
                             pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
                         factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
-                                        if PurePosixPath(n).name.startswith("so2src_factory_")]
+                                     if n.startswith("include/so2src_factory_")]
                         prefix = "".join(f'#include "{n}"\n' for n in factories)
                         tu["headerText"] = text.replace("#pragma once\n","#pragma once\n"+prefix,1)
     if headers:

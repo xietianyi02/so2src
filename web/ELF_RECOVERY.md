@@ -36,3 +36,11 @@ bsdtar -xkf "$pkg" -C "$DEV_ROOT" ./usr/include/uuid/uuid.h
 - [内联位置](forensics/locations.py) 将常量值和完整寄存器位置限定到具体实例和有效 PC 区间。调度器按实际内联调用链恢复共享实现。无法确认的位置不会变成常量。普通类的缺口仍为空白存储，连续位域按 DWARF 存储单元生成，模板和数组需有实际类型证据。
 - [表达式提示](synthesis/elf_expressions.py) 根据参数、重定位、分支和寄存器状态推断可能的表达式。[在线请求](synthesis/graph_requests.py) 将其标为未经验证的提示，不直接写入候选源码。
 - [初始化](synthesis/graph_generation.py) 由在线模型根据原库证据和当前接口生成，再经目标编译器和独立验收。没有有效模型回复时保留阻塞原因。
+
+## 源码路径
+
+[路径分配](forensics/source_paths.py) 和 [工程清单](project_layout.py) 复用上表的 pyelftools。编译单元保留 `originalFile`，安全的相对路径记在 `originalPath`。绝对路径仅在能去除所属编译单元的 `DW_AT_comp_dir` 时用于目录还原。工具不会根据调试路径打开宿主机上的源文件。
+
+[静态对象取证](forensics/static_objects.py) 从已匹配的变量 DIE 解析声明文件和行号。连续初始化跨越声明文件时按原顺序分段。同一原路径的不同片段分别占用工程文件，重名时加 `.partN`，不会据文件名合并不同编译单元。共享内联头仍须满足原有的文件校验和、声明位置、链接名、语言及编译选项约束。
+
+`project.json` 的 `units[].headerOrigins` 以实际工程文件名为键，记录片段类别、可确定的原路径和声明行范围。工程继续将编译单元放在 `src/`，将有来源的头文件放在 `include/project/` 下，避免直接覆盖目标工具链的同名头。缺少可靠头文件路径的片段使用 `include/generated/`。这些路径在生成模型上下文和冻结依赖图前确定，编译、隔离复建与交付沿用同一组文件名。

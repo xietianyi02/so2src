@@ -192,7 +192,7 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
             origin = history[-1]
             key = debug.uid(origin)
             if key not in definitions:
-                definitions[key] = dict(**files.declaration(die), name=spelling(origin),
+                definitions[key] = dict(**files.declaration(die, project_path=True), name=spelling(origin),
                     qualified=debug.qualified(origin), linkage=debug.linkage(die),
                     artificial=bool(attribute(origin, "artificial")),
                     external=bool(debug.inherited(die, "external")), fileMD5=files.line_digest(die),

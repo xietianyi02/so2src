@@ -215,7 +215,7 @@ class Snapshot:
                 text = include + text
             raw = bytearray(text.rstrip())
             for header in self.inline_headers.get(name, ()):
-                raw.extend(f'\n#include "{Path(header).name}"'.encode())
+                raw.extend(f'\n#include "{Path(header).relative_to("include").as_posix()}"'.encode())
             self.ends[name] = len(raw)
             spans = {}
             for key in ordered[name]:

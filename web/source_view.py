@@ -1,10 +1,13 @@
 """Read only C/C++ delivery files. Never follow a URL into a run or attempt directory."""
 
 import json
+from collections import defaultdict
+from pathlib import PurePosixPath
 import re
 from zipfile import ZipFile
 
 import rebuild
+from forensics import source_paths
 from source_batches import LANGUAGES, Parser
 
 LIMIT = 16 * 1024 * 1024
@@ -127,7 +130,95 @@ def _tokens(raw, name):
     return pieces
 
 
-def _read(names, read, filename):
+def _legacy_headers(graph_path, digest, units, initializers):
+    """Read-only labels for existing jobs. Never attribute a fragment by its generated name."""
+    if (not digest or graph_path.is_symlink() or not graph_path.is_file()
+            or graph_path.stat().st_size > LIMIT):
+        return {}
+    graph = json.loads(graph_path.read_bytes())
+    if graph.get("originalSha256") != digest:
+        return {}
+    entities = graph["entities"]
+    roots, objects = defaultdict(set), {}
+    for node in entities.values():
+        source = node.get("tu")
+        tu = units.get(source)
+        if not tu or tu.get("evidence") != "DWARF" or node.get("confidence") != "confirmed":
+            continue
+        # Older manifests omitted comp_dir. Only strip a unique prefix witnessed
+        # by a function recorded in the CU's own relative source file.
+        if node.get("kind") == "FuncNode" and node.get("cu") == tu.get("cuOffset"):
+            sig = node.get("signature") or {}
+            original = source_paths.relative_file(tu.get("originalFile"))
+            if original and sig.get("origin") == "project" and sig.get("file"):
+                absolute = PurePosixPath(sig["file"])
+                parts = PurePosixPath(original).parts
+                if absolute.is_absolute() and absolute.parts[-len(parts):] == parts:
+                    roots[source].add(absolute.parents[len(parts) - 1])
+        decl = node.get("sourceDeclaration")
+        if node.get("role") == "object" and decl and decl.get("origin") == "project":
+            ref = decl["declaration"]
+            for symbol in node["symbols"]:
+                key = source, symbol, ref["cu"], ref["die"]
+                if objects.setdefault(key, decl) != decl:
+                    objects[key] = None
+
+    result = {}
+    for address, fn in initializers.items():
+        owner = entities.get("init:" + address, {})
+        source = owner.get("tu")
+        if source not in units or len(roots[source]) != 1:
+            continue
+        root, = roots[source]
+        for item in fn.get("sourceIncludes", ()):
+            file = "include/" + item["header"]
+            if (not item.get("typed") or file not in owner.get("definitionHeaders", ())
+                    or file not in units[source].get("extraHeaders", ())):
+                continue
+            start, end = item["rows"]
+            if not 0 <= start < end <= len(fn["events"]):
+                continue
+            symbols = {(row["write"] or {}).get("symbol") for row in fn["events"][start:end] if "write" in row}
+            stores = fn.get("objectStores", {})
+            if not symbols or len(symbols) != item["count"] or not symbols <= stores.keys():
+                continue
+            declarations = []
+            for symbol in symbols:
+                ref = stores[symbol]
+                declarations.append(objects.get((source, symbol, ref["cu"], ref["die"])))
+            if not all(declarations):
+                continue
+            paths = {source_paths.relative_file(d["file"], root) for d in declarations}
+            if len(paths) == 1 and (path := paths.pop()):
+                result[file] = source_paths.header_origin(path, [d["line"] for d in declarations], "initializer")
+    return result
+
+
+def _origins(names, read, graph_path, digest):
+    if "project.json" not in names:
+        return {}
+    units = {tu["source"]: tu for tu in json.loads(read("project.json"))["units"]}
+    result = {}
+    for source, tu in units.items():
+        path = source_paths.relative_file(tu.get("originalPath", tu.get("originalFile")))
+        if path and tu.get("evidence") in ("DWARF", "STT_FILE"):
+            result[source] = dict(kind="source", path=path, evidence=tu["evidence"])
+        result[tu["header"]] = dict(kind="types")
+        for name in tu.get("extraHeaders", ()):
+            origin = tu.get("headerOrigins", {}).get(name, {})
+            kind = origin.get("kind", "generated")
+            path = source_paths.relative_file(origin.get("path"))
+            result[name] = source_paths.header_origin(path, [origin.get("firstLine"), origin.get("lastLine")], kind)
+    if graph_path and "init-evidence.json" in names and any("headerOrigins" not in t for t in units.values()):
+        try:
+            initializers = json.loads(read("init-evidence.json"))["initializers"]
+            result.update(_legacy_headers(graph_path, digest, units, initializers))
+        except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+            pass  # Optional provenance cannot prevent browsing a delivery.
+    return result
+
+
+def _read(names, read, filename, graph_path=None):
     files = sorted(n for n in names if is_source(n))
     if not files:
         raise FileNotFoundError("此任务尚无可浏览的源码")
@@ -136,9 +227,10 @@ def _read(names, read, filename):
             raise FileNotFoundError("源码文件不存在")
         content = read(filename)
         return dict(tokens=_tokens(content, filename), size=len(content))
-    ledger = None
+    ledger = digest = None
     if "boundaries.json" in names:
         data = json.loads(read("boundaries.json"))
+        digest = data.get("originalSha256")
         ledger = {k: data[k] for k in ("exact", "total", "wholeLibrary", "functions", "error", "mode") if k in data}
         if data.get("mode") == "candidate":
             ledger.update({k: data[k] for k in ("matchedInstructions", "originalInstructions") if k in data})
@@ -148,10 +240,15 @@ def _read(names, read, filename):
                 ledger.update(proof)
             else:
                 ledger.update(wholeLibrary=False, proofMismatch=True)
-    return dict(files=files, boundaries=ledger)
+    try:
+        origins = _origins(names, read, graph_path, digest)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+        origins = {}
+    return dict(files=files, boundaries=ledger,
+                origins={k: origins[k] for k in files if k in origins and not k.startswith("unrecovered/")})
 
 
-def browse(path, filename=None):
+def browse(path, filename=None, *, graph_path=None):
     if path.is_symlink():
         raise ValueError("不支持符号链接")
     if path.is_dir():
@@ -177,4 +274,4 @@ def browse(path, filename=None):
         names = archive.namelist()
         if len(set(names)) != len(names):
             raise ValueError("归档文件名重复")
-        return _read(names, read_member, filename)
+        return _read(names, read_member, filename, graph_path)

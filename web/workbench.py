@@ -261,6 +261,7 @@ class Handler(AtlasHandler):
             query = parse_qs(url.query, keep_blank_values=True)
             key = query.get("id", [""])[0]
             item = next((a for a in source_view.archives(ws.data) if a["id"] == key), None)
+            graph_path = None
             if item:
                 path = ws.data / "exports" / item["name"]
             else:
@@ -269,8 +270,10 @@ class Handler(AtlasHandler):
                 if not job or job["state"] in ("queued", "running"):
                     return self.json_response({"error": "此任务尚无可浏览的源码"}, 404)
                 path = ws.data / "runs" / job["id"] / ("candidate.zip" if run != key else "project.zip")
+                if run == key:
+                    graph_path = path.with_name("dependency-graph.json")
             try:
-                return self.json_response(source_view.browse(path, query.get("file", [None])[0]))
+                return self.json_response(source_view.browse(path, query.get("file", [None])[0], graph_path=graph_path))
             except FileNotFoundError:
                 return self.json_response({"error": "未找到交付源码"}, 404)
             except (BadZipFile, OSError, ValueError, KeyError) as exc:

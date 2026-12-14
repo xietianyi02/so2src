@@ -5,6 +5,7 @@ its defining call by provenance. Both the return type and the destination
 must agree with the original CU and the ELF object extent.
 """
 
+from elftools.common.exceptions import DWARFError, ELFError
 from elftools.dwarf.dwarf_expr import DWARFExprParser
 
 from dwarf_header_gen import attribute, spelling, wrapped
@@ -95,6 +96,7 @@ def prototype(die, visible):
 
 class Objects:
     def __init__(self, cu, manifest, symbols, functions):
+        self.cu = cu
         visible = {"type:{cu:x}:{die:x}".format(**t): t for t in manifest.get("types", ())
                    if not t.get("system") and not t.get("opaqueSlot")}
         self.callees, self.storage, self.receivers = {}, {}, {}
@@ -191,7 +193,18 @@ class Objects:
         line = f'static __attribute__((used)) {qualifier}::{api["type"]} {var["path"][-1]} = {expr};'
         return end, api["source"], wrapped(var["path"][:-1], line), symbol
 
-    def blocks(self, function):
+    def _origin(self, symbol, files):
+        # Storage already matched the ELF symbol, CU, address and full object extent.
+        # A bad or missing line table must not discard that independent evidence.
+        try:
+            die = self.cu.get_DIE_from_refaddr(self.storage[symbol]["die"])
+            declaration = files.declaration(die, project_path=True)
+            return declaration.get("projectPath"), declaration["line"]
+        except (DWARFError, ELFError, KeyError, IndexError, TypeError, ValueError,
+                AssertionError, NotImplementedError):
+            return None, None
+
+    def blocks(self, function, files):
         rows = function["events"]
         blocks, index, names = [], 0, set()
         while index < len(rows):
@@ -204,16 +217,20 @@ class Objects:
                 return []
             names.add(symbol)
             target = callee(rows[index])
-            if not blocks or blocks[-1]["target"] != target or blocks[-1]["end"] != index:
-                blocks.append(dict(start=index, target=target, declaration=decl, definitions=[]))
+            path, line = self._origin(symbol, files)
+            if (not blocks or blocks[-1]["target"] != target or blocks[-1]["end"] != index
+                    or blocks[-1]["path"] != path):
+                blocks.append(dict(start=index, target=target, declaration=decl, definitions=[],
+                                   path=path, lines=[]))
             group = blocks[-1]
             group["definitions"].append(code)
+            group["lines"].append(line)
             group["end"] = stop
             index = stop
         return blocks
 
 
-def plans(elf, units, manifest, ledger):
+def plans(elf, units, manifest, ledger, *, profile=None):
     """Per-CU, per-address descriptions. Keep no open ELF references."""
     table = elf.get_section_by_name(".symtab")
     if not table or not elf.has_dwarf_info(strict=True) or not ledger.get("initializers"):
@@ -224,6 +241,7 @@ def plans(elf, units, manifest, ledger):
                 and symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_size"]):
             symbols[symbol.name] = symbol if symbol.name not in symbols else None
     debug = elf.get_dwarf_info(follow_links=False)
+    files = dwarf.SourceFiles(debug, profile)
     result = {}
     for tu in units:
         if tu.get("cuOffset") is None or tu["language"] != "c++":
@@ -234,7 +252,7 @@ def plans(elf, units, manifest, ledger):
         targets = {s for fn in work.values() for ev in fn["events"] if (s := callee(ev))}
         index = Objects(debug.get_CU_at(tu["cuOffset"]), manifest.get(tu["source"], {}), symbols, targets)
         for address, fn in work.items():
-            groups = index.blocks(fn)
+            groups = index.blocks(fn, files)
             if groups:
                 result[address] = groups
                 fn["typedFactories"] = {block["target"]: index.callees[block["target"]] for block in groups}
