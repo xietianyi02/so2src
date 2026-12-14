@@ -12,7 +12,7 @@ import run_metrics
 import project_layout
 from layout_align import auxiliary_files
 from stage_runtime import read_json, write_json
-from verifier import consumers, isolate, layouts, load_barriers, navigation, record_bounds, static_init
+from verifier import consumers, isolate, layouts, load_barriers, navigation, opaque, record_bounds, static_init
 from verify_boundaries import UnisolatedDefinition, audit, key, replay, require_load_traps, unclaimed_startup
 
 
@@ -165,6 +165,10 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
         if facts:
             ledger["libclang"] = facts["libclang"]
             ledger["functionStatics"] = facts["localStatics"]
+            slots, unsafe = opaque.audit(original, info, plan, facts)
+            if slots:
+                ledger["opaqueSlots"] = slots
+                retract(unsafe)
             unresolved = info.get("unprovenSystemTypes", {})
             if unresolved:
                 ledger["unprovenSystemTypes"] = unresolved
@@ -282,6 +286,13 @@ def export(original, source, dest, info, report, env, *, whole=False, files=(), 
             # attach a transitive reason when a fresh audit really lost it.
             coupled = _consumed(facts, assessment, lost, calls=True)
             retract({k: coupled.get(k, dict(blocker="OBJECT_REPLAY_MISMATCH")) for k in lost})
+        if whole or ledger.get("opaqueSlots"):
+            slots = opaque.check(original, dest, info, read_json(dest / "build-manifest.json"),
+                                 blockers if whole else proofs)
+            if slots:
+                ledger["opaqueSlots"] = slots
+            else:
+                ledger.pop("opaqueSlots", None)
         ledger["manifestSha256"] = rebuild.digest(dest / "build-manifest.json")
         # A successful whole TU may contain constructs the partial isolator
         # does not edit. Resolve unambiguous bodies for navigation separately.

@@ -26,9 +26,9 @@ from permuter.scalars import (
 )
 
 
-def budget():
+def budget(default=4):
     try:
-        return max(0, min(32, int(os.environ.get("SO2SRC_LOCAL_TRIALS", "4"))))
+        return max(0, min(32, int(os.environ.get("SO2SRC_LOCAL_TRIALS", str(default)))))
     except ValueError:
         raise ValueError("SO2SRC_LOCAL_TRIALS 需要整数") from None
 

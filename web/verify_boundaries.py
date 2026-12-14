@@ -307,7 +307,8 @@ def verify(original, source, env):
         raise ValueError("原库摘要或定界格式不匹配")
     if rebuild.digest(source / "build-manifest.json") != ledger["manifestSha256"]:
         raise ValueError("交付清单摘要不匹配")
-    units = elf_verify.inspect(original)["units"]
+    info = elf_verify.inspect(original)
+    units = info["units"]
     declared = ledger["functions"]
     whole = ledger["wholeLibrary"]
     states = {"EXACT_OBJECT", "EXACT_LIBRARY" if whole else "UNRECOVERED"}
@@ -334,6 +335,9 @@ def verify(original, source, env):
                 raise ValueError("交付物动态接口与原库不符")
             if not elf_verify.load_data_checks(original, rebuilt)["compatible"]:
                 raise ValueError("交付物装载数据或重定位与原库不符")
+        from verifier import opaque
+        opaque.check(original, source, info, json.loads((source / "build-manifest.json").read_text()),
+                     [key(u) for u in units] if whole else claims, ledger.get("opaqueSlots", []))
         proofs = audit(original, folder, units, claims, partial=not whole)
         if not whole:
             required = unclaimed_startup(folder, units, claims)

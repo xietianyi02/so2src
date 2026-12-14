@@ -199,20 +199,15 @@ def _experiment(job, group, action):
     locked = revised = proposal(job, group)
     action.details.update(writeSet=writes(job.raw, revised))
     _probe(job, group, revised, action)
-    original = edit_scope.baseline(job)
-    record = group["record"]
-    file, (lo, hi) = record["file"], record["span"]
-    end = hi + len(locked[file]) - len(job.raw[file])
-    replacement = (file, job.raw[file][lo:hi], locked[file][lo:end])
+    original = edit_scope.preprocess(job, job.raw)
     mapping, locations, patches = {}, {}, {}
 
     def build(source, force=()):
         def inspect(folder, report):
-            edits = [replacement]
-            for key, body in patches.items():
-                ref = locations["functions"][key]
-                edits.append((ref["file"], functions.fragment(locked, ref), body))
-            edit_scope.confirm(original, folder, edits)
+            if any((folder / name).read_bytes() != data for name, data in source.items()):
+                raise policy.Refused("stale-definition-edit")
+            edits = edit_scope.transaction(job.raw, locked, group["record"], locations, patches)
+            edit_scope.confirm(job, original, source, edits)
             _repaired(job, group, source, folder, report, mapping)
         report, error = job.trials.measure(source, job.config, collect=True, action=action, inspect=inspect,
                                            force=force, loss_scope=closure)

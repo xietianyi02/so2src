@@ -66,17 +66,22 @@ def linkage(die):
     return text(inherited(die, "linkage_name") or inherited(die, "MIPS_linkage_name"))
 
 
-def lifetime_symbols(symbol, role, *, declaration=False):
-    """Map a unified DWARF lifetime declaration to complete and base ABI entries."""
+def lifetime_symbols(symbol, role, *, declaration=False, virtual=False):
+    """Relate ABI entries only when their source-level declaration is known."""
     values = {symbol} if symbol else set()
     if symbol and role in ("constructor", "destructor"):
         code = "C" if role == "constructor" else "D"
-        # The source declaration covers C1/C2 or D1/D2. Never use this
-        # equivalence for resolving a specific call or comparing objects.
-        for variant in ("1", "2", "4") if declaration else ("4",):
+        # Only a virtual destructor declaration covers the deleting entry.
+        # No call, relocation or object comparison may use that relation.
+        if declaration and virtual and role == "destructor" and symbol.startswith("_ZN"):
+            if symbol.endswith(("D0Ev", "D1Ev", "D2Ev", "D4Ev")):
+                values.update(symbol[:-3] + n + "Ev" for n in ("0", "1", "2"))
+            return values
+        for variant in (("1", "2", "4") if declaration else ("4",)):
             owner, marker, args = symbol.rpartition(code + variant + "E")
             if marker:
                 values.update(owner + code + n + "E" + args for n in ("1", "2"))
+                break
     return values
 
 
@@ -125,9 +130,33 @@ def template_arguments(die):
     return []
 
 
+def method_owner(declaration):
+    """Use lexical membership, or an explicit DW_AT_object_pointer for detached definitions."""
+    owner = declaration.get_parent()
+    if owner and owner.tag in RECORDS:
+        return owner
+    if "DW_AT_object_pointer" not in declaration.attributes:
+        return None
+    param = declaration.get_DIE_from_attribute("DW_AT_object_pointer")
+    if param.tag != "DW_TAG_formal_parameter" or param.get_parent() != declaration or not inherited(param, "artificial"):
+        return None
+    pointer = target(param)
+    if not pointer or pointer.tag != "DW_TAG_pointer_type":
+        return None
+    owner = target(pointer)
+    seen = set()
+    while owner and owner.tag in QUALIFIERS:
+        if owner.offset in seen:
+            return None
+        seen.add(owner.offset)
+        owner = target(owner)
+    if owner and owner.tag in RECORDS and owner.cu == declaration.cu:
+        return owner
+
+
 def role(declaration):
     """Use record ownership, not a mangled-name substring, to identify lifetimes."""
-    owner = declaration.get_parent()
+    owner = method_owner(declaration)
     if owner and owner.tag in RECORDS:
         name, record = spelling(declaration), spelling(owner).partition("<")[0]
         if record and name == "~" + record:
@@ -282,8 +311,18 @@ class SourceFiles:
         witness = self.witness(filename)
         namespaces = [spelling(p) for p in scopes(decl) if p.tag == "DW_TAG_namespace"]
         standard = bool(namespaces and namespaces[0] in ("std", "__gnu_cxx"))
-        if standard and filename and not witness and "\0" not in filename:
-            witness = self.standard_header(filename)
+        if filename and not witness and "\0" not in filename:
+            if standard:
+                witness = self.standard_header(filename)
+            elif decl.tag == "DW_TAG_subprogram" and attribute(decl, "inline"):
+                # Static objects in public C++ headers can be initialized by
+                # an internal TU procedure outside any namespace. Require a
+                # unique target-relative public header and later a real depfile.
+                from source_batches import compiler_init
+                if compiler_init(spelling(decl)) and not linkage(decl):
+                    candidate = self.standard_header(filename)
+                    if candidate and candidate["path"].isascii() and candidate["path"].isidentifier():
+                        witness = candidate
         path = "/" + (filename or "").lstrip("/")
         system = bool(witness or any(part in path for part in ("/usr/include/", "/include/c++/", "/lib/clang/")))
         if not filename:

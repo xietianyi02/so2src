@@ -1,6 +1,7 @@
 """End-to-end scope and replay counterexamples from the P2 merge audit."""
 import subprocess
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from graph_fixture import InterfaceFixture, Loopback
@@ -96,14 +97,18 @@ class Scope(Loopback, unittest.TestCase):
         new = b"struct R { int a;\n int b; }"
         edit_scope.check(old, new)
         path = self.root / "unit.i"
-        for body in (old, new):
-            (self.root / "unit.c").write_bytes(body + b";\nint n = __LINE__;\n")
+        def preprocess(job, source):
+            (self.root / "unit.c").write_bytes(source["unit.c"])
             subprocess.run([toolchains.host_clang(), "--target=x86_64-linux-gnu", "-E", "unit.c", "-o", path],
                            cwd=self.root, check=True)
-            if body == old:
-                baseline = {path.name: edit_scope._expanded(path)}
-        with self.assertRaisesRegex(ValueError, "outside-preprocessed-edit"):
-            edit_scope.confirm(baseline, self.root, [("unit.c", old, new)])
+            return {path.name: edit_scope._expanded(path)}
+
+        suffix = b";\nint n = __LINE__;\n"
+        job = SimpleNamespace(raw={"unit.c": old + suffix})
+        with patch.object(edit_scope, "preprocess", preprocess), self.assertRaisesRegex(
+                ValueError, "outside-preprocessed-edit"):
+            edit_scope.confirm(job, preprocess(job, job.raw), {"unit.c": new + suffix},
+                               [("unit.c", 0, len(old), new)])
 
 
 class Replay(InterfaceFixture, unittest.TestCase):

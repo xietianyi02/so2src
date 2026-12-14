@@ -276,6 +276,19 @@ def catalog_for(groups):
     ]
 
 
+def _rejection(error):
+    # Exceptions may include an ELF name, a path or an entire source line.
+    # Only emit fixed categories, never a substring supplied by the candidate.
+    for message in ("共享声明缺少函数原型", "共享声明包含函数实现", "未知或重复的批次符号",
+                    "本批缺少函数", "函数批次必须按 ELF 符号分别返回定义", "缺少完整函数定义",
+                    "必须只提供一个函数", "函数名与 ELF 不符", "不允许汇编", "受限操作",
+                    "宏展开", "include 只允许相对的系统头或显式登记的项目头", "Tree-sitter",
+                    "premature inline implementation include"):
+        if message in str(error):
+            return message
+    return "候选源码未通过本地校验"
+
+
 def request_batch(request, validate, *, checkpoint_dir, generate, lookup, calls):
     import model_agent
     # Scope to this immutable job. Include the full, unsliced evidence and
@@ -310,6 +323,13 @@ def request_batch(request, validate, *, checkpoint_dir, generate, lookup, calls)
         try:
             result = validate(answer)
         except ValueError as exc:
+            if checkpoint_dir:
+                phase = request.get("phase", "source")
+                run_metrics.schedule(checkpoint_dir.parent, "response-rejected", phase=phase,
+                                     action=request.get("action", phase), attempt=attempt + 1,
+                                     inputVersion=request.get("inputVersion"),
+                                     proposalSha256=run_metrics.identity(answer),
+                                     diagnostic=dict(reason="response-validation", message=_rejection(exc)))
             if attempt:
                 raise
             request = dict(request, validationError=str(exc), previous=answer)

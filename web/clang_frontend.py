@@ -2,13 +2,18 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
+from importlib import metadata
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from threading import Lock
 
+import blink_toolchain
 import toolchains
 
 
@@ -92,19 +97,65 @@ def system_record_guard(log, profile, project):
     return names[0] if len(names) == 1 else None
 
 
+@lru_cache
+def _analysis_frontend(compiler, override):
+    """Use an intrinsic header tree understood by both host Clang consumers."""
+    if override:
+        return shutil.which(override) or override
+    try:
+        major = int(metadata.version("libclang").partition(".")[0])
+    except (metadata.PackageNotFoundError, ValueError):
+        return compiler
+    choices = [compiler, shutil.which(f"clang-{major}")]
+    brew = shutil.which("brew")
+    if brew:
+        root = Path(brew).parent.parent
+        choices.append(str(root / "opt" / f"llvm@{major}" / "bin/clang"))
+    for candidate in choices:
+        if not candidate or not Path(candidate).is_file():
+            continue
+        try:
+            resource = subprocess.check_output(
+                [candidate, "-print-resource-dir"], text=True, timeout=10, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if Path(resource).name.partition(".")[0] == str(major) and (Path(resource) / "include").is_dir():
+            return candidate
+    return compiler
+
+
 def arguments(folder, tu, profile):
     """Share the actual include roots, language and ABI flags between Clang frontends."""
     lang = tu.get("language", "c++")
-    args = [toolchains.host_clang(), "--target=x86_64-linux-gnu", "-x", lang, "-Iinclude"]
+    frontend = toolchains.host_clang()
+    if profile.get("kind") in ("blink", "host"):
+        frontend = _analysis_frontend(frontend, os.environ.get("SO2SRC_AST_CLANG"))
+    args = [frontend, "--target=x86_64-linux-gnu", "-x", lang, "-Iinclude"]
     if profile.get("kind") == "host":
         args.append("-nostdlibinc")
     if lang == "c++" and profile.get("kind") == "blink":
         args += ["-std=c++14"]
-    for key, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]:
-        args += ["-isystem", str(Path(profile["root" if key == "toolchain" else "sysroot"]) / name)]
+    includes = [Path(profile["root" if scope == "toolchain" else "sysroot"]) / name
+                for scope, name in [*profile.get("cxxIncludes", ()), *profile.get("includes", ())]]
     if profile.get("kind") != "oci":
-        for root in profile.get("targetIncludeRoots", ()):
-            args += ["-isystem", str(root)]
+        includes.extend(Path(root) for root in profile.get("targetIncludeRoots", ()))
+    if profile.get("kind") == "blink" and profile.get("root"):
+        version = profile.get("compiler", "").removeprefix("clang ")
+        guest = blink_toolchain.builtin_headers(Path(profile["root"]), version)
+        if profile.get("guestFamily") == "gcc":
+            guest = Path(profile["root"]) / profile["includes"][0][1]
+        if version and guest in includes:
+            # The host AST parser needs its own compiler intrinsics. Keep all other
+            # ordered roots, including the target libc and C++ library. Do not fall
+            # back to any implicit host system directories.
+            native = subprocess.check_output([args[0], "-print-resource-dir"], text=True, timeout=10).strip()
+            resource = Path(native) / "include"
+            if not resource.is_absolute() or not resource.is_dir():
+                raise ValueError("Clang resource headers unavailable")
+            args.append("-nostdinc")
+            includes = [resource if root == guest else root for root in includes]
+    for root in dict.fromkeys(includes):
+        args += ["-isystem", str(root)]
     if profile.get("kind") == "sysroot":
         args += ["--sysroot=" + profile["sysroot"]]
     flags = list(profile.get("selectedFlags", profile.get("cflags", ())))
@@ -120,7 +171,7 @@ def arguments(folder, tu, profile):
     return args
 
 
-def tree(folder, tu, profile, *, suffix=None):
+def tree(folder, tu, profile, *, suffix=None, failure=None):
     try:
         args = arguments(folder, tu, profile)
         path = tu["source"]
@@ -137,8 +188,14 @@ def tree(folder, tu, profile, *, suffix=None):
         )
         # The native/OCI toolchain may have a different language dialect or
         # include set. Its build remains authoritative in that case.
-        return [json.loads(check.stdout)] if not check.returncode else []
-    except (ValueError, OSError, subprocess.TimeoutExpired):
+        if not check.returncode:
+            return [json.loads(check.stdout)]
+        if failure is not None:
+            failure.update(code=check.returncode, stderr=check.stderr[:16000].decode(errors="replace"))
+        return []
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        if failure is not None:
+            failure.update(code=None, stderr="Clang AST unavailable: " + type(exc).__name__)
         return []
 
 
@@ -177,6 +234,20 @@ def extent(node, prefix, length):
     return None
 
 
+def virtual_destructors(roots):
+    """Join out-of-line redeclarations to the virtual method in this Clang AST."""
+    names = set()
+    stack = list(roots)
+    while stack:
+        node = stack.pop()
+        children = node.get("inner", ())
+        if node.get("kind") == "CXXDestructorDecl" and node.get("mangledName"):
+            if node.get("virtual") or any(c.get("kind") in ("OverrideAttr", "FinalAttr") for c in children):
+                names.add(node["mangledName"])
+        stack.extend(children)
+    return names
+
+
 @dataclass(frozen=True)
 class Definition:
     mangled: str
@@ -189,7 +260,8 @@ class Definition:
     def symbols(self):
         from forensics.dwarf import lifetime_symbols
         role = {"CXXConstructorDecl": "constructor", "CXXDestructorDecl": "destructor"}
-        return lifetime_symbols(self.mangled, role.get(self.declaration["kind"]), declaration=True)
+        return lifetime_symbols(self.mangled, role.get(self.declaration["kind"]), declaration=True,
+                                virtual=self.declaration.get("virtual", False))
 
 
 def definition_nodes(roots, prefix, raw):
@@ -199,6 +271,7 @@ def definition_nodes(roots, prefix, raw):
     declarations = {}
     ranges = {}
     pinned = set()
+    virtual = virtual_destructors(roots)
     stack = [(node, None, False) for node in roots]
     while stack:
         node, template, nested = stack.pop()
@@ -217,7 +290,7 @@ def definition_nodes(roots, prefix, raw):
                     continue
                 if name:
                     bodies[span].add(name)
-                    declarations[span] = node
+                    declarations[span] = dict(node, virtual=True) if name in virtual else node
                 ranges[span] = (min(decl[0], ranges.get(span, decl)[0]), span[1])
                 if nested or template:
                     pinned.add(span)

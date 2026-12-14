@@ -4,6 +4,7 @@ import argparse
 import dependency_graph
 import local_search
 import model_agent
+from synthesis import model_budget
 import run_metrics
 from datetime import datetime, timezone
 import json
@@ -100,14 +101,18 @@ def run_case(case, output, workspace, runner, completed_job=None):
         )
         run = runner.root / job["id"]
         result["metrics"] = run_metrics.read(run)
-        for ledger in ("activity.jsonl", "model-calls.jsonl", "metrics.json", "function-evidence.json",
+        for ledger in ("activity.jsonl", "model-calls.jsonl", model_budget.FILE, "metrics.json", "function-evidence.json",
                        "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json",
                        "provider-types.json", "index.json", "dependency-graph.json", "schedule.jsonl",
-                       "draft-input.json", "declaration-plan.json", "abi-probes.jsonl", "cluster-ledger.jsonl"):
+                       "draft-input.json", "declaration-plan.json", "abi-probes.jsonl", "cluster-ledger.jsonl",
+                       "initializer-candidates.json", "full-proposal.json", "full-proposal.zip"):
             if (run/ledger).exists():
                 shutil.copyfile(run/ledger, output/ledger)
         if (run / "dependency-graph.json").exists() and (run / "evidence.json").is_file():
             shutil.copyfile(run / "evidence.json", output / "evidence.json")
+        if os.environ.get("SO2SRC_KEEP_OBJECTS") == "1" and (run / "compiler-differences").is_dir():
+            shutil.copytree(run / "compiler-differences", output / "compiler-differences",
+                            dirs_exist_ok=True)
         if (run / "report.json").exists():
             shutil.copyfile(run / "report.json", output / "report.json")
             turn = json.loads((run / "report.json").read_text()).get("selectedAttempt")
@@ -298,6 +303,7 @@ def main():
         "dwarf_header_gen.py",
         "blink_toolchain.py",
         "init_evidence.py",
+        "forensics/itanium_ast.cpp",
         "initializer_alignment.py",
         "layout_align.py",
         "link_gc.py",
@@ -330,6 +336,7 @@ def main():
             model=None if offline else model_agent.configuration()[1],
             reasoningEffort=None if offline else model_agent.reasoning_effort(),
             maxTurns=Runner.limit,
+            modelLimits=model_budget.limits(),
             functionRounds=max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", "8"))),
             suiteSha256=sha256(args.suite) if args.suite else None,
             catalogSha256=(

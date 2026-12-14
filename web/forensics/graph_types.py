@@ -54,6 +54,42 @@ def _method(die):
                 **debug.ref(die))
 
 
+def array_layout(die):
+    """Constant DWARF extents, without mistaking a pointer to an array for an array."""
+    shape = []
+    seen = set()
+    while die and die.tag in QUALIFIERS | {"DW_TAG_array_type"}:
+        if debug.uid(die) in seen:
+            return
+        seen.add(debug.uid(die))
+        if die.tag == "DW_TAG_array_type":
+            bounds = [b for b in die.iter_children() if b.tag == "DW_TAG_subrange_type"]
+            if not bounds or attribute(die, "byte_stride") is not None or attribute(die, "bit_stride") is not None:
+                return
+            for bound in bounds:
+                if attribute(bound, "lower_bound", 0) != 0:
+                    return
+                count = attribute(bound, "count")
+                upper = attribute(bound, "upper_bound")
+                if count is None and type(upper) is int:
+                    count = upper + 1
+                if type(count) is not int or count <= 0 or count > 1 << 30:
+                    return
+                shape.append(count)
+        die = debug.target(die)
+    if not shape or not die:
+        return
+    stride = attribute(die, "byte_size", die.cu["address_size"] if die.tag in INDIRECT else None)
+    if type(stride) is not int or stride <= 0:
+        return
+    size = stride
+    for length in shape:
+        size *= length
+        if size > 1 << 40:
+            return
+    return dict(shape=shape, stride=stride, extent=size)
+
+
 def _field(die, union):
     typ = debug.target(die)
     spec = describe(typ)  # Reject cyclic qualifier references before following them.
@@ -63,8 +99,20 @@ def _field(die, union):
     offset = 0 if union else _offset(die)
     bits = attribute(die, "bit_size")
     width = attribute(base, "byte_size") if base else None
+    if bits and base and base.tag == "DW_TAG_enumeration_type":
+        # Preserve the enum's own identity. A scoped enum cannot be treated
+        # as a scalar even if its ABI is known to match an integer exactly.
+        underlying = describe(debug.target(base))
+        if (not underlying["indirect"] and "record" not in underlying
+                and underlying.get("size") == width and width
+                and "array_type" not in underlying["modifiers"]):
+            spec["enumUnderlying"] = underlying
     if base and base.tag in INDIRECT:
         width = width or die.cu["address_size"]
+    shape = array_layout(typ) if base and base.tag == "DW_TAG_array_type" else None
+    if shape and width in (None, shape["extent"]):
+        width = shape["extent"]
+        spec["array"] = shape
     start = attribute(die, "data_bit_offset")
     if start is None and offset is not None:
         if bits is None:
@@ -100,6 +148,11 @@ def _record(facts, die, files):
                 callingConvention=attribute(die, "calling_convention"), members=[], bases=[],
                 specialMembers=[], virtualMethods=[], templateArguments=debug.template_arguments(die),
                 **files.declaration(die))
+    if die.get_parent().tag in RECORDS:
+        node["enclosingRecord"] = type_id(die.get_parent())
+    if die.tag == "DW_TAG_enumeration_type" and debug.target(die):
+        node["underlying"] = describe(debug.target(die))
+        node["scoped"] = bool(attribute(die, "enum_class"))
     facts.node(identifier, "TypeNode", reference(die), **node)
     for child in die.iter_children():
         if child.tag == "DW_TAG_inheritance":
@@ -143,6 +196,11 @@ def _signature(facts, die, dwarf, files):
     sig = dict(result=result, parameters=params, variadic=variadic, qualified=debug.qualified(decl),
                external=bool(debug.inherited(die, "external")),
                linkage=debug.linkage(die), role=debug.role(decl), **files.declaration(die))
+    if sig["role"] == "destructor" and debug.inherited(die, "virtuality"):
+        sig["virtual"] = True
+    owner_die = debug.method_owner(decl)
+    if owner_die and decl.get_parent() != owner_die:
+        sig["qualified"] = debug.qualified(owner_die) + "::" + spelling(decl)
     for address, _ in pc_ranges:
         dest = facts.by_address.get(address)
         if not dest:
@@ -156,8 +214,8 @@ def _signature(facts, die, dwarf, files):
         for n, arg in enumerate(params):
             _use(facts, arg, dest, "parameter", dict(reference(die), argument=n, parameterDie=arg["die"]))
         _use(facts, result, dest, "return", reference(die))
-        if decl.get_parent() and decl.get_parent().tag in RECORDS:
-            owner = type_id(decl.get_parent())
+        if owner_die:
+            owner = type_id(owner_die)
             fn["memberOf"] = owner
             facts.relate(owner, dest, "method", "member-declaration", reference(decl))
 

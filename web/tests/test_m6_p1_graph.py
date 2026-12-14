@@ -728,13 +728,13 @@ class Graph(unittest.TestCase):
             leaf: "arithmetic::Count arithmetic::leaf(arithmetic::Count input){int unrelated; return input + 9;}"})
         facts = dependency_graph.read(work)
         pending = facts["pendingFunctions"]
-        self.assertEqual(set(pending), {"func:missing", "func:dependent"})
-        self.assertEqual(pending["func:dependent"]["provider"], "func:missing")
-        self.assertEqual(pending["func:dependent"]["detail"], "pending-provider")
-        self.assertEqual(pending["func:missing"]["detail"], "no-offline-source")
-        self.assertTrue(all(r["status"] == "PENDING" and r["reason"] == "missing-offline-declaration"
-                            for r in pending.values()))
-        self.assertEqual([e["functions"] for e in schedule if e["event"] == "interface"], [[leaf]])
+        self.assertEqual(set(pending), {"func:missing"})
+        self.assertEqual(pending["func:missing"]["status"], "PENDING")
+        self.assertEqual(pending["func:missing"]["reason"], "offline-body-unavailable")
+        self.assertEqual(facts["declarationStates"]["missing"]["status"], "confirmed")
+        self.assertEqual(facts["declarationStates"]["missing"]["implementation"], "pending")
+        self.assertEqual([set(e["functions"]) for e in schedule if e["event"] == "interface"],
+                         [{leaf, "dependent"}])
         self.assertTrue(any(r["kind"] == "function-abi" and r["ok"] and r["key"] == leaf
                             for batch in lines(work / "abi-probes.jsonl") for r in batch["checks"]))
         delivered = read_json(work / "delivery/boundaries.json")
@@ -841,7 +841,7 @@ class Graph(unittest.TestCase):
         work, events = self.execute(passed=False)
         self.assertEqual(read_json(work / "report.json")["status"], "blocked")
         pending, = dependency_graph.read(work)["pendingFunctions"].values()
-        self.assertEqual((pending["status"], pending["reason"]), ("PENDING", "missing-offline-declaration"))
+        self.assertEqual((pending["status"], pending["reason"]), ("PENDING", "offline-body-unavailable"))
         self.assertTrue(any(e["event"] == "header-measurement" and e["ok"] for e in events))
         self.assertFalse(any(e["event"] in {"object-check", "linked", "skeleton-passed"} for e in events))
         log, = lines(work / "abi-probes.jsonl")
@@ -849,32 +849,35 @@ class Graph(unittest.TestCase):
         self.assertEqual(run_metrics.read(work)["modelCalls"], 0)
         self.assertFalse(list(work.glob("*.zip")))
 
-    def test_clang_lifetime_declaration_covers_complete_and_base_but_not_deleting_entry(self):
+    def test_clang_lifetime_declaration_covers_deleting_entry_only_when_virtual(self):
         from synthesis import declarations
         tu = dict(source="unit.cpp", language="c++")
         interface = "struct Value {int n; Value(int); ~Value();};\n"
         bodies = "Value::Value(int x) : n(x) {}\nValue::~Value(){n = 0;}\n"
-        text = interface + bodies
 
         def parse(contents):
             (self.root / tu["source"]).write_text(contents)
             return declarations.index(self.root, {tu["source"]: contents.encode()}, tu, toolchains.HOST)
 
-        header, compiled = parse(interface), parse(text)
-        for variant in ("1", "2"):
-            names = {"ctor": "_ZN5ValueC" + variant + "Ei", "dtor": "_ZN5ValueD" + variant + "Ev"}
+        for virtual in (False, True):
+            decl = interface.replace("~Value()", "virtual ~Value()") if virtual else interface
+            header, compiled = parse(decl), parse(decl + bodies)
+            names = {"ctor" + v: "_ZN5ValueC" + v + "Ei" for v in ("1", "2")}
+            names.update({"dtor" + v: "_ZN5ValueD" + v + "Ev" for v in ("1", "2")})
+            if virtual:
+                names["deleting"] = "_ZN5ValueD0Ev"
             graph = dict(entities={"func:" + k: dict(name=s) for k, s in names.items()}, edges=[])
             declarations.check_interface(header, graph, names, language="c++")
             declarations.check_bodies(compiled, graph, names)
             self.assertTrue(all(declarations.signatures(compiled, set(names.values())).values()))
             with self.assertRaisesRegex(ValueError, "unrequested implementation"):
                 declarations.check_interface(compiled, graph, names, language="c++")
-        graph["entities"]["func:dtor"]["name"] = "_ZN5ValueD0Ev"
-        with self.assertRaisesRegex(ValueError, "incorrectly linked"):
-            declarations.check_interface(header, graph, names, language="c++")
-        with self.assertRaisesRegex(ValueError, "ELF definition"):
-            declarations.check_bodies(compiled, graph, names)
-
+            if not virtual:
+                graph["entities"]["func:deleting"] = dict(name="_ZN5ValueD0Ev")
+                with self.assertRaisesRegex(ValueError, "incorrectly linked"):
+                    declarations.check_interface(header, graph, ["deleting"], language="c++")
+                with self.assertRaisesRegex(ValueError, "ELF definition"):
+                    declarations.check_bodies(compiled, graph, ["deleting"])
 
     def test_nested_by_value_use_can_precede_its_owner_in_dwarf(self):
         import source_batches

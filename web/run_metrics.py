@@ -28,7 +28,7 @@ def token_counts(i, o, c=0):
     return dict(inputTokens=i, outputTokens=o, cachedInputTokens=c)
 
 
-def usage(stdout):
+def usage(stdout, *, single_turn=False):
     """Codex exec --json reports cached inputs within input_tokens."""
     counts = Counter()
     for line in (stdout or "").splitlines():
@@ -43,7 +43,9 @@ def usage(stdout):
             return None
         i, o, c = data.get("input_tokens"), data.get("output_tokens"), data.get("cached_input_tokens", 0)
         receipt = token_counts(i, o, c)
-        if receipt is None:
+        if (receipt is None or (counts and single_turn)
+                or ("total_tokens" in data and (type(data["total_tokens"]) is not int
+                                                or data["total_tokens"] != i + o))):
             return None
         counts.update(receipt)
     return dict(counts) or None
@@ -94,8 +96,8 @@ def begin(work):
     record(work, "start", toolFirst=enabled())
 
 
-def request_id(log_path, **metadata):
-    key = uuid4().hex
+def request_id(log_path, *, reserved_id=None, **metadata):
+    key = reserved_id or uuid4().hex
     if log_path:
         record(log_path.parent, "model", requestId=key, **metadata)
     return key

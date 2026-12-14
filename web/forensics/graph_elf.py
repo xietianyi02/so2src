@@ -1,10 +1,20 @@
 """ELF definitions, binding choices and initialization edges for dependency_graph."""
+from bisect import bisect_left
 from collections import defaultdict
 from hashlib import sha256
 
-from iced_x86 import Decoder, FlowControl, InstructionInfoFactory, Mnemonic, OpAccess, OpKind, RegisterExt
-
 import dependency_graph as graph
+import source_batches
+from forensics import itanium
+from iced_x86 import (
+    Decoder,
+    FlowControl,
+    InstructionInfoFactory,
+    Mnemonic,
+    OpAccess,
+    OpKind,
+    RegisterExt,
+)
 from init_evidence import Addresses
 
 
@@ -29,6 +39,9 @@ def _symbols(elf):
 
 def _original(facts, elf, index):
     funcs, objects, exported = _symbols(elf)
+    table = elf.get_section_by_name(".dynsym")
+    weak = {(s.name, s["st_value"]) for s in table.iter_symbols()
+            if s["st_info"]["bind"] == "STB_WEAK" and isinstance(s["st_shndx"], int)} if table else set()
     functions, globals_ = defaultdict(set), defaultdict(set)
     for u in facts.units:
         a = u["address"]
@@ -39,7 +52,9 @@ def _original(facts, elf, index):
                          name=u["name"], address=a, size=u["size"], tu=owner.get("source"),
                          cu=owner.get("cuOffset"), local=u.get("local", False), hidden=u.get("hidden", False),
                          aliases=aliases, preemptible=bool(exported[a]), preemptibleNames=sorted(exported[a]),
-                         external=False, estimatedCost=u["size"], cie=u.get("cie"))
+                         external=False, weak=(u["name"], a) in weak, estimatedCost=u["size"], cie=u.get("cie"))
+        if u.get("miniSymbol"):
+            facts.nodes[fid]["miniSymbol"] = u["miniSymbol"]
         for symbol in [u["name"], *aliases]:
             functions[symbol].add(fid)
     for (va, section), rows in sorted(objects.items()):
@@ -73,16 +88,25 @@ def _slots(facts, image):
         for offset, size, name in objects:
             if not name.startswith("_ZTV") or size < 24:
                 continue
+            # Preserve addressed definitions and unresolved imports as a
+            # table, including when this DSO contains no indirect calls.
+            address = base + offset
+            obj = facts.nodes.get(f"global:{section}:{address:x}")
+            entries = []
             # Itanium primary address point, after offset-to-top and RTTI.
             for slot, va in enumerate(range(base + offset + 16, base + offset + size - 7, 8)):
                 rel = image.relocations[None].get(va)
                 if not rel or rel.kind not in (1, 8):
                     continue
                 addr = rel.addend if rel.kind == 8 else rel.value + rel.addend
-                target = facts.by_address.get(addr)
+                target = facts.by_address.get(addr) if rel.kind == 8 or rel.value else None
+                entries.append(dict(slot=slot, relocation=hex(va), target=target,
+                                    symbol=rel.name or (facts.nodes[target]["name"] if target else None)))
                 if target:
                     slots[slot].append(dict(table=name, slot=slot, relocation=hex(va),
                                             addressPoint=hex(base + offset + 16), target=target))
+            if obj is not None and entries:
+                obj["vtable"] = dict(table=name, addressPoint=hex(address + 16), entries=entries)
     return slots
 
 
@@ -243,18 +267,59 @@ def _initializers(facts, image, init, objects, functions):
             addr = (rel.addend if rel and rel.kind == 8 else rel.value + rel.addend if rel and rel.kind == 1
                     else int.from_bytes(image.data(i)[offset:offset+8], "little"))
             node = by_pc.get(addr)
+            # Explicit constructor functions can precede the compiler's
+            # synthesized entry. Record their real order independently of
+            # the name and of any dynamic initialization found inside.
+            owner = facts.by_address.get(addr)
+            if owner is not None:
+                facts.nodes[owner].setdefault("registrations", []).append(
+                    dict(section=i, index=offset // 8, relocation=hex(va)))
             if node:
                 facts.nodes[node]["initArrayIndex"] = offset // 8
                 if previous:
                     facts.relate(previous, node, "init-order", "link-order",
                                  graph.source_ref("original.so", section=i, relocation=hex(va)))
-            else:
+            elif owner is None:
                 facts.unresolved(None, "unattributed-init-array", graph.source_ref("original.so", section=i,
                                                                                relocation=hex(va)))
             previous = node
 
 
-def _inlines(facts, evidence):
+def _initialization_effect(facts, definition, instance, startup, effects, functions):
+    """Attribute an inlined initializer only to a registered, measured startup.
+
+    An authored helper called by an initializer still needs its own body.
+    Keep ambiguous ranges, nested calls and separately emitted symbols on
+    the ordinary inline path. No edge in this pass certifies object equality.
+    """
+    if (not startup or "initArrayIndex" not in startup or not effects
+            or not definition.get("abstractLocalProcedure") or definition.get("external")
+            or definition.get("linkage") or definition.get("templateArguments")
+            or not source_batches.compiler_init(definition.get("name") or "")
+            or definition["name"] in functions or len(instance["callers"]) != 1
+            or len(instance["originChain"]) < 2):
+        return None
+    caller = facts.nodes[startup["function"]]
+    if not source_batches.compiler_init(caller["name"]) or caller["cu"] != definition["declaration"]["cu"]:
+        return None
+    root = instance["callChain"]
+    owner = instance.get("directOwner", {})
+    if (root != [owner.get("id")] or owner.get("entry") != caller["address"]
+            or owner.get("symbol") != caller["name"]):
+        return None
+    spans = instance["ranges"]
+    if not spans or any(lo < caller["address"] or hi > caller["address"] + caller["size"]
+                        or lo >= hi for lo, hi in spans):
+        return None
+    matches = {i for lo, hi in spans for i in range(bisect_left(effects, lo), bisect_left(effects, hi))}
+    if matches:
+        return {"initializer": startup["id"], "eventPcs": [hex(effects[i]) for i in sorted(matches)]}
+
+
+def _inlines(facts, evidence, initialization, functions):
+    startups = {n["function"]: n for n in facts.nodes.values() if n.get("role") == "initializer"}
+    effects = {address: sorted(e["pc"] for e in record["events"] if "call" in e or "write" in e)
+               for address, record in initialization.get("initializers", {}).items()}
     for key, definition in evidence.get("inlineDefinitions", {}).items():
         ref = graph.source_ref("function-evidence.json", definition=key, **definition["declaration"])
         node = facts.node("inline:" + key, "InlineNode", ref, instances=[], **definition)
@@ -269,6 +334,20 @@ def _inlines(facts, evidence):
             reference = graph.source_ref("function-evidence.json", instance=key, caller=addr,
                 ranges=[list(r) for r in site["ranges"]], lsda=site["lsda"], landingPads=site["landingPads"],
                 scopeTree=dict(groups=site["scopeGroups"], nodes=site["scopeNodes"]), callChain=instance["callChain"])
+            for field in ("constantArguments", "registerArguments"):
+                if not (values := instance.get(field)):
+                    continue
+                reference[field] = [
+                    dict(arg, ranges=clipped) for arg in values
+                    if (clipped := [[max(a, lo), min(b, hi)] for a, b in arg["ranges"]
+                                    for lo, hi in site["ranges"] if lo < b and a < hi])
+                ]
+            effect = _initialization_effect(facts, definition, instance, startups.get(consumer),
+                                            effects.get(addr), functions)
+            if effect:
+                facts.relate(provider, consumer, "initializer-effect", "initializer-observation",
+                             dict(reference, **effect))
+                continue
             cleanup = definition["role"] == "destructor"
             requirement = ("cleanup-definition" if cleanup else "template-definition"
                            if definition["templateArguments"] else "inline-definition")
@@ -300,4 +379,22 @@ def collect(facts, elf, evidence, initialization, analysis):
                                    relocation=site.get("relocation"))
             _call(facts, functions, unit, site, ref, candidates.get(site["pc"], ()))
     _initializers(facts, index.image, initialization, objects, functions)
-    _inlines(facts, evidence)
+    _inlines(facts, evidence, initialization, functions)
+    if any(t["language"] == "c++" for t in facts.plan):
+        names = {r["name"] for r in facts.nodes.values() if r["kind"] == "FuncNode"}
+        names.update(r.name for r in index.image.relocations[None].values() if r and r.name)
+        inline_names = {r["linkage"] for r in facts.nodes.values()
+                        if r["kind"] == "InlineNode" and r.get("linkage")}
+        parsed, failure = itanium.parse(names | inline_names)
+        if failure:
+            facts.unresolved(None, "itanium-decoding", graph.source_ref("original.so"), error=failure)
+        for row in facts.nodes.values():
+            if row["kind"] == "FuncNode" and row["name"] in parsed:
+                row["itanium"] = parsed[row["name"]]
+            if row["kind"] == "InlineNode" and row.get("linkage") in parsed:
+                row["itanium"] = parsed[row["linkage"]]
+        # Non-function imports also matter for GOT-based address formation.
+        if extra := {k: parsed[k] for k in sorted(names & parsed.keys())
+                     if "import:" + k not in facts.nodes and k not in functions}:
+            facts.node("abi:relocations", "BuildInputNode", graph.source_ref("original.so"),
+                       role="relocation-names", symbols=extra)

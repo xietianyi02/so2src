@@ -12,7 +12,7 @@ from typing import TypedDict
 
 import dependency_graph
 import run_metrics
-from synthesis import trace
+from synthesis import model_budget, trace
 from forensics.stages import EvidenceStages
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
@@ -45,6 +45,7 @@ class State(TypedDict, total=False):
     recipe: str
     scheduler: str
     partialGraph: dict
+    ordinaryProposal: dict | None
     diagnosis: dict
     language: str
     framePointer: bool
@@ -92,6 +93,17 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
         self.store.event(s["job"], stage, turn, "正在" + LABELS[stage])
         try:
             changes, payload = fn(s)
+            if (stage == "publish" and changes.get("status") == "partial" and s.get("ordinaryProposal")
+                    and s.get("scheduler") == "graph" and not s.get("partialGraph")
+                    and (payload.get("boundaries") or {}).get("exact") == 0):
+                from scheduler import ordinary_recovery
+                try:
+                    changes = ordinary_recovery(self, s, payload)
+                except (ValueError, OSError, KeyError) as exc:
+                    run_metrics.schedule(self.folder(s), "ordinary-unavailable", reason=str(exc)[:400])
+        except model_budget.Stop as exc:
+            changes = dict(status="partial" if s.get("best") else "blocked", halt=True, reason=str(exc))
+            payload = dict(modelStop=exc.reason)
         except Exception as e:
             changes = {"status": "blocked", "reason": f"{type(e).__name__} · {e}"}
             payload = {"error": str(e)}
@@ -151,7 +163,7 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
         g.add_conditional_edges("compile", after_compile)
         g.add_conditional_edges("verify", after_verify)
         g.add_edge("clean", "publish")
-        g.add_edge("publish", END)
+        g.add_conditional_edges("publish", lambda s: "compile" if s["status"] == "running" else END)
         return g.compile(checkpointer=saver)
 
     def work(self, until_empty=False):
@@ -179,11 +191,13 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         "recursion_limit": 16 + 4 * (self.limit + max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8))) + 8),
                     }
                     snap = graph.get_state(config)
-                    mode = dependency_graph.scheduler()
+                    prior_mode = snap.values.get("scheduler", "legacy") if snap.next and snap.values else "graph"
+                    mode = dependency_graph.scheduler(default=prior_mode)
                     if snap.next and snap.values and snap.values.get("scheduler", "legacy") != mode:
                         raise ValueError("检查点属于另一调度模式")
                     if not snap.values or snap.next:
                         run_metrics.begin(self.root / key)
+                        model_budget.begin(self.root / key)
                         if mode == "graph":
                             trace.begin(self.root / key, resumed=bool(snap.values), historical=hasattr(self, "draft"),
                                         offline=os.environ.get("SO2SRC_SOURCE_MODE") == "evidence")

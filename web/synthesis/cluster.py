@@ -13,6 +13,7 @@ from function_repair import location
 import project_layout
 import run_metrics
 import source_batches
+import toolchains
 from source_safety import safe_source
 from stage_runtime import write_json
 from synthesis import abi_probe, declarations, graph_objects, versions
@@ -46,20 +47,6 @@ class OfflineInterface:
                 lines.extend(text.split("\n"))
                 spans[key] = (start, len(lines))
         return "\n".join(lines), spans
-
-    @staticmethod
-    def rejected(file, raw, rendered, spans, diagnostics):
-        """Associate only this exact rendering with target diagnostics, never guess a source offset."""
-        if raw.rstrip() != rendered.rstrip().encode():
-            return set()
-        owners = set(diagnostics.get("missingDeclarations", ())) & spans.keys()
-        for row in diagnostics.get("errors", ()):
-            if row.get("kind") == "function-abi" and row.get("key") in spans:
-                owners.add(row["key"])
-        for row in (diagnostics["primary"], *diagnostics.get("additional", ())):
-            if row.get("file") == file and row.get("line"):
-                owners.update(k for k, (lo, hi) in spans.items() if lo <= row["line"] <= hi)
-        return owners
 
 
 def _free_function(fn, unit, graph):
@@ -96,11 +83,17 @@ def _free_function(fn, unit, graph):
 
 def evidence_interfaces(work, plan, groups, graph):
     """Extract full definitions and independently removable prototypes from original evidence."""
-    drafts = source_batches.dwarf_drafts(work / "original.so", plan, groups)
+    try:
+        drafts = source_batches.dwarf_drafts(work / "original.so", plan, groups)
+    except ValueError:
+        # A failed joined draft need not invalidate the other individual fragments.
+        drafts = None
     result = {}
     for i, (tu, group) in enumerate(zip(plan, groups, strict=True)):
         language = tu["language"]
         result[tu["source"]] = interface = OfflineInterface()
+        if language == "c" and not drafts:
+            interface.preamble.extend(["#include <stddef.h>", "#include <stdbool.h>", "#include <stdint.h>"])
         by_name = {u["name"]: u for u in group}  # dwarf_drafts requires globally unique names
         sources = [(None, drafts[i])] if drafts else [(u, u["code"]) for u in group]
         for owner, source in sources:
@@ -182,6 +175,7 @@ class Snapshot:
     objects: dict = field(default_factory=dict)
     object_inputs: dict = field(default_factory=dict)
     indices: dict = field(default_factory=dict)
+    declaration_probes: dict = field(default_factory=dict)
     included: dict = field(default_factory=dict)
     shared: dict = field(default_factory=dict)
     inline_headers: dict = field(default_factory=dict)
@@ -257,6 +251,78 @@ class Rejected(ValueError):
         super().__init__(diagnostic["primary"]["message"])
 
 
+def _editable_source(raw, tu, keys):
+    """Feed ambiguous source extents back while the proposal is still editable.
+
+    A target compiler may accept an extension whose type operand, macro or
+    initializer makes the source parser recover with errors. Do not commit
+    such a proposal and discover this only when isolating the entire TU.
+    """
+    node = source_batches.parse(raw.decode(), tu["language"])
+    if not node.has_error:
+        return
+    while child := next((c for c in node.children if c.has_error), None):
+        node = child
+    line, column = node.start_point
+    context = raw[max(0, node.start_byte - 60):node.start_byte + 100].decode(errors="replace")
+    raise Rejected(dict(primary=dict(reason="source-boundary", file=tu["source"],
+        line=line + 1, column=column + 1, context=context,
+        message="Cannot delimit this source reliably. Use standard syntax and simple expressions "
+                "in place of parser-specific extensions."), affected=sorted(keys)))
+
+
+def definition_order(graph, ordered, profile, flags):
+    """Expose a same-CU definition before calls originally bound via the PLT.
+
+    Clang 10 assigns nonlazybind to a declaration without a visible definition
+    under -fno-plt. This is a source dependency, independent of final section
+    order. Conflicting sites and recursive components retain their ELF order.
+    """
+    if profile["kind"] != "blink" or profile.get("guestFamily") == "gcc" or "-fno-plt" not in flags:
+        return ordered
+    nodes = graph["entities"]
+    dependencies = {}
+    for edge in graph["edges"]:
+        if edge["kind"] not in ("call", "tail-jump") or edge["confidence"] not in ("confirmed", "preemptible"):
+            continue
+        provider, caller = nodes[edge["from"]], nodes[edge["to"]]
+        if (not provider.get("weak") or not provider.get("preemptible")
+                or not provider.get("key") or not caller.get("key") or provider["key"] == caller["key"]
+                or not provider.get("tu") or provider["tu"] != caller.get("tu")):
+            continue
+        modes, users = dependencies.setdefault(provider["key"], (set(), set()))
+        modes.add(edge["evidenceRef"].get("encoding"))
+        users.add(caller["key"])
+    by_user = {}
+    for key, (modes, users) in dependencies.items():
+        if modes == {"plt"}:
+            for user in users:
+                by_user.setdefault(user, set()).add(key)
+    result = {}
+    for file, order in ordered.items():
+        positions = {k: i for i, k in enumerate(order)}
+        written, active, keys = set(), set(), []
+        work = [(k, False) for k in reversed(order)]
+        while work:
+            key, emit = work.pop()
+            if key in written:
+                continue
+            if emit:
+                active.remove(key)
+                written.add(key)
+                keys.append(key)
+            elif key in active:
+                keys = order
+                break
+            else:
+                active.add(key)
+                work.append((key, True))
+                parents = by_user.get(key, set()) & positions.keys()
+                work.extend((p, False) for p in sorted(parents, key=positions.get, reverse=True))
+        result[file] = keys
+    return result
+
+
 class Compiler:
     def __init__(self, runner, work, info, graph, profile, manifest):
         self.runner, self.work, self.info = runner, work, info
@@ -265,16 +331,21 @@ class Compiler:
         self.tus = {tu["source"]: tu for tu in self.plan}
         self.profile = profile
         self.inputs = versions.Inputs(work, graph, profile)
-        flags = list(profile.get("cflags", ()))
-        if not profile.get("flagsKnown") and not any(f.startswith("-O") for f in flags):
-            flags.append("-O2")
-        self.flags = flags
+        self.flags = toolchains.graph_flags(profile)
         self.config = run_metrics.identity(dict(original=graph["originalSha256"], facts=graph["factsSha256"],
-                                               profile=profile, flags=flags, plan=self.plan, declarations=manifest,
+                                               profile=profile, flags=self.flags, plan=self.plan, declarations=manifest,
                                                target=self.inputs.target))
-        self.ordered = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
+        order = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
+        if (profile["kind"] == "blink" and profile.get("guestFamily") != "gcc"
+                and any(tu["language"] == "c++" for tu in self.plan)):
+            from forensics.emission_units import definition_ranks
+            order = definition_ranks(
+                work / "original.so", info["units"], graph, order)
+        self.ordered = definition_order(graph, order, self.profile, self.flags)
         self.names = {u.get("key", u["name"]): u["name"] for u in info["units"]}
         self.pending = set()
+        self.method_abis = {}
+        self.receiver_constraints = {}
         self.imports = {n["name"] for n in graph["entities"].values() if n.get("external")}
         self.imports.update(row.partition("|")[0] for row in dynamic_contract(work / "original.so")["imports"])
         self.globals = {s for n in graph["entities"].values() for s in n.get("symbols", ())}
@@ -320,7 +391,15 @@ class Compiler:
         trial.object_inputs[file] = dict(configuration=self.config, local=dep["local"], complete=dep["complete"],
                                          sha256=sha256(trial.objects[file]).hexdigest())
         profile = dict(self.profile, selectedFlags=self.flags)
-        index = declarations.index(directory, trial.files, tu, profile)
+        failure = {}
+        index = declarations.index(directory, trial.files, tu, profile, failure=failure)
+        if index is None and failure and (skeleton or changed):
+            diagnostic = diagnostics.compiler_diagnostics(failure, changed or self.ordered[file])
+            primary = diagnostic["primary"]
+            primary.update(frontend="host-clang", category=primary["reason"], reason="declaration-index")
+            raise Rejected(diagnostic)
+        if skeleton or changed:
+            _editable_source(trial.files[file], tu, changed or self.ordered[file])
         trial.indices[file] = index
         if index:
             self.check_globals(obj, index, list(changed) or self.ordered[file])
@@ -333,7 +412,8 @@ class Compiler:
                 and all(p in trial.files and sha256(trial.files[p]).hexdigest() == digest
                         for p, digest in proof["local"].items()))
 
-    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None):
+    def build(self, trial, file, *, skeleton=False, changed=(), action="definitions", withheld=(), conflict=None,
+              declaration_keys=(), joint=None):
         tu = self.tus[file]
         self.inputs.check(trial.included)
         trial.render(self.plan, self.ordered)
@@ -345,14 +425,27 @@ class Compiler:
         with TemporaryDirectory(dir=self.work, prefix="cluster-") as tmp:
             directory = Path(tmp)
             project_layout.materialize(directory, trial.files, plan)
-            index = self._object(directory, trial, tu, plan, phase, changed=changed, skeleton=skeleton)
+            by_tu = joint or {file: changed}
+            for owner, affected in by_tu.items():
+                index = self._object(directory, trial, self.tus[owner], plan, phase,
+                                     changed=affected, skeleton=skeleton)
+                if affected and not skeleton:
+                    try:
+                        declarations.check_bodies(index, self.graph, [k for k in affected if trial.definitions.get(k)],
+                                                  spans=trial.spans)
+                    except declarations.DefinitionMismatch as error:
+                        ref = trial.spans[error.key]
+                        primary = dict(reason="definition-identity", message=str(error), file=owner,
+                                       definition=error.key, sourceSha256=ref["sha256"])
+                        raise Rejected(dict(primary=primary, affected=sorted(affected))) from error
             if skeleton:
                 active = [k for k in self.ordered[file] if k not in withheld]
                 declarations.check_interface(index, self.graph, active, language=tu["language"],
-                                             allow_lifetime=action == "shared-inline",
+                                             allow_lifetime=action in ("shared-inline", "initializers"),
+                                             defaults=index.get("defaultSpans", ()) if index else (),
                                              reserved=self.manifest.get(file, {}).get("sharedInlines", {}))
                 records = self.manifest.get(file, {}).get("types", [])
-                constraints = []
+                constraints = [self.receiver_constraints[k] for k in active if k in self.receiver_constraints]
                 if conflict and conflict["reason"] == "shared-member-offset":
                     from verifier import consumers
                     facts = consumers.scan(directory, list(trial.files), dict(self.profile, selectedFlags=self.flags),
@@ -366,8 +459,14 @@ class Compiler:
                     offset, width, _ = conflict["expected"]
                     constraints.append(dict(qualified=record["qualified"], kind=record["kind"], record=record["id"],
                         minimum=offset + width, offsets={conflict["member"]: offset}, widths={conflict["member"]: width}))
+                functions = sorted(set(active) | set(declaration_keys))
                 result = abi_probe.measure(self.runner, self.work, trial.files, tu, plan, self.profile,
-                                           self.flags, self.graph, records, functions=active, constraints=constraints)
+                                           self.flags, self.graph, records, functions=functions,
+                                           constraints=constraints,
+                                           method_abis={k: self.method_abis[k] for k in active
+                                                        if k in self.method_abis},
+                                           member_declarations=self.manifest.get(
+                                               file, {}).get("memberDeclarations", ()))
                 run_metrics.schedule(self.work, "skeleton-probe", file=file, action=action, ok=result["ok"],
                                      version=result["version"], checks=len(result["checks"]),
                                      probeObjectSha256=result.get("probeObjectSha256"), placeholders=[],
@@ -375,11 +474,10 @@ class Compiler:
                 if not result["ok"]:
                     raise Rejected(dict(primary=dict(message="target ABI probe failed", reason="abi-probe"),
                                         errors=result["errors"][:12], affected=self.ordered[file]))
+                trial.declaration_probes[file] = (functions, result)
                 if action == "headers-only":
                     self.inputs.check(trial.included)
-                    return
-            elif changed:
-                declarations.check_bodies(index, self.graph, [k for k in changed if trial.definitions.get(k)])
+                    return result
             # Reuse only the immutable object bytes already measured under these
             # exact sibling TUs and flags. Helpers live in another directory.
             available = []
@@ -387,7 +485,7 @@ class Compiler:
                 other = sibling["source"]
                 if other in trial.objects:
                     available.append(sibling)
-                    if other != file:
+                    if other not in by_tu:
                         if self._reusable(trial, other):
                             (directory / sibling["object"]).write_bytes(trial.objects[other])
                         else:

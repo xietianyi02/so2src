@@ -168,7 +168,65 @@ def infer(elf, dwarf, units, language):
     return result
 
 
-def target_layout(plan, path, profile):
+def _definitions(elf):
+    """Source-level declaration repair may use only unique, actually defined functions."""
+    lookup = {}
+    for name in (".symtab", ".dynsym"):
+        table = elf.get_section_by_name(name)
+        if table:
+            for symbol in table.iter_symbols():
+                if symbol["st_info"]["type"] == "STT_FUNC" and type(symbol["st_shndx"]) is int:
+                    lookup.setdefault(symbol.name, set()).add(symbol["st_value"])
+    return {name: next(iter(addresses)) for name, addresses in lookup.items() if len(addresses) == 1}
+
+
+def _data_bindings(elf):
+    """Resolve imported C++ static data, including initial-exec TLS."""
+    from forensics import itanium
+
+    dynamic = elf.get_section_by_name(".dynsym")
+    if not dynamic or elf["e_machine"] != "EM_X86_64":
+        return {}
+    symbols = list(dynamic.iter_symbols())
+    undefined = {s.name: s for s in symbols if s["st_shndx"] == "SHN_UNDEF" and s.name}
+    names = {n for n, sym in undefined.items()
+             if n.startswith("_Z") and sym["st_info"]["type"] in ("STT_TLS", "STT_OBJECT", "STT_NOTYPE")}
+    if not names:
+        return {}
+    slots = {}
+    for section in elf.iter_sections():
+        if section["sh_type"] != "SHT_RELA" or elf.get_section(section["sh_link"]).name != ".dynsym":
+            continue
+        for rel in section.iter_relocations():
+            idx = rel["r_info_sym"]
+            if idx >= len(symbols) or symbols[idx].name not in names:
+                continue
+            slots.setdefault(symbols[idx].name, set()).add(rel["r_info_type"])
+    result = {}
+    trees, _ = itanium.parse({k for k, v in slots.items() if v == {18} or v == {6}})
+    for symbol, tree in trees.items():
+        path = itanium.qualified(tree)
+        # R_X86_64_TPOFF64. Never infer a static offset or materialize
+        # the descriptor. The target compiler and loader own both.
+        if not path:
+            continue
+        if slots.get(symbol) == {6} and undefined[symbol]["st_info"]["type"] != "STT_TLS":
+            result[path] = dict(symbol=symbol, model="global") if path not in result else None
+            continue
+        if slots.get(symbol) != {18} or undefined[symbol]["st_info"]["type"] != "STT_TLS":
+            continue
+        wrapper = "_ZTH" + symbol[2:]
+        hook = undefined.get(wrapper)
+        if hook and hook["st_info"]["bind"] != "STB_WEAK":
+            continue
+        binding = dict(symbol=symbol, model="initial-exec", initializer=wrapper if hook else None)
+        if path in result:
+            binding = None
+        result[path] = binding
+    return {k: v for k, v in result.items() if v}
+
+
+def target_layout(plan, path, profile, *, pending=None):
     """Render a target-specific header and a separate, addressable probe inventory."""
     declarations = {}
     with path.open("rb") as stream:
@@ -176,14 +234,48 @@ def target_layout(plan, path, profile):
         if not elf.has_dwarf_info(strict=True):
             return declarations
         dwarf = elf.get_dwarf_info(follow_links=False)
+        defined = _definitions(elf)
+        bindings = _data_bindings(elf)
         for tu in plan:
             if tu.get("cuOffset") is None:
                 continue
             manifest = declarations[tu["source"]] = {}
             target = dict(profile, language=tu["language"])
             tu["headerText"], tu["unsupportedTypes"] = header(
-                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest)
+                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest, defined=defined, bindings=bindings,
+                pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
     return declarations
+
+
+def complete_headers(plan, pending, declarations, graph):
+    """Bind public headers to the ordinary preamble or to a proved startup, before freezing inputs."""
+    nodes = graph["entities"]
+    effects, other = {}, set()
+    for edge in graph["edges"]:
+        provider = edge["from"]
+        if edge["kind"] == "initializer-effect" and edge["confidence"] == "confirmed":
+            effects.setdefault(provider, set()).add(edge["to"])
+        else:
+            other.add(provider)
+    for tu in plan:
+        file = tu["source"]
+        draft = pending.get(file)
+        if not draft:
+            continue
+        suffix = draft["suffix"]
+        if not tu["headerText"].endswith(suffix):
+            raise ValueError("generated header preamble changed before publication")
+        preamble = tu["headerText"].removesuffix(suffix)
+        for name, providers in draft["includes"].items():
+            owners = set().union(*(effects.get(p, set()) for p in providers))
+            if (not tu.get("initializersOnly") and len(owners) == 1 and not other.intersection(providers)
+                    and all(p in effects for p in providers)):
+                owner = nodes[next(iter(owners))]
+                if owner["tu"] == file:
+                    declarations[file].setdefault("startupHeaders", {}).setdefault(owner["key"], []).append(name)
+                    continue
+            preamble += f"#include <{name}>\n"
+        tu["headerText"] = preamble + suffix
 
 
 def shared_inline_headers(plan, declarations, evidence):
@@ -214,7 +306,7 @@ def shared_inline_headers(plan, declarations, evidence):
             declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
 
 
-def dependency_types(plan, paths, original=None, *, profile=None, declarations=None):
+def dependency_types(plan, paths, original=None, *, profile=None, declarations=None, pending=None):
     """Attach independently named DWARF declarations from resolved direct DT_NEEDED libraries."""
     if not plan:
         return
@@ -241,15 +333,19 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
             elf = ELFFile(stream)
             if elf.has_dwarf_info(strict=True):
                 dwarf = elf.get_dwarf_info(follow_links=False)
+                defined = _definitions(elf)
+                bindings = _data_bindings(elf)
                 for tu in plan:
                     if tu.get("cuOffset") is not None:
                         cu = dwarf.get_CU_at(tu["cuOffset"])
                         target = dict(profile, language=tu["language"]) if profile else None
                         manifest = declarations.setdefault(tu["source"], {}) if declarations is not None else None
-                        text, tu["unsupportedTypes"] = header(cu, external=exported, target=target, manifest=manifest)
-                        declarations = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
+                        text, tu["unsupportedTypes"] = header(
+                            cu, external=exported, target=target, manifest=manifest, defined=defined, bindings=bindings,
+                            pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
+                        factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
                                         if PurePosixPath(n).name.startswith("so2src_factory_")]
-                        prefix = "".join(f'#include "{n}"\n' for n in declarations)
+                        prefix = "".join(f'#include "{n}"\n' for n in factories)
                         tu["headerText"] = text.replace("#pragma once\n","#pragma once\n"+prefix,1)
     if headers:
         includes = "".join(f'#include "{PurePosixPath(name).name}"\n' for name in headers)

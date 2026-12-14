@@ -3,6 +3,7 @@
 import json
 from io import BytesIO
 import os
+import signal
 import shlex
 import shutil
 import subprocess
@@ -44,24 +45,40 @@ def execute(argv, cwd, stdin=None, timeout=60, env=None):
     child_env.pop("SO2SRC_MODEL_API_KEY", None)
     child_env.pop("OPENAI_API_KEY", None)
     try:
-        p = subprocess.run(
+        # Build scripts launch an emulator/driver and sometimes a linker.
+        # Killing just /bin/sh on a deadline leaves a running compiler
+        # writing into a rejected (or already removed) cluster directory.
+        with subprocess.Popen(
             argv,
             cwd=cwd,
-            input=stdin,
-            capture_output=True,
+            stdin=subprocess.PIPE if stdin is not None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             errors="replace",
-            timeout=timeout,
+            start_new_session=os.name == "posix",
             env=child_env,
-        )
+        ) as p:
+            try:
+                stdout, stderr = p.communicate(stdin, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    if os.name == "posix":
+                        os.killpg(p.pid, signal.SIGKILL)
+                    else:
+                        p.kill()
+                except ProcessLookupError:
+                    pass
+                p.communicate()
+                raise
         log = dict(
             command=shlex.join(argv),
             code=p.returncode,
-            stdout=p.stdout,
-            stderr=p.stderr[-8000:],
+            stdout=stdout,
+            stderr=stderr[-8000:],
         )
-        if p.returncode and len(p.stderr) > 8000:
-            if text := diagnostic_start(BytesIO(p.stderr.encode())):
+        if p.returncode and len(stderr) > 8000:
+            if text := diagnostic_start(BytesIO(stderr.encode())):
                 log["diagnosticStart"] = text
         return log
     except subprocess.TimeoutExpired:

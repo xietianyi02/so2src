@@ -11,6 +11,7 @@ import target_paths
 
 import batch_dependencies
 import blink_toolchain
+import gnu_guest
 import clang_frontend
 import diagnostics
 import layout_align
@@ -111,6 +112,7 @@ class BuildStages:
         flags = flags if flags is not None else [opt]
         libraries = libraries or self.library_dir(directory)
         historical = profile["kind"] == "blink"
+        guest_gcc = historical and profile.get("guestFamily") == "gcc"
         system = profile["kind"] in ("oci", "native", "sysroot", "blink")
         compiler = (
             shlex.quote(profile.get("cc", "gcc")) if system else '"${CLANG:-clang}"'
@@ -153,11 +155,18 @@ class BuildStages:
                 if tu == units[0]:
                     local_flags += ["-DSO2SRC_DEFINE_LITERALS"]
             args = [*ccflags, *local_flags, *(["-Iinclude"] if project else []), "-x", tu["language"]]
-            helper = layout_align.helper_name(obj,tu["language"]) if project and historical else None
+            helper = layout_align.helper_name(obj,tu["language"]) if project and historical and not guest_gcc else None
             helper_line = ""
             effective = [*ccflags, *local_flags]
             if "-fplt" in local_flags:
                 effective = [f for f in effective if f != "-fno-plt"]
+            if guest_gcc:
+                if tu["language"] != "c" or layout.get("helpers"):
+                    raise ValueError("GNU guest requires a C translation unit without LLVM helpers")
+                command, pre = gnu_guest.commands(profile, effective, src, obj, project)
+                compile_lines.append(command)
+                preprocess_lines.append(pre)
+                continue
             if historical:
                 args = [*blink_toolchain.compile_flags(effective,tu["language"]),
                         *(["-Iinclude"] if project else []), "-x", tu["language"]]
@@ -168,6 +177,11 @@ class BuildStages:
                     helper_flags = [f for f in args if f not in ("-fno-plt","-fplt")]
                     if mode == "-fno-plt":
                         helper_flags.append(mode)
+                    if helper in layout.get("preserveHelperCalls", ()):
+                        # The shim is always_inline. Retain the distinct
+                        # imported operator it invokes when link evidence
+                        # shows that operation survived in the original.
+                        helper_flags.append("-fno-inline")
                     helper_line = compiler+" "+shlex.join([*helper_flags,"-emit-llvm-bc",helper,"-o",obj+".bc"])+"\n"
                     args.extend(["-mlink-builtin-bitcode",obj+".bc"])
             command = [*args, "-emit-obj" if historical else "-c", src, "-o", obj]
@@ -180,7 +194,14 @@ class BuildStages:
                     profile["kind"] in ("host", "oci") and project and metrics_dir and (metrics_dir / "schedule.jsonl").exists()):
                 command.extend(["-MD", "-MF", str(Path(obj).with_suffix(".d")) if project else "headers.d"])
             compile_lines.append(helper_line + compiler + " " + shlex.join(command))
-            preprocess_lines.append(compiler + " " + shlex.join([*(args[:-2] if helper_line else args), "-E", src, "-o", str(Path(obj).with_suffix(".i"))]))
+            expanded = str(Path(obj).with_suffix(".i"))
+            # Stream the complete -E output through an already open host
+            # descriptor, just like the guest linker. Avoid the guest's
+            # temporary-file/rename path for large system headers.
+            pre_args = [*(args[:-2] if helper_line else args), "-E", src,
+                        "-o", "-" if historical else expanded]
+            redirect = " > " + shlex.quote(expanded) if historical else ""
+            preprocess_lines.append(compiler + " " + shlex.join(pre_args) + redirect)
         ld = ["-shared"]
         if not profile.get("allowUndefined"):
             ld.append("-Wl,--no-undefined" if driver else "--no-undefined")
@@ -203,8 +224,8 @@ class BuildStages:
             ordered = []
             for i, obj in enumerate(objects):
                 dest = f"ordered_{i}.o"
-                command = ("guest " + linker + " --no-threads" if historical else linker)
-                output = "-o - > " + dest if historical else "-o " + dest
+                command = ("guest " + linker + ("" if guest_gcc else " --no-threads") if historical else linker)
+                output = "-o - > " + dest if historical and not guest_gcc else "-o " + dest
                 prelink += f"{command} -r -T input-order.ld {shlex.quote(obj)} {output}\n"
                 ordered.append(dest)
             objects = ordered
@@ -224,13 +245,16 @@ class BuildStages:
                     'unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH OBJC_INCLUDE_PATH\n')
         compile_line = "\n".join(compile_lines) + "\n"
         link_line = linker + " " + " ".join([shlex.join(ld), *args, "-o candidate.so"]) + "\n"
+        shell_start = preamble
         if historical:
             preamble += blink_toolchain.shell(profile)
             crt = profile["crt"]
             start = ['"$tools"/'+shlex.quote(crt[n]) for n in blink_toolchain.start_objects(layout) if n in crt]
             end = ['"$tools"/'+shlex.quote(crt[n]) for n in ("crtendS.o","crtn.o") if n in crt]
-            link_line = ("guest " + shlex.quote(profile["ld"]) + " --no-threads " +
-                         " ".join([*start, shlex.join(ld), *args, *end, "-o - > candidate.so"]) + "\n")
+            options = [] if guest_gcc else ["--no-threads"]
+            dest = "-o candidate.so" if guest_gcc else "-o - > candidate.so"
+            link_line = " ".join(["guest", shlex.quote(profile["ld"]), *options,
+                                  *start, shlex.join(ld), *args, *end, dest]) + "\n"
         link_line = prelink + link_line
         script_body = compile_line + link_line
         if project:
@@ -267,7 +291,14 @@ class BuildStages:
                                                      target_object=target_object)
                 else:
                     action = [target_object] if target_object and phase == "object" else []
-                    result = self._execute(["/bin/sh", "-x", name, *action], directory, env=env)
+                    # Blink executes both the guest compiler and the linker
+                    # under emulation. A full build may contain multiple TUs.
+                    # This bounds the producer only. The independent sandbox
+                    # keeps its own resource limits and acceptance criteria.
+                    timeout = 60
+                    if historical and phase in ("preprocess", "full", "object", "link"):
+                        timeout = min(900, 180 * max(1, len(active)))
+                    result = self._execute(["/bin/sh", "-x", name, *action], directory, env=env, timeout=timeout)
                 ok = not result["code"]
                 return result
             finally:
@@ -287,8 +318,22 @@ class BuildStages:
                         inspect_units.append(tu)
                     preprocess |= "#" in source
                 if preprocess:
-                    write(directory / "probe.sh", preamble + "\n".join(preprocess_lines[i] for i in active) + "\n")
+                    preprocess_script = "\n".join(preprocess_lines[i] for i in active) + "\n"
+                    write(directory / "probe.sh", preamble + preprocess_script)
                     log = run_script("probe.sh", "preprocess")
+                    if historical and log["code"] == 124:
+                        # A stuck guest must not turn every body in this TU
+                        # into an individual retry. Start the same mandatory
+                        # preprocessing from scratch once, never use a partial
+                        # translation even if its file happens to exist.
+                        for i in active:
+                            (directory / Path(units[i]["object"]).with_suffix(".i")).unlink(missing_ok=True)
+                        if not guest_gcc:
+                            # Disable guest JIT on the retry. This does not
+                            # change the compiler, inputs or target flags.
+                            interpreter = blink_toolchain.shell(profile, interpreter=True)
+                            write(directory / "probe.sh", shell_start + interpreter + preprocess_script)
+                        log = run_script("probe.sh", "preprocess")
                     if log["code"]:
                         return [log]
                     for i in active:
@@ -346,10 +391,6 @@ class BuildStages:
         failures = (clang_frontend.SweepFailures() if run_metrics.enabled()
                     and profile["kind"] in ("host", "blink") else None)
 
-        complete = (s.get("scheduler") == "graph" and (out / "units.json").is_file() and
-                    set(read_json(out / "units.json")) == {u.get("key", u["name"]) for u in index["units"]})
-        linked_once = False
-
         def build(folder, flags, *, stage="full"):
             if s.get("scheduler") != "graph":
                 return execute(folder, flags, stage)
@@ -357,7 +398,6 @@ class BuildStages:
             return compiler_action(out.parent, folder, s, stage, profile, flags, index, execute)
 
         def execute(folder, flags, stage):
-            nonlocal linked_once
             logs = self.build_files(
                 folder,
                 index["soname"],
@@ -372,14 +412,12 @@ class BuildStages:
                 stage=stage, project=index.get("translationUnits", []), metrics_dir=out.parent,
                 sweep_failures=failures, measurement_phase="repair" if s.get("turn", 1) > 1 else "definitions",
             )
-            if complete and not linked_once and stage in ("full", "link") and not logs[-1]["code"]:
-                linked_once = True
-                run_metrics.milestone(out.parent, "firstNonPlaceholderLink", turn=s.get("turn", 1),
-                                      flags=flags, sha256=digest(folder / "candidate.so"))
             return logs
 
         flags = list(profile.get("cflags", []))
-        if not profile.get("flagsKnown") and not any(
+        if s.get("partialGraph"):
+            flags = toolchains.graph_flags(profile, opt)
+        elif not profile.get("flagsKnown") and not any(
             f.startswith("-O") for f in flags
         ):
             flags.append(opt)
@@ -426,6 +464,26 @@ class BuildStages:
             ), dict(ok=False, missingLibraries=missing)
         logs, trials = self.compile_attempt(s, out, index, opt, linked)
         ok = logs[-1]["code"] == 0
+        earlier = (s.get("partialGraph") or {}).get("beforeExpansion")
+        if (not ok and earlier and s["turn"] == 1 and s.get("scheduler") == "graph"
+                and not (out.parent / "draft-input.json").exists()):
+            # Restore only the source from this invocation's measured
+            # pre-expansion component. Rebuild in a new attempt, including
+            # the normal source checks, original link and isolated verdict.
+            prior = out.parent / "before-expansion"
+            full = read_json(out.parent / "index.json")
+            plan = [u for u in full["translationUnits"] if u["source"] in earlier["files"]]
+            destination = self.attempt(s, 2)
+            destination.mkdir(exist_ok=True)
+            project_layout.materialize(destination, project_layout.draft(prior), plan)
+            keys = read_json(prior / "units.json")
+            write_json(destination / "units.json", keys)
+            run_metrics.schedule(out.parent, "expansion-build-failure", functions=keys,
+                                 diagnostic=logs[-1]["stderr"][-2000:], turn=1)
+            changes, payload = self.compile(dict(s, turn=2, partialGraph=earlier))
+            changes.update(turn=2, partialGraph=earlier)
+            payload.update(rejectedExpansion=logs, priorTrials=trials)
+            return changes, payload
         reason = "编译与链接成功" if ok else "构建失败"
         changes = dict(
             built=ok, reason=reason, feedback=logs[-1]["stderr"][-2000:] or reason

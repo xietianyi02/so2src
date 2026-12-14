@@ -37,6 +37,8 @@ config = dict(
             "SO2SRC_TOOLCHAINS",
             "SO2SRC_WORKERS",
             "SO2SRC_MAX_TURNS",
+            "SO2SRC_MAX_MODEL_CALLS",
+            "SO2SRC_MAX_RAW_TOKENS",
             "SO2SRC_TOOL_FIRST",
             "SO2SRC_LOCAL_TRIALS",
             "SO2SRC_CODEX_TIMEOUT",

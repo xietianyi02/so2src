@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import blink_toolchain
+import gnu_guest
 import ziglang
 from . import fingerprint
 
@@ -151,6 +152,8 @@ def select(info):
             profile, route = historical, historical["route"]
         elif gcc := native_gcc(evidence, info):
             profile, route = gcc, gcc["route"]
+        elif guest := gnu_guest.discover(info, facts, default_data()):
+            profile, route = guest, guest["route"]
         else:
             profile = HOST
             known = [
@@ -285,6 +288,28 @@ def select(info):
         ldflags=link,
         flagsKnown="cflags" in record,
     )
+
+
+def graph_flags(profile, opt="-O2"):
+    """Seed object generation and isolated partial rebuilds from the same ELF evidence.
+
+    The complete project still gets the full measured option search. Never override a
+    build record or infer the absence of a feature from a missing observation.
+    """
+    flags = list(profile.get("cflags", ()))
+    if profile.get("flagsKnown"):
+        return flags
+    if not any(f.startswith("-O") for f in flags):
+        flags.append(opt)
+    hints = profile.get("compilerHints", {})
+    if hints.get("framePointers") and not {"-fomit-frame-pointer", "-fno-omit-frame-pointer"}.intersection(flags):
+        flags.append("-fno-omit-frame-pointer")
+    if hints.get("gotCalls") and not {"-fplt", "-fno-plt"}.intersection(flags):
+        flags.append("-fno-plt")
+    if (profile.get("guestFamily") == "gcc" and hints.get("stackCanaries")
+            and not any(f.startswith(("-fstack-protector", "-fno-stack-protector")) for f in flags)):
+        flags.append("-fstack-protector-strong")
+    return flags
 
 
 def variants(profile):

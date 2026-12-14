@@ -1,0 +1,84 @@
+{
+  "schema": 2,
+  "createdAt": "2026-12-13T13:10:08.710448+00:00",
+  "base": "8f9d1673d0840cc73b819fbf78b212e30ea149c4",
+  "count": 3,
+  "eligible": 46,
+  "protocolSha256": "dbd0533191056b59a45c58622ef127cb5c533b750f69704163d1211cce3588f9",
+  "manifestSha256": "8ea0df3c300161aee1fed7a21ab0e79c0048703dc2e2b2d147e97f2683f3fc29",
+  "selectorSha256": "27aa50f5e2ac2a7f49d0e66b47baa01feef08130d6af1eeb7cdc20bca9f1f9c4",
+  "sampleStorage": "priorSeal",
+  "priorSeal": {
+    "base": "1a615d650edf70cb7766b4e4a65fe5c3c0616d74",
+    "createdAt": "2026-12-13T12:09:27.850509+00:00",
+    "protocolSha256": "bdb6458ace845ca4aa908b1224a279b61385daf254841db4d07229952b3f3994",
+    "selectorSha256": "9b03bed658f1aa2adfd73903e6feb1b1d5556670fe2a2187474a27a1ae2b70a9",
+    "manifestSha256": "d387b7f964cda9911ef85e394bfd5930d9c2b6b389ef8e8ae4fda8c82746bced",
+    "eligible": 46,
+    "count": 3,
+    "commit": "8bb54144862f780be3d23e051a43852564053755"
+  },
+  "history": {
+    "reachable": 1626,
+    "tree": 508,
+    "blob": 1449,
+    "commit": 72,
+    "jobs": 11,
+    "imports": 3,
+    "files": 38470
+  },
+  "environment": {
+    "compiler": "clang 10.0.0",
+    "linker": "LLD 10.0.0",
+    "host": {
+      "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "linker": "LLD 19.1.7 (https://github.com/ziglang/zig-bootstrap de1b01a8c1dddf75a560123ac1c2ab182b4830da) (compatible with GNU linkers)"
+    },
+    "cli": "codex-cli 0.177.3",
+    "decompiler": "kuna 1.1017",
+    "python": "3.12.16",
+    "packages": {
+      "pyelftools": "0.32",
+      "libclang": "18.1.1",
+      "iced-x86": "1.21.0",
+      "tree-sitter": "0.25.2",
+      "pypcode": "4.1.0",
+      "z3-solver": "4.13.3.0",
+      "ziglang": "0.14.1",
+      "langgraph": "1.3.2"
+    },
+    "executables": {
+      "compiler": "014c092f4f76ce383e8781d5e4075c1f520e827dd2604aa74bb157a0c20237a0",
+      "linker": "50bae941bd49d20de03e970a1c86f183043051aa30fbfa6ead4191f58174c431",
+      "blink": "daa31ef346df6d5baf95324610a0bd0caca3a926ef36dc95bc11d5ea48875fcc",
+      "clang": "fc5e3cbba6ad54059295cad716aacb05ace8235f5f7a6031f1d8c15d24bd6d66",
+      "zig": "b3de43be2f2a65738c11d6bba5520e3e2f75a3aadbedd4ac3640a6a107fcd593",
+      "kuna": "9068355fff1e5d7b8ba46a0524eda456aa165108478d049bc3dd0ce3a95453f7",
+      "codex": "f9b71b1aa583ce0044f5b064997068db96696706e1922eff0dd071e25d9e6004",
+      "codexBinary": "cc8389183181e651fcab5c92413918be51dfaf8fda5b03fb610dd52546fff377",
+      "node": "d43ee9b814f9cfa96b87fb42325cedeecd7f16d4e3883f823dcf3f4073241cc9"
+    },
+    "lockedInputs": {
+      "toolchain": {
+        "count": 849,
+        "sha256": "a4ddb3cadc89feafba09773221e6f1645d9ab32d89c3ebd289fe463a8433b092"
+      },
+      "sysroot": {
+        "count": 2568,
+        "sha256": "8f7c3b164a4b70fc39f91908bfb97ce77539a45e9a032d2a712dadb4bfe027c8"
+      }
+    },
+    "headers": {
+      "toolchain": {
+        "count": 833,
+        "sha256": "6995282089346cbd87b7f8653dda0328a1dcc227c0ab55cac3c1876e976d9295"
+      },
+      "sysroot": {
+        "count": 2566,
+        "sha256": "c9ca37c2907bc888dfe283b6925b8634dc3939dc7d21c773a69320d7f418fe65"
+      }
+    }
+  },
+  "executed": false,
+  "modelCalls": 0
+}

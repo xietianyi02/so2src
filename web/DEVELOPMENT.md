@@ -38,15 +38,7 @@
 
 ### 选择生成顺序
 
-`SO2SRC_SCHEDULER` 只接受 `legacy`（默认）和 `graph`。同一任务恢复时保持原模式。两种模式使用相同的文件快照、目标工具链与独立验收。在仓库根目录安装依赖并单独运行离线图调度回归。
-
-```sh
-web/.venv/bin/python -m pip install -r web/requirements.txt
-SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/tests -v \
-  -k test_dependency_graph -k test_m6_p1_graph
-```
-
-[事实图测试](tests/test_dependency_graph.py)需要本机 Clang 与交叉 GCC/G++。[生成测试](tests/test_m6_p1_graph.py)编译微型原库，使用进程内 `127.0.0.1` 固定响应，验证接口拒绝、纠错、正常与异常清理、样板回流和禁网终审。工具链安装见[目标环境](TOOLCHAINS.md#安装和验证)。单库离线命令和产物见[图调度回归](evals/README.md#图调度回归)。
+工作台还原只使用 `graph`。遵守 [agent.md](../agent.md)，从[工作台页面](README.md#运行批次与查看结果)创建新作业。每个原库都必须实际调用在线模型。旧调度器、离线模式、缓存和历史草稿均不能代替本次在线生成。取证工具见[原库流程](ELF_RECOVERY.md)。
 
 #### 从原库证据到骨架
 
@@ -56,9 +48,17 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/
 4. [探针解释器](synthesis/abi_machine.py)只静态分析临时辅助函数。iced-x86 1.21.0 解码 x86-64 SysV，pypcode 4.1.0 使用 SLEIGH 提升指令，z3-solver 4.13.3.0 对寄存器、对象和栈的位向量等式求反例。仅在反例不可满足时确认。每个辅助函数最多 8,192 字节、256 条指令、32 个直线块、4,096 项 P-code 操作和 32 次求解。每次 Z3 检查设置 125 毫秒超时和 1,000,000 资源单位上限。资源耗尽或返回 `unknown` 时，`abi-probes.jsonl` 记录 `budget-exceeded`、受影响函数和限制，不读取模型，其他检查继续。分歧控制流、未知访存和不支持的传参类别均保留失败诊断。探针不会执行目标代码或进入正式编译输入。
 5. `abi-probes.jsonl` 区分实际测量与缺乏可测类型或签名。无可用离线定义时仍可单独测量类型头。`header-measurement` 只供定位，不能计为共享骨架就绪。`skeletonPassed` 还要求各 TU 通过、硬依赖无阻塞。
 
-离线证据模式逐个登记原型和定义。要恢复 C++ 自由函数的命名空间，必须先把限定声明、所在 CU 和 DWARF 链接名关联到对应的反编译项，再由 Clang 核对声明和定义，交给目标编译器实测。隐藏符号经链接后可能显示为局部绑定，`DW_AT_external` 用于核对原始链接属性。
+原库证据用于推断类型和声明。表达式提示仅作为模型上下文，不得直接填入实现。
 
 缺失原型、编译错误位置唯一落在某个原型内、声明身份或函数 ABI 失配时，`pendingFunctions` 标出根节点和反向依赖。可抢占调用依赖其已定位的链接声明，实际运行时目标仍保持未决。内联来源要匹配同一 CU 的抽象声明。跨 TU 撤回触发 `interface-withdrawn`，重新检查收缩后的活跃原型。没有独立对象证明时，头文件测量和候选声明均不能生成可交付工程。
+
+#### 从骨架到完整链接
+
+[冷启动](synthesis/cold_start.py)先按两侧 TU 分别编译可表达的外部声明。原库中的调用关系保持原置信度。目标 ABI 和 Clang 声明确认后可拆开递归调用。剩余的跨 TU 确认环和同一声明的构造析构变体在 `generationEdges` 中登记联合试编关系。按原 TU 分别生成定义，以同一输入版本试编所有变化的对象，整个动作只有一条提交记录。任何一个 TU 失败均保留原快照。
+
+在线模型按函数键接收指令、分支、重定位、DWARF、内联和清理路径证据。回复须经过源码边界检查。目标编译器的主诊断通过文件、行列和字节范围定位提案，附上具体表达式、关联声明和上一版定义。只允许重提被拒绝的定义。不同调用点的编译器注释唯一指向同一个接口声明时，转入共享接口纠错，复验所有受影响对象。相同输入版本下，重复提案或相同诊断与表达式会停下该簇，其他就绪簇继续。
+
+[链接完整性](synthesis/completeness.py)检查原函数键全集、待处理项、函数和全局存储定义、额外导入以及初始化与清理目标顺序。缺项、额外实现或无法归属的入口在 `linked.incompleteReasons` 留痕。只有完整工程链接才登记 `firstNonPlaceholderLink`。最终结果仍由交付与独立复验确定。
 
 #### 逐簇对账与失效
 
@@ -67,6 +67,14 @@ SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B -m unittest discover -s web/
 [共享偏差检测](synthesis/graph_objects.py)将多个使用者的访存差异与同一 TU 的字段声明、实参位置关联。相同偏移本身不够。发现共同偏差时暂停消费闭包并尝试一次 `repair-interface`。生成期重新检查骨架和已有定义，旧证明丢失即回滚。完整候选的共享接口试验另按下方协同协议裁决。跨 TU 硬环、证据不足和纠错失败会留下阻塞记录。能独立复验的子集标为 `partialGraph`。完整生成后仍须全量编译、链接和独立终审。
 
 [版本检查](synthesis/versions.py)覆盖原库、证据表、配置、依赖、快照、实际包含闭包和目标文件。请求发出前、回复写入检查点前及复用时检查输入，拒绝过期响应。批内临时依赖换成真实重建库时记录新旧摘要并重新链接和验收。`schedule.jsonl` 串起就绪队列、阻塞、纠错、对账、样板失效、局部试验、选轮和交付撤回。
+
+#### 单作业模型预算
+
+[预算账本](synthesis/model_budget.py)对 `legacy`、`graph` 使用相同的[协议上限](../results/m6-p3/protocol.json)。每个作业的模型会话串行。本地分析和编译可以并行。每次发送、重试及 Atlas 翻页前在 `model-budget.json` 原子写入请求 ID 和预留量。实际回执按全输入加输出结算，保留缓存部分。恢复时核对 `activity.jsonl` 和 `model-calls.jsonl`，沿用最小上限。中断时的未结算请求、账本损坏、用量未知或冲突都会停发。检查点命中无需请求。
+
+HTTP 按包含提示、历史、响应结构的完整序列化字节数加 4,096 预留输入，输出上限 16,384 随请求发出。CLI 用本地模型目录 `models_cache.json` 中唯一匹配的 `max_context_window` 预留整次单轮输入及输出。没有可靠窗口、输入无法容纳或余额不足时拒绝发出。该约束以适配器可见的一次无工具 CLI 调用或一次 HTTP 请求为单位，依赖供应方遵守窗口及用量协议。收到多轮 CLI 回执、矛盾用量或超出预留的回执时停发。外部服务内部的重试不可独立计数。
+
+最后一次合规回执仍可用于对应的试编。熔断后保留最近已提交的快照，按依赖撤回缺失实现的消费者，经隔离交付后再从交付包外运行仓库的验证器。复验失败撤回交付包。检查 `report.json` 的 `modelBudget`、`partialGraph`、`cutoffReplay` 和 `boundaries`。离线复现与工具版本见 [S3](../results/m6-p3/S3.md)。
 
 #### 串行图调度与试验账本
 
@@ -128,15 +136,11 @@ node --check web/static/models.js
 
 ### 分批与模型输入
 
-`legacy` 模式的[单库执行图](../ARCHITECTURE.md#单库执行图)按编译单元生成源码。[分批器](source_batches.py)按单元内函数清单顺序累加反汇编、反编译、调用和类型证据，常规阈值为 12 个函数或约 48,000 字符。多批生成先确定共享声明，再按符号合并函数定义。排查反复试编时，查看 `source-map.json` 的 `frozen` 和 `repair.json` 中的失败记录。[函数诊断与复验](evals/README.md#按函数入口复核-medium-01)
-
-[跨文件声明](source_batches.py)在首轮尝试用 DWARF 还原多翻译单元的普通 C 链接签名和前向声明。名称、函数入口、参数数量及跨文件类型必须一致。函数体来自 Kuna。缺少证据时按原流程处理。见[小库离线实测与复验命令](../results/issue-3-m5/README.md#小库离线实测)。
-
 [模型请求](model_context.py)对超过 32,000 字符的 DWARF 头文件按类型名和依赖筛选生成的定义，随请求附上完整定义的位置索引。单函数变量清单超过 4,096 字符时也转为分页查询。编译和复建始终使用完整头文件。函数定义批次仅携带本批次的指令引用目标。[ELF Atlas](../elf-inspector/native_fields.py)在进程内提供字段查询，生成器无需连接另一个 Atlas 服务。
 
 `graph` 模式下，[定义与修复请求](synthesis/graph_requests.py)按调用点、内联来源、实例区间和 LSDA 清理约束裁剪上下文。`provenIdiomAnchors` 优先附入本库当前版本中同 TU 的已证被调用者或同类方法，最多三项。样板只读，证明属于完整定义。单函数首包目标 2,000–5,000 输入 Token，按 UTF-8 字节数除以 3 估计，优先移出低相关样板，完整证据可分页，超限原因写入 `budget`。实际输入和缓存按供应方回执计量。
 
-`source-checkpoints/` 保存通过源码检查的共享声明与函数定义。同一任务恢复时，按请求、模型配置和提示词摘要查找并再次校验。图模式另核对原库、图版本、完整输入版本与回答摘要。单纯追加观测导致的修订序号变化不会重发相同请求。复用回答后仍重新编译、对账，不继承旧对象证明。新批次独立生成。`model-calls.jsonl` 记录请求阶段、文件、函数地址、尝试序号、耗时、用量和错误等元数据，不保存请求正文。
+图调度的源码生成请求不读取历史模型回复。作业记录 `model-calls.jsonl` 保留本次请求信息。调用记录与通过源码检查的有效实现均为必要条件，最终结果仍须独立验收。
 
 ### 编译失败与地址错位
 
@@ -145,17 +149,6 @@ node --check web/static/models.js
 3. [初始化](initializer_alignment.py)对照原库与候选的静态写入、引用和目标调用，再用 Clang 核对变量类型、引用关系与编辑范围。[链接布局](TOOLCHAINS.md#按实测差异修复调用和布局)可在修复函数体前试编。对每个新方案重新检查冻结函数，并保留完整的链接结果和指令计数。
 4. [C++ ABI](permuter/cxx_abi.py)按导入、弱定义和构造别名匹配声明。对原库与候选共同导入的函数，[不可达调用点](permuter/copy_paths.py)仅在唯一声明带有 `noreturn`，且可按声明 ID 覆盖全部直接调用时，尝试把不可达约束移到调用点。取地址、宏展开、引用不全或声明歧义时跳过。
 5. 同址指令全部匹配仍可能出现展开表或虚表差异。[发射顺序](permuter/emission.py)根据 FDE 的覆盖范围和符号绑定决定是否推迟弱定义。[链接顺序](link_gc.py)通过独立输入节试验重定位扫描次序。只有完整构建、动态接口、装载数据和独立解码均通过，才可以发布整库。
-
-离线回归使用 Python 3.12.16、Node.js 26.15.0 和[工具链指南](TOOLCHAINS.md#安装和验证)中的依赖。Ruff 0.17.7 仅用于静态检查。可在仓库根目录执行以下命令。
-
-```sh
-web/.venv/bin/python -m pip install ruff==0.17.7
-web/.venv/bin/ruff check --select F,E9 web --exclude .venv
-web/.venv/bin/ruff check web/permuter web/local_search.py web/link_gc.py web/weak_binding.py web/initializer_alignment.py web/tests/test_value_paths.py
-web/.venv/bin/python -B -m unittest discover -s web/tests -v \
-  -k test_placement -k test_value_paths -k test_draft_import -k test_prior_cpp -k test_boundaries
-node --test web/tests/usage.test.mjs
-```
 
 ### 前端检查与变体试编
 
@@ -210,181 +203,10 @@ node --test web/tests/usage.test.mjs
 
 整库样本不足时，若上一轮只有同一文件、批数相同且能定位各批起点，就按上轮从当前步骤起到生成结束的耗时推算。否则用本轮同类成功请求的平均耗时，按每步 1–5 次请求估算。声明阶段至少需两次同类请求，定义阶段至少需一次。重试和后续编译另计。
 
-### 从接口复核单库数据
+### 查看单库结果
 
-新版 `metrics.json` 使用 `schema=2`。已结束的旧任务保留原快照。读取 `schema=1` 时若原始日志仍在，接口会补充请求明细和用量分组，文件保持原样。缺失日志时只能使用快照中的统计量，无法还原的单次费用留空。
-
-在仓库根目录执行以下只读查询，默认选择一个运行中的作业。要指定作业，在第一行加上 `JOB_ID=作业编号`，编号取自单库页地址的 `#job/` 后一段。使用其他端口时修改 `BASE`。
-
-```sh
-BASE=http://127.0.0.1:8780 web/.venv/bin/python - <<'PY'
-import json, os
-from urllib.parse import urlencode
-from urllib.request import urlopen
-
-def read(path):
-    with urlopen(os.environ["BASE"] + path, timeout=10) as response:
-        return json.load(response)
-
-job_id = os.getenv("JOB_ID") or next(
-    (j["id"] for j in read("/api/workspace")["jobs"] if j["state"] == "running"), None)
-if not job_id:
-    raise SystemExit("当前没有运行中的作业，请指定 JOB_ID")
-job = read("/api/job?" + urlencode({"id": job_id}))
-print(job_id, job["state"], job["stage"], job["progress"])
-m = job.get("metrics") or {}
-if not m:
-    raise SystemExit("此作业没有计量记录")
-print("请求数", m["modelCalls"], "未知用量", m["unknownUsageCalls"])
-print("用量分组", m["billingGroups"])
-if m.get("schema") == 2:
-    assert m["unknownUsageCalls"] == m["pendingCalls"] + m["missingUsageCalls"]
-    assert m["inputTokens"] == m["uncachedInputTokens"] + m["cachedInputTokens"]
-assert m["reportedTokens"] == m["inputTokens"] + m["outputTokens"]
-if len(m["requests"]) == m["modelCalls"]:
-    known = [r for r in m["requests"] if "inputTokens" in r]
-    assert sum(r["inputTokens"] + r["outputTokens"] for r in known) == m["reportedTokens"]
-else:
-    print("原始日志不全，无法逐次复核")
-PY
-```
-
-## 验证工作台
-
-[M6 P2 离线门禁](evals/README.md#串行调度复核)覆盖全部离线 Python、Node、脚本语法、Ruff 和八份独立重建。环回 HTTP、历史草稿和已知 ELF 冷启动分开归档，参见 [P2](../results/m6-p2/README.md) 和 [P2-Fixup](../results/m6-p2-fixup/README.md)。
-
-只复查串行调度相关用例时，在仓库根目录执行以下命令。GCC 与 OCI 的头图测试需要实际目标驱动和已安装的本机镜像。完整门禁把离线用例的跳过视为失败。
-
-```sh
-SO2SRC_SOURCE_MODE=evidence SO2SRC_TEST_OCI_IMAGE=so2src-issue1-gcc12 \
-  web/.venv/bin/python -B -m unittest discover -s web/tests -p 'test_m6_p2_*.py' -v
-```
-
-按照[安装指南](README.md#安装与部署)准备环境。从仓库根目录执行以下回归，覆盖批内依赖、循环重链、函数修复、工具优先模式、模型请求、源码浏览、隔离交付与两套验证器。涉及模型的用例使用测试提供的响应。部分用例依赖本机样本、Kuna、[交叉 GCC 或 OCI 镜像](TOOLCHAINS.md#专项回归)，请检查测试输出中的 `skipped`。
-
-```sh
-web/.venv/bin/python -B -m unittest discover -s web/tests -v \
-  -k test_executor -k test_section_verification -k test_reverse_batch_scheduling \
-  -k test_cyclic_sources -k test_local_names_cross_unit -k test_batch_repair_freezes \
-  -k test_tool_first -k test_all_exact_objects -k test_codex_sol_high -k test_independent_oracle \
-  -k test_boundaries -k test_model_requests -k test_model_settings -k test_m5_completion -k test_codex_rejects_api_key_login \
-  -k test_run_progress
-```
-
-完整测试命令为 `web/.venv/bin/python -B -m unittest discover -s web/tests -v`。在装有 Kuna 的 macOS 上，其中的留出评测会调用真实 Codex，需要 ChatGPT 登录。只跑离线回归时，按完整测试名排除这一项，其他用例照常发现并报告环境跳过项。[固定套件、基线与历史结果](evals/README.md)
-
-```sh
-SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B - <<'PYTEST'
-import unittest
-
-def offline(suite):
-    for test in suite:
-        if isinstance(test, unittest.TestSuite):
-            yield from offline(test)
-        elif test.id() != "test_harness.HarnessRegression.test_end_to_end_corpus_against_first_blind_run":
-            yield test
-
-suite = unittest.TestSuite(offline(unittest.defaultTestLoader.discover("web/tests")))
-result = unittest.TextTestRunner(verbosity=2).run(suite)
-raise SystemExit(not result.wasSuccessful())
-PYTEST
-node --test web/tests/*.mjs
-```
-
-### 静态检查
-
-开发时用 Node.js 26.15.0（macOS 可用 `brew install node`）执行前端语法检查和内置测试。M6 P2 使用 Ruff 0.17.7 检查未定义名称、无效引用与解析错误。
-
-```sh
-for f in web/static/*.js; do node --check "$f" || exit 1; done
-web/.venv/bin/python -B -m unittest discover -s web/tests -p test_run_progress.py -v
-node --test web/tests/usage.test.mjs
-web/.venv/bin/python -m pip install ruff==0.17.7
-web/.venv/bin/ruff check --select F,E9 web/*.py web/permuter/*.py web/verifier/*.py \
-  web/toolchains/*.py web/forensics/*.py web/synthesis/*.py web/tests/*.py web/evals/*.py
-```
-
-历史模块的附加样式检查可按需执行。
-
-```sh
-web/.venv/bin/ruff check --ignore E402 web/permuter web/function_repair.py web/local_search.py \
-  web/initializer_alignment.py web/layout_align.py web/link_gc.py web/weak_binding.py \
-  web/tests/test_initializer_alignment.py web/tests/test_placement.py web/tests/test_tool_first.py \
-  web/tests/test_value_paths.py web/tests/test_weak_binding.py
-web/.venv/bin/ruff check --ignore E402 web/run_metrics.py web/run_progress.py web/tests/test_run_progress.py
-web/.venv/bin/ruff check --ignore E402 web/verifier/delivery.py web/verifier/isolate.py \
-  web/verifier/layouts.py web/source_view.py web/verify_boundaries.py web/evals/bounded.py web/tests/test_boundaries.py
-```
-
-<details>
-<summary>复查架构图与文档链接</summary>
-
-在仓库根目录运行。临时安装 Mermaid 11.12.2 校验架构图，Marked 16.4.2 与 jsdom 26.1.0 解析 Markdown，github-slugger 2.0.0 生成章节锚点。只检查仓库内的文件和章节，所用包不会写入工作台。
-
-```sh
-check_dir=$(mktemp -d)
-npm install --prefix "$check_dir" --ignore-scripts --no-audit --no-fund \
-  mermaid@11.12.2 jsdom@26.1.0 marked@16.4.2 github-slugger@2.0.0
-cat > "$check_dir/check.mjs" <<'JS'
-import fs from "node:fs";
-import path from "node:path";
-import {execFileSync} from "node:child_process";
-import {JSDOM} from "jsdom";
-import {marked} from "marked";
-import Slugger from "github-slugger";
-globalThis.window = new JSDOM("").window;
-globalThis.document = window.document;
-const {default: mermaid} = await import("mermaid");
-const gitArgs = ["ls-files", "-co", "--exclude-standard", "-z", "--", "*.md"];
-const files = execFileSync("git", gitArgs, {encoding: "utf8"}).split("\0");
-const pages = new Map();
-for (const file of files) {
-  if (!file || !fs.existsSync(file) || fs.lstatSync(file).isSymbolicLink()) continue;
-  const page = document.createElement("article");
-  page.innerHTML = marked.parse(fs.readFileSync(file, "utf8"));
-  const slugger = new Slugger();
-  for (const h of page.querySelectorAll("h1,h2,h3,h4,h5,h6")) h.id = slugger.slug(h.textContent);
-  pages.set(path.resolve(file), page);
-}
-let diagrams = 0, links = 0;
-for (const [file, page] of pages) {
-  if (file === path.resolve("ARCHITECTURE.md")) {
-    for (const block of page.querySelectorAll("code.language-mermaid")) {
-      await mermaid.parse(block.textContent);
-      diagrams++;
-    }
-  }
-  for (const link of page.querySelectorAll("a[href]")) {
-    const href = link.getAttribute("href");
-    if (/^\w+:/.test(href)) continue;
-    const [name, anchor] = decodeURIComponent(href).split("#");
-    const dest = name ? path.resolve(path.dirname(file), name) : file;
-    const ids = pages.get(dest)?.querySelectorAll("[id],[name]");
-    const matches = e => e.id === anchor || e.getAttribute("name") === anchor;
-    if (!fs.existsSync(dest) || (anchor && ids && ![...ids].some(matches))) {
-      throw Error(file + " → " + href);
-    }
-    links++;
-  }
-}
-console.log({documents: pages.size, diagrams, links});
-JS
-node "$check_dir/check.mjs"
-```
-
-</details>
+在工作台的单库运行详情查看实际请求记录、未完成阶段与独立验收结果。历史数据仅作背景。当前禁测范围及解除条件见 [agent.md](../agent.md)。
 
 ## 前端资源
 
 页面使用原生 ES 模块、CSS Grid 和 Canvas 2D。界面文字使用系统字体，地址、文件名和编码使用 IBM Plex Mono。Lucide 0.468.0 和 Fontsource 5.2.5 的 IBM Plex Mono 已随附在 `static/vendor/`，包括许可证。工作台、逐指令对照和内嵌的 ELF 字段查看器共享 `static/theme.css`，随系统切换浅色、深色和高对比度外观。字段查看器复用现有 Atlas。[字段工具文档](../elf-inspector/README.md) · [Lucide](https://www.npmjs.com/package/lucide/v/0.468.0) · [IBM Plex Mono](https://www.npmjs.com/package/@fontsource/ibm-plex-mono/v/5.2.5)
-
-使用 Playwright 1.59.0 和 Chromium Headless Shell 验证桌面与窄屏布局、键盘导航、批次弹窗和取证页面。服务启动后，可在独立临时环境复现浅色与深色总览截图。
-
-```sh
-ui_check_dir=$(mktemp -d)
-web/.venv/bin/python -m venv "$ui_check_dir/venv"
-"$ui_check_dir/venv/bin/python" -m pip install playwright==1.59.0
-"$ui_check_dir/venv/bin/python" -m playwright install --only-shell chromium
-"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 1440,1000 --color-scheme light http://127.0.0.1:8780/ "$ui_check_dir/desktop.png"
-"$ui_check_dir/venv/bin/python" -m playwright screenshot --wait-for-selector .hero --viewport-size 390,844 --color-scheme dark http://127.0.0.1:8780/ "$ui_check_dir/mobile.png"
-```

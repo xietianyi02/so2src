@@ -4,6 +4,8 @@
 
 工作台和评测使用同一套[执行流程](../ARCHITECTURE.md)。[elf_verify.inspect](elf_verify.py) 从 ELF 提取证据，[toolchains.select](toolchains/__init__.py) 选择构建环境，[Runner.build_files](toolchains/build.py) 为每个编译单元生成命令，[rebuild.py](rebuild.py) 按交付清单复建。下文命令均在仓库根目录执行。
 
+项目默认走依赖图。原库输入、工具版本和包外独立重编命令见 [ELF 源码生成](ELF_RECOVERY.md)。只在获准的开发 sysroot 中进行实际原库还原。仓库根目录的 [agent.md](../agent.md) 和当次用户要求优先于下文历史回归说明。
+
 ## 工具链选择顺序
 
 | 优先级 | 选取条件 | 结果 |
@@ -13,6 +15,7 @@
 | 3 | 在 `SO2SRC_TOOLCHAIN_DIR` 或工作台数据目录的 `tools/toolchains.d` 中找到唯一符合指纹的安装清单 | 选择已安装的 sysroot 或固定镜像 ID 的 OCI 工具链。 |
 | 4 | 同时识别到 Clang 和 LLD 版本，且已安装的 [Blink 环境](blink_toolchain.py) 能运行这对版本 | 使用 `blink`。 |
 | 5 | 只识别到一个 GCC 版本，且 PATH 中有目标为 x86-64 Linux、完整版本相同的 GCC | 使用 `native`，优先匹配发行版标记。仅版本一致时记录 `gcc-version-candidate`。 |
+| 5a | C 输入与已安装 [GNU 环境](gnu_guest.py) 匹配，或缺失版本时同时存在历史 GNU 的节与返回指令线索 | 尝试 Blink 中的 Linux GCC 和 GNU binutils。缺失版本时保留候选标记。 |
 | 6 | 前面均未命中 | 尝试宿主 Clang 与 Zig 内的 LLD。已识别的编译器或链接器标记与宿主冲突时停止并提示登记原环境。 |
 
 仅显式设置 `SO2SRC_TOOLCHAINS` 时读取前两项。同版本工具仍可能使用不同的发行版补丁和 sysroot，最终结果由复建和指令比对判定。

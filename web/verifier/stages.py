@@ -2,8 +2,10 @@
 
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import target_paths
-from verifier import delivery
+from verifier import consumers, delivery, opaque
 import shutil
 import sys
 import subprocess
@@ -13,6 +15,7 @@ import layout_align
 import project_layout
 import rebuild as package
 import run_metrics
+from synthesis import model_settings
 import toolchains
 import verify_candidate
 from elf_verify import (
@@ -24,6 +27,35 @@ from elf_verify import (
 )
 from independent_verify import verify as independent_verify
 from stage_runtime import ROOT, ZIG, execute, read_json, write_json
+from synthesis import model_budget
+
+
+def _cutoff_replay(work, stage, env, ledger):
+    """Only publish cutoff claims after a fresh process has independently replayed them."""
+    if not ledger["exact"] and not ledger["wholeLibrary"]:
+        return None
+    original = work / "original.so"
+    with run_metrics.replay_trial(work, "cutoff", len(package.project_units(stage)) or 1):
+        if not ledger["exact"]:
+            # A whole library may have no individual object claims.
+            from verify_boundaries import replay
+            with TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                receipt = replay(stage, folder, env)
+                candidate = folder / "candidate.so"
+                result = independent_verify(original, candidate, folder / "audit.jsonl")
+                if (not result["exact"] or dynamic_contract(original) != dynamic_contract(candidate)
+                        or not load_data_checks(original, candidate)["compatible"]):
+                    raise ValueError("整库复验失败")
+                return dict(receipt, exactObjects=0, wholeLibrary=True)
+        process = execute([sys.executable, "-I", ROOT / "verify_boundaries.py", original, stage], work,
+                          env=env, timeout=300)
+        if process["code"]:
+            raise ValueError("熔断后的包外复验未通过")
+        result = json.loads(process["stdout"])
+        if result["network"] is not False or result["exactObjects"] != ledger["exact"]:
+            raise ValueError("熔断后的包外复验证据不一致")
+        return result
 
 
 class VerificationStages:
@@ -100,10 +132,13 @@ class VerificationStages:
         changes = dict(
             status="matched" if match else "partial", reason=reason, feedback=feedback
         )
-        if s.get("partialGraph"):
-            changes.update(status="partial", halt=True, reason="部分定义仍被阻断 · " + s["partialGraph"]["reason"])
-        elif not match:
+        partial = s.get("partialGraph")
+        if partial:
+            changes.update(status="partial", reason="部分定义仍被阻断 · " + partial["reason"])
+        if partial or not match:
             selected = set(read_json(out / "units.json"))
+            if partial:
+                selected.difference_update(partial["missing"])
             source_rows = [u for u in report["units"][:len(index["units"])] if u["key"] in selected]
             active = [u for u in source_rows if not u.get("object_exact")
                       and ("object" in u or u["classification"] in
@@ -115,6 +150,9 @@ class VerificationStages:
                     f"映射字节相同，独立验证器的指令边界待确认 · "
                     f"{audit['matchedBytes']} / {audit['originalBytes']} 字节"
                 ))
+            elif partial and (not names or partial.get("stopped") or (model_budget.summary(work) or {}).get("stop")):
+                # Never run whole-library layout recovery with missing definitions.
+                changes.update(halt=True)
             elif names:
                 changes.update(diagnosis=dict(action="repair-functions", names=names))
             elif not active:
@@ -274,7 +312,11 @@ class VerificationStages:
         work = self.folder(s)
         work.mkdir(exist_ok=True)
         turn = s.get("best") or s.get("turn")
-        if s["status"] != "passed" and s.get("profile") and (not turn or not (self.attempt(s,turn)/"candidate.so").exists()):
+        # A blocked online generation must stay blocked. Do not replace the
+        # job with a deterministic initializer-only compilation at publication.
+        if (model_settings.workbench is None and s.get("scheduler") != "graph"
+                and s["status"] != "passed" and s.get("profile")
+                and (not turn or not (self.attempt(s, turn) / "candidate.so").exists())):
             partial = self.initializer_candidate(s)
             if partial:
                 s, turn = partial, partial["turn"]
@@ -303,6 +345,11 @@ class VerificationStages:
         if s.get("partialGraph"):
             report["partialGraph"] = s["partialGraph"]
             report["reason"] += " · 待补定义 " + str(len(s["partialGraph"]["missing"]))
+        budget = model_budget.summary(work)
+        if budget:
+            report["modelBudget"] = budget
+            if budget["stop"]:
+                report["reason"] += " · 模型停发 " + budget["stop"]
         receipt = work / "dependency-provenance.json"
         if receipt.exists():
             report["dependencyInputs"] = read_json(receipt)
@@ -331,11 +378,29 @@ class VerificationStages:
             stage = work / "delivery.new"
             if stage.exists():
                 shutil.rmtree(stage)
+            if state == "passed":
+                try:
+                    original_info = read_json(work / "index.json")
+                    opaque.check(work / "original.so", path, original_info, read_json(path / "build-manifest.json"),
+                                 [u.get("key", u["name"]) for u in original_info["units"]])
+                except (ValueError, OSError, KeyError, consumers.LibClangABIError, subprocess.SubprocessError) as exc:
+                    state = report["status"] = "partial"
+                    report["reason"] = "未证字段消费检查失败 · " + str(exc)
             ledger = delivery.export(
                 work / "original.so", path, stage, read_json(work / "index.json"),
                 report.get("comparison", {}), env, whole=state == "passed", files=self.export_files(path), metrics_dir=work,
             )
             report["boundaries"] = {k: ledger[k] for k in ("exact", "total", "wholeLibrary", "error") if k in ledger}
+            if budget and budget["stop"]:
+                try:
+                    report["cutoffReplay"] = _cutoff_replay(work, stage, env, ledger)
+                except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+                    report.update(status="partial", reason=str(exc), cutoffReplay=None)
+                    report.pop("boundaries")
+                    report["metrics"] = run_metrics.snapshot(work, finish=True)
+                    write_json(work / "report.json", report)
+                    shutil.rmtree(stage)
+                    return dict(status="partial", reason=str(exc)), dict(files=files, metrics=report["metrics"])
             # A complete draft can still be useful if isolating it changes codegen
             # or fails entirely. Keep its proofs and inputs out of project.zip.
             if (state == "partial" and (path / "build-manifest.json").is_file()

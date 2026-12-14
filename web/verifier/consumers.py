@@ -203,7 +203,7 @@ def _unit(tu, profile, inputs, keys):
     records, variables, functions, edges, groups = {}, {}, {}, {}, []
     layouts = {}
     pointer_groups = []
-    local_statics, assertions = [], []
+    local_statics, assertions, storage_uses = [], [], []
 
     def edge(provider, consumer, kind, at):
         if provider and consumer and provider != consumer:
@@ -232,8 +232,32 @@ def _unit(tu, profile, inputs, keys):
         for idx in range(typ.get_num_template_arguments()):
             value(typ.get_template_argument_type(idx), user, "template-argument", at, depth + 1)
 
-    def uses(node, user):
+    def uses(node, user, receiver=None, escaping=False):
         kind = node.kind
+        direct = None
+        if kind in (C.MEMBER_REF_EXPR, C.MEMBER_REF, C.DECL_REF_EXPR):
+            member = node.referenced
+            if member and member.kind == C.FIELD_DECL:
+                direct = identity(member.semantic_parent)
+                bit = member.get_field_offsetof()
+                width = member.type.get_canonical().get_size()
+                precise = bit >= 0 and bit % 8 == 0 and width > 0 and not member.is_bitfield()
+                storage_uses.append(dict(record=direct, user=user, field=identity(member),
+                                         byteOffset=bit // 8, width=width, **location(node),
+                                         kind="field" if precise and not escaping else "possible-escape"))
+        if kind in (C.UNEXPOSED_EXPR, C.PAREN_EXPR):
+            direct = receiver
+        if kind.is_expression():
+            typ = node.type.get_canonical()
+            if typ.kind in POINTERS:
+                typ = typ.get_pointee().get_canonical()
+            if typ.kind == T.RECORD:
+                provider = identity(typ.get_declaration())
+                if provider and provider != receiver:
+                    storage_uses.append(dict(record=provider, user=user, kind="whole-or-escape", **location(node)))
+        # Taking a field's address may permit byte access outside that field.
+        escaping = escaping or (kind == C.UNARY_OPERATOR and any(t.spelling == "&" for t in node.get_tokens()))
+
         if kind == C.VAR_DECL:
             value(node.type, user, "local-value", node)
             if user in functions and node.storage_class == StorageClass.STATIC:
@@ -309,7 +333,7 @@ def _unit(tu, profile, inputs, keys):
                             edge(user, identity(sub.referenced), "initialization-write", node)
         for child in node.get_children():
             if child.kind not in FUNCTIONS and child.kind not in RECORDS:
-                uses(child, user)
+                uses(child, user, direct, escaping)
 
     def add_record(node, uid):
         fields = []
@@ -320,6 +344,8 @@ def _unit(tu, profile, inputs, keys):
                 value(child.type, uid, "field-value", child)
                 bit = child.get_field_offsetof()
                 fields.append(dict(name=child.spelling, offset=bit // 8, size=typ.get_size(),
+                                   identity=identity(child), byteArray=typ.kind == T.CONSTANTARRAY
+                                   and typ.element_type.get_canonical().kind in (T.UCHAR, T.SCHAR, T.CHAR_S, T.CHAR_U),
                                    embedded=identity(typ.get_declaration()) if typ.kind == T.RECORD else None,
                                    kind=typ.kind.name, bitfield=child.is_bitfield() or bit < 0 or bool(bit % 8),
                                    scalar=typ.kind in INTEGER | {T.FLOAT, T.DOUBLE} and bit >= 0 and bit % 8 == 0
@@ -412,12 +438,12 @@ def _unit(tu, profile, inputs, keys):
             groups.append([key, slot, group])
             record.setdefault("groups", []).append(group)
     return dict(records=records, layouts=layouts, globals=variables, functions=functions, edges=list(edges.values()),
-                groups=groups, localStatics=local_statics, assertions=assertions)
+                groups=groups, localStatics=local_statics, assertions=assertions, storageUses=storage_uses)
 
 
 def _collect(inputs, profile, units, plan):
     result = dict(libclang=check_abi(), records={}, layouts={}, globals={}, functions={}, edges=[], groups=[],
-                  localStatics=[], assertions=[])
+                  localStatics=[], assertions=[], storageUses=[])
     for tu in plan:
         if tu["source"] not in inputs or not rebuild.valid_input(tu["source"]):
             raise ValueError("定界源文件未登记")
@@ -508,6 +534,33 @@ def unproven_system_users(facts, unresolved):
             for key, path in users(facts, uid, calls="inline").items():
                 blocked.setdefault(key, dict(blocker="UNPROVEN_SYSTEM_TYPE", type=spelling, record=uid,
                                              file=layout["source"], uses=path, evidence=failures))
+    return blocked
+
+
+def opaque_users(facts, slots):
+    """Only disjoint, directly selected fields are separable from unproved storage."""
+    blocked = {}
+    for slot in slots:
+        uid = slot["record"]
+        lo, hi = slot["offset"], slot["offset"] + slot["width"]
+        uses = [item for item in facts["storageUses"] if item["record"] == uid]
+        suspect, direct = {}, set()
+        for use in uses:
+            user = use["user"]
+            if use["kind"] == "field":
+                direct.add(user)
+                if use["byteOffset"] >= hi or use["byteOffset"] + use["width"] <= lo:
+                    continue
+            suspect[user] = use
+        for edge in facts["edges"]:
+            if edge["from"] != uid:
+                continue
+            if edge["kind"] in {"member-access", "member-base"} and edge["to"] in direct:
+                continue
+            suspect.setdefault(edge["to"], edge)
+        for user, use in suspect.items():
+            for key, path in users(facts, user, calls=True, writes=True).items():
+                blocked.setdefault(key, dict(blocker="UNPROVEN_FIELD_STORAGE", slot=slot, uses=[use, *path]))
     return blocked
 
 

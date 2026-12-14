@@ -1,0 +1,6584 @@
+{
+  "schema": 1,
+  "source": "m6-p2-fixup/fresh.graph",
+  "freshSha256": "cb4abc177eb55912f6d43fa407a86b02861c623d490aed21c55e0f8b6fc8f6df",
+  "inputsSha256": "21836f422632922f5f914867b0d819e512ea4c3953d8314e8aaadcd5db6c4651",
+  "modelCalls": 0,
+  "summary": {
+    "libraries": 12,
+    "functions": 132,
+    "pending": 106,
+    "links": {
+      "incomplete": 3,
+      "initializer-only-fallback": 4,
+      "non-placeholder-link": 5
+    },
+    "primary": {
+      "closed-record-missing-method": 2,
+      "compile-error": 3,
+      "definition-compile": 4,
+      "delivered": 17,
+      "initializer-only-fallback": 4,
+      "initializer-unresolved": 1,
+      "missing-import": 7,
+      "no-dwarf-linkage-signature": 3,
+      "object-or-delivery-mismatch": 3,
+      "offline-body-unavailable": 6,
+      "pending-provider": 1,
+      "record-dropped-unproven-field": 53,
+      "record-incomplete": 15,
+      "record-name-unrenderable": 6,
+      "system-member-unresolved": 1,
+      "unproven-system-type-in-signature": 1,
+      "unresolved-hard-layout": 2,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    },
+    "byPending": {
+      "closed-record-missing-method": 2,
+      "compile-error": 3,
+      "initializer-only-fallback": 4,
+      "initializer-unresolved": 1,
+      "missing-import": 7,
+      "no-dwarf-linkage-signature": 3,
+      "offline-body-unavailable": 6,
+      "pending-provider": 1,
+      "record-dropped-unproven-field": 53,
+      "record-incomplete": 15,
+      "record-name-unrenderable": 6,
+      "system-member-unresolved": 1,
+      "unproven-system-type-in-signature": 1,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    },
+    "verifiedOwnDeclarationWithoutBody": 9,
+    "recordLoss": {
+      "records": 10,
+      "bases": 4,
+      "methodsWithMissingBase": 16,
+      "fields": 14,
+      "boundedPrivateFields": 14,
+      "singleBoundedPrivateFieldRecords": 2,
+      "singleBoundedPrivateFieldMethods": 10
+    },
+    "status": {
+      "compile-error": 3,
+      "declaration-or-layout-broken": 77,
+      "definition-compile": 4,
+      "delivered": 17,
+      "initializer-only-fallback": 4,
+      "initializer-unresolved": 1,
+      "missing-import": 7,
+      "object-or-delivery-mismatch": 3,
+      "offline-body-unavailable": 6,
+      "pending-provider": 1,
+      "unresolved": 4,
+      "unresolved-hard-layout": 2,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    }
+  },
+  "blink": {
+    "libraries": 4,
+    "functions": 100,
+    "pending": 94,
+    "links": {
+      "initializer-only-fallback": 4
+    },
+    "primary": {
+      "closed-record-missing-method": 2,
+      "definition-compile": 4,
+      "initializer-only-fallback": 4,
+      "missing-import": 4,
+      "no-dwarf-linkage-signature": 2,
+      "offline-body-unavailable": 3,
+      "record-dropped-unproven-field": 53,
+      "record-incomplete": 15,
+      "record-name-unrenderable": 6,
+      "system-member-unresolved": 1,
+      "unproven-system-type-in-signature": 1,
+      "unresolved-hard-layout": 2,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    },
+    "byPending": {
+      "closed-record-missing-method": 2,
+      "initializer-only-fallback": 4,
+      "missing-import": 4,
+      "no-dwarf-linkage-signature": 2,
+      "offline-body-unavailable": 3,
+      "record-dropped-unproven-field": 53,
+      "record-incomplete": 15,
+      "record-name-unrenderable": 6,
+      "system-member-unresolved": 1,
+      "unproven-system-type-in-signature": 1,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    },
+    "verifiedOwnDeclarationWithoutBody": 6,
+    "recordLoss": {
+      "records": 10,
+      "bases": 4,
+      "methodsWithMissingBase": 16,
+      "fields": 14,
+      "boundedPrivateFields": 14,
+      "singleBoundedPrivateFieldRecords": 2,
+      "singleBoundedPrivateFieldMethods": 10
+    },
+    "status": {
+      "declaration-or-layout-broken": 77,
+      "definition-compile": 4,
+      "initializer-only-fallback": 4,
+      "missing-import": 4,
+      "offline-body-unavailable": 3,
+      "unresolved": 3,
+      "unresolved-hard-layout": 2,
+      "upstream-declaration-blocked": 2,
+      "upstream-declaration-unverified": 1
+    }
+  },
+  "roots": [
+    {
+      "root": "K11.R008",
+      "cu": 0,
+      "die": 226444,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K11.F010",
+        "K11.F011",
+        "K11.F015",
+        "K11.F017",
+        "K11.F018",
+        "K11.F019",
+        "K11.F020",
+        "K11.F021",
+        "K11.F022",
+        "K11.F023",
+        "K11.F024",
+        "K11.F025",
+        "K11.F026"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 13,
+      "soleBlocker": [
+        "K11.F010",
+        "K11.F011",
+        "K11.F015",
+        "K11.F017",
+        "K11.F019",
+        "K11.F020",
+        "K11.F021",
+        "K11.F024",
+        "K11.F025",
+        "K11.F026"
+      ],
+      "unlockCount": 10
+    },
+    {
+      "root": "K10.R002",
+      "cu": 0,
+      "die": 41018,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K10.F003",
+        "K10.F004",
+        "K10.F005",
+        "K10.F006",
+        "K10.F007",
+        "K10.F008",
+        "K10.F010"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 7,
+      "soleBlocker": [
+        "K10.F003",
+        "K10.F004",
+        "K10.F005",
+        "K10.F006",
+        "K10.F007",
+        "K10.F008",
+        "K10.F010"
+      ],
+      "unlockCount": 7
+    },
+    {
+      "root": "K11.R006",
+      "cu": 0,
+      "die": 141685,
+      "mechanism": "unproven-system-type",
+      "direct": [
+        "K11.F027",
+        "K11.F029",
+        "K11.F030",
+        "K11.F031",
+        "K11.F032"
+      ],
+      "callers": [
+        "K11.F014",
+        "K11.F028"
+      ],
+      "downstream": [
+        "K11.F014",
+        "K11.F028"
+      ],
+      "affectedCount": 7,
+      "soleBlocker": [
+        "K11.F027",
+        "K11.F029",
+        "K11.F030",
+        "K11.F031",
+        "K11.F032"
+      ],
+      "unlockCount": 5
+    },
+    {
+      "root": "K12.R011",
+      "cu": 0,
+      "die": 169152,
+      "mechanism": "unproven-system-type",
+      "direct": [
+        "K12.F028",
+        "K12.F030",
+        "K12.F031",
+        "K12.F032",
+        "K12.F033"
+      ],
+      "callers": [
+        "K12.F021",
+        "K12.F029"
+      ],
+      "downstream": [
+        "K12.F021",
+        "K12.F029"
+      ],
+      "affectedCount": 7,
+      "soleBlocker": [
+        "K12.F028",
+        "K12.F030",
+        "K12.F031",
+        "K12.F032",
+        "K12.F033"
+      ],
+      "unlockCount": 5
+    },
+    {
+      "root": "K12.R015",
+      "cu": 0,
+      "die": 256278,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F025",
+        "K12.F026",
+        "K12.F036",
+        "K12.F039",
+        "K12.F040",
+        "K12.F043",
+        "K12.F044"
+      ],
+      "callers": [
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F022"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F022"
+      ],
+      "affectedCount": 16,
+      "soleBlocker": [
+        "K12.F040",
+        "K12.F043",
+        "K12.F044"
+      ],
+      "unlockCount": 3
+    },
+    {
+      "root": "K09.R002",
+      "cu": 0,
+      "die": 39435,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K09.F003",
+        "K09.F004",
+        "K09.F005",
+        "K09.F006",
+        "K09.F007"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 5,
+      "soleBlocker": [
+        "K09.F003",
+        "K09.F004",
+        "K09.F005"
+      ],
+      "unlockCount": 3
+    },
+    {
+      "root": "K09.R001",
+      "cu": 0,
+      "die": 17284,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K09.F009",
+        "K09.F010"
+      ],
+      "callers": [
+        "K09.F006"
+      ],
+      "downstream": [
+        "K09.F006"
+      ],
+      "affectedCount": 3,
+      "soleBlocker": [
+        "K09.F009",
+        "K09.F010"
+      ],
+      "unlockCount": 2
+    },
+    {
+      "root": "K11.R007",
+      "cu": 0,
+      "die": 142739,
+      "mechanism": "emitted-enum-not-in-type-inventory",
+      "direct": [
+        "K11.F012"
+      ],
+      "callers": [
+        "K11.F013"
+      ],
+      "downstream": [
+        "K11.F013"
+      ],
+      "affectedCount": 2,
+      "soleBlocker": [
+        "K11.F012",
+        "K11.F013"
+      ],
+      "unlockCount": 2
+    },
+    {
+      "root": "K12.R013",
+      "cu": 0,
+      "die": 171570,
+      "mechanism": "emitted-enum-not-in-type-inventory",
+      "direct": [
+        "K12.F019"
+      ],
+      "callers": [
+        "K12.F020"
+      ],
+      "downstream": [
+        "K12.F020"
+      ],
+      "affectedCount": 2,
+      "soleBlocker": [
+        "K12.F019",
+        "K12.F020"
+      ],
+      "unlockCount": 2
+    },
+    {
+      "root": "K12.R001",
+      "cu": 0,
+      "die": 22016,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F005",
+        "K12.F006",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F013",
+        "K12.F014",
+        "K12.F015",
+        "K12.F016",
+        "K12.F017",
+        "K12.F018",
+        "K12.F022",
+        "K12.F034"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 18,
+      "soleBlocker": [
+        "K12.F034"
+      ],
+      "unlockCount": 1
+    },
+    {
+      "root": "K10.R001",
+      "cu": 0,
+      "die": 15142,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K10.F009"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [
+        "K10.F009"
+      ],
+      "unlockCount": 1
+    },
+    {
+      "root": "K11.R009",
+      "cu": 0,
+      "die": 226783,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K11.F016"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [
+        "K11.F016"
+      ],
+      "unlockCount": 1
+    },
+    {
+      "root": "K12.R005",
+      "cu": 0,
+      "die": 29848,
+      "mechanism": "unrenderable-record-name",
+      "direct": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F005",
+        "K12.F006",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F013",
+        "K12.F014",
+        "K12.F015",
+        "K12.F016",
+        "K12.F017",
+        "K12.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 16,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R007",
+      "cu": 0,
+      "die": 121730,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F005",
+        "K12.F006",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F013",
+        "K12.F014",
+        "K12.F015",
+        "K12.F016",
+        "K12.F017",
+        "K12.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 16,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R012",
+      "cu": 0,
+      "die": 170701,
+      "mechanism": "unresolved-record-layout",
+      "direct": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F005",
+        "K12.F006",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F013",
+        "K12.F014",
+        "K12.F015",
+        "K12.F016",
+        "K12.F017",
+        "K12.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 16,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R017",
+      "cu": 0,
+      "die": 258780,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F005",
+        "K12.F006",
+        "K12.F007",
+        "K12.F008",
+        "K12.F009",
+        "K12.F010",
+        "K12.F011",
+        "K12.F012",
+        "K12.F013",
+        "K12.F014",
+        "K12.F015",
+        "K12.F016",
+        "K12.F017",
+        "K12.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 16,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R003",
+      "cu": 0,
+      "die": 28185,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K12.F025",
+        "K12.F026",
+        "K12.F036"
+      ],
+      "callers": [
+        "K12.F007",
+        "K12.F009",
+        "K12.F011",
+        "K12.F022"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F007",
+        "K12.F009",
+        "K12.F011",
+        "K12.F022"
+      ],
+      "affectedCount": 9,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R008",
+      "cu": 0,
+      "die": 125071,
+      "mechanism": "unproven-system-type",
+      "direct": [
+        "K12.F041"
+      ],
+      "callers": [
+        "K12.F039"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F011",
+        "K12.F022",
+        "K12.F026",
+        "K12.F036",
+        "K12.F039"
+      ],
+      "affectedCount": 8,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R009",
+      "cu": 0,
+      "die": 126373,
+      "mechanism": "unproven-system-type",
+      "direct": [
+        "K12.F041"
+      ],
+      "callers": [
+        "K12.F039"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F011",
+        "K12.F022",
+        "K12.F026",
+        "K12.F036",
+        "K12.F039"
+      ],
+      "affectedCount": 8,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R001",
+      "cu": 0,
+      "die": 5036,
+      "mechanism": "unresolved-record-layout",
+      "direct": [
+        "K11.F005",
+        "K11.F006",
+        "K11.F007",
+        "K11.F008",
+        "K11.F009",
+        "K11.F022",
+        "K11.F023"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 7,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R003",
+      "cu": 0,
+      "die": 16400,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K11.F003",
+        "K11.F004",
+        "K11.F005",
+        "K11.F006",
+        "K11.F007",
+        "K11.F008",
+        "K11.F009"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 7,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R005",
+      "cu": 0,
+      "die": 41552,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K11.F003",
+        "K11.F004",
+        "K11.F005",
+        "K11.F006",
+        "K11.F007",
+        "K11.F008",
+        "K11.F009"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 7,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R010",
+      "cu": 0,
+      "die": 277732,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K11.F003",
+        "K11.F004",
+        "K11.F005",
+        "K11.F006",
+        "K11.F007",
+        "K11.F008",
+        "K11.F009"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 7,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R004",
+      "cu": 0,
+      "die": 28203,
+      "mechanism": "incomplete-record",
+      "direct": [
+        "K12.F037"
+      ],
+      "callers": [
+        "K12.F022"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F022"
+      ],
+      "affectedCount": 4,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R010",
+      "cu": 0,
+      "die": 138890,
+      "mechanism": "system-template-member",
+      "direct": [
+        "K12.F042"
+      ],
+      "callers": [
+        "K12.F023"
+      ],
+      "downstream": [
+        "K12.F004",
+        "K12.F005",
+        "K12.F023"
+      ],
+      "affectedCount": 4,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R014",
+      "cu": 0,
+      "die": 254749,
+      "mechanism": "unresolved-record-layout",
+      "direct": [
+        "K12.F009",
+        "K12.F010",
+        "K12.F012",
+        "K12.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 4,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R016",
+      "cu": 0,
+      "die": 256745,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F037"
+      ],
+      "callers": [
+        "K12.F022"
+      ],
+      "downstream": [
+        "K12.F003",
+        "K12.F004",
+        "K12.F022"
+      ],
+      "affectedCount": 4,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R004",
+      "cu": 0,
+      "die": 21492,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K11.F014",
+        "K11.F028"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 2,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R002",
+      "cu": 0,
+      "die": 27348,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F021",
+        "K12.F029"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 2,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K09.R003",
+      "cu": 0,
+      "die": 39657,
+      "mechanism": "unresolved-record-layout",
+      "direct": [
+        "K09.F007"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R002",
+      "cu": 0,
+      "die": 16160,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K11.F003"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K11.R011",
+      "cu": 0,
+      "die": 280493,
+      "mechanism": "signature-type-unrenderable",
+      "direct": [
+        "K11.F018"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [],
+      "unlockCount": 0
+    },
+    {
+      "root": "K12.R006",
+      "cu": 0,
+      "die": 103558,
+      "mechanism": "template-record-name",
+      "direct": [
+        "K12.F006"
+      ],
+      "callers": [],
+      "downstream": [],
+      "affectedCount": 1,
+      "soleBlocker": [],
+      "unlockCount": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "K01",
+      "profile": "host",
+      "result": "passed",
+      "link": {
+        "status": "non-placeholder-link",
+        "firstNonPlaceholderLink": true,
+        "missingDefinitions": 0,
+        "pending": 0,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K01.F001",
+          "cu": 0,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "signatureDie": 35,
+          "declarationDie": 35,
+          "role": "function",
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K01.F002",
+          "cu": 100,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "signatureDie": 139,
+          "declarationDie": 139,
+          "role": "function",
+          "roots": [],
+          "status": "delivered"
+        }
+      ]
+    },
+    {
+      "id": "K02",
+      "profile": "host",
+      "result": "partial",
+      "link": {
+        "status": "non-placeholder-link",
+        "firstNonPlaceholderLink": true,
+        "missingDefinitions": 0,
+        "pending": 0,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K02.F001",
+          "cu": null,
+          "primary": "object-or-delivery-mismatch",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "LENGTH_MISMATCH",
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "object-or-delivery-mismatch"
+        },
+        {
+          "id": "K02.F002",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K02.F003",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        }
+      ]
+    },
+    {
+      "id": "K03",
+      "profile": "host",
+      "result": "partial",
+      "link": {
+        "status": "incomplete",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 4,
+        "pending": 4,
+        "initializerOnlyFallback": false
+      },
+      "probes": [
+        {
+          "cu": 0,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 12,
+          "probeErrors": [],
+          "recordCount": 4,
+          "measuredRecords": 4,
+          "unprovenSystemTypes": 0
+        },
+        {
+          "cu": 473,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 4,
+          "probeErrors": [],
+          "recordCount": 1,
+          "measuredRecords": 1,
+          "unprovenSystemTypes": 0
+        }
+      ],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K03.F001",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 317,
+          "declarationDie": 76,
+          "role": "method",
+          "ownerDie": 59,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K03.F002",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 350,
+          "declarationDie": 164,
+          "role": "method",
+          "ownerDie": 139,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K03.F003",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 409,
+          "declarationDie": 239,
+          "role": "constructor",
+          "ownerDie": 215,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K03.F004",
+          "cu": 473,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "signatureDie": 635,
+          "declarationDie": 635,
+          "role": "function",
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K03.F005",
+          "cu": 473,
+          "primary": "initializer-unresolved",
+          "pending": "unresolved-compiler-initializer",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 715,
+          "declarationDie": 715,
+          "role": "function",
+          "roots": [],
+          "status": "initializer-unresolved"
+        }
+      ]
+    },
+    {
+      "id": "K04",
+      "profile": "native",
+      "result": "partial",
+      "link": {
+        "status": "incomplete",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 7,
+        "pending": 7,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K04.F001",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F002",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F003",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F004",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F005",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F006",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F007",
+          "cu": null,
+          "primary": "object-or-delivery-mismatch",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "UNRESOLVED_REFERENCE",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "object-or-delivery-mismatch"
+        },
+        {
+          "id": "K04.F008",
+          "cu": null,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 83,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K04.F009",
+          "cu": null,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 62,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K04.F010",
+          "cu": null,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 97,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K04.F011",
+          "cu": null,
+          "primary": "compile-error",
+          "pending": "compile-error",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 20,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "compile-error"
+        },
+        {
+          "id": "K04.F012",
+          "cu": null,
+          "primary": "compile-error",
+          "pending": "compile-error",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 20,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "compile-error"
+        },
+        {
+          "id": "K04.F013",
+          "cu": null,
+          "primary": "compile-error",
+          "pending": "compile-error",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 20,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "compile-error"
+        },
+        {
+          "id": "K04.F014",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K04.F015",
+          "cu": null,
+          "primary": "object-or-delivery-mismatch",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "RELOCATION_IDENTITY",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "object-or-delivery-mismatch"
+        },
+        {
+          "id": "K04.F016",
+          "cu": null,
+          "primary": "pending-provider",
+          "pending": "pending-provider",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 12,
+              "reason": "compile-error",
+              "diagnostic": "compile-error"
+            },
+            {
+              "line": 62,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "pendingRoot": "K04.F009",
+          "roots": [],
+          "status": "pending-provider"
+        }
+      ]
+    },
+    {
+      "id": "K05",
+      "profile": "host",
+      "result": "passed",
+      "link": {
+        "status": "non-placeholder-link",
+        "firstNonPlaceholderLink": true,
+        "missingDefinitions": 0,
+        "pending": 0,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K05.F001",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K05.F002",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        },
+        {
+          "id": "K05.F003",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        }
+      ]
+    },
+    {
+      "id": "K06",
+      "profile": "host",
+      "result": "passed",
+      "link": {
+        "status": "non-placeholder-link",
+        "firstNonPlaceholderLink": true,
+        "missingDefinitions": 0,
+        "pending": 0,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K06.F001",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        }
+      ]
+    },
+    {
+      "id": "K07",
+      "profile": "host",
+      "result": "blocked",
+      "link": {
+        "status": "incomplete",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 0,
+        "pending": 1,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K07.F001",
+          "cu": null,
+          "primary": "no-dwarf-linkage-signature",
+          "pending": "no-dwarf-linkage-signature",
+          "delivery": null,
+          "boundaryReason": null,
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "unresolved"
+        }
+      ]
+    },
+    {
+      "id": "K08",
+      "profile": "oci",
+      "result": "passed",
+      "link": {
+        "status": "non-placeholder-link",
+        "firstNonPlaceholderLink": true,
+        "missingDefinitions": 0,
+        "pending": 0,
+        "initializerOnlyFallback": false
+      },
+      "probes": [],
+      "droppedRecords": [],
+      "categoryImpact": {},
+      "functions": [
+        {
+          "id": "K08.F001",
+          "cu": null,
+          "primary": "delivered",
+          "pending": null,
+          "delivery": "EXACT_OBJECT",
+          "boundaryReason": null,
+          "diagnostics": [],
+          "issues": [],
+          "roots": [],
+          "status": "delivered"
+        }
+      ]
+    },
+    {
+      "id": "K09",
+      "profile": "blink",
+      "result": "partial",
+      "link": {
+        "status": "initializer-only-fallback",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 0,
+        "pending": 10,
+        "initializerOnlyFallback": true
+      },
+      "probes": [
+        {
+          "cu": 0,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 159,
+          "probeErrors": [],
+          "recordCount": 43,
+          "measuredRecords": 43,
+          "unprovenSystemTypes": 14
+        }
+      ],
+      "droppedRecords": [],
+      "categoryImpact": {
+        "record-incomplete": {
+          "direct": [
+            "K09.F003",
+            "K09.F004",
+            "K09.F005",
+            "K09.F006",
+            "K09.F007"
+          ],
+          "callers": [],
+          "downstream": []
+        },
+        "record-name-unrenderable": {
+          "direct": [
+            "K09.F009",
+            "K09.F010"
+          ],
+          "callers": [
+            "K09.F006"
+          ],
+          "downstream": [
+            "K09.F006"
+          ]
+        }
+      },
+      "functions": [
+        {
+          "id": "K09.F001",
+          "cu": 0,
+          "primary": "definition-compile",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 36,
+              "reason": "definition-compile",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1376,
+          "declarationDie": 1376,
+          "role": "function",
+          "roots": [],
+          "status": "definition-compile"
+        },
+        {
+          "id": "K09.F002",
+          "cu": 0,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 30,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1566,
+          "declarationDie": 1566,
+          "role": "function",
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K09.F003",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 39435
+            }
+          ],
+          "signatureDie": 54516,
+          "declarationDie": 39555,
+          "role": "method",
+          "ownerDie": 39435,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F004",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 39435
+            }
+          ],
+          "signatureDie": 54857,
+          "declarationDie": 39593,
+          "role": "method",
+          "ownerDie": 39435,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F005",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 39435
+            }
+          ],
+          "signatureDie": 55190,
+          "declarationDie": 39611,
+          "role": "method",
+          "ownerDie": 39435,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F006",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 39435
+            }
+          ],
+          "signatureDie": 40035,
+          "declarationDie": 39440,
+          "role": "method",
+          "ownerDie": 39435,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R001",
+            "K09.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F007",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 39435
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 39657,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 39493
+            }
+          ],
+          "signatureDie": 43954,
+          "declarationDie": 39472,
+          "role": "method",
+          "ownerDie": 39435,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R002",
+            "K09.R003"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F008",
+          "cu": 0,
+          "primary": "no-dwarf-linkage-signature",
+          "pending": "interface-identity",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 16,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "interface-identity"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "unresolved"
+        },
+        {
+          "id": "K09.F009",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 17284,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 57917,
+          "declarationDie": 18093,
+          "role": "method",
+          "ownerDie": 17284,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R001"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F010",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 17284,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 59003,
+          "declarationDie": 18007,
+          "role": "method",
+          "ownerDie": 17284,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K09.R001"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K09.F011",
+          "cu": 0,
+          "primary": "initializer-only-fallback",
+          "pending": "unresolved-compiler-initializer",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "LENGTH_MISMATCH",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 63139,
+          "declarationDie": 63139,
+          "role": "function",
+          "roots": [],
+          "status": "initializer-only-fallback"
+        }
+      ]
+    },
+    {
+      "id": "K10",
+      "profile": "blink",
+      "result": "partial",
+      "link": {
+        "status": "initializer-only-fallback",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 0,
+        "pending": 10,
+        "initializerOnlyFallback": true
+      },
+      "probes": [
+        {
+          "cu": 0,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 141,
+          "probeErrors": [],
+          "recordCount": 36,
+          "measuredRecords": 36,
+          "unprovenSystemTypes": 11
+        }
+      ],
+      "droppedRecords": [
+        {
+          "cu": 0,
+          "die": 40743,
+          "methods": [
+            "K10.F003",
+            "K10.F004",
+            "K10.F005",
+            "K10.F006",
+            "K10.F007",
+            "K10.F008",
+            "K10.F010"
+          ],
+          "bases": 1,
+          "fields": 0,
+          "boundedPrivateFields": 0
+        }
+      ],
+      "categoryImpact": {
+        "record-dropped-unproven-field": {
+          "direct": [
+            "K10.F003",
+            "K10.F004",
+            "K10.F005",
+            "K10.F006",
+            "K10.F007",
+            "K10.F008",
+            "K10.F010"
+          ],
+          "callers": [],
+          "downstream": []
+        },
+        "record-incomplete": {
+          "direct": [
+            "K10.F009"
+          ],
+          "callers": [],
+          "downstream": []
+        }
+      },
+      "functions": [
+        {
+          "id": "K10.F001",
+          "cu": 0,
+          "primary": "definition-compile",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 27,
+              "reason": "definition-compile",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1497,
+          "declarationDie": 1497,
+          "role": "function",
+          "roots": [],
+          "status": "definition-compile"
+        },
+        {
+          "id": "K10.F002",
+          "cu": 0,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 21,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1557,
+          "declarationDie": 1557,
+          "role": "function",
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K10.F003",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41224,
+          "declarationDie": 40835,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F004",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41352,
+          "declarationDie": 40868,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F005",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41402,
+          "declarationDie": 40890,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F006",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41452,
+          "declarationDie": 40912,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F007",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41548,
+          "declarationDie": 40934,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F008",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41673,
+          "declarationDie": 40961,
+          "role": "method",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F009",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 15142
+            }
+          ],
+          "signatureDie": 41872,
+          "declarationDie": 15147,
+          "role": "destructor",
+          "ownerDie": 15142,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R001"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F010",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41018,
+              "use": "value",
+              "memberDie": 40756,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 41911,
+          "declarationDie": 40997,
+          "role": "destructor",
+          "ownerDie": 40743,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K10.R002"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K10.F011",
+          "cu": 0,
+          "primary": "initializer-only-fallback",
+          "pending": "unresolved-compiler-initializer",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "RELOCATION_IDENTITY",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 45178,
+          "declarationDie": 45178,
+          "role": "function",
+          "roots": [],
+          "status": "initializer-only-fallback"
+        }
+      ]
+    },
+    {
+      "id": "K11",
+      "profile": "blink",
+      "result": "partial",
+      "link": {
+        "status": "initializer-only-fallback",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 0,
+        "pending": 31,
+        "initializerOnlyFallback": true
+      },
+      "probes": [
+        {
+          "cu": 0,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 1111,
+          "probeErrors": [],
+          "recordCount": 306,
+          "measuredRecords": 306,
+          "unprovenSystemTypes": 185
+        }
+      ],
+      "droppedRecords": [
+        {
+          "cu": 0,
+          "die": 277668,
+          "methods": [
+            "K11.F003",
+            "K11.F004",
+            "K11.F005",
+            "K11.F006",
+            "K11.F007",
+            "K11.F008",
+            "K11.F009"
+          ],
+          "bases": 0,
+          "fields": 3,
+          "boundedPrivateFields": 3
+        },
+        {
+          "cu": 0,
+          "die": 277178,
+          "methods": [
+            "K11.F010",
+            "K11.F011",
+            "K11.F017",
+            "K11.F020",
+            "K11.F021"
+          ],
+          "bases": 1,
+          "fields": 0,
+          "boundedPrivateFields": 0
+        },
+        {
+          "cu": 0,
+          "die": 20983,
+          "methods": [
+            "K11.F014",
+            "K11.F028"
+          ],
+          "bases": 1,
+          "fields": 0,
+          "boundedPrivateFields": 0
+        },
+        {
+          "cu": 0,
+          "die": 2117,
+          "methods": [
+            "K11.F027",
+            "K11.F029",
+            "K11.F030",
+            "K11.F031",
+            "K11.F032"
+          ],
+          "bases": 0,
+          "fields": 1,
+          "boundedPrivateFields": 1
+        }
+      ],
+      "categoryImpact": {
+        "record-dropped-unproven-field": {
+          "direct": [
+            "K11.F003",
+            "K11.F004",
+            "K11.F005",
+            "K11.F006",
+            "K11.F007",
+            "K11.F008",
+            "K11.F009",
+            "K11.F010",
+            "K11.F011",
+            "K11.F014",
+            "K11.F017",
+            "K11.F020",
+            "K11.F021",
+            "K11.F027",
+            "K11.F028",
+            "K11.F029",
+            "K11.F030",
+            "K11.F031",
+            "K11.F032"
+          ],
+          "callers": [],
+          "downstream": []
+        },
+        "record-incomplete": {
+          "direct": [
+            "K11.F015",
+            "K11.F016",
+            "K11.F018",
+            "K11.F019",
+            "K11.F022",
+            "K11.F023",
+            "K11.F024",
+            "K11.F025",
+            "K11.F026"
+          ],
+          "callers": [],
+          "downstream": []
+        },
+        "unresolved-hard-layout": {
+          "direct": [
+            "K11.F012"
+          ],
+          "callers": [
+            "K11.F013"
+          ],
+          "downstream": [
+            "K11.F013"
+          ]
+        }
+      },
+      "functions": [
+        {
+          "id": "K11.F001",
+          "cu": 0,
+          "primary": "definition-compile",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 28,
+              "reason": "definition-compile",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1889,
+          "declarationDie": 1889,
+          "role": "function",
+          "roots": [],
+          "status": "definition-compile"
+        },
+        {
+          "id": "K11.F002",
+          "cu": 0,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 22,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 2079,
+          "declarationDie": 2079,
+          "role": "function",
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K11.F003",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16160,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278402
+            }
+          ],
+          "signatureDie": 319462,
+          "declarationDie": 278379,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R002",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F004",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 319543,
+          "declarationDie": 278413,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F005",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278498
+            }
+          ],
+          "signatureDie": 319582,
+          "declarationDie": 278480,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F006",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278522
+            }
+          ],
+          "signatureDie": 319635,
+          "declarationDie": 278504,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F007",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278561
+            }
+          ],
+          "signatureDie": 319716,
+          "declarationDie": 278538,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F008",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278590
+            }
+          ],
+          "signatureDie": 319783,
+          "declarationDie": 278572,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F009",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 41552,
+              "use": "value",
+              "memberDie": 277706,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 277732,
+              "use": "value",
+              "memberDie": 277719,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 16400,
+              "use": "value",
+              "memberDie": 278174,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 278624
+            }
+          ],
+          "signatureDie": 319850,
+          "declarationDie": 278601,
+          "role": "method",
+          "ownerDie": 277668,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R003",
+            "K11.R005",
+            "K11.R010"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F010",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444,
+              "use": "value",
+              "memberDie": 277193,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 319903,
+          "declarationDie": 277428,
+          "role": "method",
+          "ownerDie": 277178,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F011",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444,
+              "use": "value",
+              "memberDie": 277193,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 319975,
+          "declarationDie": 277516,
+          "role": "method",
+          "ownerDie": 277178,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F012",
+          "cu": 0,
+          "primary": "unresolved-hard-layout",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 15,
+              "reason": "unresolved-hard-layout"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "emitted-enum-not-in-type-inventory",
+              "cu": 0,
+              "die": 142739
+            }
+          ],
+          "signatureDie": 151331,
+          "declarationDie": 151331,
+          "role": "function",
+          "roots": [
+            "K11.R007"
+          ],
+          "status": "unresolved-hard-layout"
+        },
+        {
+          "id": "K11.F013",
+          "cu": 0,
+          "primary": "upstream-declaration-blocked",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 318665,
+          "declarationDie": 141834,
+          "role": "constructor",
+          "ownerDie": 141825,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [
+            "K11.R007"
+          ],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "upstream-declaration-blocked"
+        },
+        {
+          "id": "K11.F014",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 21492,
+              "use": "value",
+              "memberDie": 20992,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 279973,
+          "declarationDie": 21061,
+          "role": "constructor",
+          "ownerDie": 20983,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R004",
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F015",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            }
+          ],
+          "signatureDie": 320086,
+          "declarationDie": 226511,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F016",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226783
+            }
+          ],
+          "signatureDie": 320129,
+          "declarationDie": 227085,
+          "role": "destructor",
+          "ownerDie": 226783,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R009"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F017",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444,
+              "use": "value",
+              "memberDie": 277193,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 320170,
+          "declarationDie": 277246,
+          "role": "destructor",
+          "ownerDie": 277178,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F018",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            },
+            {
+              "mechanism": "signature-type-unrenderable",
+              "cu": 0,
+              "die": 280493,
+              "parameterDie": 226449
+            }
+          ],
+          "signatureDie": 308245,
+          "declarationDie": 226449,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008",
+            "K11.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F019",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            }
+          ],
+          "signatureDie": 320346,
+          "declarationDie": 226543,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F020",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444,
+              "use": "value",
+              "memberDie": 277193,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 320396,
+          "declarationDie": 277484,
+          "role": "method",
+          "ownerDie": 277178,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F021",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444,
+              "use": "value",
+              "memberDie": 277193,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 320433,
+          "declarationDie": 277544,
+          "role": "method",
+          "ownerDie": 277178,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F022",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 226597
+            }
+          ],
+          "signatureDie": 320470,
+          "declarationDie": 226570,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F023",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 5036,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 226635
+            }
+          ],
+          "signatureDie": 320537,
+          "declarationDie": 226603,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R001",
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F024",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            }
+          ],
+          "signatureDie": 320621,
+          "declarationDie": 226641,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F025",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            }
+          ],
+          "signatureDie": 320658,
+          "declarationDie": 226673,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F026",
+          "cu": 0,
+          "primary": "record-incomplete",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 226444
+            }
+          ],
+          "signatureDie": 320745,
+          "declarationDie": 226750,
+          "role": "method",
+          "ownerDie": 226444,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R008"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F027",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 141685,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 319065,
+          "declarationDie": 2887,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F028",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 21492,
+              "use": "value",
+              "memberDie": 20992,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 280309,
+          "declarationDie": 21463,
+          "role": "method",
+          "ownerDie": 20983,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R004",
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F029",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 141685,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 320992,
+          "declarationDie": 2922,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F030",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 141685,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 322029,
+          "declarationDie": 2820,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F031",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 141685,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 322288,
+          "declarationDie": 3216,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F032",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 141685,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 322868,
+          "declarationDie": 3403,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K11.R006"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K11.F033",
+          "cu": 0,
+          "primary": "initializer-only-fallback",
+          "pending": "unresolved-compiler-initializer",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "RELOCATION_IDENTITY",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 328448,
+          "declarationDie": 328448,
+          "role": "function",
+          "roots": [],
+          "status": "initializer-only-fallback"
+        }
+      ]
+    },
+    {
+      "id": "K12",
+      "profile": "blink",
+      "result": "partial",
+      "link": {
+        "status": "initializer-only-fallback",
+        "firstNonPlaceholderLink": false,
+        "missingDefinitions": 0,
+        "pending": 43,
+        "initializerOnlyFallback": true
+      },
+      "probes": [
+        {
+          "cu": 0,
+          "syntax": true,
+          "indexed": true,
+          "abi": true,
+          "checks": 1275,
+          "probeErrors": [],
+          "recordCount": 383,
+          "measuredRecords": 383,
+          "unprovenSystemTypes": 250
+        }
+      ],
+      "droppedRecords": [
+        {
+          "cu": 0,
+          "die": 257627,
+          "methods": [
+            "K12.F003",
+            "K12.F004",
+            "K12.F005",
+            "K12.F006",
+            "K12.F007",
+            "K12.F008",
+            "K12.F009",
+            "K12.F010",
+            "K12.F011",
+            "K12.F012",
+            "K12.F013",
+            "K12.F014",
+            "K12.F015",
+            "K12.F016",
+            "K12.F017",
+            "K12.F018"
+          ],
+          "bases": 0,
+          "fields": 5,
+          "boundedPrivateFields": 5
+        },
+        {
+          "cu": 0,
+          "die": 26839,
+          "methods": [
+            "K12.F021",
+            "K12.F029"
+          ],
+          "bases": 1,
+          "fields": 0,
+          "boundedPrivateFields": 0
+        },
+        {
+          "cu": 0,
+          "die": 255925,
+          "methods": [
+            "K12.F025",
+            "K12.F026",
+            "K12.F036"
+          ],
+          "bases": 0,
+          "fields": 2,
+          "boundedPrivateFields": 2
+        },
+        {
+          "cu": 0,
+          "die": 2117,
+          "methods": [
+            "K12.F028",
+            "K12.F030",
+            "K12.F031",
+            "K12.F032",
+            "K12.F033"
+          ],
+          "bases": 0,
+          "fields": 1,
+          "boundedPrivateFields": 1
+        },
+        {
+          "cu": 0,
+          "die": 256549,
+          "methods": [
+            "K12.F037"
+          ],
+          "bases": 0,
+          "fields": 2,
+          "boundedPrivateFields": 2
+        }
+      ],
+      "categoryImpact": {
+        "closed-record-missing-method": {
+          "direct": [
+            "K12.F022",
+            "K12.F034"
+          ],
+          "callers": [
+            "K12.F003",
+            "K12.F004"
+          ],
+          "downstream": [
+            "K12.F003",
+            "K12.F004"
+          ]
+        },
+        "record-dropped-unproven-field": {
+          "direct": [
+            "K12.F003",
+            "K12.F004",
+            "K12.F005",
+            "K12.F006",
+            "K12.F007",
+            "K12.F008",
+            "K12.F009",
+            "K12.F010",
+            "K12.F011",
+            "K12.F012",
+            "K12.F013",
+            "K12.F014",
+            "K12.F015",
+            "K12.F016",
+            "K12.F017",
+            "K12.F018",
+            "K12.F021",
+            "K12.F025",
+            "K12.F026",
+            "K12.F028",
+            "K12.F029",
+            "K12.F030",
+            "K12.F031",
+            "K12.F032",
+            "K12.F033",
+            "K12.F036",
+            "K12.F037"
+          ],
+          "callers": [
+            "K12.F022"
+          ],
+          "downstream": [
+            "K12.F022"
+          ]
+        },
+        "record-name-unrenderable": {
+          "direct": [
+            "K12.F039",
+            "K12.F040",
+            "K12.F043",
+            "K12.F044"
+          ],
+          "callers": [
+            "K12.F008",
+            "K12.F010",
+            "K12.F012",
+            "K12.F026",
+            "K12.F036"
+          ],
+          "downstream": [
+            "K12.F003",
+            "K12.F004",
+            "K12.F008",
+            "K12.F010",
+            "K12.F011",
+            "K12.F012",
+            "K12.F022",
+            "K12.F026",
+            "K12.F036"
+          ]
+        },
+        "system-member-unresolved": {
+          "direct": [
+            "K12.F042"
+          ],
+          "callers": [
+            "K12.F023"
+          ],
+          "downstream": [
+            "K12.F004",
+            "K12.F005",
+            "K12.F023"
+          ]
+        },
+        "unproven-system-type-in-signature": {
+          "direct": [
+            "K12.F041"
+          ],
+          "callers": [
+            "K12.F039"
+          ],
+          "downstream": [
+            "K12.F003",
+            "K12.F004",
+            "K12.F011",
+            "K12.F022",
+            "K12.F026",
+            "K12.F036",
+            "K12.F039"
+          ]
+        },
+        "unresolved-hard-layout": {
+          "direct": [
+            "K12.F019"
+          ],
+          "callers": [
+            "K12.F020"
+          ],
+          "downstream": [
+            "K12.F020"
+          ]
+        }
+      },
+      "functions": [
+        {
+          "id": "K12.F001",
+          "cu": 0,
+          "primary": "definition-compile",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 37,
+              "reason": "definition-compile",
+              "diagnostic": "compile-error"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 1889,
+          "declarationDie": 1889,
+          "role": "function",
+          "roots": [],
+          "status": "definition-compile"
+        },
+        {
+          "id": "K12.F002",
+          "cu": 0,
+          "primary": "missing-import",
+          "pending": "missing-import",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 31,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "missing-import"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 2079,
+          "declarationDie": 2079,
+          "role": "function",
+          "roots": [],
+          "status": "missing-import"
+        },
+        {
+          "id": "K12.F003",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258018
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "position": "parameter",
+              "parameterDie": 258028
+            }
+          ],
+          "signatureDie": 355340,
+          "declarationDie": 257995,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "conflicts": [
+            "signature-arity"
+          ],
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R004",
+            "K12.R005",
+            "K12.R007",
+            "K12.R008",
+            "K12.R009",
+            "K12.R012",
+            "K12.R015",
+            "K12.R016",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F004",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 359002,
+          "declarationDie": 258039,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R004",
+            "K12.R005",
+            "K12.R007",
+            "K12.R008",
+            "K12.R009",
+            "K12.R010",
+            "K12.R012",
+            "K12.R015",
+            "K12.R016",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F005",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 360945,
+          "declarationDie": 258058,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R010",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F006",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 103558,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258141
+            }
+          ],
+          "signatureDie": 362488,
+          "declarationDie": 258123,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R006",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F007",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 363030,
+          "declarationDie": 258152,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F008",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 364742,
+          "declarationDie": 258180,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F009",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 254749,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258231
+            }
+          ],
+          "signatureDie": 365885,
+          "declarationDie": 258209,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R014",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F010",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 254749,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258259
+            }
+          ],
+          "signatureDie": 366044,
+          "declarationDie": 258237,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R014",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F011",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 366363,
+          "declarationDie": 258275,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R005",
+            "K12.R007",
+            "K12.R008",
+            "K12.R009",
+            "K12.R012",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F012",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 254749,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258351
+            }
+          ],
+          "signatureDie": 369350,
+          "declarationDie": 258333,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R014",
+            "K12.R015",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F013",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 372083,
+          "declarationDie": 258411,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F014",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 372138,
+          "declarationDie": 258439,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F015",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258684
+            }
+          ],
+          "signatureDie": 372245,
+          "declarationDie": 258663,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F016",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 372315,
+          "declarationDie": 258463,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F017",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 372370,
+          "declarationDie": 258612,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F018",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "memberDie": 257651,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 121730,
+              "use": "value",
+              "memberDie": 257664,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 258780,
+              "use": "value",
+              "memberDie": 257729,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unrenderable-record-name",
+              "cu": 0,
+              "die": 29848,
+              "use": "pointer",
+              "memberDie": 257742,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 170701,
+              "use": "value",
+              "memberDie": 257785,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "unresolved-record-layout",
+              "cu": 0,
+              "die": 254749,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 258390
+            }
+          ],
+          "signatureDie": 372425,
+          "declarationDie": 258377,
+          "role": "method",
+          "ownerDie": 257627,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R001",
+            "K12.R005",
+            "K12.R007",
+            "K12.R012",
+            "K12.R014",
+            "K12.R017"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F019",
+          "cu": 0,
+          "primary": "unresolved-hard-layout",
+          "pending": null,
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 24,
+              "reason": "unresolved-hard-layout"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "emitted-enum-not-in-type-inventory",
+              "cu": 0,
+              "die": 171570
+            }
+          ],
+          "signatureDie": 180192,
+          "declarationDie": 180192,
+          "role": "function",
+          "roots": [
+            "K12.R013"
+          ],
+          "status": "unresolved-hard-layout"
+        },
+        {
+          "id": "K12.F020",
+          "cu": 0,
+          "primary": "upstream-declaration-blocked",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 354299,
+          "declarationDie": 170660,
+          "role": "constructor",
+          "ownerDie": 170651,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [
+            "K12.R013"
+          ],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "upstream-declaration-blocked"
+        },
+        {
+          "id": "K12.F021",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 27348,
+              "use": "value",
+              "memberDie": 26848,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 316945,
+          "declarationDie": 26917,
+          "role": "constructor",
+          "ownerDie": 26839,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R002",
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F022",
+          "cu": 0,
+          "primary": "closed-record-missing-method",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 255815
+            }
+          ],
+          "signatureDie": 355423,
+          "declarationDie": 255797,
+          "role": "method",
+          "ownerDie": 255720,
+          "closed": true,
+          "prototype": "absent",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "omission": "signature-unrenderable",
+          "roots": [
+            "K12.R001",
+            "K12.R003",
+            "K12.R004",
+            "K12.R008",
+            "K12.R009",
+            "K12.R015",
+            "K12.R016"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F023",
+          "cu": 0,
+          "primary": "upstream-declaration-unverified",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 359181,
+          "declarationDie": 255821,
+          "role": "method",
+          "ownerDie": 255720,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [
+            "K12.R010"
+          ],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "upstream-declaration-unverified"
+        },
+        {
+          "id": "K12.F024",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 362770,
+          "declarationDie": 255528,
+          "role": "method",
+          "ownerDie": 255342,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K12.F025",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 28185,
+              "use": "value",
+              "memberDie": 255948,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "pointer",
+              "memberDie": 255961,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 363189,
+          "declarationDie": 256139,
+          "role": "method",
+          "ownerDie": 255925,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R003",
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F026",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 28185,
+              "use": "value",
+              "memberDie": 255948,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "pointer",
+              "memberDie": 255961,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 366783,
+          "declarationDie": 256073,
+          "role": "method",
+          "ownerDie": 255925,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R003",
+            "K12.R008",
+            "K12.R009",
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F027",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 366973,
+          "declarationDie": 255556,
+          "role": "method",
+          "ownerDie": 255342,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K12.F028",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 169152,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 354759,
+          "declarationDie": 2887,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F029",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 27348,
+              "use": "value",
+              "memberDie": 26848,
+              "kind": "base",
+              "bounded": false
+            }
+          ],
+          "signatureDie": 317293,
+          "declarationDie": 27319,
+          "role": "method",
+          "ownerDie": 26839,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R002",
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F030",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 169152,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 372545,
+          "declarationDie": 2922,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F031",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 169152,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 373582,
+          "declarationDie": 2820,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F032",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 169152,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 373841,
+          "declarationDie": 3216,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F033",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 169152,
+              "use": "pointer",
+              "reason": "no-public-header",
+              "memberDie": 2292,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 374421,
+          "declarationDie": 3403,
+          "role": "method",
+          "ownerDie": 2117,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R011"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F034",
+          "cu": 0,
+          "primary": "closed-record-missing-method",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 22016,
+              "use": "value",
+              "position": "parameter",
+              "parameterDie": 255476
+            }
+          ],
+          "signatureDie": 356851,
+          "declarationDie": 255454,
+          "role": "method",
+          "ownerDie": 255342,
+          "closed": true,
+          "prototype": "absent",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "omission": "signature-unrenderable",
+          "roots": [
+            "K12.R001"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F035",
+          "cu": 0,
+          "primary": "offline-body-unavailable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 357229,
+          "declarationDie": 255492,
+          "role": "method",
+          "ownerDie": 255342,
+          "closed": true,
+          "prototype": "matched",
+          "ownerAbi": true,
+          "systemOwner": false,
+          "roots": [],
+          "ownDeclaration": "offline-body-unavailable",
+          "status": "offline-body-unavailable"
+        },
+        {
+          "id": "K12.F036",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 28185,
+              "use": "value",
+              "memberDie": 255948,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "pointer",
+              "memberDie": 255961,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 357364,
+          "declarationDie": 256017,
+          "role": "method",
+          "ownerDie": 255925,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R003",
+            "K12.R008",
+            "K12.R009",
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F037",
+          "cu": 0,
+          "primary": "record-dropped-unproven-field",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "incomplete-record",
+              "cu": 0,
+              "die": 28203,
+              "use": "value",
+              "memberDie": 256560,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            },
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256745,
+              "use": "pointer",
+              "memberDie": 256573,
+              "kind": "field",
+              "private": true,
+              "bounded": true
+            }
+          ],
+          "signatureDie": 358170,
+          "declarationDie": 256602,
+          "role": "method",
+          "ownerDie": 256549,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R004",
+            "K12.R016"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F038",
+          "cu": 0,
+          "primary": "no-dwarf-linkage-signature",
+          "pending": "interface-identity",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 16,
+              "reason": "missing-offline-declaration",
+              "diagnostic": "interface-identity"
+            }
+          ],
+          "issues": [],
+          "roots": [],
+          "status": "unresolved"
+        },
+        {
+          "id": "K12.F039",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 367198,
+          "declarationDie": 256368,
+          "role": "method",
+          "ownerDie": 256278,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R008",
+            "K12.R009",
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F040",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 376843,
+          "declarationDie": 256461,
+          "role": "method",
+          "ownerDie": 256278,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F041",
+          "cu": 0,
+          "primary": "unproven-system-type-in-signature",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 126373,
+              "use": "value",
+              "reason": "target-header-type-unverified",
+              "position": "parameter",
+              "parameterDie": 126583
+            },
+            {
+              "mechanism": "unproven-system-type",
+              "cu": 0,
+              "die": 125071,
+              "use": "pointer",
+              "reason": "target-header-type-unverified",
+              "position": "parameter",
+              "parameterDie": 126588
+            }
+          ],
+          "signatureDie": 377668,
+          "declarationDie": 126556,
+          "role": "method",
+          "ownerDie": 124793,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": true,
+          "systemOwner": true,
+          "conflicts": [
+            "signature-arity"
+          ],
+          "roots": [
+            "K12.R008",
+            "K12.R009"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F042",
+          "cu": 0,
+          "primary": "system-member-unresolved",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "system-template-member",
+              "cu": 0,
+              "die": 138890
+            }
+          ],
+          "signatureDie": 362126,
+          "declarationDie": 138890,
+          "role": "method",
+          "ownerDie": 137655,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": true,
+          "systemOwner": true,
+          "roots": [
+            "K12.R010"
+          ],
+          "status": "unresolved"
+        },
+        {
+          "id": "K12.F043",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 365044,
+          "declarationDie": 256434,
+          "role": "method",
+          "ownerDie": 256278,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F044",
+          "cu": 0,
+          "primary": "record-name-unrenderable",
+          "pending": "unresolved-member-declaration",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "NO_UNIQUE_OBJECT",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [
+            {
+              "mechanism": "template-record-name",
+              "cu": 0,
+              "die": 256278,
+              "use": "value"
+            }
+          ],
+          "signatureDie": 369663,
+          "declarationDie": 256401,
+          "role": "method",
+          "ownerDie": 256278,
+          "closed": false,
+          "prototype": "absent",
+          "ownerAbi": false,
+          "systemOwner": false,
+          "roots": [
+            "K12.R015"
+          ],
+          "status": "declaration-or-layout-broken"
+        },
+        {
+          "id": "K12.F045",
+          "cu": 0,
+          "primary": "initializer-only-fallback",
+          "pending": "unresolved-compiler-initializer",
+          "delivery": "UNRECOVERED",
+          "boundaryReason": "RELOCATION_IDENTITY",
+          "diagnostics": [
+            {
+              "line": 8,
+              "reason": "missing-offline-declaration"
+            }
+          ],
+          "issues": [],
+          "signatureDie": 384873,
+          "declarationDie": 384873,
+          "role": "function",
+          "roots": [],
+          "status": "initializer-only-fallback"
+        }
+      ]
+    }
+  ]
+}

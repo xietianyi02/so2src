@@ -8,15 +8,22 @@ import project_layout
 import run_metrics
 import source_batches
 from source_safety import safe_source
-from synthesis import declarations
+from stage_runtime import read_json
+from synthesis import cold_start, declarations
 
 
 class Requests:
     def __init__(self, compiler, units):
         self.compiler = compiler
         self.work, self.graph = compiler.work, compiler.graph
+        self.emitted = cold_start.emitted_inlines(self.graph)
+        self.virtual_entries = list(cold_start.virtual_entries(self.graph))
+        self.compiler_helpers = {}
+        self.hints = {}
+        self.generated = False
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
+        self.stopped = None
         self.policy = project_layout.source_policy(compiler.plan)
         self.reserved = {p for unit in compiler.manifest.values() for p in unit.get("sharedInlines", {}).values()}
 
@@ -36,8 +43,13 @@ class Requests:
         tu = self.compiler.tus[file]
         units = [self.units[k] for k in keys if k in self.units]
         omit = {t["header"] for t in self.compiler.plan} | self.reserved
-        dependencies = "".join(text.decode() for path, text in project_layout.headers(self.compiler.plan).items()
-                               if path not in omit)
+        # Generated storage definitions have a precise initialization
+        # position. They are never part of the TU's declaration preamble.
+        definitions = {path for n in self.graph["entities"].values() if n.get("role") == "initializer"
+                       for path in n.get("definitionHeaders", ())}
+        headers = project_layout.headers(self.compiler.plan)
+        dependencies = "".join(text.decode() for path, text in headers.items()
+                               if path not in omit and path not in definitions)
         dependencies += "".join(snapshot.shared[path].decode() for path in snapshot.inline_headers.get(file, ()))
         translation = dict(file=file, typeDeclarations=tu["headerText"] + dependencies,
                            otherFunctions=[dict(name=v["name"], signature=v["code"].partition("{")[0][:300])
@@ -46,8 +58,20 @@ class Requests:
         profile = dict(self.compiler.profile, language=tu["language"], cflags=self.compiler.flags,
                        translationUnit=translation)
         context, lookup, _ = self.compiler.runner.generation_context(self.work, units, previous, feedback, profile)
+        if context.get("staticDefinitionHeaders"):
+            context["initializerTables"] = {
+                item["header"]: headers["include/" + item["header"]].decode()
+                for item in context["staticDefinitionHeaders"]
+            }
         context.update(model_context.graph_slice(self.graph, keys, input_version=snapshot.version(self.compiler.config),
                                                  anchors=anchors))
+        generated = [self.compiler.names[k] for k, callers in self.compiler_helpers.items()
+                     if set(keys).intersection(callers)]
+        if generated:
+            context["compilerGeneratedCalls"] = sorted(generated)
+        tables = [table for group, table in self.virtual_entries if group.intersection(keys)]
+        if tables:
+            context["virtualEmission"] = tables
         return context, lookup
 
     def _ask(self, snapshot, request, lookup, validate):
@@ -64,21 +88,28 @@ class Requests:
                 raise ValueError("stale request version") from exc
 
         def generate(context, read):
+            if self.stopped:
+                raise ValueError(self.stopped)
             confirm()
             result = model_agent.generate(context, read, log_path=self.work / "model-calls.jsonl")
-            confirm()  # Reject before the answer can become a checkpoint.
+            confirm()
             return result
 
         confirm()
         answer = source_batches.request_batch(request, validate, generate=generate, lookup=lookup,
-                        calls=self.calls, checkpoint_dir=self.work / "source-checkpoints")
+                        calls=self.calls, checkpoint_dir=None)
         confirm()
-        if self.calls[-1].get("checkpointHit"):
-            run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
+        # Only a live provider response that passed validation can contribute.
+        if self.calls[-1].get("checkpointHit") or not self.calls[-1].get("requests"):
+            raise ValueError("缺少本次在线模型请求记录")
+        if isinstance(answer, dict):
+            # A batch may contain only implicit, compiler-emitted members.
+            self.generated |= any(bool(body and body.strip()) for body in answer.values())
         return answer
 
-    def interface(self, snapshot, file, *, previous="", feedback=None):
-        keys = self.compiler.ordered[file]
+    def interface(self, snapshot, file, *, previous="", feedback=None, active=None, startup=False,
+                  retained=()):
+        keys = [k for k in self.compiler.ordered[file] if active is None or k in active]
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "")
         units = [self.units[k] for k in keys if k in self.units]
@@ -87,13 +118,27 @@ class Requests:
         inline = declarations.inline_owners(self.graph, keys)
         reserved = self.compiler.manifest.get(file, {}).get("sharedInlines", {})
         context["sharedInlineDefinitions"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
-                                             for n in inline if n["role"] not in ("constructor", "destructor")
-                                             and n["id"] not in reserved]
+                                             for n in inline if (startup or n["role"] not in ("constructor", "destructor"))
+                                             and n["id"] not in reserved and n["id"] not in self.emitted]
+        ordinary_inlines = [n["linkage"] for n in inline if n["id"] in self.emitted]
+        if ordinary_inlines:
+            context["outOfLineProviders"] = ordinary_inlines
         if reserved:
             context["sharedInlineDeclarations"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
                                                    for n in inline if n["id"] in reserved]
         if initializers:
             context["globalInitializers"] = initializers
+        if startup:
+            context["lockedInterface"] = self.startup_preamble(snapshot, file, keys)
+        elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])
+                                      for k in self.compiler.ordered[file]):
+            context["deferInitializers"] = True
+        if retained:
+            context["retainedDefinitions"] = {k: snapshot.definitions.get(k) for k in retained}
+            context["measuredPreamble"] = snapshot.interfaces[file]
+        if language == "c++":
+            context["recordEvidence"] = cold_start.record_evidence(
+                self.graph, keys, self.compiler.manifest.get(file, {}))
 
         def validate(answer):
             header = self.check(answer, declarations=True, language=language)
@@ -101,20 +146,72 @@ class Requests:
                 source_batches.shared_declarations(header, language, [u["name"] for u in ordinary])
             return header
 
-        context.update(phase="interface", action="repair-interface" if feedback else "interface",
+        context.update(phase="interface", action="initializers" if startup else "repair-interface" if feedback else "interface",
                        functions=source_batches.catalog_for([ordinary]))
-        return self._ask(snapshot, context, lookup, validate)
+        header = self._ask(snapshot, context, lookup, validate)
+        if initializers or context["sharedInlineDefinitions"]:
+            tree = source_batches.parse(header, language)
+            # A request for implementations can still return declarations only.
+            self.generated |= any(source_batches.descendants(tree, "function_definition"))
+            if initializers:
+                self.generated |= any(source_batches.descendants(tree, "init_declarator"))
+        return header
 
-    def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None):
+    def startup_preamble(self, snapshot, file, keys):
+        headers = self.compiler.manifest.get(file, {}).get("startupHeaders", {})
+        includes = sorted({name for key in keys for name in headers.get(key, ())})
+        return snapshot.interfaces.get(file, "").rstrip() + "".join(f"\n#include <{name}>" for name in includes)
+
+    def inline_body_evidence(self, context, inline):
+        """Focus the definition on the provider's own machine regions.
+
+        An inline has no independent ELF entry. Show instructions inside
+        each concrete instance, without attributing other parts of the
+        caller to the shared implementation.
+        """
+        providers = [v for v in context["inlineConstraints"] if v["id"] == inline["id"]]
+        context["inlineConstraints"] = providers
+        spans = {}
+        for provider in providers:
+            for instance in provider["instances"]:
+                spans.setdefault(instance["caller"], []).extend(instance["ranges"])
+        lines = []
+        for key in sorted(spans, key=lambda k: self.graph["entities"]["func:" + k]["size"]):
+            evidence = self.units.get(key, {})
+            body = []
+            for line in evidence.get("asm", "").splitlines():
+                try:
+                    pc = int(line.split(maxsplit=1)[0], 16)
+                except (IndexError, ValueError):
+                    continue
+                if any(a <= pc < b for a, b in spans[key]):
+                    body.append(line)
+            if body:
+                lines.extend([key, *body])
+        def covered(call):
+            try:
+                pc = int(call["pc"], 16) if isinstance(call.get("pc"), str) else call["pc"]
+                return any(a <= pc < b for a, b in spans.get(call["caller"], ()))
+            except (KeyError, TypeError, ValueError):
+                return False
+        context["callSites"] = [r for r in context["callSites"] if covered(r)]
+        return "\n".join(lines)
+
+    def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
-        context, lookup = self._context(snapshot, file, keys, "", feedback or "", anchors=anchors)
-        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders"):
+        context, lookup = self._context(snapshot, file, keys, previous, feedback or "", anchors=anchors)
+        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders", "initializerTables"):
             context.pop(key, None)
         if inline:
             rows = [dict(name=inline["linkage"] or inline["qualified"], qualified=inline["qualified"],
-                         inlineId=inline["id"], role=inline["role"], asm="", code="")]
+                         inlineId=inline["id"], role=inline["role"],
+                         asm=self.inline_body_evidence(context, inline), code="")]
         else:
             rows = [self.units[key] for key in keys]
+            hints = {self.units[k]["name"]: self.hints[k] for k in keys
+                     if k in self.hints and len(self.hints[k]) <= 4096}
+            if hints:
+                context["unverifiedExpressions"] = hints
         symbols = {u["name"] for u in rows}
         required = symbols | {r["symbol"] for r in context["callSites"]}
         raw = snapshot.files[file]
@@ -124,9 +221,13 @@ class Requests:
             context["fullInterface"] = full
         shared = {tuple(source_batches.tokens(n)) for n in source_batches.parse(full, language).named_children}
         implicit = source_batches.special_members(symbols) if language == "c++" and not inline else set()
+        if feedback and feedback["primary"]["reason"] == "definition-emission":
+            implicit.clear()
         batch = rows if inline else [u for group in source_batches.partition(rows) for u in group]
         context.update(phase="definitions", action="shared-inline" if inline else "definitions",
                        interface=interface, compilerEmittable=sorted(implicit), functions=batch)
+        if feedback:
+            context["correction"] = "Replace only the rejected definition. Keep all declarations and sibling bodies locked."
         validate = partial(source_batches.accept_bodies, names=symbols, implicit=implicit, language=language,
                            shared=shared, check_source=self.check)
         bodies = self._ask(snapshot, context, lookup, validate)
@@ -136,7 +237,7 @@ class Requests:
 
     def summary(self):
         hits = sum(bool(c.get("checkpointHit")) for c in self.calls)
-        return dict(modelCalls=len(self.calls) - hits, checkpointHits=hits, accepted=True,
+        return dict(modelCalls=len(self.calls) - hits, checkpointHits=hits, accepted=self.generated,
                     model=self.calls[0]["model"] if self.calls else None,
                     requests=[r for c in self.calls if not c.get("checkpointHit") for r in c.get("requests", ())])
 
