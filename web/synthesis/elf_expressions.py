@@ -16,9 +16,9 @@ from dwarf_header_gen import wrapped
 from forensics import flow_joins, itanium
 from forensics.constraints import ARGS, VOLATILE
 from init_evidence import Addresses, IMMEDIATES
-from synthesis import elf_accessors, elf_bulk, elf_calls, elf_inline_effects, elf_layout, elf_loops, elf_virtuals
-from synthesis import elf_branches, elf_guarded_imports, elf_selections
-from synthesis import elf_fp, elf_receiver, elf_record_args, elf_scalar_inlines, elf_tls, elf_tls_copies, elf_tls_invoke
+from synthesis import elf_accessors, elf_bulk, elf_calls, elf_layout, elf_loops
+from synthesis import elf_branches, elf_selections
+from synthesis import elf_fp, elf_record_args, elf_scalar_inlines
 from synthesis.elf_types import Function, Types, Unsupported, canonical, is_void, require
 
 
@@ -129,9 +129,6 @@ class Machine:
         self.comparison = None
         self.equality = None
         self.body = []
-        self.invocations = {}
-        self.tls_live = None
-        self.tls_pending = ()
         self.finished = False
         self.sites = {int(s["pc"], 16): s for k in ("calls", "tails")
                       for s in unit.get("callEvidence", {}).get(k, ())}
@@ -210,7 +207,7 @@ class Machine:
                 pass
             else:
                 if field.kind == "number":
-                    return elf_accessors.read(self, self.active, field)
+                    return field
         return Value(numeric(self.bits(value), width), width)
 
     def put(self, reg, value):
@@ -246,7 +243,7 @@ class Machine:
             return literal(ins.immediate(pos), RegisterExt.size(ins.op0_register)
                            if ins.op0_kind == OpKind.REGISTER else MemorySizeExt.size(ins.memory_size))
         if kind == OpKind.MEMORY:
-            value = elf_accessors.read(self, ins, self.memory(ins))
+            value = self.memory(ins)
             if value.source_field:
                 value = replace(value, read_version=self.memory_version)
             if value.kind == "byte-span":
@@ -278,8 +275,6 @@ class Machine:
         raise Unsupported("unknown-operand")
 
     def memory(self, ins, address=False):
-        if self.fn.types.tls and ins.segment_prefix == R.FS and not address:
-            return elf_tls.access(self, ins)
         require(not ins.segment_prefix, "segmented-memory")
         if ins.is_ip_rel_memory_operand:
             return self.data.reference(self.fn, ins.ip_rel_memory_address, address, MemorySizeExt.size(ins.memory_size))
@@ -301,11 +296,6 @@ class Machine:
         index = self.get(ins.memory_index) if ins.memory_index else None
         off = displacement(ins)
         width = MemorySizeExt.size(ins.memory_size)
-        if self.fn.types.cpp and not index and not address and width == 8 and ins.mnemonic == M.MOV:
-            if interface := elf_receiver.load(self, base, off):
-                return interface
-            if virtual := elf_virtuals.load(self, base, off):
-                return virtual
         if index and index.kind in ("strings", "array") and ins.memory_index_scale == 1:
             base, index = index, base
         if base.kind == "strings" and not address and hasattr(self.fn, "table_lookup"):
@@ -525,10 +515,6 @@ class Machine:
         return f"({receiver.text})->{leaf}"
 
     def call(self, ins, tail):
-        if not tail and elf_receiver.dispatch(self, ins):
-            return
-        if self.fn.types.cpp and elf_virtuals.dispatch(self, ins, tail):
-            return
         if not tail and ins.ip in self.callback_inputs and self.sites.get(ins.ip, {}).get("encoding") == "indirect":
             from synthesis import elf_c
             if elf_c.callback(self, ins):
@@ -615,8 +601,6 @@ class Machine:
                         and value.kind == "number", "unclassified-call-parameter")
                 args.append(f"static_cast<{formal}>({value.text})")
         expression = f"{callee}({', '.join(args)})"
-        if not tail and types.cpp and (accessor := elf_accessors.pointer_call(self, ins, expression, result)):
-            expression, result, ret = accessor
         if tail:
             require(ret == self.fn.ret or is_void(self.fn.result), "tail-call-result")
             self.body.append(("" if is_void(self.fn.result) else "return ") + expression + ";")
@@ -653,46 +637,7 @@ class Machine:
             width = left.width
             delta = Value(f"({numeric(left, width)} - {numeric(right, width)})", width)
             return compare(delta, literal(0, width), relation, True)
-        direct = compare(left, right, relation, signed)
-        if self.comparison and relation in ("==", "!=") and left.kind == right.kind == "pointer":
-            if expression := elf_accessors.pointer_predicate(self, left, right, self.comparison):
-                return Value(("!" if relation == "!=" else "") + expression, 1)
-        if not left.member or right.constant is None or not self.comparison:
-            return direct
-        owner, operand, field, _, position = left.member
-        if position is not None:
-            return direct
-        types = self.fn.types
-        start, end = self.comparison
-        options = set()
-        for lo, hi, identifier in types.scopes.get(self.fn.node["id"], ()):
-            if not lo <= start < end <= hi:
-                continue
-            node = types.nodes[identifier]
-            method = types.imports.get(node.get("linkage"))
-            if (node["origin"] != "project" or not method or method["static"]
-                    or method["parameters"] or "type:{cu:x}:{owner:x}".format(**method) != owner
-                    or node["linkage"] in self.data.defined):
-                continue
-            result = self.data.method_result(method)
-            if not result["indirect"] and result.get("encoding") == 2:
-                options.add(identifier)
-        if len(options) != 1:
-            return direct
-        identifier, = options
-        node = types.nodes[identifier]
-        method = types.imports[node["linkage"]]
-        # A conditional edge alone does not tell which arm the original
-        # caller negated. Use a canonical equality and retain edge polarity
-        # at every use. All affected objects are still compared separately.
-        invert = relation == "!="
-        sub = compare(replace(left, text="this->" + field, member=None), right,
-                      "==" if invert else relation, signed)
-        body = (f'inline {method["result"]} {node["qualified"]}(){method["qualifiers"]} {{\n'
-                f'    return {sub.text};\n}}')
-        require(self.fn.props.inlines.setdefault(identifier, body) == body, "conflicting-inline-effects")
-        expr = f'({operand}).{method["selector"]}()'
-        return Value("!" + expr if invert else expr, 1)
+        return compare(left, right, relation, signed)
 
     def store(self, ins, value=None):
         if value is None:
@@ -766,9 +711,6 @@ class Machine:
             require(value.kind == "pointer" and value.spec or value.constant == 0, "untyped-pointer-store")
             if value.kind == "pointer" and "volatile_type" not in canonical(target.spec):
                 self.last_assignment = value, target
-            if expression := elf_accessors.pointer_store(self, target, value, ins):
-                self.body.append(expression + ";")
-                return
             # Leave cv, inheritance and pointer conversion checks to the
             # target compiler. Never convert a numeric address into a pointer.
             expr = value.text if value.kind == "pointer" else "nullptr"
@@ -788,7 +730,6 @@ class Machine:
         child.stack = self.stack.copy()
         child.slots = self.slots.copy()
         child.body = []
-        child.invocations = {}
         return child
 
     def merge(self, join, predicate, yes, no):
@@ -804,8 +745,6 @@ class Machine:
         require((yes.sp, yes.frame, yes.stack, yes.slots) == (no.sp, no.frame, no.stack, no.slots)
                 and yes.slots == self.slots and yes.stack == self.stack, "stack-merge")
         self.sp, self.frame = yes.sp, yes.frame
-        require(yes.tls_pending == no.tls_pending, "unbalanced-tls-initializers")
-        self.tls_pending = yes.tls_pending
         self.memory_version = max(yes.memory_version, no.memory_version)
         self.flags = self.flag_conditions = self.comparison = self.equality = self.last_assignment = None
         self.zero_vectors = yes.zero_vectors & no.zero_vectors
@@ -955,17 +894,6 @@ class Machine:
                 used.update(coverage)
                 pc = target
                 continue
-            if self.equality:
-                end = elf_inline_effects.factor(self, instructions, pc)
-                self.equality = None
-                if end:
-                    while pc < end:
-                        require(pc not in seen, "repeated-inline-region")
-                        used.add(pc)
-                        seen.add(pc)
-                        remaining[0] -= 1
-                        pc = instructions[pc].next_ip
-                    continue
             if pc in self.regions and (self.loop is None or self.loop.nested(pc)):
                 loop = elf_loops.Loop(self, pc, self.regions[pc], instructions)
                 loop.entered.path(pc, instructions, seen.copy(), used, remaining, depth+1)
@@ -973,34 +901,7 @@ class Machine:
                 seen.add(pc)
                 pc = instructions[loop.latch].next_ip
                 continue
-            if (pc in self.import_predicates and (call := elf_guarded_imports.lift(self, pc))
-                    or pc in self.invoked_regions and (call := elf_tls_invoke.lift(self, pc))):
-                pc, covered = call
-                require(not seen.intersection(covered) and remaining[0] >= len(covered),
-                        "repeated-inline-call")
-                seen.update(covered)
-                used.update(covered)
-                remaining[0] -= len(covered)
-                continue
-            end = elf_record_args.factor(self, pc) if pc in self.record_regions else None
-            if end and not isinstance(end, int):
-                require(not seen.intersection(end.covered) and remaining[0] >= len(end.covered),
-                        "repeated-comparison-region")
-                seen.update(end.covered)
-                used.update(end.covered)
-                remaining[0] -= len(end.covered)
-                end.render(self, seen, used, remaining, depth)
-                break
-            if not end and pc in self.tls_regions:
-                end = elf_tls.factor(self, pc)
-            if not end and pc in self.call_sequences:
-                end = elf_tls.forward_region(self, pc)
-            if not end and pc in self.copy_regions:
-                end = elf_tls_copies.lift(self, pc)
-            if not end and self.fn.types.tls and instructions[pc].mnemonic == M.CMP:
-                end = elf_tls.guard(self, pc)
-            if not end:
-                end = elf_scalar_inlines.factor(self, pc)
+            end = elf_scalar_inlines.factor(self, pc)
             if not end and self.zero_vectors:
                 end = elf_bulk.fill(self, pc)
             if end:
@@ -1301,14 +1202,8 @@ class Machine:
             self.postdom, self.live = flow_joins.analyze(
                 instructions, tail_exits=tails, normal_edges={pc: value[0] for pc, value in self.redirects.items()})
         self.scalar_regions = elf_scalar_inlines.candidates(self.fn)
-        self.import_predicates = elf_guarded_imports.candidates(self)
-        self.record_regions = elf_record_args.regions(self)
-        self.tls_regions = elf_tls.candidates(self.fn)
-        self.invoked_regions = elf_tls_invoke.candidates(self)
-        self.copy_regions = elf_tls_copies.regions(self)
         self.joins = {i.near_branch_target for i in instructions.values()
                       if i.flow_control in (FlowControl.CONDITIONAL_BRANCH, FlowControl.UNCONDITIONAL_BRANCH)}
-        self.call_sequences = elf_tls.call_sequences(self)
         self.regions = elf_loops.regions(instructions)
         self.regions.update((h, pc) for h, (pc, _) in self.loop_regions.items() if h in self.live)
 
@@ -1321,33 +1216,19 @@ class Machine:
             end = ins.next_ip
         self.control_flow(instructions)
         self.path(address, instructions, set(), used, [min(8192, len(instructions) * 4)], 0)
-        require(not self.tls_pending, "unbound-tls-initializer")
         require(all(pc in used or ins.mnemonic == M.NOP for pc, ins in instructions.items()), "unused-block")
         require(self.finished and end == address+len(raw), "missing-terminal")
         self.results.publish(self.fn.props)
-        if self.tls_regions and self.invocations:
-            elf_tls.forwarding(self)
         if self.frame_storage:
             self.body = [*self.frame_storage.declarations(), *self.body]
         return self.fn.render(self.body)
 
-    def region(self, instructions, entry, exit_pc):
-        """Lift an actual inline range set, including outlined error paths."""
-        self.exits.add(exit_pc)
-        self.control_flow(instructions)
-        used = set()
-        self.path(entry, instructions, set(), used, [min(8192, len(instructions) * 4)], 0)
-        require(self.finished and all(pc in used or i.mnemonic == M.NOP for pc, i in instructions.items()),
-                "incomplete-inline-region")
-        self.results.publish(self.fn.props)
-        return self.body
-
-
-def recover(compiler, units, drafts):
-    from synthesis import elf_c, elf_guarded
+def expression_hints(compiler, units):
+    """Produce advisory expressions only. This API has no access to the source snapshot."""
+    from synthesis import elf_c
     from synthesis.elf_storage import Storage
 
-    lifted, reasons = [], {}
+    hints, reasons = {}, {}
     with (compiler.work / "original.so").open("rb") as stream:
         elf = ELFFile(stream)
         addresses = Addresses(elf)
@@ -1363,9 +1244,6 @@ def recover(compiler, units, drafts):
                     from forensics import emission_units
                     types.odr_methods = emission_units.independent_methods(data.debug_unit(), types.functions.values())
                 types.address_results = elf_bulk.address_results(data, units, compiler.ordered[file])
-            guarded, failures = elf_guarded.proposed(data, units, compiler.ordered[file]) if types.cpp else ({}, {})
-            draft = drafts[file]
-            draft.exported_storage.update(data.exported_scalars())
             for key in compiler.ordered[file]:
                 node = types.nodes["func:"+key]
                 if key not in units or not node.get("signature") and key not in signatures:
@@ -1374,29 +1252,13 @@ def recover(compiler, units, drafts):
                 try:
                     fn = (elf_c.Function(types, signatures[key], signatures) if key in signatures
                           else Function(types, node))
-                    if key in failures:
-                        raise Unsupported(failures[key])
                     section, start = addresses.image.locate(node["address"])
                     require(section is not None and node["size"] <= 65536, "missing-code-extent")
                     raw = addresses.image.data(section)[start:start+node["size"]]
                     require(len(raw) == node["size"], "short-function")
                     machine = Machine(fn, data, units[key])
                     try:
-                        if key in guarded:
-                            plan = guarded[key]
-                            proposal = elf_guarded.render(fn, plan)
-                            # The nested definition is emitted with the
-                            # primary interface. Subject it to the same
-                            # target layout probes as header-owned records.
-                            rec = types.nodes[plan.key]
-                            records = manifest.setdefault("types", [])
-                            if not any((r["cu"], r["die"]) == (rec["cu"], rec["die"]) for r in records):
-                                records.append(dict(name=rec["qualified"], cu=rec["cu"], die=rec["die"],
-                                                    size=rec["size"], alignment=rec["alignment"], system=False,
-                                                    alignmentHint=max(m["size"] for m in rec["members"]),
-                                                    callingConvention=rec["callingConvention"]))
-                        else:
-                            proposal = machine.lift(raw, node["address"])
+                        proposal = machine.lift(raw, node["address"])
                     except Unsupported:
                         if not machine.postdom:
                             raise
@@ -1407,24 +1269,9 @@ def recover(compiler, units, drafts):
                         machine = Machine(fn, data, units[key])
                         machine.merge_regions = False
                         proposal = machine.lift(raw, node["address"])
-                    prototype, body, declarations = proposal
-                    draft.bodies[key] = body
-                    draft.dependencies[key] = declarations
-                    if declarations.method_abi:
-                        compiler.method_abis[key] = declarations.method_abi
-                    if declarations.receiver_uses:
-                        compiler.receiver_constraints[key] = elf_receiver.constraint(fn)
-                    if prototype:
-                        draft.prototypes[key] = prototype
-                    else:
-                        draft.prototypes.pop(key, None)
-                    draft.failures.pop(key, None)
-                    lifted.append(key)
+                    _, body, _ = proposal
+                    if len(body) <= 4096:
+                        hints[key] = body
                 except Unsupported as exc:
                     reasons[key] = str(exc)
-                    if machine and machine.position:
-                        draft.lift_stops[key] = dict(machine.position)
-            for key, props in draft.dependencies.items():
-                if props.demand_body and compiler.deferred_methods.get(key, set()) & draft.bodies.keys():
-                    draft.bodies[key] = props.demand_body
-    return lifted, reasons
+    return hints, reasons

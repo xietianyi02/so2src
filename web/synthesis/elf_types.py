@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from dwarf_header_gen import wrapped
 from forensics import itanium
-from synthesis import abi_probe, elf_virtuals
+from synthesis import abi_probe
 
 
 class Unsupported(ValueError):
@@ -50,97 +50,11 @@ class Declarations:
     nested: set = field(default_factory=set)
     layouts: dict = field(default_factory=dict)
     inlines: dict = field(default_factory=dict)
-    forwarded_receivers: dict = field(default_factory=dict)
-    receiver_uses: dict = field(default_factory=dict)
-    receiver_reads: dict = field(default_factory=dict)
-    receiver_extent: int | None = None
-    interface_fields: dict = field(default_factory=dict)
     c_declarations: set = field(default_factory=set)
     method_abi: dict | None = None
-    demand_body: str | None = None
 
     def declare(self, scope, line):
         self.methods.setdefault(tuple(scope), []).append(line)
-
-
-def render(proposals, *, supplied_storage=()):
-    lines, records, owners, layouts = {}, {}, {}, {}
-    fields = {}
-    locals_in_scope = {linkage for prop in proposals.values() for linkage in prop.local_storage}
-    nested = set()
-    for key, prop in proposals.items():
-        nested.update(prop.nested)
-        for scope, members in prop.interface_fields.items():
-            for offset, slots in members.items():
-                table = fields.setdefault(scope, {}).setdefault(offset, {})
-                require(all(table.setdefault(i, t) == t for i, t in slots.items()), "conflicting-interface-slot")
-        for text in prop.forwards:
-            lines.setdefault(text, set()).add(key)
-        for scope, methods in prop.methods.items():
-            records.setdefault(scope, {}).update(dict.fromkeys(methods))
-            owners.setdefault(scope, set()).add(key)
-        for scope, layout in prop.layouts.items():
-            require(layouts.setdefault(scope, layout) == layout, "inconsistent-receiver-proposals")
-            records.setdefault(scope, {})
-            owners.setdefault(scope, set()).add(key)
-    for path, members in fields.items():
-        from synthesis import elf_receiver
-        layouts[path] = elf_receiver.layout_of(layouts[path], members)
-    for path in records:
-        if path in nested:
-            continue
-        forward = wrapped(path[:-1], f"struct {path[-1]};")
-        lines.setdefault(forward, set()).update(owners[path])
-    # Base declarations precede derived classes. Nested members can only
-    # come from already measured complete types or be used indirectly.
-    pending = dict(records)
-    while pending:
-        progress = [p for p in pending if layouts.get(p, {}).get("parent") not in pending
-                    and not pending.keys() & layouts.get(p, {}).get("dependencies", set())]
-        require(progress, "recursive-base")
-        for path in progress:
-            methods = pending.pop(path)
-            text = receiver(path, methods, layouts.get(path), nested=path in nested)
-            lines.setdefault(text, set()).update(owners[path])
-    for key, prop in proposals.items():
-        for text in prop.records.values():
-            lines.setdefault(text, set()).add(key)
-        for symbol, text in prop.storage.items():
-            if isinstance(symbol, tuple) and symbol[0] == "section" and symbol[-1] in locals_in_scope:
-                continue
-            if symbol not in supplied_storage:
-                lines.setdefault(text, set()).add(key)
-    return lines.items()
-
-
-def receiver(path, methods, layout, *, nested=False):
-    leaf = path[-1]
-    label = "::".join(path) if nested else leaf
-    if layout:
-        slots = layout.get("slots", ())
-        text = [
-            *layout["notes"],
-            f'struct {label}{layout["inheritance"]} {{',
-            *("    " + field for field in layout["fields"]),
-            *("    " + method for method in methods if method not in slots),
-            *("    " + method for method in slots),
-            "};",
-            *layout["checks"],
-        ]
-    else:
-        # No member layout, instantiation, implicit copy or fabricated base.
-        # Definitions using this surface come only from a receiver-independent
-        # expression, and cannot introduce storage for this class.
-        text = [
-            "// Declaration surface only. Object layout is unavailable.",
-            f"struct {label} {{",
-            f"    {leaf}() = delete;",
-            f"    {leaf}(const {leaf}&) = delete;",
-            f"    {leaf}& operator=(const {leaf}&) = delete;",
-            *("    " + method for method in methods),
-            "};",
-        ]
-    return wrapped(() if nested else path[:-1], "\n".join(text))
 
 
 class Types:
@@ -193,7 +107,6 @@ class Types:
         for row in graph["entities"].values():
             if row["kind"] == "FuncNode" and row.get("tu") == tu["source"]:
                 self.namespaces.add(tuple(row.get("signature", {}).get("namespace", ())))
-        self.virtuals = elf_virtuals.interfaces(self)
         self.indirect_templates = self._indirect_templates() if self.cpp else {}
 
     def _indirect_templates(self):
@@ -303,14 +216,8 @@ class Types:
             node = self.nodes[key]
             path = tuple(node["qualified"].split("::"))
             enclosing = node.get("enclosingRecord")
-            family = self.virtuals.get(enclosing)
             nested = bool(enclosing and self.names.get(enclosing) == "::".join(path[:-1])
                           and not self.visible[enclosing]["system"])
-            if (family and family.get("ordered") and self.paths.get(path[:-1]) == [enclosing]
-                    and path[:-2] in self.namespaces and scoped(path)):
-                nested = True
-                tag = "union" if node["tag"] == "DW_TAG_union_type" else "struct"
-                props.declare(path[:-1], f"{tag} {path[-1]};")
             require(self.cpp and spec["indirect"] and scoped(path) and node["tag"] in
                     {"DW_TAG_structure_type", "DW_TAG_class_type", "DW_TAG_union_type"}
                     and (nested or path[:-1] in self.namespaces and not enclosing) and path[0] != "std"
@@ -364,8 +271,6 @@ class Function:
                 and not sig["variadic"] and not node["aliases"], "unsupported-declarator")
         self.path = tuple(sig["qualified"].split("::"))
         self.destructor = sig["role"] == "destructor"
-        self.deleting = False
-        self.deallocation = False
         self.constructor = sig["role"] == "constructor"
         self.method = self.destructor or self.constructor or sig["role"] == "method"
         namespace = tuple(sig["namespace"])
@@ -409,12 +314,10 @@ class Function:
         if self.destructor:
             life = itanium.lifetime(node.get("itanium"))
             owner = types.nodes.get(self.owner, {})
-            family = types.virtuals.get(self.owner)
-            self.deleting = bool(family and family["derived"] == self.owner and life and life["variant"] == 0)
-            require(life and life["role"] == sig["role"] and (life["variant"] in (1, 2) or self.deleting)
+            require(life and life["role"] == sig["role"] and life["variant"] in (1, 2)
                     and life["owner"] == self.path[:-1] and self.path[-1] == "~" + life["owner"][-1]
                     and not life["parameters"] and is_void(self.result)
-                    and (self.deleting or not owner.get("bases") and not owner.get("members"))
+                    and not owner.get("bases") and not owner.get("members")
                     and sum(m["role"] == "destructor" and not m.get("deleted")
                             for m in owner.get("specialMembers", ())) == 1, "unsupported-destructor-layout")
         elif self.constructor:
@@ -476,9 +379,7 @@ class Function:
         attrs = []
         if self.node.get("hidden") or self.node["local"] and self.sig["external"]:
             attrs.append('visibility("hidden")')
-        if self.destructor and self.owner in self.types.virtuals:
-            prefix.append("inline")
-        elif self.node.get("weak") and (self.specialized or self.props.local_storage or
+        if self.node.get("weak") and (self.specialized or self.props.local_storage or
                                         self.node["id"] in self.types.odr_methods and not self.constructor):
             # Implicit instantiations have ODR linkage. Preserve the
             # separately emitted targets of confirmed out-of-line calls.
@@ -517,19 +418,13 @@ class Function:
                 # Only a base or complete entry with no object effects
                 # can justify this body. Never implement a deleting entry
                 # as an explicit function or assume its symbol is an alias.
-                require(not statements and not self.args and self.receiver and self.deallocation == self.deleting,
+                require(not statements and not self.args and self.receiver,
                         "nonempty-destructor")
                 if self.surface:
                     virtual = "virtual " if self.sig.get("virtual") else ""
-                    inline = "inline " if self.owner in self.types.virtuals else ""
-                    if self.deleting:
-                        from synthesis import elf_layout
-                        elf_layout.ensure_record(self, self.owner)
-                    self.props.declare(self.path[:-1], f"{virtual}{inline}{leaf}();")
+                    self.props.declare(self.path[:-1], f"{virtual}{leaf}();")
             elif self.surface:
-                virtual = self.types.virtuals.get(self.owner)
-                kind = "virtual " if virtual and self.node["name"] in virtual["methods"] else (
-                    "" if self.receiver else "static ")
+                kind = "" if self.receiver else "static "
                 if self.owner in self.types.surfaces:
                     require(self.sig.get("declaration", {}).get("die") in self.types.surfaces[self.owner]["methods"],
                             "missing-surface-method")
@@ -551,6 +446,4 @@ class Function:
         def definition(head):
             start = f"{head} {name}({decl}){self.qualifiers}".lstrip()
             return wrapped(path, "\n".join([start + " {", *("    " + line for line in body), "}"]))
-        if self.method and "inline" in prefix and "used" in attrs and "noinline" in attrs:
-            self.props.demand_body = definition(specifiers([a for a in attrs if a != "used"]))
         return prototype, definition(result), self.props

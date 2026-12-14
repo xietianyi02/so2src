@@ -15,6 +15,7 @@ import layout_align
 import project_layout
 import rebuild as package
 import run_metrics
+from synthesis import model_settings
 import toolchains
 import verify_candidate
 from elf_verify import (
@@ -311,7 +312,11 @@ class VerificationStages:
         work = self.folder(s)
         work.mkdir(exist_ok=True)
         turn = s.get("best") or s.get("turn")
-        if s["status"] != "passed" and s.get("profile") and (not turn or not (self.attempt(s,turn)/"candidate.so").exists()):
+        # A blocked online generation must stay blocked. Do not replace the
+        # job with a deterministic initializer-only compilation at publication.
+        if (model_settings.workbench is None and s.get("scheduler") != "graph"
+                and s["status"] != "passed" and s.get("profile")
+                and (not turn or not (self.attempt(s, turn) / "candidate.so").exists())):
             partial = self.initializer_candidate(s)
             if partial:
                 s, turn = partial, partial["turn"]

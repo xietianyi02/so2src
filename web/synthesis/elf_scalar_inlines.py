@@ -12,7 +12,7 @@ from iced_x86 import (FlowControl as F, InstructionInfoFactory, OpAccess, Regist
 from dwarf_header_gen import wrapped
 from forensics import itanium
 from forensics.constraints import ARGS, VOLATILE, WRITES
-from synthesis import elf_accessors, elf_fp, elf_receiver
+from synthesis import elf_accessors, elf_fp
 from synthesis.elf_types import Unsupported, canonical, is_void, require
 
 
@@ -84,10 +84,7 @@ def _signature(state, n):
     method = n["role"] == "method"
     if method:
         record = types.imports.get(symbol)
-        if fn.surface and not record:
-            record = elf_receiver.signature(state, n, abi)
-        else:
-            require(record and not record.get("deleted") and not record.get("specialization")
+        require(record and not record.get("deleted") and not record.get("specialization")
                     and not record.get("conversion") and fn.receiver and not record["static"]
                     and fn.owner in types.names and "type:{cu:x}:{owner:x}".format(**record) == fn.owner
                     and abi["name"][:-1] == fn.path[:-1], "nonlocal-inline-receiver")
@@ -120,10 +117,6 @@ def _lift(state, start, end, identifier, ref, stack):
     inner.fn.ret = types.spell(result, inner.fn.props)
     inner.regs, inner.stack, inner.slots = {}, {}, {}
     inner.fp = {}
-    if n["role"] == "method" and fn.surface:
-        require(not stack, "nested-primary-inline")
-        inner.fn.qualifiers = qualifiers
-        elf_receiver.enter(state, inner, n, ref, start)
     inner.flags = inner.flag_conditions = inner.comparison = inner.last_assignment = inner.equality = None
     inner.zero_vectors = frozenset()
     inner.names = count()
@@ -171,11 +164,6 @@ def _lift(state, start, end, identifier, ref, stack):
             "unbalanced-scalar-frame")
     live = _live(code, end, changed, not is_void(fn.result) and not elf_fp.width(fn.result),
                  terminal_pc=state.end)
-    # A call also kills volatile registers that carry no result. Do not
-    # expose them as outputs. They remain undefined in the outer state.
-    if hasattr(inner, "receiver_uses"):
-        live -= set(VOLATILE) - inner.regs.keys()
-        elf_receiver.finish(inner)
     outputs = [inner.regs.get(reg) for reg in live]
     require(outputs and outputs[0] and all(v == outputs[0] for v in outputs), "ambiguous-inline-result")
     inner.body.append(f"return {inner.result(outputs[0])};")

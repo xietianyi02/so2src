@@ -5,8 +5,6 @@ particular binary layout. Unknown slots can hold space for a later member,
 but cannot be read, passed by value or used to construct an object.
 """
 
-from forensics import itanium
-from synthesis import elf_virtuals
 from synthesis.elf_types import Unsupported, canonical, ident, require, scoped
 
 
@@ -32,13 +30,7 @@ def path_of(node, *, external=False):
 
 
 def parent_view(fn, record, start):
-    """A derived field gives an upper bound on the nonvirtual base subobject.
-
-    A real base definition takes precedence. Where only the single dynamic
-    base is known, keep inheritance and the implicit virtual pointer. This
-    is a speculative layout for compilation only. It neither certifies the
-    base size nor permits reads from that region.
-    """
+    """Only reference a base with an available definition and known size."""
     bases = record["bases"]
     if not bases:
         require(not record["virtualMethods"], "unknown-virtual-layout")
@@ -53,35 +45,7 @@ def parent_view(fn, record, start):
         width = require(root.get("size"), "unknown-base-size")
         require(width <= start, "base-tail-reused")
         return path, width
-    relocations = fn.types.nodes.get("abi:relocations", {}).get("symbols", {})
-    has_rtti = any(tree[0] == "SpecialName" and name.startswith("_ZTI")
-                   and itanium.qualified(tree[2]) == path for name, tree in relocations.items())
-    require(has_rtti and not root["size"] and 8 <= start <= 65536 and not start % 8
-            and fn.types.paths.get(path) == [key] and not root["members"] and not root["bases"]
-            and any(v["role"] == "destructor" and not v["deleted"] for v in record["virtualMethods"]),
-            "unsupported-base-layout")
-    leaf = path[-1]
-    fields = [f"{leaf}() = delete;", f"{leaf}(const {leaf}&) = delete;"]
-    grandparent, inheritance = None, ""
-    if schema := fn.types.virtuals.get(fn.owner):
-        require(key == schema["parent"], "ambiguous-virtual-owner")
-        if schema.get("ordered"):
-            return elf_virtuals.primary(fn, schema)
-        grandparent = path_of(fn.types.nodes[schema["ancestor"]], external=True)
-        inheritance = " : public ::" + "::".join(grandparent)
-        fn.props.declare(grandparent, f"virtual inline ~{grandparent[-1]}();")
-        fields.append("// Virtual slots from ELF. Return types of uncalled imports remain unknown.")
-        fields.extend(elf_virtuals.inherited_methods(fn.types, schema))
-    else:
-        fields.append(f"virtual ~{leaf}();")
-    if start > 8:
-        fields.append(f"unsigned char so2src_base_region[{start - 8}];")
-    fn.props.layouts[path] = dict(
-        parent=grandparent, inheritance=inheritance, fields=fields, checks=[],
-        notes=["// Candidate base extent constrained by the derived record.",
-               "// The base layout and its tail padding are unproved."],
-    )
-    return path, start
+    raise Unsupported("unavailable-base-definition")
 
 
 def field_spelling(fn, item):

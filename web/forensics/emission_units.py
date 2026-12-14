@@ -46,8 +46,6 @@ def definition_ranks(original, units, graph, order):
 
     The linker can collect weak methods into their own sections, leaving
     strong bodies adjacent. The FDE stream still interleaves their emission.
-    A forward call to a later weak definition may also initiate its emission
-    at the end of the TU, instead of needing an explicit retention attribute.
     """
     from permuter.emission import _emission_order
 
@@ -55,18 +53,7 @@ def definition_ranks(original, units, graph, order):
         ranks = _emission_order(ELFFile(stream), units)
     by_key = {u.get("key", u["name"]): u for u in units}
     nodes = graph["entities"]
-    callers, startup = defaultdict(set), defaultdict(set)
-    for e in graph["edges"]:
-        if (e["kind"] in ("call", "tail-jump") and e["confidence"] in ("confirmed", "preemptible")
-                and e["evidenceRef"].get("encoding") == "plt"):
-            callee, caller = nodes[e["from"]], nodes[e["to"]]
-            if (callee["kind"] == caller["kind"] == "FuncNode" and callee.get("tu")
-                    and callee["tu"] == caller.get("tu") and callee.get("weak")):
-                callers[callee["key"]].add(caller["key"])
-            if (callee["kind"] == "FuncNode" and caller["kind"] == "GlobalInitNode"
-                    and callee.get("tu") and callee["tu"] == caller.get("tu")):
-                startup[callee["tu"]].add(callee["key"])
-    ordered, deferred, early = {}, {}, defaultdict(set)
+    ordered = {}
     for file, keys in order.items():
         groups = defaultdict(list)
         for i, key in enumerate(keys):
@@ -80,20 +67,10 @@ def definition_ranks(original, units, graph, order):
             strong = {k for k in old if not nodes["func:" + k].get("weak")}
             if [k for k in old if k in strong] != [k for k in new if k in strong]:
                 continue
-            emitted = set()
             for i, key in zip(positions, new, strict=True):
                 result[i] = key
-                if consumers := callers.get(key, set()) & emitted:
-                    deferred[key] = consumers
-                # A dynamic initializer can force early IR declarations of
-                # the constructors it calls. An independent .init_array
-                # routine seen earlier in the same CIE precedes that use.
-                if (nodes["func:" + key].get("registrations") and not startup[file] & emitted
-                        and startup[file].intersection(new) and key not in startup[file]):
-                    early[file].add(key)
-                emitted.add(key)
         ordered[file] = result
-    return ordered, deferred, early
+    return ordered
 
 
 def independent_methods(cu, functions):

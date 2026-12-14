@@ -244,13 +244,6 @@ def member_call(state, node, tail):
             else "number" if types.simple(result) else "object")
     access = f"({receiver.text})->" if receiver else "::" + types.names[target.owner] + "::"
     expr = f"{access}{target.path[-1]}({', '.join(actuals)})"
-    recording = getattr(state, "record_receiver", False)
-    if recording and receiver and not state.receiver_value:
-        state.receiver_value = receiver
-    if (kind == "void" and receiver and (recording or getattr(state, "tls_regions", None)) and state.active
-            and target.owner == state.fn.owner and receiver is state.receiver_value):
-        from synthesis import elf_tls
-        elf_tls.record(state, state.active.ip, state.active.next_ip, target.path[-1], target.args, actuals)
     emit(state, expr, kind, types.width(result), spec=result, tail=tail)
     return True
 
@@ -377,15 +370,6 @@ def dispatch(state, symbol, ins, tail):
         from synthesis import elf_c
         if elf_c.dispatch(state, symbol, ins, tail):
             return True
-    if getattr(state.fn, "deleting", False) and tail and symbol == "_ZdlPv":
-        # The deleting destructor is a target-generated ABI entry, never
-        # write an explicit deallocation into the language destructor.
-        receiver, = operands(state, 1)
-        require(receiver.kind == "pointer" and receiver.spec == state.fn.receiver
-                and receiver.text == "this" and symbol not in types.functions, "deallocation-receiver")
-        state.fn.deallocation = True
-        state.finished = True
-        return True
     if (node := types.functions.get(symbol)) and (local_call(state, node, tail) or member_call(state, node, tail)):
         return True
     # The target header owns the standard library's actual declaration.

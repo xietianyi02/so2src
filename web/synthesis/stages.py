@@ -227,6 +227,8 @@ class SourceStages:
                                                             batches=sum(c["batches"] for c in calls))
 
     def source(self, s):
+        if model_settings.workbench is not None and s.get("scheduler") != "graph":
+            return dict(status="blocked", halt=True, reason="请从工作台新建在线图调度作业"), {}
         if s.get("scheduler") == "graph":
             import scheduler
             return scheduler.source(self, s)

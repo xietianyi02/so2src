@@ -10,11 +10,10 @@
 | --- | --- |
 | 在浏览器提交任务、查看运行记录 | [安装与部署](#安装与部署) → [启动服务](#启动服务) → [运行批次与查看结果](#运行批次与查看结果) |
 | 看还要等多久、核对模型开销 | [进度和剩余时间](#进度和剩余时间) · [用量和费用](#用量和费用) |
-| 不启动服务，在终端还原一个样例 | [安装 Python 依赖和 Kuna](#安装与部署) → [离线还原与复验](#从一个-so-导出源码并独立复验) |
 | 重启工作台或定位磁盘文件 | [执行图与持久化](#执行图与持久化) · [常见问题](#常见问题) |
 | 配置模型服务、并行数或试编预算 | [切换模型](#在工作台切换模型) · [运行配置](#运行配置) · [工具链选择](TOOLCHAINS.md#工具链选择顺序) |
 
-**数据去向**　工作台默认使用已登录 ChatGPT 的本机 Codex CLI。在线运行会向所选服务发送函数符号、反汇编和反编译文本、类型与依赖信息、所查询的 ELF 字段、候选源码和诊断反馈。编译与验收在本机或配置的容器中执行。仅使用本地反编译结果时，在启动服务或命令前设置 `SO2SRC_SOURCE_MODE=evidence`。这种模式需要完整的反编译源码，证据不足会阻塞，也无法用模型补写函数。
+**数据去向**　工作台默认使用已登录 ChatGPT 的本机 Codex CLI。在线运行会向所选服务发送函数符号、反汇编和反编译文本、类型与依赖信息、所查询的 ELF 字段、候选源码和诊断反馈。编译与验收在本机或配置的容器中执行。每次还原都需要在线模型。请事先确认所选服务可接收这些数据。
 
 ## 安装与部署
 
@@ -42,7 +41,7 @@ curl -fL --retry 3 https://github.com/Noelo-Lab/kuna/releases/download/v1.1017/k
 
 ### 默认模型登录
 
-只浏览已发布工程、运行独立验证器或使用 `SO2SRC_SOURCE_MODE=evidence` 时可以跳过本节。
+只浏览已发布工程时可以跳过本节。
 
 默认生成器按 `SO2SRC_CODEX`、`PATH`、ChatGPT 桌面应用随附的 CLI 依次查找 Codex。本机终端实测 `codex-cli 0.177.3`，登录服务调用桌面应用随附的 `codex-cli 0.177.4`。首次使用时，若下方检查显示尚未登录，运行 `"$cli" login` 并选择 ChatGPT。执行器检查登录方式，单独配置 API 密钥无法通过此检查。[Codex 登录](https://developers.openai.com/codex/auth) · [非交互式运行](https://developers.openai.com/codex/noninteractive)
 
@@ -58,14 +57,7 @@ cli=$(cd web && .venv/bin/python -B -c 'from model_agent import configuration; p
 web/.venv/bin/python -B web/workbench.py
 ```
 
-服务只监听 [127.0.0.1:8780](http://127.0.0.1:8780/)。仅使用本机证据时可改用以下命令，同时在独立工作区加载仓库样本。
-
-```sh
-SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B web/workbench.py --port 8781 \
-  --library-dir web/evals/inputs --data-dir "$(mktemp -d)"
-```
-
-上例打开 [127.0.0.1:8781](http://127.0.0.1:8781/#libraries)。临时工作区看不到默认工作区的历史结果。输入目录优先使用 `--library-dir` 或 `SO2SRC_LIBRARY_DIR`，否则查找目标根目录下的 `vast/lib`，找不到时使用 `web/static/sample`。目标根目录依次取 `SO2SRC_SYSROOT`、仓库下的 `sysroot`、仓库内唯一同时含 `usr/lib64` 和 `vast/lib` 的一级目录。存在多个候选时需要显式设置根目录。另开实例时同时更换端口和数据目录，每个工作区只能有一个执行器进程。
+服务只监听 [127.0.0.1:8780](http://127.0.0.1:8780/)。输入目录应指向仓库的 `935553.probe.files/vast/lib/`，可通过 `--library-dir` 显式指定。每个工作区只能有一个执行器进程。
 
 ### 在工作台切换模型
 
@@ -99,7 +91,7 @@ curl -fsS http://127.0.0.1:8780/api/workspace | web/.venv/bin/python -c 'import 
 
 ## 运行批次与查看结果
 
-1. 打开[输入库](http://127.0.0.1:8780/#libraries)，选择已扫描的文件或点击「导入 ELF」。网页导入接受 1 字节至 4 GiB 的 `ET_DYN` 文件，按内容 SHA-256 去重。目录扫描按相对路径登记。还原要求 64 位小端 x86-64 共享库，不能有 `PT_INTERP`，需要可定位的 `.text` 和函数证据。
+1. 按 [agent.md](../agent.md) 确认在线模型设置，打开[输入库](http://127.0.0.1:8780/#libraries)，仅选择指定目录中允许使用的原库，不导入外部文件。
 2. 点击「创建批次」，勾选共享库，选择「开始运行」或「保存草稿」。可从批次详情启动草稿。服务保持运行即可关闭浏览器。
 3. 在「批次管理」打开单库记录。批次状态汇总各库结果，混合终态显示「部分完成」。要重新执行已经结束的任务，请新建批次。
 
@@ -144,44 +136,7 @@ Codex 和 OpenAI API 直连使用 `gpt-6.2-sol` 时按 [GPT-6.2 Sol 标准 API �
 
 ## 从一个 .so 导出源码并独立复验
 
-以下示例使用仓库中的小型 C 库和本地 Kuna，无需提交模型请求。去掉 `SO2SRC_SOURCE_MODE=evidence` 可运行默认生成器。输出目录必须为空。
-
-```sh
-result_dir=$(mktemp -d)
-SO2SRC_SOURCE_MODE=evidence web/.venv/bin/python -B web/harness.py \
-  --input web/evals/inputs/libquartz_word.so --output "$result_dir"
-cat "$result_dir/summary.json"
-printf '%s\n' "$result_dir"
-```
-
-`harness.py` 同步处理临时队列，结束后只保留指定目录中的导出结果。根目录有 `protocol.json` 和 `summary.json`。每个 `<文件名>-<SHA-256 前 12 位>/` 下先看 `result.json` 和工作台报告。若成功发布工程并复建，还可检查以下文件。
-
-| 文件或目录 | 内容 |
-| --- | --- |
-| `project.zip`、`src/` | 工作台交付包及从中提取的复建输入。提取时排除已有二进制、报告和逐指令账本。 |
-| `candidate.zip` | 部分还原时可能另附的完整候选。命令行评测保留原包，需[单独解压复验](verifier/README.md#完整候选)。 |
-| `src/boundaries.json`、`src/unrecovered/` | 函数复验与结构体访问边界。未通过的候选实现只供对照，不进入部分工程的构建。 |
-| `src/project.json`、`src/src/`、`src/include/` | 编译单元、原函数地址与目标文件的对应关系，以及 C/C++ 源码和头文件。 |
-| `src/build-manifest.json`、`src/rebuild.py` | 构建输入与依赖摘要、隔离复建入口。实际命令和链接顺序见 `src/build.sh`，CMake 构建也调用该脚本。 |
-| `rebuilt/candidate.so`、`rebuild.log` | 从导出的源码在空目录再次生成的共享库及其构建日志。 |
-| `independent.json`、`instructions.jsonl` | 独立复验结论与逐地址对照。上例在上述 macOS 工具链上实测 11 / 11 条指令、39 / 39 字节匹配。 |
-
-从网页下载的 ZIP 解压后，`rebuild.py` 就在工程根目录。按 `build-manifest.json` 准备对应平台、工具链和外部依赖，使用包内脚本重放。以下命令沿用上例导出的工程。
-
-```sh
-project="$result_dir/libquartz_word.so-c8da05759689/src"
-replay_dir=$(mktemp -d)
-export ZIG="$(web/.venv/bin/python -c 'from pathlib import Path; import ziglang; print(Path(ziglang.__file__).with_name("zig"))')"
-web/.venv/bin/python -I "$project/rebuild.py" --out "$replay_dir/build"
-web/.venv/bin/python -I web/independent_verify.py web/evals/inputs/libquartz_word.so \
-  "$replay_dir/build/candidate.so" --ledger "$replay_dir/instructions.jsonl"
-```
-
-若要复核 `EXACT_OBJECT` 标记，可再运行下方命令。只复建自己信任的工程。更多实例见[部分交付复验](verifier/README.md#复验)。
-
-```sh
-web/.venv/bin/python -I web/verify_boundaries.py web/evals/inputs/libquartz_word.so "$project"
-```
+从页面新建批次并启动，按[原库流程](ELF_RECOVERY.md)跟踪取证、在线生成、源码安全检查、编译链接、差异反馈与必要修复、隔离重编和独立验收。保留作业 ID、模型名、实际请求记录与结果。仅连接成功或得到模型回复均不足以证明还原成功。遇到阻塞时记录原因，禁止绕过步骤或改用离线结果。
 
 ## 运行配置
 
@@ -203,7 +158,7 @@ web/.venv/bin/python -I web/verify_boundaries.py web/evals/inputs/libquartz_word
 | `SO2SRC_CODEX_RETRIES` | 超时后的额外尝试次数默认为 1，设为 0 可关闭。作业中必须有可核对的上次用量且新尝试能足额预留。重试保留本轮 Atlas 查询结果。 |
 | `SO2SRC_MAX_MODEL_CALLS` | 单作业最多 64 次模型请求，含失败、翻页与重试。只允许向下调整，0 表示停发。 |
 | `SO2SRC_MAX_RAW_TOKENS` | 单作业最多 1,800,000 个原始 Token，包括缓存输入及输出。只允许向下调整，恢复任务沿用更严格的上限。见[熔断与复验](DEVELOPMENT.md#单作业模型预算)。 |
-| `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时仅使用本机证据和工具，禁止调用生成模型。 |
+| `SO2SRC_SOURCE_MODE` | 设置为 `evidence` 时禁止联网生成，工作台还原将阻塞。 |
 | `SO2SRC_TOOLCHAINS`、`SO2SRC_SYSROOT`、`SO2SRC_LIBDIR` | 分别指定工具链记录、目标系统根目录和动态依赖目录。详见[工具链配置](TOOLCHAINS.md)。 |
 
 **HTTP 模式**　服务地址不要包含密钥。地址与模型名可通过安装脚本传递，脚本不写入 `OPENAI_API_KEY` 或 `SO2SRC_MODEL_API_KEY`。需要认证时使用模型设置页面，或通过前台进程的环境提供密钥。作业超时后若无可核对的用量回执会停发。客户端不跟随重定向。下面的测试启动临时回环服务，检查真实 HTTP 往返、Atlas 查询、结构化回答和用量统计，响应内容及 Token 由测试给定。

@@ -19,8 +19,8 @@ class Requests:
         self.emitted = cold_start.emitted_inlines(self.graph)
         self.virtual_entries = list(cold_start.virtual_entries(self.graph))
         self.compiler_helpers = {}
-        self.prefixes = {}
-        self.startup_versions = {}
+        self.hints = {}
+        self.generated = False
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
         self.stopped = None
@@ -92,15 +92,19 @@ class Requests:
                 raise ValueError(self.stopped)
             confirm()
             result = model_agent.generate(context, read, log_path=self.work / "model-calls.jsonl")
-            confirm()  # Reject before the answer can become a checkpoint.
+            confirm()
             return result
 
         confirm()
         answer = source_batches.request_batch(request, validate, generate=generate, lookup=lookup,
-                        calls=self.calls, checkpoint_dir=self.work / "source-checkpoints")
+                        calls=self.calls, checkpoint_dir=None)
         confirm()
-        if self.calls[-1].get("checkpointHit"):
-            run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
+        # Only a live provider response that passed validation can contribute.
+        if self.calls[-1].get("checkpointHit") or not self.calls[-1].get("requests"):
+            raise ValueError("缺少本次在线模型请求记录")
+        if isinstance(answer, dict):
+            # A batch may contain only implicit, compiler-emitted members.
+            self.generated |= any(bool(body and body.strip()) for body in answer.values())
         return answer
 
     def interface(self, snapshot, file, *, previous="", feedback=None, active=None, startup=False,
@@ -126,7 +130,6 @@ class Requests:
             context["globalInitializers"] = initializers
         if startup:
             context["lockedInterface"] = self.startup_preamble(snapshot, file, keys)
-            self.startup_context(context, keys, initializers)
         elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])
                                       for k in self.compiler.ordered[file]):
             context["deferInitializers"] = True
@@ -145,64 +148,19 @@ class Requests:
 
         context.update(phase="interface", action="initializers" if startup else "repair-interface" if feedback else "interface",
                        functions=source_batches.catalog_for([ordinary]))
-        return self._ask(snapshot, context, lookup, validate)
+        header = self._ask(snapshot, context, lookup, validate)
+        if initializers or context["sharedInlineDefinitions"]:
+            tree = source_batches.parse(header, language)
+            # A request for implementations can still return declarations only.
+            self.generated |= any(source_batches.descendants(tree, "function_definition"))
+            if initializers:
+                self.generated |= any(source_batches.descendants(tree, "init_declarator"))
+        return header
 
-    def startup_preamble(self, snapshot, file, keys, *, defaults=None):
+    def startup_preamble(self, snapshot, file, keys):
         headers = self.compiler.manifest.get(file, {}).get("startupHeaders", {})
         includes = sorted({name for key in keys for name in headers.get(key, ())})
-        if len(keys) == 1 and (prefix := self.prefixes.get(keys[0])):
-            header = snapshot.interfaces[file]
-            header = self.startup_versions.get(keys[0], {}).get(header, header)
-            header = header.strip() + "\n"
-            if not header.startswith(project_layout.include(self.compiler.tus[file]).decode()):
-                header = project_layout.include(self.compiler.tus[file]).decode() + header
-            for request in prefix.defaults.values():
-                if defaults is not None:
-                    defaults[len(header.encode())] = request
-                header += request.source + "\n"
-            return header + prefix.source
         return snapshot.interfaces.get(file, "").rstrip() + "".join(f"\n#include <{name}>" for name in includes)
-
-    def startup_context(self, context, keys, initializers):
-        """Keep the full routines in Atlas and give the next generator just the outstanding work."""
-        if len(keys) != 1 or not (prefix := self.prefixes.get(keys[0])):
-            return
-        original = read_json(self.work / "init-evidence.json")["initializers"]
-        by_name = {fn["name"]: fn for fn in original.values()}
-        if fn := by_name.get(self.compiler.names[keys[0]]):
-            remaining_stores = {(ev.get("write") or {}).get("symbol") for ev in fn["events"]
-                                if ev["pc"] > prefix.through}
-            context["remainingObjects"] = {s: obj for s, obj in fn.get("objectStores", {}).items()
-                                           if s in remaining_stores}
-        context["lockedInitialization"] = dict(events=prefix.consumed, through=hex(prefix.through),
-                                               outstanding=prefix.events-prefix.consumed,
-                                               stopReason=prefix.reason, tables=sorted(prefix.tables),
-                                               ranges=prefix.ranges, inlineProviders=sorted(prefix.inlines))
-        context["sharedInlineDefinitions"] = [node for node in context["sharedInlineDefinitions"]
-                                              if node["id"] not in prefix.inlines]
-        def remaining(pc):
-            return pc > prefix.through and not any(lo <= pc < hi for lo, hi in prefix.ranges)
-        headers = self.compiler.manifest.get(self.graph["entities"]["func:"+keys[0]]["tu"], {})
-        context["remainingSystemHeaders"] = sorted(set(headers.get("startupHeaders", {}).get(keys[0], ()))
-                                                   - prefix.headers)
-        context["staticDefinitionHeaders"] = [row for row in context.get("staticDefinitionHeaders", ())
-                                              if row["header"] not in prefix.tables]
-        for name in prefix.tables:
-            context.get("initializerTables", {}).pop(name, None)
-        for unit in initializers:
-            functions = context.get("initializationLedger", {}).get("functions", {})
-            if unit["address"] in functions:
-                functions[unit["address"]] = [r for r in functions[unit["address"]] if remaining(r[0])]
-            lines = []
-            for line in unit.get("asm", "").splitlines():
-                first, *_ = line.split(maxsplit=1) or [""]
-                try:
-                    pc = int(first, 16)
-                except ValueError:
-                    continue
-                if remaining(pc):
-                    lines.append(line)
-            context["remainingAssembly"] = "\n".join(lines)[:18000]
 
     def inline_body_evidence(self, context, inline):
         """Focus the definition on the provider's own machine regions.
@@ -250,6 +208,10 @@ class Requests:
                          asm=self.inline_body_evidence(context, inline), code="")]
         else:
             rows = [self.units[key] for key in keys]
+            hints = {self.units[k]["name"]: self.hints[k] for k in keys
+                     if k in self.hints and len(self.hints[k]) <= 4096}
+            if hints:
+                context["unverifiedExpressions"] = hints
         symbols = {u["name"] for u in rows}
         required = symbols | {r["symbol"] for r in context["callSites"]}
         raw = snapshot.files[file]
@@ -275,7 +237,7 @@ class Requests:
 
     def summary(self):
         hits = sum(bool(c.get("checkpointHit")) for c in self.calls)
-        return dict(modelCalls=len(self.calls) - hits, checkpointHits=hits, accepted=True,
+        return dict(modelCalls=len(self.calls) - hits, checkpointHits=hits, accepted=self.generated,
                     model=self.calls[0]["model"] if self.calls else None,
                     requests=[r for c in self.calls if not c.get("checkpointHit") for r in c.get("requests", ())])
 

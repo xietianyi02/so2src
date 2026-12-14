@@ -26,11 +26,6 @@ class OfflineInterface:
     prototypes: dict = field(default_factory=dict)
     bodies: dict = field(default_factory=dict)
     failures: dict = field(default_factory=dict)
-    lift_stops: dict = field(default_factory=dict)
-    dependencies: dict = field(default_factory=dict)
-    exported_storage: dict = field(default_factory=dict)
-    startup_storage: set = field(default_factory=set)
-    startup_versions: dict = field(default_factory=dict)
 
     def add(self, key, prototype, body):
         if key in self.prototypes or key in self.failures:
@@ -40,62 +35,18 @@ class OfflineInterface:
             return
         self.bodies[key], self.prototypes[key] = body, prototype
 
-    def render(self, tu, active, includes, *, supplied_storage=()):
-        from synthesis import elf_types
-
+    def render(self, tu, active, includes):
         lines = project_layout.include(tu).decode().splitlines()
         lines.extend(f"#include <{h}>" for h in sorted(includes))
         for text in self.preamble:
             lines.extend(text.split("\n"))
         spans = {}
-        selected = {key: deps for key, deps in self.dependencies.items() if key in active}
-        for symbol, text in self.exported_storage.items():
-            if symbol not in supplied_storage:
-                lines.extend(text.splitlines())
-        provided = self.exported_storage.keys() | set(supplied_storage)
-        for declaration, owners in elf_types.render(selected, supplied_storage=provided):
-            start = len(lines) + 1
-            lines.extend(declaration.splitlines())
-            for key in owners:
-                spans.setdefault(key, []).append((start, len(lines)))
         for key, text in self.prototypes.items():
             if key in active:
                 start = len(lines) + 1
                 lines.extend(text.split("\n"))
-                spans.setdefault(key, []).append((start, len(lines)))
-        header = "\n".join(lines)
-        # Namespace storage has one definition even when an ordinary
-        # function needs its type before startup can be recovered. Keep
-        # both renderings from the same symbol owners. Only the exact
-        # interface from this render may use the deferred definition.
-        if not supplied_storage and (self.startup_storage.intersection(self.exported_storage)
-                                     or any(self.startup_storage.intersection(v.storage) for v in selected.values())):
-            ordered, _ = self.render(tu, active, includes, supplied_storage=self.startup_storage)
-            self.startup_versions[header] = ordered
-        return header, spans
-
-    def extend(self, header, bodies):
-        """Append providers to both interfaces without inspecting their source."""
-        suffix = "\n\n" + "\n\n".join(bodies)
-        extended = header.rstrip() + suffix
-        if header in self.startup_versions:
-            self.startup_versions[extended] = self.startup_versions[header].rstrip() + suffix
-        return extended
-
-    @staticmethod
-    def rejected(file, raw, rendered, spans, diagnostics):
-        """Associate only this exact rendering with target diagnostics, never guess a source offset."""
-        if raw.rstrip() != rendered.rstrip().encode():
-            return set()
-        owners = set(diagnostics.get("missingDeclarations", ())) & spans.keys()
-        for row in diagnostics.get("errors", ()):
-            if row.get("kind") in ("function-abi", "member-abi") and row.get("key") in spans:
-                owners.add(row["key"])
-        for row in (diagnostics["primary"], *diagnostics.get("additional", ())):
-            if row.get("file") == file and row.get("line"):
-                owners.update(k for k, ranges in spans.items()
-                              if any(lo <= row["line"] <= hi for lo, hi in ranges))
-        return owners
+                spans[key] = (start, len(lines))
+        return "\n".join(lines), spans
 
 
 def _free_function(fn, unit, graph):
@@ -228,8 +179,6 @@ class Snapshot:
     included: dict = field(default_factory=dict)
     shared: dict = field(default_factory=dict)
     inline_headers: dict = field(default_factory=dict)
-    type_defaults: dict = field(default_factory=dict)
-    early_definitions: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
     spans: dict = field(default_factory=dict)
     ends: dict = field(default_factory=dict)
@@ -243,10 +192,7 @@ class Snapshot:
         return Snapshot(interfaces=headers, definitions={**self.definitions, **(bodies or {})},
                         objects=dict(self.objects), object_inputs=dict(self.object_inputs),
                         indices=dict(self.indices), included=dict(self.included),
-                        shared=dict(self.shared), inline_headers=dict(self.inline_headers),
-                        type_defaults=dict(self.type_defaults),
-                        early_definitions={k: v for k, v in self.early_definitions.items()
-                                           if k != file or interface is None or interface == self.interfaces.get(file)})
+                        shared=dict(self.shared), inline_headers=dict(self.inline_headers))
 
     def bind_inline(self, file, header, text=None):
         if text is not None:
@@ -267,31 +213,19 @@ class Snapshot:
             include = project_layout.include(tu)
             if not text.startswith(include):
                 text = include + text
+            raw = bytearray(text.rstrip())
+            for header in self.inline_headers.get(name, ()):
+                raw.extend(f'\n#include "{Path(header).name}"'.encode())
+            self.ends[name] = len(raw)
             spans = {}
-            cut, early = self.early_definitions.get(name, (len(text), ()))
-            raw = bytearray(text[:cut])
-
-            def emit(key):
+            for key in ordered[name]:
                 body = self.definitions.get(key)
                 if body is None:
-                    return
+                    continue
                 raw.extend(b"\n\n")
                 start = len(raw)
                 raw.extend(body.strip().encode())
                 spans[key] = (start, len(raw))
-
-            for key in ordered[name]:
-                if key in early:
-                    emit(key)
-            if cut < len(text):
-                raw.extend(b"\n\n")
-                raw.extend(text[cut:])
-            for header in self.inline_headers.get(name, ()):
-                raw.extend(f'\n#include "{Path(header).name}"'.encode())
-            self.ends[name] = len(raw)
-            for key in ordered[name]:
-                if key not in early:
-                    emit(key)
             raw.extend(b"\n")
             self.files[name] = bytes(raw)
             versions = {name: sha256(raw).hexdigest()}
@@ -402,12 +336,10 @@ class Compiler:
                                                profile=profile, flags=self.flags, plan=self.plan, declarations=manifest,
                                                target=self.inputs.target))
         order = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
-        self.deferred_methods = {}
-        self.early_definitions = {}
         if (profile["kind"] == "blink" and profile.get("guestFamily") != "gcc"
                 and any(tu["language"] == "c++" for tu in self.plan)):
             from forensics.emission_units import definition_ranks
-            order, self.deferred_methods, self.early_definitions = definition_ranks(
+            order = definition_ranks(
                 work / "original.so", info["units"], graph, order)
         self.ordered = definition_order(graph, order, self.profile, self.flags)
         self.names = {u.get("key", u["name"]): u["name"] for u in info["units"]}
@@ -471,11 +403,6 @@ class Compiler:
         trial.indices[file] = index
         if index:
             self.check_globals(obj, index, list(changed) or self.ordered[file])
-        if requests := trial.type_defaults.get(file):
-            from synthesis import elf_default_members
-            spans = elf_default_members.bind(index, requests, self.graph, self.manifest[file],
-                                             trial.files[file], obj)
-            index["defaultSpans"] = sorted(spans)
         return index
 
     def _reusable(self, trial, file):

@@ -92,8 +92,7 @@ def populate(generation):
             generation.generate(keys)
         if generation.next_inline():
             continue
-        if not generation.expand():
-            break
+        break
 
 
 @contextmanager

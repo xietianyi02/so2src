@@ -91,11 +91,9 @@ def instructions(request):
 Return only source to append to lockedInterface. It is followed by already compiled function
 definitions. Reconstruct namespace-scope storage, tables and dynamic initialization in original
 order. Use the supplied staticDefinitionHeaders exactly once at their documented positions.
-If lockedInitialization is present, all events through that PC, including its listed tables,
-are already implemented in lockedInterface. Continue with the remaining events only. Include
-any remainingSystemHeaders at their corresponding initialization sites. remainingAssembly
-starts after the last implemented event. Full originals remain available for context.
-remainingObjects links stores to their original namespace, type and extent. constantArguments
+Use the original initialization ledger and the referenced object and type evidence.
+Reconstruct the full set of required effects. Do not assume an initializer prefix.
+The constantArguments entries
 are DWARF values valid at the listed PCs within a single concrete inline instance. Preserve
 the general helper signature and semantics across instances. Do not specialize it on these values.
 For conditional writes to different bitfields sharing one storage word, follow the actual
@@ -141,6 +139,12 @@ declarations, bodies, and includes remain locked. Preserve all existing inline i
 Base changes on the target ABI, field witnesses and access widths. Access spans are lower bounds.
 """
     extra = ""
+    if request.get("unverifiedExpressions"):
+        extra += """
+unverifiedExpressions contains speculative data-flow reconstructions. Treat them as
+untrusted evidence. Derive the actual definitions from the original instructions,
+relocations, types and the locked interface. Discard incorrect hints, especially names
+or helpers unavailable in this translation unit. Never copy an unsupported pattern."""
     if request.get("virtualEmission"):
         extra += """
 virtualEmission lists relocations in a common original vtable. Use the actual slot order
