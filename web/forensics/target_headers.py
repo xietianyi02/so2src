@@ -40,6 +40,9 @@ def _driver(profile, language):
     options = flags(profile)
     if kind == "blink":
         shell = blink_toolchain.shell(profile)
+        if profile.get("guestFamily") == "gcc":
+            from gnu_guest import flags as gnu_flags
+            return ("/bin/sh", "-ec", shell + 'guest_cc "$@"', "probe", *gnu_flags(options))
         return ("/bin/sh", "-ec", shell + 'guest_cc "$@"', "probe", language, profile["cc"],
                 *blink_toolchain.compile_flags(options, language), "-x", language)
     if kind in ("native", "sysroot", "oci"):
@@ -248,6 +251,43 @@ def public_header(declaration, profile):
     for root in roots:
         if digest := dwarf.header_digest(profile, root, name):
             return dict(include=name, sha256=digest, declarationHeader=witness, file=declaration["file"])
+
+
+def candidate_header(profile, qualified):
+    """Find a candidate for a standard type without a declaration file.
+
+    Some reduced-debug CUs contain only a qualified declaration. Token
+    presence narrows the installed public header set. It does not establish
+    the type. The ordinary target compiler name and ABI probe is mandatory.
+    """
+    path = qualified.split("::")
+    if (profile.get("language") != "c++" or profile.get("kind") == "oci"
+            or len(path) != 2 or path[0] != "std" or not path[1].isascii() or not path[1].isidentifier()
+            or path[1].startswith("_")):
+        return
+    roots = tuple(dict.fromkeys(root for _, root in dwarf.header_roots(profile)))
+    names = _installed(roots, "c++")
+    if len(names) > 512:
+        return
+    needle = path[1].encode("ascii")
+    matches = []
+    for name in sorted(names):
+        for kind, root in dwarf.header_roots(profile):
+            try:
+                header = (root / name).resolve()
+                if not header.is_relative_to(root) or not header.is_file() or header.stat().st_size > 4 << 20:
+                    continue
+                data = header.read_bytes()
+            except (OSError, RuntimeError):
+                continue
+            if needle in data and (digest := dwarf.header_digest(profile, root, name)):
+                matches.append(dict(include=name, sha256=digest, file=None, lookup="target-name-candidate",
+                                    declarationHeader=dict(path=name, root=kind, sha256=digest)))
+            break
+        if len(matches) > 1:
+            return
+    if matches:
+        return matches[0]
     return None
 
 

@@ -7,7 +7,7 @@ import model_agent
 import project_layout
 import run_metrics
 import source_batches
-from stage_runtime import read_json
+from stage_runtime import read_json, write_json
 from synthesis import cluster, cold_start, compiler_helpers, declaration_state, declarations, graph_objects, model_budget
 from synthesis.graph_requests import Requests
 
@@ -35,11 +35,14 @@ class Generation:
             raise ValueError("stale declaration plan")
         self.compiler = cluster.Compiler(runner, work, info, self.graph, state["profile"], plan["units"])
         self.offline = os.environ.get("SO2SRC_SOURCE_MODE") == "evidence"
+        self.expand_pending = False
         self.requests = Requests(self.compiler, units)
         self.nodes = self.graph["entities"]
         self.ready = set()
         self.held = set()
         self.attempted = set()
+        self.isolated = set()
+        self.batch = False
         self.waiting = defaultdict(int)
         self.deviations = set()
         self.repair_queue = set()
@@ -60,6 +63,7 @@ class Generation:
         self.signatures = set()
         self.activated = {}
         self.startups = {}
+        self.before_expansion = None
         self.graph.setdefault("initialDAG", {k: self.graph[k] for k in ("sccs", "readyQueue", "topologicalOrder")})
 
     def action(self, kind, file, keys, evidence=None):
@@ -85,7 +89,10 @@ class Generation:
         """Reserve only unsupported nodes and their confirmed reverse dependency closure."""
         pending = self.graph["pendingFunctions"]
         nodes = {}
-        for key, origin in graph_objects.dependents(self.graph, causes, declarations=True, signatures=self.signatures).items():
+        trial_calls = {(callee, caller) for draft in self.drafts.values()
+                       for caller, props in draft.dependencies.items() for callee in props.c_declarations}
+        for key, origin in graph_objects.dependents(self.graph, causes, declarations=True, signatures=self.signatures,
+                                                     trial_calls=trial_calls).items():
             identifier = graph.function(key)
             if identifier in pending:
                 continue
@@ -112,6 +119,22 @@ class Generation:
         if any(owner in previous.objects for owner in owners):
             self.anchors.invalidate(action)
         self.current = trial
+        if os.environ.get("SO2SRC_KEEP_OBJECTS") == "1" and action not in (
+                "interface", "initializers", "shared-inline", "headers-only"):
+            # Retain the latest compiler output for manual offset/register
+            # diagnosis. Nothing in generation, delivery or validation reads
+            # from this optional work directory.
+            for index, tu in enumerate(self.compiler.plan):
+                source = tu["source"]
+                if source not in owners or source not in trial.objects:
+                    continue
+                if not any(trial.checks.get(k, {}).get("status") in ("PENDING", "REPAIR")
+                           for k in self.compiler.ordered[source]):
+                    continue
+                root = self.work / "compiler-differences"
+                root.mkdir(exist_ok=True)
+                (root / f"unit_{index:02d}.o").write_bytes(trial.objects[source])
+                (root / f"unit_{index:02d}.source").write_bytes(trial.files[source])
         if file in trial.declaration_probes:
             functions, probe = trial.declaration_probes[file]
             declaration_state.reconcile(self.graph, file, self.compiler.manifest.get(file, {}), functions,
@@ -348,6 +371,7 @@ class Generation:
         """Materialize a shared project implementation once, outside declaration-only probes."""
         missing = set()
         consumers = defaultdict(set)
+        local_bodies = defaultdict(list)
         for edge in self.graph["edges"]:
             header_effect = (edge["kind"] == "initializer-effect"
                              and self.nodes[edge["from"]]["origin"] in ("system", "standard-library"))
@@ -372,36 +396,101 @@ class Generation:
                 elif declarations.inline_present(index, node):
                     self.log("inline-visible", provider=identifier, functions=own, file=file)
                     continue
-                if node["origin"] != "project" or self.offline or self.requests.stopped:
+                definitions = {v.inlines[identifier] for k, v in self.drafts[file].dependencies.items()
+                               if k in own and identifier in v.inlines}
+                local = next(iter(definitions)) if len(definitions) == 1 else None
+                if node["origin"] != "project" or not local and (self.offline or self.requests.stopped):
                     missing.add(identifier)
                     self.obstacle(own, "unresolved-inline-provider")
                     continue
-                try:
-                    with self.action("shared-inline", file, own, identifier):
-                        header = self.compiler.manifest.get(file, {}).get("sharedInlines", {}).get(identifier)
-                        reuse = header in self.current.shared
-                        body = None if reuse else self.requests.bodies(self.current, file, own, (), inline=node)
-                        if header:
-                            trial = self.current.edit(file)
-                            trial.bind_inline(file, header, body)
-                        else:
-                            text = self.current.interfaces[file].rstrip() + "\n\n" + body
-                            trial = self.current.edit(file, interface=text)
-                        self.compiler.build(trial, file, skeleton=True, action="shared-inline",
-                                            withheld=self.held, declaration_keys=self.cross.get(file, ()))
-                        if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
-                            raise ValueError("inline definition does not resolve to its declaration")
-                        self.commit(trial, file, (), "shared-inline")
-                        if header:
-                            self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
-                                     header=header, sha256=project_layout.versions(trial.shared)[header])
-                except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
-                    missing.add(identifier)
-                    self.obstacle(own, self.stop_requests(exc))
-                except ValueError as exc:
-                    missing.add(identifier)
-                    self.obstacle(own, "unresolved-inline-provider", diagnostic=_diagnostic(exc, own))
+                if local:
+                    if identifier not in self.compiler.manifest.get(file, {}).get("sharedInlines", {}):
+                        local_bodies[file].append((identifier, own, local))
+                        continue
+                    if not self.materialize(file, identifier, own, local):
+                        missing.add(identifier)
+                else:
+                    # Schedule the user's ordinary component as soon as
+                    # all of *its* inline providers have been measured.
+                    self.inline_queue[file, identifier] = set(own)
+        for file, items in local_bodies.items():
+            missing.update(self.materialize_locals(file, items))
         return missing
+
+    def materialize_locals(self, file, items):
+        """Measure local providers together, splitting on any compilation or identity failure."""
+        if len(items) == 1:
+            identifier, own, local = items[0]
+            return set() if self.materialize(file, identifier, own, local) else {identifier}
+        providers = [provider for provider, _, _ in items]
+        users = sorted({key for _, keys, _ in items for key in keys})
+        bodies = dict.fromkeys(body for _, _, body in items)
+        try:
+            with self.action("shared-inline", file, users, providers):
+                text = self.drafts[file].extend(self.current.interfaces[file], bodies)
+                trial = self.current.edit(file, interface=text)
+                withheld = set(self.compiler.ordered[file]) - self.activated[file]
+                self.check_extension(trial, file, withheld, "shared-inline")
+                if not all(declarations.inline_present(trial.indices[file], self.nodes[provider])
+                           for provider in providers):
+                    raise ValueError("inline definition does not resolve to its declaration")
+                self.commit(trial, file, (), "shared-inline")
+            return set()
+        except ValueError:
+            split = len(items) // 2
+            return (self.materialize_locals(file, items[:split]) |
+                    self.materialize_locals(file, items[split:]))
+
+    def materialize(self, file, identifier, own, local=None):
+        node = self.nodes[identifier]
+        try:
+            with self.action("shared-inline", file, own, identifier):
+                header = self.compiler.manifest.get(file, {}).get("sharedInlines", {}).get(identifier)
+                reuse = header in self.current.shared
+                body = None if reuse else local or self.requests.bodies(self.current, file, own, (), inline=node)
+                if header:
+                    trial = self.current.edit(file)
+                    trial.bind_inline(file, header, body)
+                else:
+                    text = self.drafts[file].extend(self.current.interfaces[file], [body])
+                    trial = self.current.edit(file, interface=text)
+                # Recheck all declarations already accepted with this
+                # interface. A consumer can be blocked by a *different*
+                # inline without withdrawing its prior definitions.
+                withheld = set(self.compiler.ordered[file]) - self.activated[file]
+                self.check_extension(trial, file, withheld, "shared-inline")
+                if not declarations.inline_present(trial.indices[file], node, shared=bool(header)):
+                    raise ValueError("inline definition does not resolve to its declaration")
+                self.commit(trial, file, (), "shared-inline")
+                if header:
+                    self.log("inline-header", provider=identifier, file=file, functions=own, reused=reuse,
+                             header=header, sha256=project_layout.versions(trial.shared)[header])
+            return True
+        except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+            self.obstacle(own, self.stop_requests(exc))
+        except ValueError as exc:
+            self.obstacle(own, "unresolved-inline-provider", diagnostic=_diagnostic(exc, own))
+        return False
+
+    def next_inline(self):
+        """Open one project implementation on demand, never an unrelated closure."""
+        consumers = defaultdict(set)
+        for provider, keys in self.inline_queue.items():
+            for key in keys - self.held:
+                consumers[key].add(provider)
+        if not consumers:
+            return False
+        # Prefer the smallest remaining implementation closure. For ties
+        # use input code size and share the highest fan-out provider first.
+        key = min(consumers, key=lambda k: (len(consumers[k]), self.nodes[graph.function(k)]["size"], k))
+        pair = min(consumers[key], key=lambda p: (-len(self.inline_queue[p] - self.held), p))
+        own = sorted(self.inline_queue.pop(pair) - self.held)
+        file, identifier = pair
+        if self.requests.stopped:
+            self.obstacle(own, self.requests.stopped)
+        elif not declarations.inline_present(self.current.indices[file], self.nodes[identifier]):
+            self.materialize(file, identifier, own)
+        return True
 
     def refresh(self):
         generated = self.compiler.selected(self.current)
@@ -414,8 +503,14 @@ class Generation:
             if (not self.current.checks.get(key, {}).get("objectComparisonSha256")
                     or not declarations.inline_present(self.current.indices[file], self.nodes[identifier])):
                 self.obstacle([key], "missing-emitted-inline")
+        for key, providers in self.inline_layout_trials.items():
+            if key in self.held or key in generated or not providers <= generated:
+                continue
+            if not providers <= _proven(self.current):
+                self.obstacle([key], "unproved-inline-implementation")
         done = self.facts_ready | {graph.function(k) for k in generated - self.held}
-        blocked = self.unavailable | {graph.function(k) for k in self.held}
+        waiting = {k for keys in self.inline_queue.values() for k in keys}
+        blocked = self.unavailable | {graph.function(k) for k in self.held | waiting}
         frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
         graph.refresh(frontier, satisfied=done, blocked=blocked, waiting=self.waiting)
         for key in ("frontier", "sccs", "readyQueue", "topologicalOrder", "blocked"):
@@ -429,14 +524,55 @@ class Generation:
             return []
         for key in ready:
             self.waiting[key] += 1
-        return [self.nodes[n]["key"] for n in groups[ready[0]]["members"]]
+        keys = [self.nodes[n]["key"] for n in groups[ready[0]]["members"]]
+        file = self.nodes[graph.function(keys[0])]["tu"]
+        # Independent, already synthesized singleton components of one TU
+        # can share a target invocation. Never split a hard component or
+        # solicit a model response against a stale proof index.
+        available = self.drafts[file].dependencies.keys() - self.isolated
+        if not self.offline and len(keys) == 1:
+            single = {self.nodes[n]["key"] for n in ready if len(groups[n]["members"]) == 1}
+            for family, table in self.requests.virtual_entries:
+                if keys[0] not in family:
+                    continue
+                active = single.intersection(family)
+                proposed = active - self.isolated
+                roles = {k: self.nodes[graph.function(k)].get("signature", {}).get("role") for k in active}
+                if {"method", "destructor"} <= {roles[k] for k in proposed}:
+                    keys = sorted(proposed)
+                    self.batch = True
+                    self.log("virtual-emission", table=table["table"], functions=keys, file=file)
+                    return keys
+                # The separate retry of a non-emitted inline destructor
+                # needs the key method already present in the same TU.
+                if roles[keys[0]] == "destructor":
+                    if methods := sorted(k for k in active if roles[k] == "method"):
+                        keys = methods[:1]
+                        break
+        if len(keys) == 1 and keys[0] in available:
+            for identifier in ready[1:]:
+                component = groups[identifier]["members"]
+                if (len(component) == 1 and self.nodes[component[0]]["key"] in available
+                        and self.nodes[component[0]]["key"] not in keys):
+                    keys.append(self.nodes[component[0]]["key"])
+            self.batch = len(keys) > 1
+        else:
+            self.batch = False
+        return keys
+
+    def separate(self, keys, reason, *, owner=None):
+        """Leave the snapshot intact and retry failed independent components individually."""
+        self.log("separate-definitions", functions=keys, reason=reason, inputVersion=self.version())
+        # Retry just the affected definition alone if the target
+        # diagnostic identifies an exact source range. Siblings can
+        # still compile in a single, smaller batch.
+        self.isolated.update([owner] if owner in keys else keys)
+        self.attempted.difference_update(keys)
 
     def prepare_helpers(self):
         for file, possible in compiler_helpers.candidates(self.graph, self.compiler.tus).items():
-            with self.action("compiler-helper-probe", file, possible):
-                self.compiler.inputs.check(self.current.included)
-                matched = compiler_helpers.classify(self.compiler, file, possible)
-                self.compiler.inputs.check(self.current.included)
+            matched = compiler_helpers.classify(self.compiler, file, possible)
+            self.log("implicit-eh-candidates", file=file, functions=sorted(matched))
             self.requests.compiler_helpers.update(matched)
             self.held.update(matched)
 
@@ -466,25 +602,45 @@ class Generation:
             self.record_skeleton()
 
     def prepare(self):
+        from synthesis import elf_expressions, elf_initializers
+
+        self.prepare_helpers()
+        lifted, declined = elf_expressions.recover(self.compiler, self.requests.units, self.drafts)
+        self.log("elf-expressions", functions=lifted, unavailable=declined,
+                 stops={k: v for draft in self.drafts.values() for k, v in draft.lift_stops.items()})
+        # Compiler-generated startups must follow their ordered storage
+        # definitions. They are never written as explicit functions.
+        recovered = elf_initializers.recover(self.compiler, self.requests.units)
+        for key, prefix in recovered.items():
+            self.log("initializer-source", function=key, consumed=prefix.consumed,
+                     events=prefix.events, through=prefix.through, reason=prefix.reason)
+        self.requests.prefixes = {k: p for k, p in recovered.items() if p.consumed}
+        deferred = set(self.requests.prefixes)
+        if not self.offline:
+            deferred.update(self.nodes[e["to"]]["key"] for e in self.graph["edges"]
+                            if e["kind"] == "initializer-effect")
+        for file, keys in self.compiler.ordered.items():
+            starts = deferred.intersection(keys)
+            if len(starts) == 1 and (prefix := self.requests.prefixes.get(key := next(iter(starts)))):
+                self.drafts[file].startup_storage.update(prefix.storage)
+                self.requests.startup_versions[key] = self.drafts[file].startup_versions
+            if starts and any(not source_batches.compiler_init(self.compiler.names[k]) for k in keys):
+                self.startups[file] = starts
+                self.held.update(starts)
+                self.compiler.pending.update(starts)
+                self.log("initializers-deferred", file=file, functions=sorted(starts))
+        if not self.offline:
+            # First acquire real object anchors from this input. An outage or
+            # rejected expansion must not cost an already measured definition.
+            self.expand_pending = bool(lifted)
+            self.offline = self.expand_pending
         if self.offline:
             # Establish the cross-TU cut before probing even the first caller.
             missing = {k: self.drafts[file].failures.get(k, "no-offline-evidence")
                        for file, keys in self.compiler.ordered.items()
-                       for k in keys if k not in self.drafts[file].bodies}
+                       for k in keys if k not in self.drafts[file].bodies and k not in self.held}
             targets = declaration_state.targets(self.graph, missing)
         else:
-            self.prepare_helpers()
-            # A registered, compiler-generated startup is not an ordinary
-            # function definition. Compile independent definitions first.
-            deferred = {self.nodes[e["to"]]["key"] for e in self.graph["edges"]
-                        if e["kind"] == "initializer-effect"}
-            for file, keys in self.compiler.ordered.items():
-                starts = deferred.intersection(keys)
-                if starts and any(not source_batches.compiler_init(self.compiler.names[k]) for k in keys):
-                    self.startups[file] = starts
-                    self.held.update(starts)
-                    self.compiler.pending.update(starts)
-                    self.log("initializers-deferred", file=file, functions=sorted(starts))
             targets = {f: {k for k in keys if self.nodes[graph.function(k)].get("memberOf")}
                        for f, keys in self.compiler.ordered.items()}
         for file, required in sorted(targets.items()):
@@ -496,8 +652,10 @@ class Generation:
             draft.preamble.extend(text for text in proposals.values() if text not in draft.preamble)
         for key, state in self.graph["declarationStates"].items():
             file = state["file"]
-            if state["owner"] and (key, file) in self.signatures and key in self.requests.units:
-                if candidate := cold_start.member_candidate(self.requests.units[key]):
+            if (not self.expand_pending and state["owner"] and (key, file) in self.signatures and key in self.requests.units
+                    and key not in self.drafts[file].dependencies):
+                signature = self.nodes[graph.function(key)].get("signature")
+                if candidate := cold_start.member_candidate(self.requests.units[key], signature):
                     self.drafts[file].bodies[key] = candidate
                     if self.offline:
                         missing.pop(key, None)
@@ -522,12 +680,29 @@ class Generation:
                 self.current = trial
                 self.log("interface-withdrawn", file=file, functions=sorted(self.activated[file] & self.held))
                 self.skeleton(file)
+        self.resolve_providers()
+
+    def resolve_providers(self):
+        self.joint_edges = list(cold_start.linked_entries(self.graph))
+        self.inline_queue = {}
         missing = self.inlines()
         self.joint_edges.extend(cold_start.joint_recursion(self.graph))
         self.graph["generationEdges"] = self.joint_edges
         self.unavailable = set(missing)
+        self.inline_layout_trials = {}
         for key in sorted(self.compiler.names.keys() - self.held):
             if missing := self.layout_gaps(key, self.current):
+                # An already emitted same-CU method can be the actual
+                # implementation of an inline use. Its measured body, with
+                # receiver extent and field assertions, is required before
+                # scheduling its consumer. This never supplies by-value
+                # evidence or promotes a conjectured base to a known type.
+                providers = set()
+                if not self.layout_gaps(key, self.current, emitted=providers) and providers:
+                    self.inline_layout_trials[key] = providers
+                    self.log("inline-layout-trial", functions=[key], requiredObjects=sorted(providers),
+                             unresolvedLayouts=sorted(missing))
+                    continue
                 self.unavailable.update(missing)
                 self.obstacle([key], "unresolved-hard-layout", diagnostic={"providers": sorted(missing)})
         self.facts_ready = {n for n, value in self.nodes.items()
@@ -535,11 +710,128 @@ class Generation:
         self.record_skeleton()
 
     def record_skeleton(self):
-        if len(self.ready) == len(self.compiler.plan) and not self.held and not self.unavailable:
+        if (len(self.ready) == len(self.compiler.plan) and not self.held
+                and not self.unavailable and not self.inline_queue):
             run_metrics.milestone(self.work, "skeletonPassed", files=sorted(self.ready))
             self.log("skeleton-passed", files=sorted(self.ready), inputVersion=self.version(), placeholders=[])
 
-    def layout_gaps(self, key, snapshot):
+    def check_extension(self, trial, file, withheld, action):
+        """Check declarations without bodies, then recompile every retained body."""
+        existing = sorted(set(self.compiler.ordered[file]).intersection(trial.definitions))
+        skeleton = trial.edit(file) if existing else trial
+        for key in existing:
+            del skeleton.definitions[key]
+        self.compiler.build(skeleton, file, skeleton=True, action=action,
+                            withheld=withheld, declaration_keys=self.cross.get(file, ()))
+        if existing:
+            self.compiler.build(trial, file, changed=existing, action=action)
+            trial.declaration_probes.update(skeleton.declaration_probes)
+        if lost := _proven(self.current) - _proven(trial):
+            raise ValueError("interface loses measured objects " + ", ".join(sorted(lost)))
+
+    def extend_file(self, file, candidates):
+        """Open new declarations only if the same TU still proves its old objects."""
+        ordered = set(self.compiler.ordered[file])
+        retained = ordered.intersection(self.compiler.selected(self.current)) - self.held
+        active = retained | candidates
+        previous = self.current.interfaces.get(file, "")
+        feedback = None
+        # A measured member declaration may already be sufficient. In that
+        # case skip the interface request but still measure newly active ABIs.
+        local = bool(self.current.indices.get(file))
+        fallback = set()
+        if local:
+            try:
+                declarations.check_interface(self.current.indices[file], self.graph, active,
+                                             language=self.compiler.tus[file]["language"])
+            except declarations.MissingDeclarations as exc:
+                fallback = candidates - set(exc.missing)
+                local = False
+            except ValueError:
+                local = False
+        for attempt in range(3):
+            if not candidates or self.requests.stopped:
+                break
+            keys = sorted(retained | candidates)
+            try:
+                with self.action("extend-interface", file, keys, feedback):
+                    if not local:
+                        previous = self.requests.interface(self.current, file, active=keys,
+                                                           previous=previous, feedback=feedback,
+                                                           retained=sorted(retained))
+                    trial = self.current.edit(file, interface=previous)
+                    self.check_extension(trial, file, ordered - set(keys), "repair-interface")
+                    self.commit(trial, file, (), "extend-interface")
+                    self.activated[file] = set(keys)
+                    self.ready.add(file)
+                    self.log("extension-accepted", file=file, functions=sorted(candidates),
+                             retained=sorted(retained), inputVersion=self.version())
+                    return candidates
+            except ValueError as exc:
+                feedback = _diagnostic(exc, keys)
+                self.log("extension-rejected", file=file, diagnostic=feedback, functions=keys)
+                if attempt and fallback and not local:
+                    previous = self.current.interfaces[file]
+                    candidates = fallback
+                    local = True
+                elif attempt and isinstance(exc, declarations.MissingDeclarations):
+                    candidates = candidates - set(exc.missing)
+                    local = True
+                else:
+                    local = False
+        return set()
+
+    def expand(self):
+        """Continue a cold job with the configured provider, at most once."""
+        if not self.expand_pending:
+            return False
+        # Keep the original evidence-only snapshot for this same job. A
+        # later target link can expose dependencies absent from the .o
+        # comparison, notably entries reached through a generated vtable.
+        if _proven(self.current):
+            subset = self.partial_keys(self.current)
+            if subset:
+                self.before_expansion = (self.current, subset, dict(self.graph["pendingFunctions"]))
+        self.expand_pending = self.offline = False
+        self.signatures = declaration_state.confirmed(self.graph)
+        absent = self.absent(self.current) - self.requests.compiler_helpers.keys()
+        self.log("model-expansion", functions=sorted(absent), retained=sorted(_proven(self.current)))
+        resumed = set()
+        for file, ordered in self.compiler.ordered.items():
+            keys = absent.intersection(ordered) - self.startups.get(file, set())
+            emitted = {"type:{cu:x}:{die:x}".format(**r)
+                       for r in self.compiler.manifest.get(file, {}).get("types", ()) if not r["system"]}
+            keys = {k for k in keys if self.nodes[graph.function(k)].get("memberOf") not in emitted
+                    or (k, file) in self.signatures}
+            if not keys:
+                continue
+            try:
+                active = self.extend_file(file, keys)
+            except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+                self.stop_requests(exc)
+                break
+            # Commit the newly active set before the next file or inline
+            # request takes its version. Never present an in-memory graph
+            # with pending nodes removed against an older on-disk graph.
+            self.compiler.inputs.check(self.current.included)
+            for k in active:
+                self.graph["pendingFunctions"].pop(graph.function(k), None)
+                if k in self.attempted:
+                    self.drafts[file].bodies.pop(k, None)
+                    self.isolated.add(k)
+            resumed.update(active)
+            if active:
+                graph.save(self.work, self.graph)
+        self.compiler.pending.difference_update(resumed)
+        self.attempted.difference_update(resumed)
+        self.held.difference_update(resumed)
+        if resumed:
+            self.signatures = declaration_state.confirmed(self.graph)
+            self.resolve_providers()
+            graph.save(self.work, self.graph)
+        return bool(resumed)
+
+    def layout_gaps(self, key, snapshot, *, emitted=None):
         visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
                    for r in self.compiler.manifest.get(f, {}).get("types", ())}
         opaque = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
@@ -561,6 +853,55 @@ class Generation:
             node = self.nodes[identifier]
             if node["kind"] == "FuncNode":
                 continue
+            if node["kind"] == "InlineNode" and node["role"] == "method":
+                # A zero-adjustment forwarding method uses the declaration
+                # and the primary base relation, not the base member layout.
+                # Require the actual indexed definition and a transfer proof
+                # for every instance in this consumer. The owner stays
+                # incomplete for all field accesses and by-value uses.
+                file = self.nodes[target]["tu"]
+                owner = self.nodes[target].get("memberOf")
+                proposal = self.drafts[file].dependencies.get(key)
+                if (proposal and owner and identifier in proposal.receiver_uses
+                        and needs[identifier] == {owner} and self.nodes[owner]["layout"] == "unknown"):
+                    # Only this inlined method's actual pointer reads are
+                    # covered. The owner remains unavailable to every other
+                    # edge, including by-value and construction dependencies.
+                    from synthesis import elf_receiver
+                    refs = [e for e in self.graph["edges"] if e["to"] == target and e["from"] == identifier]
+                    instances = {e["evidenceRef"].get("instance") for e in refs}
+                    fact = self.compiler.receiver_constraints.get(key)
+                    if (instances == proposal.receiver_uses[identifier] and None not in instances
+                            and all(e["kind"] == "inline" and e["confidence"] == "confirmed" for e in refs)
+                            and declarations.inline_present(snapshot.indices[file], node)
+                            and elf_receiver.measured(fact, proposal, snapshot, file, key)):
+                        self.log("receiver-access-trial", functions=[key], provider=identifier,
+                                 observations=fact, reads=sorted(proposal.receiver_reads), owner=owner)
+                        continue
+                if proposal and owner and identifier in proposal.forwarded_receivers and needs[identifier] == {owner}:
+                    instances = {e["evidenceRef"].get("instance") for e in self.graph["edges"]
+                                 if e["to"] == target and e["from"] == identifier and e["kind"] == "inline"}
+                    record = self.nodes[owner]
+                    path = tuple(record["qualified"].split("::"))
+                    layout = proposal.layouts.get(path, {})
+                    if (instances == proposal.forwarded_receivers[identifier] and None not in instances
+                            and record["layout"] == "dwarf-exact" and layout.get("checks")
+                            and layout.get("parent") in proposal.layouts
+                            and declarations.inline_present(snapshot.indices[file], node)):
+                        continue
+            if emitted is not None and identifier in self.requests.emitted:
+                provider = self.requests.emitted[identifier]
+                file = self.nodes[target]["tu"]
+                fn = self.nodes[graph.function(provider)]
+                proposal = self.drafts[file].dependencies.get(provider)
+                owner = fn.get("memberOf")
+                if (provider != key and fn.get("tu") == file and proposal and owner
+                        and provider in self.compiler.method_abis and node["role"] == "method"
+                        and needs[identifier] == {owner} and self.nodes[owner]["layout"] == "dwarf-exact"):
+                    path = tuple(self.nodes[owner]["qualified"].split("::"))
+                    if proposal.layouts.get(path, {}).get("checks"):
+                        emitted.add(provider)
+                        continue
             if node["kind"] == "TypeNode":
                 system = node.get("origin") in ("standard-library", "system")
                 file = self.nodes[target]["tu"]
@@ -663,6 +1004,7 @@ class Generation:
                       "The target object has no unique entry for this definition.")
             primary = {
                 "reason": "definition-emission", "file": owner, "definition": key,
+                "targetObject": trial.checks.get(key, {}).get("emission"),
                 "message": reason + " Supply the real out-of-line definition once. Check linkage and "
                            "inline semantics. Do not add attributes to force emission.",
             }
@@ -700,6 +1042,9 @@ class Generation:
                 key = cold_start.attribute(trial, diagnostic, by_file[owner], owner, lang)
             self.log("cluster-rejected", file=owner, functions=keys, diagnostic=diagnostic,
                      proposalSha256=digest, inputVersion=version)
+            if self.batch:
+                self.separate(keys, reason, owner=key)
+                return None
             if self.offline:
                 if reason in ("declaration-conflict", "missing-import", "unresolved-identifier"):
                     self.defer({k: reason for k in keys}, diagnostic)
@@ -753,6 +1098,9 @@ class Generation:
                 if trial is None:
                     return
                 if lost := _proven(self.current) - _proven(trial):
+                    if self.batch:
+                        self.separate(keys, "lost-object-proof")
+                        return
                     self.obstacle(keys, "lost-object-proof", diagnostic=dict(lost=sorted(lost)))
                     return
                 self.commit(trial, file, keys, action)
@@ -760,6 +1108,9 @@ class Generation:
             self.obstacle(keys, self.stop_requests(exc))
             return
         except ValueError as exc:
+            if self.batch:
+                self.separate(keys, "invalid-definition")
+                return
             self.obstacle(keys, "invalid-definition", diagnostic=_diagnostic(exc, keys))
             return
         for issue in trial.conflicts:
@@ -778,6 +1129,125 @@ class Generation:
                              message="Shared ABI or field-offset discrepancy"), conflict=issue, affected=users))
                 break
 
+    def measure_prefix(self, file, keys):
+        """Measure a draft prefix in the real TU, never select or publish that snapshot."""
+        if len(keys) != 1 or not (prefix := self.requests.prefixes.get(keys[0])):
+            return False
+        key, = keys
+        candidate = dict(file=file, events=prefix.events, consumed=prefix.consumed,
+                         through=hex(prefix.through), remaining=prefix.reason, source=prefix.source,
+                         tables=sorted(prefix.tables), inlines=sorted(prefix.inlines), ranges=prefix.ranges,
+                         status="partial")
+        try:
+            with self.action("initializer-prefix", file, keys):
+                defaults = {}
+                preamble = self.requests.startup_preamble(self.current, file, keys, defaults=defaults)
+                candidate["typeDeclarations"] = [vars(r) for r in defaults.values()]
+                self.requests.check(preamble, declarations=True, language=self.compiler.tus[file]["language"])
+                trial = self.current.edit(file, interface=preamble)
+                trial.type_defaults[file] = defaults
+                self.compiler.pending.remove(key)
+                try:
+                    self.compiler.build(trial, file, changed=keys, action="initializer-prefix")
+                finally:
+                    self.compiler.pending.add(key)
+                row = trial.checks.get(key, {})
+                if lost := _proven(self.current) - _proven(trial):
+                    candidate["changedObjects"] = {k: trial.checks.get(k) for k in sorted(lost)}
+                    candidate["rejectedObject"] = row
+                    raise ValueError("initializer prefix changes a proved object")
+                if not row.get("objectComparisonSha256"):
+                    raise ValueError("prefix did not emit a unique initializer")
+                candidate["object"] = row
+        except ValueError as exc:
+            candidate["diagnostic"] = _diagnostic(exc, keys)
+            del self.requests.prefixes[key]
+        path = self.work / "initializer-candidates.json"
+        previous = read_json(path) if path.is_file() else {}
+        write_json(path, {**previous, key: candidate})
+        self.log("initializer-prefix", function=key, **{k: v for k, v in candidate.items() if k != "source"})
+        return "object" in candidate and prefix.consumed == prefix.events
+
+    def startup_object(self, file, starts, keys, header):
+        """Every variant goes through both an interface and a fresh definition build."""
+        skeleton = self.current.edit(file, interface=header)
+        defaults = {}
+        preamble = self.requests.startup_preamble(self.current, file, keys, defaults=defaults)
+        skeleton.type_defaults[file] = defaults
+        ordinary = set(self.compiler.ordered[file]) - starts
+        for k in ordinary:
+            skeleton.definitions.pop(k, None)
+        # Previously indexed inline bodies can belong to
+        # consumers still waiting for a layout or a body.
+        # Recheck their declarations with this extension.
+        declared = self.activated.get(file, set()) | starts
+        self.compiler.build(skeleton, file, skeleton=True, action="initializers",
+                            withheld=set(self.compiler.ordered[file]) - declared,
+                            declaration_keys=self.cross.get(file, ()))
+        gaps = set().union(*(self.layout_gaps(k, skeleton) for k in keys))
+        gaps.update(self.inline_gaps(file, starts, skeleton, self.current))
+        if gaps:
+            raise cluster.Rejected({
+                "primary": {"reason": "unresolved-startup-provider",
+                            "message": "Missing target layout, header or inline definition"},
+                "affected": keys, "providers": sorted(gaps),
+            })
+        trial = self.current.edit(file, interface=header)
+        trial.type_defaults[file] = defaults
+        early = self.compiler.early_definitions.get(file, set()) & trial.definitions.keys() - starts
+        if (early and not trial.inline_headers.get(file) and len(keys) == 1
+                and (prefix := self.requests.prefixes.get(keys[0])) and prefix.source
+                and header.startswith(preamble)):
+            # The split is the boundary owned by the initializer renderer,
+            # after its defaulted member declarations. Do not discover it
+            # by looking for a particular C++ token in the generated TU.
+            cut = len(preamble.encode()) - len(prefix.source.encode())
+            trial.early_definitions[file] = (cut, early)
+        self.compiler.pending.difference_update(starts)
+        try:
+            self.compiler.build(trial, file, changed=keys, action="initializers")
+            if any(self.inline_gaps(file, starts, trial, trial)):
+                raise ValueError("initializer lost a required inline definition")
+            if any(trial.checks.get(k, {}).get("reason") == "not-uniquely-emitted"
+                   or k not in trial.checks for k in keys):
+                raise ValueError("missing target initializer entry")
+            if lost := _proven(self.current) - _proven(trial):
+                raise cluster.Rejected(dict(
+                    primary=dict(reason="initializer-conflict",
+                                 message="initializer changes a proved object"),
+                    affected=sorted(lost), changedObjects={k: trial.checks.get(k) for k in sorted(lost)},
+                    initializerObjects={k: trial.checks.get(k) for k in keys}))
+        finally:
+            self.compiler.pending.update(starts)
+        return trial, skeleton
+
+    def order_selections(self, file, starts, keys, trial, skeleton):
+        from synthesis import branch_order
+
+        def score(snapshot):
+            rows = [snapshot.checks[k] for k in keys]
+            return (len(_proven(snapshot) & starts),
+                    sum(r.get("matchedBytes") or 0 for r in rows),
+                    -sum(abs(r.get("byteLengthDelta") or 0) for r in rows))
+
+        if starts <= _proven(trial):
+            return trial, skeleton
+        tu = self.compiler.tus[file]
+        for symbol, interface in branch_order.proposals(trial, tu, keys, self.graph):
+            try:
+                variant, declarations = self.startup_object(file, starts, keys, interface)
+            except ValueError as exc:
+                self.log("branch-order-rejected", symbol=symbol, diagnostic=_diagnostic(exc, keys))
+                continue
+            better = not (_proven(trial) - _proven(variant)) and score(variant) > score(trial)
+            self.log("branch-order", symbol=symbol, previous=score(trial), candidate=score(variant),
+                     selected=better, functions=keys)
+            if better:
+                trial, skeleton = variant, declarations
+            if starts <= _proven(trial):
+                break
+        return trial, skeleton
+
     def finish_initializers(self):
         """Recompile a complete TU before publishing any deferred startup.
 
@@ -786,43 +1256,48 @@ class Generation:
         initializer is enough to prove that an ELF entry was emitted.
         """
         for file, starts in self.startups.items():
-            if file not in self.ready or self.requests.stopped:
+            if file not in self.ready:
                 continue
             keys = sorted(starts)
+            complete = self.measure_prefix(file, keys)
+            model = not self.offline and not self.requests.stopped
+            if not complete and not model:
+                continue
             feedback, previous = None, ""
-            for attempt in range(2):
+            for attempt in range((2 if model else 0) + int(complete)):
                 try:
                     with self.action("initializers", file, keys, feedback):
-                        previous = self.requests.interface(self.current, file, active=starts, startup=True,
-                                                           previous=previous, feedback=feedback)
+                        if not complete or attempt:
+                            previous = self.requests.interface(self.current, file, active=starts, startup=True,
+                                                               previous=previous, feedback=feedback)
                         header = self.requests.startup_preamble(self.current, file, keys) + "\n" + previous
-                        skeleton = self.current.edit(file, interface=header)
-                        ordinary = set(self.compiler.ordered[file]) - starts
-                        for k in ordinary:
-                            skeleton.definitions.pop(k, None)
-                        self.compiler.build(skeleton, file, skeleton=True, action="initializers",
-                                            withheld=self.held - starts, declaration_keys=self.cross.get(file, ()))
-                        gaps = set().union(*(self.layout_gaps(k, skeleton) for k in keys))
-                        gaps.update(self.inline_gaps(file, starts, skeleton, self.current))
-                        if gaps:
-                            raise cluster.Rejected({
-                                "primary": {"reason": "unresolved-startup-provider",
-                                            "message": "Missing target layout, header or inline definition"},
-                                "affected": keys, "providers": sorted(gaps),
-                            })
-                        trial = self.current.edit(file, interface=header)
-                        self.compiler.pending.difference_update(starts)
-                        try:
-                            self.compiler.build(trial, file, changed=keys, action="initializers")
-                            if any(self.inline_gaps(file, starts, trial, trial)):
-                                raise ValueError("initializer lost a required inline definition")
-                            if any(trial.checks.get(k, {}).get("reason") == "not-uniquely-emitted"
-                                   or k not in trial.checks for k in keys):
-                                raise ValueError("missing target initializer entry")
-                            if _proven(self.current) - _proven(trial):
-                                raise ValueError("initializer changes a proved object")
-                        finally:
-                            self.compiler.pending.update(starts)
+                        trial, skeleton = self.startup_object(file, starts, keys, header)
+                        trial, skeleton = self.order_selections(file, starts, keys, trial, skeleton)
+                        header = trial.interfaces[file]
+                        unresolved = self.absent(self.current) - set().union(*self.startups.values())
+                        # An inlined implementation with no independently
+                        # emitted provider will be removed from a partial
+                        # package. Do not commit a startup that depends on
+                        # it and would invalidate unrelated delivered TUs.
+                        unowned = {provider for key in keys if key in self.requests.prefixes
+                                   for provider in self.requests.prefixes[key].inlines
+                                   if self.requests.emitted.get(provider) not in _proven(trial)}
+                        if unresolved and (unowned or not starts <= _proven(trial)):
+                            # An emitted compiler startup is not a standalone
+                            # body that isolation can turn into a declaration.
+                            # Retain this actual measurement as a proposal.
+                            # A complete library can continue to linked repair.
+                            self.log("startup-withheld", file=file, functions=keys, unresolved=sorted(unresolved),
+                                     unownedInline=sorted(unowned),
+                                     objects={k: trial.checks.get(k) for k in keys})
+                            path = self.work / "initializer-candidates.json"
+                            candidates = read_json(path) if path.is_file() else {}
+                            for key in keys:
+                                candidates.setdefault(key, dict(file=file, status="partial")).update(
+                                    extendedSource=header, extendedObject=trial.checks.get(key),
+                                    unownedInline=sorted(unowned))
+                            write_json(path, candidates)
+                            break
                         trial.declaration_probes.update(skeleton.declaration_probes)
                         self.compiler.pending.difference_update(starts)
                         self.held.difference_update(starts)
@@ -858,19 +1333,142 @@ class Generation:
                           declarations.inline_present(snapshot.indices[file], node)):
                     yield node["id"]
 
+    def partial_keys(self, snapshot, *, exclude=()):
+        selected = self.compiler.selected(snapshot).difference(self.absent(snapshot))
+        selected.difference_update(exclude)
+        measured = {k for k in selected if snapshot.checks.get(k, {}).get("objectComparisonSha256")
+                    and snapshot.checks[k]["status"] in ("OBJECT_PROVEN", "REPAIR")}
+        frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
+        proven = _proven(snapshot)
+        while measured:
+            withheld = self.compiler.names.keys() - measured
+            measured -= graph_objects.dependents(frontier, withheld, declarations=True).keys()
+            names = {self.compiler.names[k] for k in measured & proven}
+            coupled = {k: sorted(set(snapshot.checks[k].get("associatedEntries", ())) - names)
+                       for k in measured if snapshot.checks[k].get("associatedEntries")}
+            extra = {k: v for k, v in coupled.items() if v}
+            # A key method can regenerate unclaimed entries when its
+            # vtable is actually defined in the same object. A slot in
+            # the input alone does not imply that the candidate defines
+            # the table (in particular, for inherited virtual methods).
+            for group, table in self.requests.virtual_entries:
+                if not group <= measured & proven and any(
+                        table["table"] in snapshot.checks.get(k, {}).get("definedVtables", ()) for k in group):
+                    for k in group & measured:
+                        extra.setdefault(k, [table["table"]])
+            if not extra:
+                break
+            self.log("coupled-emission-withheld", functions=sorted(extra), unclaimed=extra)
+            measured.difference_update(extra)
+        return measured
+
+    def section_subset(self, snapshot, subset):
+        """Keep complete section ownership when removing unproved bodies.
+
+        A local COMDAT and the contiguous section it contributes to have
+        different identities before linking. If a boundary lost its
+        relocation identity, propose withdrawing only unproved local
+        owners. The normal dependency closure, fresh compilation, link and
+        isolated verifier still apply to this smaller source selection.
+        """
+        affected, remove = set(), set()
+        for file, draft in self.drafts.items():
+            keys = subset.intersection(draft.dependencies)
+            if (snapshot.inline_headers.get(file)
+                    or any(snapshot.definitions.get(k) != draft.bodies.get(k) for k in keys)):
+                continue
+            sections = {}
+            for k in keys:
+                failures = snapshot.checks[k].get("relocationFailures", ())
+                if any((item.get("original") or [None])[0] == "got-boundary" for item in failures):
+                    for item in draft.dependencies[k].storage:
+                        if isinstance(item, tuple) and item[0] == "section":
+                            sections[item[-1]] = k
+            for k in keys:
+                if snapshot.checks[k]["status"] != "REPAIR":
+                    continue
+                shared = draft.dependencies[k].local_storage.keys() & sections.keys()
+                if shared:
+                    remove.add(k)
+                    affected.update(sections[s] for s in shared)
+        if not remove:
+            return subset
+        proposal = self.partial_keys(snapshot, exclude=remove)
+        if not (affected | (_proven(snapshot) & subset)) <= proposal:
+            return subset
+        self.log("section-ownership", functions=sorted(affected), withheld=sorted(subset - proposal))
+        return proposal
+
+    def publish_subset(self, snapshot, subset, out):
+        partial = snapshot.edit(None)
+        partial.definitions = {k: v for k, v in partial.definitions.items() if k in subset}
+        for file, ordered in self.compiler.ordered.items():
+            keys = set(ordered) & subset
+            draft = self.drafts[file]
+            if (not keys or not keys <= draft.dependencies.keys() or snapshot.inline_headers.get(file)
+                    or any(snapshot.definitions.get(k) != draft.bodies.get(k) for k in keys)):
+                continue
+            # Rebuild only from the declarations owned by retained original
+            # functions. Do not carry unclaimed dynamic storage, vtables
+            # or incomplete class views from a withdrawn proposal. The
+            # resulting source is compiled and judged independently again.
+            inline = {}
+            for key in sorted(keys):
+                for provider, body in draft.dependencies[key].inlines.items():
+                    if inline.setdefault(provider, body) != body:
+                        raise ValueError("conflicting partial inline providers")
+            required = {e["from"] for e in self.graph["edges"] if e["hard"]
+                        and e["kind"] in ("inline", "cleanup") and e["to"] in {graph.function(k) for k in keys}
+                        and self.nodes[e["from"]].get("origin") == "project" and e["from"] not in self.requests.emitted}
+            if not required <= inline.keys():
+                continue
+            preamble, _ = draft.render(self.compiler.tus[file], keys, ())
+            partial.interfaces[file] = "\n\n".join([preamble, *(inline[i] for i in sorted(inline))])
+        partial.render(self.compiler.plan, self.compiler.ordered)
+        return self.compiler.publish_source(partial, out, subset=subset)
+
+    def ordinary_proposal(self, snapshot):
+        """Keep this invocation's independently compiled ordinary component.
+
+        A partial delivery can lose an entire TU if one of its startup
+        definitions cannot be separated. Retain the original source graph
+        at this cut, without slicing the complete source or reusing objects.
+        """
+        if not snapshot or not self.startups or snapshot is self.current:
+            return
+        starts = set().union(*self.startups.values())
+        subset = self.partial_keys(snapshot, exclude=starts)
+        subset = self.section_subset(snapshot, subset)
+        if not subset.intersection(_proven(snapshot)) or subset.intersection(starts):
+            return
+        folder = self.work / "ordinary-proposal"
+        folder.mkdir(exist_ok=True)
+        plan = self.publish_subset(snapshot, subset, folder)
+        self.log("ordinary-proposal", functions=sorted(subset), deferred=sorted(starts))
+        return dict(files=[t["source"] for t in plan], missing=sorted(self.compiler.names.keys() - subset),
+                    pending=self.graph["pendingFunctions"], reason="完整候选未能隔离交付")
+
     def run(self, out):
         self.log("configuration", configuration=self.compiler.config, flags=self.compiler.flags,
                  toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
                  target=self.compiler.inputs.target)
         from scheduler import populate
+        ordinary = None
         try:
             populate(self)
+            if self.repair_queue and any(t["language"] == "c++" for t in self.compiler.plan):
+                from synthesis import object_search
+                object_search.improve(self, "c++")
+            ordinary = self.current
             self.finish_initializers()
         except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
             # No more requests. Keep only the last atomically committed
             # snapshot, then recompile and independently isolate survivors.
             self.obstacle(self.absent(self.current), self.stop_requests(exc))
         self.finish_helpers()
+        if self.repair_queue and any(t["language"] == "c" for t in self.compiler.plan):
+            from synthesis import object_search
+            object_search.improve(self)
         missing = sorted(self.absent(self.current))
         selected = self.compiler.selected(self.current).difference(missing)
         for key, state in self.graph["declarationStates"].items():
@@ -889,17 +1487,27 @@ class Generation:
             # actual measurement. No unverified placeholders or candidate.zip.
             # Declarations suffice when compiling a caller. A partial link
             # still cannot depend on a withheld definition, even via PLT.
-            measured = {k for k in selected if self.current.checks.get(k, {}).get("objectComparisonSha256")
-                        and self.current.checks[k]["status"] in ("OBJECT_PROVEN", "REPAIR")}
-            withheld = self.compiler.names.keys() - measured
-            frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
-            subset = measured - graph_objects.dependents(frontier, withheld, declarations=True).keys()
+            subset = self.partial_keys(self.current)
+            restore = None
+            if self.before_expansion:
+                earlier, original, pending = self.before_expansion
+                if subset <= original and not (_proven(self.current) & subset) - _proven(earlier):
+                    self.current, subset = earlier, original
+                    self.graph["pendingFunctions"] = pending
+                    graph.save(self.work, self.graph)
+                    self.log("expansion-withdrawn", functions=sorted(subset), reason="no-new-independent-component")
+                elif self.current.files != earlier.files:
+                    location = self.work / "before-expansion"
+                    location.mkdir(exist_ok=True)
+                    original_plan = self.publish_subset(earlier, original, location)
+                    restore = dict(files=[tu["source"] for tu in original_plan],
+                                   missing=sorted(self.compiler.names.keys() - original),
+                                   reason="expansion-link-failure", pending=pending,
+                                   stopped=self.requests.stopped)
+            subset = self.section_subset(self.current, subset)
             if not subset:
                 return dict(status="blocked", halt=True, reason="未完成共享接口或定义 · " + reason), payload
-            partial = self.current.edit(None)
-            partial.definitions = {k: v for k, v in partial.definitions.items() if k in subset}
-            partial.render(self.compiler.plan, self.compiler.ordered)
-            plan = self.compiler.publish_source(partial, out, subset=subset)
+            plan = self.publish_subset(self.current, subset, out)
             files = [tu["source"] for tu in plan]
             withheld = sorted(self.compiler.names.keys() - subset)
             self.anchors.invalidate("partial-build-revalidation")
@@ -907,14 +1515,20 @@ class Generation:
             run_metrics.record(self.work, "fallback", phase="definitions", reason="independent-clusters")
             return dict(turn=1, opt="-O2", diagnosis={}, language=self.compiler.info["language"],
                         framePointer=False, status="running", reason="仅复验无阻塞且已有对象证据的定义",
-                        partialGraph=dict(files=files, missing=withheld, reason=reason,
+                        partialGraph=dict(files=files, missing=withheld, reason=reason, beforeExpansion=restore,
                                           stopped=self.requests.stopped,
                                           pending=self.graph["pendingFunctions"])), payload
         self.compiler.publish_source(self.current, out)
+        try:
+            reserve = self.ordinary_proposal(ordinary)
+        except (ValueError, OSError) as exc:
+            self.log("ordinary-proposal-rejected", reason=str(exc)[:400])
+            reserve = None
         self.anchors.invalidate("full-build-revalidation")
         info = self.compiler.info
         payload.update(sha256=project_layout.fingerprint(self.current.files), configuration=self.compiler.config)
         return dict(turn=1, opt="-O2", diagnosis={}, language=info["language"], framePointer=False,
+                    ordinaryProposal=reserve,
                     status="running", reason="共享接口和逐簇目标文件对账完成"), payload
 
 

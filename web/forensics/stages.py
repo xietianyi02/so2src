@@ -4,8 +4,10 @@ import json
 import shutil
 from pathlib import Path
 
+from elftools.elf.elffile import ELFFile
+
 import dependency_graph
-from forensics import ir, target_headers
+from forensics import ir, minidebug, static_objects, target_headers
 import function_evidence
 import init_evidence
 import project_layout
@@ -43,7 +45,9 @@ class EvidenceStages:
         work = self.folder(s)
         original = work / "original.so"
         info = inspect(original)
-        graph_mode = dependency_graph.scheduler() == "graph"
+        graph_mode = (s.get("scheduler") or dependency_graph.scheduler()) == "graph"
+        if graph_mode:
+            minidebug.enrich(original, info)
         profile = toolchains.select(info)
         declarations = {}
         retained = self.retained_headers(info["translationUnits"])
@@ -54,10 +58,25 @@ class EvidenceStages:
                 declarations = project_layout.target_layout(info["translationUnits"], original, profile,
                                                             pending=pending)
         ledger = init_evidence.collect(original, info["units"])
+        typed = {}
+        if graph_mode and not retained and ledger["initializers"]:
+            with original.open("rb") as stream:
+                typed = static_objects.plans(ELFFile(stream), info["translationUnits"], declarations, ledger)
         for tu in info["translationUnits"]:
             for address in tu["addresses"]:
                 function = ledger["initializers"].get(hex(address))
                 if not function:
+                    continue
+                if address in typed:
+                    for block in typed[address]:
+                        start, end = block["start"], block["end"]
+                        header = f"init_{address:x}_{start}.hpp"
+                        contents = ["#pragma once", block["declaration"], *block["definitions"], ""]
+                        tu.setdefault("extraHeaders", {})["include/" + header] = "\n".join(contents)
+                        function.setdefault("sourceIncludes", []).append(dict(
+                            header=header, rows=[start, end], first=function["events"][start]["pc"],
+                            last=function["events"][end-1]["pc"], count=len(block["definitions"]),
+                            function=block["target"], typed=True))
                     continue
                 for run in init_evidence.factory_runs(function):
                     header = f"init_{address:x}_{run[0]['start']}.hpp"
@@ -159,6 +178,10 @@ class EvidenceStages:
                             hidden=u.get("hidden", False), local=u.get("local", False),
                         )
                     )
+        catalogue = {u["address"]: u["miniSymbol"] for u in info["units"] if "miniSymbol" in u}
+        for unit in recovered:
+            if alias := catalogue.get(int(unit["address"], 16)):
+                unit["miniSymbol"] = alias
         graph_info = None
         if run_metrics.enabled() or graph_mode:
             details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode)

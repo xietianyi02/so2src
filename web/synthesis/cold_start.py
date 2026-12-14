@@ -129,6 +129,28 @@ def joint_recursion(facts):
                 yield graph.edge(src, dst, "joint-recursion-trial", "joint-layout", refs[src, dst])
 
 
+def virtual_entries(facts):
+    """A virtual key method may be needed to emit an otherwise unused destructor.
+
+    A shared vtable is a proposal for batching definitions only. The
+    original dependency cut and each symbol's identity are unchanged.
+    """
+    nodes = facts["entities"]
+    for provider in nodes.values():
+        table = provider.get("vtable")
+        if not table:
+            continue
+        groups = defaultdict(set)
+        for slot in table["entries"]:
+            target = nodes.get(slot["target"])
+            if target and target.get("tu"):
+                groups[target["tu"]].add(target["key"])
+        for group in groups.values():
+            roles = {nodes[graph.function(k)].get("signature", {}).get("role") for k in group}
+            if {"destructor", "method"} <= roles:
+                yield group, table
+
+
 def linked_entries(facts):
     """Group concrete entries of the same lifetime declaration, including virtual D0."""
     entries = defaultdict(list)
@@ -155,7 +177,7 @@ def linked_entries(facts):
             )
 
 
-def member_candidate(unit):
+def member_candidate(unit, signature=None):
     """Recognize a complete qualified definition. Identity is checked later by Clang and ELF."""
     if not unit.get("code"):
         return None
@@ -167,6 +189,17 @@ def member_candidate(unit):
         (fn,) = source_batches.descendants(root, "function_definition")
         declarator = fn.child_by_field_name("declarator")
         while declarator:
+            if signature and declarator.type == "function_declarator":
+                params = declarator.child_by_field_name("parameters")
+                if params and not signature.get("variadic"):
+                    # A decompiler can expose the implicit object or other
+                    # ABI-only arguments. Such a definition cannot implement
+                    # the member already declared by this DWARF signature.
+                    arity = sum(not p["artificial"] for p in signature["parameters"])
+                    explicit = sum(p.type in ("parameter_declaration", "optional_parameter_declaration")
+                                   for p in params.named_children)
+                    if explicit > arity and any(p["artificial"] for p in signature["parameters"]):
+                        return None
             if declarator.type == "qualified_identifier":
                 return text
             declarator = declarator.child_by_field_name("declarator")

@@ -8,6 +8,7 @@ import project_layout
 import run_metrics
 import source_batches
 from source_safety import safe_source
+from stage_runtime import read_json
 from synthesis import cold_start, declarations
 
 
@@ -16,7 +17,10 @@ class Requests:
         self.compiler = compiler
         self.work, self.graph = compiler.work, compiler.graph
         self.emitted = cold_start.emitted_inlines(self.graph)
+        self.virtual_entries = list(cold_start.virtual_entries(self.graph))
         self.compiler_helpers = {}
+        self.prefixes = {}
+        self.startup_versions = {}
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
         self.stopped = None
@@ -65,6 +69,9 @@ class Requests:
                      if set(keys).intersection(callers)]
         if generated:
             context["compilerGeneratedCalls"] = sorted(generated)
+        tables = [table for group, table in self.virtual_entries if group.intersection(keys)]
+        if tables:
+            context["virtualEmission"] = tables
         return context, lookup
 
     def _ask(self, snapshot, request, lookup, validate):
@@ -96,7 +103,8 @@ class Requests:
             run_metrics.schedule(self.work, "checkpoint-hit", phase=request["phase"], inputVersion=version)
         return answer
 
-    def interface(self, snapshot, file, *, previous="", feedback=None, active=None, startup=False):
+    def interface(self, snapshot, file, *, previous="", feedback=None, active=None, startup=False,
+                  retained=()):
         keys = [k for k in self.compiler.ordered[file] if active is None or k in active]
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "")
@@ -106,7 +114,7 @@ class Requests:
         inline = declarations.inline_owners(self.graph, keys)
         reserved = self.compiler.manifest.get(file, {}).get("sharedInlines", {})
         context["sharedInlineDefinitions"] = [{k: n[k] for k in ("id", "qualified", "role", "linkage")}
-                                             for n in inline if n["role"] not in ("constructor", "destructor")
+                                             for n in inline if (startup or n["role"] not in ("constructor", "destructor"))
                                              and n["id"] not in reserved and n["id"] not in self.emitted]
         ordinary_inlines = [n["linkage"] for n in inline if n["id"] in self.emitted]
         if ordinary_inlines:
@@ -118,9 +126,13 @@ class Requests:
             context["globalInitializers"] = initializers
         if startup:
             context["lockedInterface"] = self.startup_preamble(snapshot, file, keys)
+            self.startup_context(context, keys, initializers)
         elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])
                                       for k in self.compiler.ordered[file]):
             context["deferInitializers"] = True
+        if retained:
+            context["retainedDefinitions"] = {k: snapshot.definitions.get(k) for k in retained}
+            context["measuredPreamble"] = snapshot.interfaces[file]
         if language == "c++":
             context["recordEvidence"] = cold_start.record_evidence(
                 self.graph, keys, self.compiler.manifest.get(file, {}))
@@ -135,10 +147,97 @@ class Requests:
                        functions=source_batches.catalog_for([ordinary]))
         return self._ask(snapshot, context, lookup, validate)
 
-    def startup_preamble(self, snapshot, file, keys):
+    def startup_preamble(self, snapshot, file, keys, *, defaults=None):
         headers = self.compiler.manifest.get(file, {}).get("startupHeaders", {})
         includes = sorted({name for key in keys for name in headers.get(key, ())})
-        return snapshot.interfaces[file].rstrip() + "".join(f"\n#include <{name}>" for name in includes)
+        if len(keys) == 1 and (prefix := self.prefixes.get(keys[0])):
+            header = snapshot.interfaces[file]
+            header = self.startup_versions.get(keys[0], {}).get(header, header)
+            header = header.strip() + "\n"
+            if not header.startswith(project_layout.include(self.compiler.tus[file]).decode()):
+                header = project_layout.include(self.compiler.tus[file]).decode() + header
+            for request in prefix.defaults.values():
+                if defaults is not None:
+                    defaults[len(header.encode())] = request
+                header += request.source + "\n"
+            return header + prefix.source
+        return snapshot.interfaces.get(file, "").rstrip() + "".join(f"\n#include <{name}>" for name in includes)
+
+    def startup_context(self, context, keys, initializers):
+        """Keep the full routines in Atlas and give the next generator just the outstanding work."""
+        if len(keys) != 1 or not (prefix := self.prefixes.get(keys[0])):
+            return
+        original = read_json(self.work / "init-evidence.json")["initializers"]
+        by_name = {fn["name"]: fn for fn in original.values()}
+        if fn := by_name.get(self.compiler.names[keys[0]]):
+            remaining_stores = {(ev.get("write") or {}).get("symbol") for ev in fn["events"]
+                                if ev["pc"] > prefix.through}
+            context["remainingObjects"] = {s: obj for s, obj in fn.get("objectStores", {}).items()
+                                           if s in remaining_stores}
+        context["lockedInitialization"] = dict(events=prefix.consumed, through=hex(prefix.through),
+                                               outstanding=prefix.events-prefix.consumed,
+                                               stopReason=prefix.reason, tables=sorted(prefix.tables),
+                                               ranges=prefix.ranges, inlineProviders=sorted(prefix.inlines))
+        context["sharedInlineDefinitions"] = [node for node in context["sharedInlineDefinitions"]
+                                              if node["id"] not in prefix.inlines]
+        def remaining(pc):
+            return pc > prefix.through and not any(lo <= pc < hi for lo, hi in prefix.ranges)
+        headers = self.compiler.manifest.get(self.graph["entities"]["func:"+keys[0]]["tu"], {})
+        context["remainingSystemHeaders"] = sorted(set(headers.get("startupHeaders", {}).get(keys[0], ()))
+                                                   - prefix.headers)
+        context["staticDefinitionHeaders"] = [row for row in context.get("staticDefinitionHeaders", ())
+                                              if row["header"] not in prefix.tables]
+        for name in prefix.tables:
+            context.get("initializerTables", {}).pop(name, None)
+        for unit in initializers:
+            functions = context.get("initializationLedger", {}).get("functions", {})
+            if unit["address"] in functions:
+                functions[unit["address"]] = [r for r in functions[unit["address"]] if remaining(r[0])]
+            lines = []
+            for line in unit.get("asm", "").splitlines():
+                first, *_ = line.split(maxsplit=1) or [""]
+                try:
+                    pc = int(first, 16)
+                except ValueError:
+                    continue
+                if remaining(pc):
+                    lines.append(line)
+            context["remainingAssembly"] = "\n".join(lines)[:18000]
+
+    def inline_body_evidence(self, context, inline):
+        """Focus the definition on the provider's own machine regions.
+
+        An inline has no independent ELF entry. Show instructions inside
+        each concrete instance, without attributing other parts of the
+        caller to the shared implementation.
+        """
+        providers = [v for v in context["inlineConstraints"] if v["id"] == inline["id"]]
+        context["inlineConstraints"] = providers
+        spans = {}
+        for provider in providers:
+            for instance in provider["instances"]:
+                spans.setdefault(instance["caller"], []).extend(instance["ranges"])
+        lines = []
+        for key in sorted(spans, key=lambda k: self.graph["entities"]["func:" + k]["size"]):
+            evidence = self.units.get(key, {})
+            body = []
+            for line in evidence.get("asm", "").splitlines():
+                try:
+                    pc = int(line.split(maxsplit=1)[0], 16)
+                except (IndexError, ValueError):
+                    continue
+                if any(a <= pc < b for a, b in spans[key]):
+                    body.append(line)
+            if body:
+                lines.extend([key, *body])
+        def covered(call):
+            try:
+                pc = int(call["pc"], 16) if isinstance(call.get("pc"), str) else call["pc"]
+                return any(a <= pc < b for a, b in spans.get(call["caller"], ()))
+            except (KeyError, TypeError, ValueError):
+                return False
+        context["callSites"] = [r for r in context["callSites"] if covered(r)]
+        return "\n".join(lines)
 
     def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
@@ -147,7 +246,8 @@ class Requests:
             context.pop(key, None)
         if inline:
             rows = [dict(name=inline["linkage"] or inline["qualified"], qualified=inline["qualified"],
-                         inlineId=inline["id"], role=inline["role"], asm="", code="")]
+                         inlineId=inline["id"], role=inline["role"],
+                         asm=self.inline_body_evidence(context, inline), code="")]
         else:
             rows = [self.units[key] for key in keys]
         symbols = {u["name"] for u in rows}

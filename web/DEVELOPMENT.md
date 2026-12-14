@@ -38,7 +38,9 @@
 
 ### 选择生成顺序
 
-`SO2SRC_SCHEDULER` 只接受 `legacy`（默认）和 `graph`。同一任务恢复时保持原模式。两种模式使用相同的文件快照、目标工具链与独立验收。在仓库根目录安装依赖并单独运行离线图调度回归。
+新任务默认使用 `graph`，可设置 `SO2SRC_SCHEDULER=legacy` 选择旧调度器。恢复已有任务时沿用检查点中的模式，显式指定不同模式会报错。两种模式使用相同的文件快照、目标工具链与独立验收。原库还原和工具安装见 [ELF 源码生成](ELF_RECOVERY.md)。
+
+下列回归命令仅在当前目标原库已达到整库跑通标准且任务允许测试时适用。
 
 ```sh
 web/.venv/bin/python -m pip install -r web/requirements.txt

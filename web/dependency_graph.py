@@ -31,8 +31,8 @@ HARD = frozenset({"complete-layout", "by-value-abi", "inline-definition", "templ
 ENTITIES = {"TypeNode", "FuncNode", "InlineNode", "GlobalInitNode", "BuildInputNode"}
 
 
-def scheduler():
-    value = os.environ.get("SO2SRC_SCHEDULER", "legacy")
+def scheduler(*, default="graph"):
+    value = os.environ.get("SO2SRC_SCHEDULER", default)
     if value not in ("legacy", "graph"):
         raise ValueError("SO2SRC_SCHEDULER 只接受 legacy 或 graph")
     return value

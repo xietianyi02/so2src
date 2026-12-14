@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import blink_toolchain
+import gnu_guest
 import ziglang
 from . import fingerprint
 
@@ -151,6 +152,8 @@ def select(info):
             profile, route = historical, historical["route"]
         elif gcc := native_gcc(evidence, info):
             profile, route = gcc, gcc["route"]
+        elif guest := gnu_guest.discover(info, facts, default_data()):
+            profile, route = guest, guest["route"]
         else:
             profile = HOST
             known = [
@@ -303,6 +306,9 @@ def graph_flags(profile, opt="-O2"):
         flags.append("-fno-omit-frame-pointer")
     if hints.get("gotCalls") and not {"-fplt", "-fno-plt"}.intersection(flags):
         flags.append("-fno-plt")
+    if (profile.get("guestFamily") == "gcc" and hints.get("stackCanaries")
+            and not any(f.startswith(("-fstack-protector", "-fno-stack-protector")) for f in flags)):
+        flags.append("-fstack-protector-strong")
     return flags
 
 

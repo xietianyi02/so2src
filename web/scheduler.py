@@ -20,6 +20,39 @@ from synthesis.graph_requests import RepairRequests
 from verifier import consumers
 
 
+def ordinary_recovery(runner, state, published):
+    """Start a separate build only when the full proposal delivered nothing.
+
+    The next round uses the normal safety, target, link and delivery stages.
+    Preserve the complete candidate and its verdict, including any failures.
+    No object, approval or score is carried into the partial build.
+    """
+    import shutil
+    work = runner.folder(state)
+    prior = work / "ordinary-proposal"
+    proposal = state["ordinaryProposal"]
+    files = set(proposal["files"])
+    info = read_json(work / "index.json")
+    plan = [tu for tu in info["translationUnits"] if tu["source"] in files]
+    keys = read_json(prior / "units.json")
+    if (not keys or not proposal["missing"] or files != {tu["source"] for tu in plan}
+            or set(keys) != {u.get("key", u["name"]) for u in info["units"]} - set(proposal["missing"])):
+        raise ValueError("inconsistent ordinary component")
+    turn = state["turn"] + 1
+    out = runner.attempt(state, turn)
+    while out.exists():
+        turn += 1
+        out = runner.attempt(state, turn)
+    project_layout.materialize(out, project_layout.draft(prior), plan)
+    write_json(out / "units.json", keys)
+    shutil.copyfile(work / "report.json", work / "full-proposal.json")
+    shutil.copyfile(work / "project.zip", work / "full-proposal.zip")
+    run_metrics.schedule(work, "ordinary-rebuild", turn=turn, functions=keys, withheld=proposal["missing"],
+                         completeAttempt=published["selectedAttempt"], verdict=published["boundaries"])
+    return dict(turn=turn, opt="-O2", best=0, score=[], diagnosis={}, ordinaryProposal=None, built=False,
+                partialGraph=proposal, halt=False, status="running", reason="重新构建本轮已恢复的独立函数")
+
+
 def source(runner, state):
     work = runner.folder(state)
     if not state.get("turn"):
@@ -51,11 +84,16 @@ def populate(generation):
     c = generation.compiler
     generation.ledger_actions = Ledger(generation.work, 1, c.profile, c.flags, c.inputs.target)
     generation.prepare()
-    while keys := generation.refresh():
-        if generation.attempted.intersection(keys):
-            raise ValueError("graph did not advance")
-        generation.attempted.update(keys)
-        generation.generate(keys)
+    while True:
+        while keys := generation.refresh():
+            if generation.attempted.intersection(keys):
+                raise ValueError("graph did not advance")
+            generation.attempted.update(keys)
+            generation.generate(keys)
+        if generation.next_inline():
+            continue
+        if not generation.expand():
+            break
 
 
 @contextmanager
@@ -211,6 +249,7 @@ class Repair:
         if kind == "repair-compiler":
             candidates = layout_align.trials(self.raw, self.config, self.original, self.prior / "candidate.so",
                           self.built, self.project, before_body_repair=True, compiler_only=True,
+                          comparisons=self.previous.get("units", ()),
                           units=self.units if run_metrics.enabled() else ())
         elif kind == "repair-call-sites":
             candidates = ((label, source, self.config) for label, source in layout_align.local_calls(
@@ -259,7 +298,28 @@ class Repair:
                 if report:
                     score = functions.rank(report, self.library_match(report))
                     action.details.update(before=self.previous["score"], after=score)
-                    if self.acceptable(report, []) and score > self.previous["score"]:
+                    gain = []
+                    if self.state.get("partialGraph") or kind == "repair-compiler":
+                        # Absent definitions can make a whole-image score
+                        # depend on unrelated PLT entries. Measure progress
+                        # on the original keys compiled into this subset.
+                        rows = _rows(report)
+                        changed = {}
+                        for key, row in rows.items():
+                            if key in self.frozen or key not in self.rows or not row.get("object"):
+                                continue
+                            if row.get("object_exact") is True:
+                                gain.append(key)
+                            obj = row["object"]
+                            if obj != self.rows[key].get("object"):
+                                changed[key] = dict(quality=functions.quality(row),
+                                    references=[r for r in obj.get("relocations", ()) if not r["equal"]][:8],
+                                    differences=[pair for pair in obj.get("assembly", ())
+                                                 if (pair.get("original") or {}).get("instruction")
+                                                 != (pair.get("candidate") or {}).get("instruction")][:12])
+                        action.details.update(objectGains=gain, objectChanges=changed)
+                    subset_gain = self.state.get("partialGraph") and gain
+                    if self.acceptable(report, []) and (subset_gain or score > self.previous["score"]):
                         return self.commit(source, report, [], label, action)
                 action.finish("rejected", error or "no-library-improvement")
 
@@ -389,6 +449,10 @@ class Repair:
         if self.state.get("partialGraph"):
             # There is no whole-library layout baseline. Keep all original
             # rows for comparison, but edit and rebuild only selected bodies.
+            bindings = self.previous.get("bindingDifferences", {})
+            if (queue and any(b.get("original") and b.get("candidate") for b in bindings.values())
+                    and (result := self.layout("repair-compiler"))):
+                return result
             if result := joint_repair.attempt(self, queue):
                 return result
             for group in queue:

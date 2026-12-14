@@ -26,6 +26,11 @@ class OfflineInterface:
     prototypes: dict = field(default_factory=dict)
     bodies: dict = field(default_factory=dict)
     failures: dict = field(default_factory=dict)
+    lift_stops: dict = field(default_factory=dict)
+    dependencies: dict = field(default_factory=dict)
+    exported_storage: dict = field(default_factory=dict)
+    startup_storage: set = field(default_factory=set)
+    startup_versions: dict = field(default_factory=dict)
 
     def add(self, key, prototype, body):
         if key in self.prototypes or key in self.failures:
@@ -35,18 +40,47 @@ class OfflineInterface:
             return
         self.bodies[key], self.prototypes[key] = body, prototype
 
-    def render(self, tu, active, includes):
+    def render(self, tu, active, includes, *, supplied_storage=()):
+        from synthesis import elf_types
+
         lines = project_layout.include(tu).decode().splitlines()
         lines.extend(f"#include <{h}>" for h in sorted(includes))
         for text in self.preamble:
             lines.extend(text.split("\n"))
         spans = {}
+        selected = {key: deps for key, deps in self.dependencies.items() if key in active}
+        for symbol, text in self.exported_storage.items():
+            if symbol not in supplied_storage:
+                lines.extend(text.splitlines())
+        provided = self.exported_storage.keys() | set(supplied_storage)
+        for declaration, owners in elf_types.render(selected, supplied_storage=provided):
+            start = len(lines) + 1
+            lines.extend(declaration.splitlines())
+            for key in owners:
+                spans.setdefault(key, []).append((start, len(lines)))
         for key, text in self.prototypes.items():
             if key in active:
                 start = len(lines) + 1
                 lines.extend(text.split("\n"))
-                spans[key] = (start, len(lines))
-        return "\n".join(lines), spans
+                spans.setdefault(key, []).append((start, len(lines)))
+        header = "\n".join(lines)
+        # Namespace storage has one definition even when an ordinary
+        # function needs its type before startup can be recovered. Keep
+        # both renderings from the same symbol owners. Only the exact
+        # interface from this render may use the deferred definition.
+        if not supplied_storage and (self.startup_storage.intersection(self.exported_storage)
+                                     or any(self.startup_storage.intersection(v.storage) for v in selected.values())):
+            ordered, _ = self.render(tu, active, includes, supplied_storage=self.startup_storage)
+            self.startup_versions[header] = ordered
+        return header, spans
+
+    def extend(self, header, bodies):
+        """Append providers to both interfaces without inspecting their source."""
+        suffix = "\n\n" + "\n\n".join(bodies)
+        extended = header.rstrip() + suffix
+        if header in self.startup_versions:
+            self.startup_versions[extended] = self.startup_versions[header].rstrip() + suffix
+        return extended
 
     @staticmethod
     def rejected(file, raw, rendered, spans, diagnostics):
@@ -55,11 +89,12 @@ class OfflineInterface:
             return set()
         owners = set(diagnostics.get("missingDeclarations", ())) & spans.keys()
         for row in diagnostics.get("errors", ()):
-            if row.get("kind") == "function-abi" and row.get("key") in spans:
+            if row.get("kind") in ("function-abi", "member-abi") and row.get("key") in spans:
                 owners.add(row["key"])
         for row in (diagnostics["primary"], *diagnostics.get("additional", ())):
             if row.get("file") == file and row.get("line"):
-                owners.update(k for k, (lo, hi) in spans.items() if lo <= row["line"] <= hi)
+                owners.update(k for k, ranges in spans.items()
+                              if any(lo <= row["line"] <= hi for lo, hi in ranges))
         return owners
 
 
@@ -106,6 +141,8 @@ def evidence_interfaces(work, plan, groups, graph):
     for i, (tu, group) in enumerate(zip(plan, groups, strict=True)):
         language = tu["language"]
         result[tu["source"]] = interface = OfflineInterface()
+        if language == "c" and not drafts:
+            interface.preamble.extend(["#include <stddef.h>", "#include <stdbool.h>", "#include <stdint.h>"])
         by_name = {u["name"]: u for u in group}  # dwarf_drafts requires globally unique names
         sources = [(None, drafts[i])] if drafts else [(u, u["code"]) for u in group]
         for owner, source in sources:
@@ -191,6 +228,8 @@ class Snapshot:
     included: dict = field(default_factory=dict)
     shared: dict = field(default_factory=dict)
     inline_headers: dict = field(default_factory=dict)
+    type_defaults: dict = field(default_factory=dict)
+    early_definitions: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
     spans: dict = field(default_factory=dict)
     ends: dict = field(default_factory=dict)
@@ -204,7 +243,10 @@ class Snapshot:
         return Snapshot(interfaces=headers, definitions={**self.definitions, **(bodies or {})},
                         objects=dict(self.objects), object_inputs=dict(self.object_inputs),
                         indices=dict(self.indices), included=dict(self.included),
-                        shared=dict(self.shared), inline_headers=dict(self.inline_headers))
+                        shared=dict(self.shared), inline_headers=dict(self.inline_headers),
+                        type_defaults=dict(self.type_defaults),
+                        early_definitions={k: v for k, v in self.early_definitions.items()
+                                           if k != file or interface is None or interface == self.interfaces.get(file)})
 
     def bind_inline(self, file, header, text=None):
         if text is not None:
@@ -225,19 +267,31 @@ class Snapshot:
             include = project_layout.include(tu)
             if not text.startswith(include):
                 text = include + text
-            raw = bytearray(text.rstrip())
-            for header in self.inline_headers.get(name, ()):
-                raw.extend(f'\n#include "{Path(header).name}"'.encode())
-            self.ends[name] = len(raw)
             spans = {}
-            for key in ordered[name]:
+            cut, early = self.early_definitions.get(name, (len(text), ()))
+            raw = bytearray(text[:cut])
+
+            def emit(key):
                 body = self.definitions.get(key)
                 if body is None:
-                    continue
+                    return
                 raw.extend(b"\n\n")
                 start = len(raw)
                 raw.extend(body.strip().encode())
                 spans[key] = (start, len(raw))
+
+            for key in ordered[name]:
+                if key in early:
+                    emit(key)
+            if cut < len(text):
+                raw.extend(b"\n\n")
+                raw.extend(text[cut:])
+            for header in self.inline_headers.get(name, ()):
+                raw.extend(f'\n#include "{Path(header).name}"'.encode())
+            self.ends[name] = len(raw)
+            for key in ordered[name]:
+                if key not in early:
+                    emit(key)
             raw.extend(b"\n")
             self.files[name] = bytes(raw)
             versions = {name: sha256(raw).hexdigest()}
@@ -263,6 +317,78 @@ class Rejected(ValueError):
         super().__init__(diagnostic["primary"]["message"])
 
 
+def _editable_source(raw, tu, keys):
+    """Feed ambiguous source extents back while the proposal is still editable.
+
+    A target compiler may accept an extension whose type operand, macro or
+    initializer makes the source parser recover with errors. Do not commit
+    such a proposal and discover this only when isolating the entire TU.
+    """
+    node = source_batches.parse(raw.decode(), tu["language"])
+    if not node.has_error:
+        return
+    while child := next((c for c in node.children if c.has_error), None):
+        node = child
+    line, column = node.start_point
+    context = raw[max(0, node.start_byte - 60):node.start_byte + 100].decode(errors="replace")
+    raise Rejected(dict(primary=dict(reason="source-boundary", file=tu["source"],
+        line=line + 1, column=column + 1, context=context,
+        message="Cannot delimit this source reliably. Use standard syntax and simple expressions "
+                "in place of parser-specific extensions."), affected=sorted(keys)))
+
+
+def definition_order(graph, ordered, profile, flags):
+    """Expose a same-CU definition before calls originally bound via the PLT.
+
+    Clang 10 assigns nonlazybind to a declaration without a visible definition
+    under -fno-plt. This is a source dependency, independent of final section
+    order. Conflicting sites and recursive components retain their ELF order.
+    """
+    if profile["kind"] != "blink" or profile.get("guestFamily") == "gcc" or "-fno-plt" not in flags:
+        return ordered
+    nodes = graph["entities"]
+    dependencies = {}
+    for edge in graph["edges"]:
+        if edge["kind"] not in ("call", "tail-jump") or edge["confidence"] not in ("confirmed", "preemptible"):
+            continue
+        provider, caller = nodes[edge["from"]], nodes[edge["to"]]
+        if (not provider.get("weak") or not provider.get("preemptible")
+                or not provider.get("key") or not caller.get("key") or provider["key"] == caller["key"]
+                or not provider.get("tu") or provider["tu"] != caller.get("tu")):
+            continue
+        modes, users = dependencies.setdefault(provider["key"], (set(), set()))
+        modes.add(edge["evidenceRef"].get("encoding"))
+        users.add(caller["key"])
+    by_user = {}
+    for key, (modes, users) in dependencies.items():
+        if modes == {"plt"}:
+            for user in users:
+                by_user.setdefault(user, set()).add(key)
+    result = {}
+    for file, order in ordered.items():
+        positions = {k: i for i, k in enumerate(order)}
+        written, active, keys = set(), set(), []
+        work = [(k, False) for k in reversed(order)]
+        while work:
+            key, emit = work.pop()
+            if key in written:
+                continue
+            if emit:
+                active.remove(key)
+                written.add(key)
+                keys.append(key)
+            elif key in active:
+                keys = order
+                break
+            else:
+                active.add(key)
+                work.append((key, True))
+                parents = by_user.get(key, set()) & positions.keys()
+                work.extend((p, False) for p in sorted(parents, key=positions.get, reverse=True))
+        result[file] = keys
+    return result
+
+
 class Compiler:
     def __init__(self, runner, work, info, graph, profile, manifest):
         self.runner, self.work, self.info = runner, work, info
@@ -275,9 +401,19 @@ class Compiler:
         self.config = run_metrics.identity(dict(original=graph["originalSha256"], facts=graph["factsSha256"],
                                                profile=profile, flags=self.flags, plan=self.plan, declarations=manifest,
                                                target=self.inputs.target))
-        self.ordered = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
+        order = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
+        self.deferred_methods = {}
+        self.early_definitions = {}
+        if (profile["kind"] == "blink" and profile.get("guestFamily") != "gcc"
+                and any(tu["language"] == "c++" for tu in self.plan)):
+            from forensics.emission_units import definition_ranks
+            order, self.deferred_methods, self.early_definitions = definition_ranks(
+                work / "original.so", info["units"], graph, order)
+        self.ordered = definition_order(graph, order, self.profile, self.flags)
         self.names = {u.get("key", u["name"]): u["name"] for u in info["units"]}
         self.pending = set()
+        self.method_abis = {}
+        self.receiver_constraints = {}
         self.imports = {n["name"] for n in graph["entities"].values() if n.get("external")}
         self.imports.update(row.partition("|")[0] for row in dynamic_contract(work / "original.so")["imports"])
         self.globals = {s for n in graph["entities"].values() for s in n.get("symbols", ())}
@@ -330,9 +466,16 @@ class Compiler:
             primary = diagnostic["primary"]
             primary.update(frontend="host-clang", category=primary["reason"], reason="declaration-index")
             raise Rejected(diagnostic)
+        if skeleton or changed:
+            _editable_source(trial.files[file], tu, changed or self.ordered[file])
         trial.indices[file] = index
         if index:
             self.check_globals(obj, index, list(changed) or self.ordered[file])
+        if requests := trial.type_defaults.get(file):
+            from synthesis import elf_default_members
+            spans = elf_default_members.bind(index, requests, self.graph, self.manifest[file],
+                                             trial.files[file], obj)
+            index["defaultSpans"] = sorted(spans)
         return index
 
     def _reusable(self, trial, file):
@@ -371,10 +514,11 @@ class Compiler:
             if skeleton:
                 active = [k for k in self.ordered[file] if k not in withheld]
                 declarations.check_interface(index, self.graph, active, language=tu["language"],
-                                             allow_lifetime=action == "shared-inline",
+                                             allow_lifetime=action in ("shared-inline", "initializers"),
+                                             defaults=index.get("defaultSpans", ()) if index else (),
                                              reserved=self.manifest.get(file, {}).get("sharedInlines", {}))
                 records = self.manifest.get(file, {}).get("types", [])
-                constraints = []
+                constraints = [self.receiver_constraints[k] for k in active if k in self.receiver_constraints]
                 if conflict and conflict["reason"] == "shared-member-offset":
                     from verifier import consumers
                     facts = consumers.scan(directory, list(trial.files), dict(self.profile, selectedFlags=self.flags),
@@ -391,7 +535,10 @@ class Compiler:
                 functions = sorted(set(active) | set(declaration_keys))
                 result = abi_probe.measure(self.runner, self.work, trial.files, tu, plan, self.profile,
                                            self.flags, self.graph, records, functions=functions,
-                                           constraints=constraints, member_declarations=self.manifest.get(
+                                           constraints=constraints,
+                                           method_abis={k: self.method_abis[k] for k in active
+                                                        if k in self.method_abis},
+                                           member_declarations=self.manifest.get(
                                                file, {}).get("memberDeclarations", ()))
                 run_metrics.schedule(self.work, "skeleton-probe", file=file, action=action, ok=result["ok"],
                                      version=result["version"], checks=len(result["checks"]),

@@ -134,7 +134,8 @@ def prepare(request, lookup, *, overhead=0):
     if len(header) > _INLINE_TYPES:
         evidence = json.dumps([request.get(k) for k in (
             "functions", "globalInitializers", "interface", "previous", "instructionTargets",
-            "initializationLedger", "expected", "observed", "feedback",
+            "initializationLedger", "expected", "observed", "feedback", "remainingObjects",
+            "sharedInlineDefinitions",
         )], ensure_ascii=False)
         reduced, offsets = select_types(header, evidence)
         if offsets:
@@ -193,7 +194,8 @@ def graph_slice(graph, keys, *, input_version, anchors=()):
             })
             site = edge["evidenceRef"]
             item.setdefault("instances", []).append(dict(caller=fn["key"], **{k: site[k] for k in
-                    ("ranges", "instance", "callChain", "lsda", "scopeTree", "landingPads")}))
+                    ("ranges", "instance", "callChain", "lsda", "scopeTree", "landingPads", "constantArguments")
+                    if k in site}))
     queue = [*sorted(targets), *sorted(expansions)]
     while queue:
         for edge in incoming.get(queue.pop(), ()):

@@ -105,8 +105,12 @@ def invoke(command, opts, payload, request, step, attempts, timeout, retries, lo
     answer = Path(command[command.index("--output-last-message") + 1])
     for retry in range(retries + 1):
         answer.unlink(missing_ok=True)
-        # The CLI also inserts its own system preamble, outside the user payload.
-        envelope = model_budget.http_envelope(payload) + 16_384 + sum(len(os.fsencode(arg)) for arg in command)
+        # CLI usage includes provider framing and may bill additional
+        # context within a turn. Reserve room for a second presentation
+        # of the context up front. Keep both the job ceiling and the
+        # post-call usage checks unchanged.
+        envelope = 2 * (model_budget.http_envelope(payload) + 16_384
+                        + sum(len(os.fsencode(arg)) for arg in command))
         if "--output-schema" in command:
             envelope += Path(command[command.index("--output-schema") + 1]).stat().st_size
         entry = _start("codex", model, request, step, retry, payload, timeout, attempts, log_path,

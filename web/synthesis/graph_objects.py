@@ -1,8 +1,10 @@
 """Per-cluster object measurements and strictly snapshot-bound read-only examples."""
 from collections import Counter, defaultdict, deque
 from hashlib import sha256
+from iced_x86 import FlowControl
 
 from forensics import constraints
+from forensics.dwarf import lifetime_symbols
 from function_repair import fragment
 import obj_verify
 import run_metrics
@@ -70,6 +72,79 @@ def _ambiguities(images, graph, selected):
     return deferred
 
 
+def emission(image, node):
+    """Report observed symbol identities for diagnosis, never for substitution."""
+    if image is None:
+        return {}
+    signature = node.get("signature", {})
+    names = lifetime_symbols(node["name"], signature.get("role"), declaration=True, virtual=True)
+    symbols = []
+    table = image.elf.get_section_by_name(".symtab")
+    for entry in table.iter_symbols() if table else ():
+        if entry.name in names or entry.name.startswith("_ZTV"):
+            symbols.append(dict(name=entry.name, section=entry["st_shndx"], size=entry["st_size"],
+                                binding=entry["st_info"]["bind"], visibility=entry["st_other"]["visibility"]))
+    return dict(name=node["name"], definitions=len(image.functions.get(node["name"], ())),
+                observed=symbols[:24])
+
+
+def _inverse_selections(left, right):
+    """Find inverse selects even after a preceding block changes size.
+
+    Align on the operation family and register dependencies. Only pair
+    groups with equal multiplicity, in their observed instruction order.
+    These offsets are hints for source proposals, never matched bytes.
+    """
+    def groups(rows):
+        out = defaultdict(list)
+        for at, row in sorted(rows.items()):
+            op = row.insn
+            if not op.condition_code or op.flow_control != FlowControl.NEXT:
+                continue
+            opposite = op.copy()
+            opposite.negate_condition_code()
+            if opposite.code == op.code:
+                continue
+            key = (min(op.code, opposite.code), max(op.code, opposite.code),
+                   op.op_count, op.op0_register, op.op1_register)
+            out[key].append((at, op.code))
+        return out
+
+    a, b = groups(left), groups(right)
+    return sorted(at for key, rows in a.items() if len(rows) == len(b.get(key, ()))
+                  for (at, old), (_, new) in zip(rows, b[key]) if old != new)
+
+
+def _first_difference(original, candidate, address, start, relocations):
+    """Give repair a small window at the first divergent instruction.
+
+    Ignore only references that the ordinary object measurement has
+    *already* confirmed. This is a diagnostic, never an alternate score.
+    """
+    left = obj_verify.decode(original, address)
+    right = obj_verify.decode(candidate, start)
+    if left is None or right is None:
+        return
+    inverted = _inverse_selections(left, right)
+    def shape(rows):
+        return (sum(op.insn.flow_control == FlowControl.CONDITIONAL_BRANCH for op in rows.values()),
+                sum(bool(op.insn.condition_code) and op.insn.flow_control == FlowControl.NEXT
+                    and op.insn.op_count == 2 for op in rows.values()))
+    source_edges, source_moves = shape(left)
+    target_edges, target_moves = shape(right)
+    matched = {int(r["offset"], 16) for r in relocations if r["equal"]}
+    for pc in sorted(left.keys() | right.keys()):
+        a, b = left.get(pc), right.get(pc)
+        if a and b and (a.raw == b.raw or b.field and pc + b.field[0] in matched):
+            continue
+        def window(rows):
+            return [dict(offset=hex(off), instruction=str(row.insn)) for off, row in rows.items()
+                    if pc - 12 <= off < pc + 48]
+        return dict(offset=hex(pc), original=window(left), candidate=window(right),
+                    invertedPredicates=inverted[:32],
+                    convertedBranches=max(0, min(source_edges - target_edges, target_moves - source_moves)))
+
+
 def audit(original, directory, graph, units, selected, indices):
     """Compare all generated keys again. Never borrow an old object verdict."""
     path = directory / "candidate.o"
@@ -84,8 +159,18 @@ def audit(original, directory, graph, units, selected, indices):
             result = dict(status="PENDING", key=key, file=fn["tu"])
             observations[key] = result
             if not row:
-                result.update(reason="not-uniquely-emitted")
+                result.update(reason="not-uniquely-emitted", emission=emission(owners.get(fn["address"]), fn))
                 continue
+            role = fn.get("signature", {}).get("role")
+            if role in ("constructor", "destructor"):
+                image = owners.get(fn["address"])
+                family = lifetime_symbols(fn["name"], role, declaration=True, virtual=True)
+                if image and (extra := sorted(s for s in family - {fn["name"]} if image.functions.get(s))):
+                    # A real C++ definition can produce other, independent
+                    # ABI entries even when the selected entry is exact.
+                    result["associatedEntries"] = extra
+                    result["definedVtables"] = sorted(
+                        symbol for symbol in image.object_counts if symbol.startswith("_ZTV"))
             result.update({k: row.get(k) for k in ("originalBytes", "objectBytes", "matchedBytes",
                                                    "matchedInstructions", "byteLengthDelta")})
             result["relocationFailures"] = [r for r in row["relocations"] if not r["equal"]][:12]
@@ -103,8 +188,12 @@ def audit(original, directory, graph, units, selected, indices):
                 if section is None or len(image.functions[fn["name"]]) != 1:
                     continue
                 (idx, start, length), = image.functions[fn["name"]]
-                old = _accesses(left.data(section)[offset:offset+fn["size"]], address)
-                new = _accesses(image.data(idx)[start:start+length], 0)
+                original_code = left.data(section)[offset:offset+fn["size"]]
+                candidate_code = image.data(idx)[start:start+length]
+                result["difference"] = _first_difference(original_code, candidate_code, address, start,
+                                                         row["relocations"])
+                old = _accesses(original_code, address)
+                new = _accesses(candidate_code, 0)
                 for identity, evidence in _gap(old, new, fn, indices.get(fn["tu"])):
                     gaps[identity][key] = evidence
     for (kind, owner, field, expected, actual), rows in gaps.items():
@@ -125,13 +214,18 @@ def inline_origins(graph):
             if len(entries) == 1 and inline in graph["entities"]}
 
 
-def dependents(graph, keys, *, declarations=False, implementation_only=False, signatures=()):
+def dependents(graph, keys, *, declarations=False, implementation_only=False, signatures=(), trial_calls=()):
     """One shortest witnessed dependency per suspended function, including recursive components."""
     edges = defaultdict(list)
     for edge in graph["edges"]:
         if edge["requires"] == "signature":
             source, target = graph["entities"][edge["from"]], graph["entities"][edge["to"]]
             if implementation_only or (source.get("key"), target.get("tu")) in signatures:
+                continue
+            # Only a scheduling proposal. The precise consumer owns a
+            # declaration to try with its own target compilation. Final
+            # selection always requires the complete provider closure.
+            if not edge.get("hard") and (source.get("key"), target.get("key")) in trial_calls:
                 continue
         # A preemptible call does not prove which implementation will run.
         # Source still needs its uniquely identified link-time declaration.

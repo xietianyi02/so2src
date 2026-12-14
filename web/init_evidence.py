@@ -76,6 +76,8 @@ class Addresses:
 
 
 def collect(path, units):
+    from forensics import reaching
+
     with Path(path).open("rb") as stream:
         elf = ELFFile(stream)
         index = Addresses(elf)
@@ -100,7 +102,8 @@ def collect(path, units):
             start = u["address"]
             sec, off = index.image.locate(start)
             regs, rows = {}, []
-            for ins in Decoder(64, index.image.data(sec)[off : off + u["size"]], ip=start):
+            code = index.image.data(sec)[off : off + u["size"]]
+            for ins in Decoder(64, code, ip=start):
                 row = dict(pc=ins.ip, instruction=str(ins))
                 info = factory.info(ins)
 
@@ -179,6 +182,18 @@ def collect(path, units):
                     regs.clear()
                 if "call" in row or "write" in row:
                     rows.append(row)
+            # The linear scan deliberately drops facts at branch boundaries.
+            # Recover a surviving GOT binding only when all incoming paths
+            # carry the same relocation, including callee-saved copies.
+            unresolved = [row for row in rows if "call" in row and row["call"] is None]
+            if unresolved and len(code) <= 1 << 20:
+                instructions = {i.ip: i for i in Decoder(64, code, ip=start)}
+                if all(not i.is_invalid and i.flow_control != FlowControl.INDIRECT_BRANCH
+                       for i in instructions.values()):
+                    bindings = reaching.call_bindings(instructions, start, index.image.relocations[None])
+                    for row in unresolved:
+                        if bound := bindings.get(row["pc"]):
+                            row["call"] = {"load": {"got": bound[0]}}
             functions[hex(start)] = dict(name=u["name"], events=rows)
         references = {}
         for u in units:

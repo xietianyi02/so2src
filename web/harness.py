@@ -104,11 +104,15 @@ def run_case(case, output, workspace, runner, completed_job=None):
         for ledger in ("activity.jsonl", "model-calls.jsonl", model_budget.FILE, "metrics.json", "function-evidence.json",
                        "analysis-evidence.json", "init-evidence.json", "dependency-provenance.json",
                        "provider-types.json", "index.json", "dependency-graph.json", "schedule.jsonl",
-                       "draft-input.json", "declaration-plan.json", "abi-probes.jsonl", "cluster-ledger.jsonl"):
+                       "draft-input.json", "declaration-plan.json", "abi-probes.jsonl", "cluster-ledger.jsonl",
+                       "initializer-candidates.json", "full-proposal.json", "full-proposal.zip"):
             if (run/ledger).exists():
                 shutil.copyfile(run/ledger, output/ledger)
         if (run / "dependency-graph.json").exists() and (run / "evidence.json").is_file():
             shutil.copyfile(run / "evidence.json", output / "evidence.json")
+        if os.environ.get("SO2SRC_KEEP_OBJECTS") == "1" and (run / "compiler-differences").is_dir():
+            shutil.copytree(run / "compiler-differences", output / "compiler-differences",
+                            dirs_exist_ok=True)
         if (run / "report.json").exists():
             shutil.copyfile(run / "report.json", output / "report.json")
             turn = json.loads((run / "report.json").read_text()).get("selectedAttempt")
@@ -299,6 +303,7 @@ def main():
         "dwarf_header_gen.py",
         "blink_toolchain.py",
         "init_evidence.py",
+        "forensics/itanium_ast.cpp",
         "initializer_alignment.py",
         "layout_align.py",
         "link_gc.py",

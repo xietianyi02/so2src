@@ -58,6 +58,14 @@ class LayoutTypes:
     def name(self, die):
         if die.offset not in self.names:
             names = scope(die, nested=self.target_layout)
+            if names is None and self.interface and die.get_parent().tag in RECORDS:
+                # A nameless enclosing record already has a CU-local tag.
+                # Its children must use that exact tag, including when
+                # several levels of anonymous aggregates are involved.
+                owner = self.name(die.get_parent())
+                if owner and (not spelling(die.get_parent())
+                              or die.get_parent().offset in self.interface.specializations):
+                    names = [*owner[0], owner[1]]
             name = spelling(die, self.prefix + format(die.offset, "x"))
             if names is None or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
                 if not self.interface or not (special := self.interface.specialization(die)):
@@ -92,7 +100,14 @@ class LayoutTypes:
                     return None
             else:
                 prefix = "template<> " if self.interface and die.offset in self.interface.specializations else ""
-                self.forwards[tuple([*names, name])] = wrapped(names, f"{prefix}{tag} {name};")
+                forward = wrapped(names, f"{prefix}{tag} {name};")
+                if self.interface and die.offset in self.interface.callback_owners:
+                    # Taking a member address requires the declaration of
+                    # the member, not just its class's forward declaration.
+                    if die.offset not in self.definitions:
+                        self.definitions.setdefault(("specialization", die.offset), forward)
+                else:
+                    self.forwards[tuple([*names, name])] = forward
             return tag + " " + "::".join([*names, name])
         if die.tag in QUALIFIERS or die.tag in {"DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"}:
             target = die.get_DIE_from_attribute("DW_AT_type") if "DW_AT_type" in die.attributes else None
@@ -314,6 +329,8 @@ class LayoutTypes:
         members = [c for c in children if c.tag == "DW_TAG_member"
                    and not attribute(c, "artificial") and not attribute(c, "declaration")]
         types = {m.offset: self.target(m) for m in members} if self.interface else {}
+        bit_unit = self.target_layout and not natural and not union and bool(members)
+        dense_scalars = bit_unit and cpp
         for member in members:
             base = types[member.offset] if self.interface else self.target(member)
             slot = None
@@ -345,7 +362,30 @@ class LayoutTypes:
             stop = start + (width*8 if bits is None else bits)
             if (start != 0 if union else start < cursor) or stop > 8*size:
                 return None
+            # The legacy DWARF bit offset is relative to an explicitly
+            # described storage unit. Inserting a byte array into its
+            # leading bits splits that unit into separate memory accesses.
+            # Keep holes opaque while retaining the same allocation unit.
+            storage_bits = 8 * attribute(member, "byte_size", width)
+            whole = (bits is not None and isinstance(offset, int) and storage_bits == 8 * width
+                     and offset * 8 <= cursor <= start and stop <= offset * 8 + storage_bits
+                     and offset % align == 0)
+            bit_unit = bit_unit and whole and width == size and offset == 0
+            if dense_scalars:
+                from forensics import dwarf
+                base_type = dwarf.target(member)
+                visited = set()
+                while base_type and base_type.tag in QUALIFIERS and base_type.offset not in visited:
+                    visited.add(base_type.offset)
+                    base_type = dwarf.target(base_type)
+                dense_scalars = (not slot and bits is None and start == cursor and offset == start // 8
+                                 and base_type is not None and base_type.tag == "DW_TAG_base_type"
+                                 and attribute(base_type, "encoding") in (2, 5, 6, 7, 8)
+                                 and width == align and width in (1, 2, 4, 8) and offset % align == 0)
             if not union and not natural:
+                if self.target_layout and whole and cursor < start:
+                    fields.append(f"    {typ} pad_bit_{cursor} : {start - cursor}; /* Opaque bits */")
+                    cursor = start
                 padding(start)
             member_name = slot["field"] if slot else spelling(member, f"anon_{start}")
             if not re.fullmatch(r"[A-Za-z_]\w*", member_name, re.ASCII):
@@ -360,12 +400,19 @@ class LayoutTypes:
                 checks.append(f'{assertion}(__builtin_offsetof({check_type}, {member_name}) == {start//8}, "member offset");')
             alignment = max(alignment, gcd(align, start//8) if bits is None else align)
             cursor = max(cursor, stop)
+        # An unpacked non-POD member can cause Clang to ignore the
+        # packing of an enclosing record. Every observed embedding must
+        # admit the natural alignment, including in arrays of the owner.
+        dense_alignment = (alignment if dense_scalars and cursor == size * 8
+                           and self.embedding_alignment.get(die.offset, 0) % alignment == 0 else None)
         if not fields and not natural and size > 1:
             return None
         if union and cursor < size*8:
             fields.append(f"    unsigned char storage[{size}];")
         elif not union and not natural and (fields or not (self.target_layout and cpp)):
             padding(size*8)
+        if self.interface and die.offset in self.interface.argument_alignment:
+            alignment = gcd(alignment, self.interface.argument_alignment[die.offset])
         alignment = attribute(die, "alignment", gcd(alignment, size))
         if not isinstance(alignment, int) or alignment < 1 or alignment & (alignment-1) or size % alignment:
             return None
@@ -374,7 +421,12 @@ class LayoutTypes:
             if not alignment:
                 inherited = [self.target(child)[3] for child in children if child.tag == "DW_TAG_inheritance"]
                 alignment = gcd(size, max([8 if slots else 1, *inherited, alignment_hint(die)]))
-        attributes = "" if natural else f" __attribute__((packed, aligned({alignment})))"
+        # A packed declaration weakens the optimizer's alignment facts
+        # even when sizeof and all offsets happen to match. For complete
+        # gapless scalar layouts retain the target's native member alignment.
+        attributes = "" if natural or dense_alignment == alignment else f" __attribute__((packed, aligned({alignment})))"
+        if bit_unit and stop == size * 8 and alignment >= align:
+            attributes = f" __attribute__((aligned({alignment})))"
         if self.target_layout and cpp and attribute(die, "calling_convention") == 5:
             # DW_CC_pass_by_value with an explicit copy, move or destructor
             # requires trivial ABI. Still check the actual generated transfers.
@@ -407,6 +459,40 @@ class LayoutTypes:
         components = list(nested.values())
         if cpp and self.target_layout:
             components.extend(self.nested_definitions(die, children))
+            # External static data members have no subobject offset. Keep
+            # their class scope without consuming bytes in the class.
+            for child in children:
+                if (child.tag != "DW_TAG_member" or not attribute(child, "external")
+                        or not attribute(child, "declaration") or "DW_AT_data_member_location" in child.attributes
+                        or attribute(child, "artificial") or "DW_AT_const_value" in child.attributes):
+                    continue
+                member = spelling(child)
+                value_type = child.get_DIE_from_attribute("DW_AT_type") if "DW_AT_type" in child.attributes else None
+                if not (member and member.isascii() and member.isidentifier() and value_type):
+                    continue
+                binding = self.bindings.get((*names, name, member))
+                if binding and binding["model"] == "global":
+                    label = self.signature_type(value_type)
+                    if not label or value_type.tag == "DW_TAG_array_type":
+                        continue
+                    components.append(f'    static {label} {member};')
+                    self.import_members[child.offset] = dict(
+                        cu=die.cu.cu_offset, die=child.offset, owner=die.offset, field=member,
+                        typeDie=value_type.offset, **binding)
+                elif binding:
+                    # Weak Itanium TLS initializers must remain conditional.
+                    # Let Clang synthesize the language-level guard and call.
+                    label = self.signature_type(value_type)
+                    if not label:
+                        continue
+                    kind = "thread_local" if binding["initializer"] else "__thread"
+                    components.append(f'    static {kind} {label} {member} '
+                                      f'__attribute__((tls_model("{binding["model"]}")));')
+                    self.tls_members[child.offset] = dict(
+                        cu=die.cu.cu_offset, die=child.offset, owner=die.offset, field=member,
+                        typeDie=value_type.offset, **binding)
+                elif scalar := _scalar_alias(value_type):
+                    components.append(f"    static {scalar} {member};")
         prefix = "template<> " if self.interface and die.offset in self.interface.specializations else ""
         specializations = list(dict.fromkeys(row["specialization"] for child in children
                            if self.interface and (row := self.interface.methods.get(child.offset))
@@ -465,8 +551,9 @@ class TargetLayouts(LayoutTypes):
 
     _TYPES = RECORDS | {"DW_TAG_enumeration_type", "DW_TAG_typedef"}
 
-    def __init__(self, cu, prefix, external, profile, defined=None):
+    def __init__(self, cu, prefix, external, profile, defined=None, bindings=None):
         super().__init__(prefix, external)
+        self.bindings, self.tls_members, self.import_members = bindings or {}, {}, {}
         from forensics import dwarf, header_probe, target_headers
 
         self.files = dwarf.SourceFiles(cu.dwarfinfo, profile)
@@ -478,8 +565,21 @@ class TargetLayouts(LayoutTypes):
         self.inline_headers = {}
         self.records, self.missing = {}, {}
         self.unproven = {}
+        self.embedding_alignment = {}
         pending, forwards = {}, set()
         for die in cu.iter_DIEs():
+            if die.tag == "DW_TAG_member" and not attribute(die, "declaration"):
+                value = dwarf.target(die)
+                visited = set()
+                while value and value.tag in QUALIFIERS | {"DW_TAG_array_type"} and value.offset not in visited:
+                    visited.add(value.offset)
+                    value = dwarf.target(value)
+                if value and value.tag in RECORDS:
+                    parent = die.get_parent()
+                    offset = attribute(die, "data_member_location", 0 if parent.tag == "DW_TAG_union_type" else None)
+                    limits = (offset, attribute(parent, "byte_size"), attribute(parent, "alignment", 0),
+                              attribute(die, "alignment", 0), self.embedding_alignment.get(value.offset, 0))
+                    self.embedding_alignment[value.offset] = gcd(*limits) if all(type(v) is int for v in limits) else 1
             if die.tag == "DW_TAG_template_type_param" and profile["language"] == "c++":
                 target = dwarf.target(die)
                 if target and target.tag in RECORDS and self.files.declaration(target)["origin"] == "project":
@@ -501,6 +601,11 @@ class TargetLayouts(LayoutTypes):
             qualified = dwarf.qualified(die)
             witness = self._include(die)
             size, align = self._dimensions(die)
+            if (not witness and not decl["file"] and standard and attribute(die, "declaration")
+                    and die.tag in RECORDS and profile["language"] == "c++"):
+                witness = target_headers.candidate_header(profile, qualified)
+                if witness:
+                    self.includes.setdefault((witness["include"], witness["declarationHeader"]["path"]), witness)
             item = dict(**dwarf.ref(die), tag=die.tag, qualified=qualified, file=decl["file"],
                         line=decl["line"], size=size, alignment=align)
             self.origins[die.offset] = item
@@ -535,15 +640,36 @@ class TargetLayouts(LayoutTypes):
     def _dimensions(die):
         from forensics import dwarf
         seen = set()
-        while die and die.tag in QUALIFIERS and die.offset not in seen:
-            seen.add(die.offset)
+        extent = 1
+        alignment = None
+        while die and die.tag in QUALIFIERS | {"DW_TAG_array_type"}:
+            identity = dwarf.uid(die)
+            if identity in seen:
+                return None, None
+            seen.add(identity)
+            alignment = alignment or attribute(die, "alignment")
+            if die.tag == "DW_TAG_array_type":
+                ranges = [d for d in die.iter_children() if d.tag == "DW_TAG_subrange_type"]
+                if not ranges or attribute(die, "byte_stride") or attribute(die, "bit_stride"):
+                    return None, None
+                for bound in ranges:
+                    count = attribute(bound, "count")
+                    if count is None:
+                        upper = attribute(bound, "upper_bound")
+                        lower = attribute(bound, "lower_bound", 0)
+                        if type(upper) is not int or type(lower) is not int:
+                            return None, None
+                        count = upper - lower + 1
+                    if type(count) is not int or not 0 < count <= (1 << 31) // extent:
+                        return None, None
+                    extent *= count
             die = dwarf.target(die)
         if not die:
             return None, None
         size = attribute(die, "byte_size")
         if die.tag in ("DW_TAG_pointer_type", "DW_TAG_reference_type", "DW_TAG_rvalue_reference_type"):
             size = size or die.cu["address_size"]
-        return size, attribute(die, "alignment")
+        return (size * extent if isinstance(size, int) else None), alignment or attribute(die, "alignment")
 
     def _reject(self, item, reason, detail=None):
         item.update(status="unproven", reason=reason)
@@ -577,6 +703,12 @@ class TargetLayouts(LayoutTypes):
     def resolve(self, die):
         # Enter project nested definitions through their enclosing class.
         # Names from a public header were already checked in their real scope.
+        if (self.interface and die.offset in self.interface.dependent_records
+                and die.offset not in self.active and die.offset not in self.types):
+            _, arg, _ = self.interface.dependent_records[die.offset]
+            parent = arg.get_parent()
+            if parent.offset not in self.active and not self.resolve(parent):
+                return None
         if (self.profile["language"] == "c++" and self.system(die) is None
                 and die.tag in RECORDS | {"DW_TAG_enumeration_type"}):
             parent = die.get_parent()
@@ -590,7 +722,36 @@ class TargetLayouts(LayoutTypes):
         item = self.system(die)
         if item is not None:
             return item.get("name")
+        if self.interface and die.offset in self.interface.dependent_records:
+            spec = self.resolve(die)
+            return spec[0] if spec else None
         return super().signature_type(die)
+
+    def record(self, die, size):
+        if not self.interface or die.offset not in self.interface.dependent_records:
+            return super().record(die, size)
+        key, arg, methods = self.interface.dependent_records[die.offset]
+        typ = self.resolve(arg)
+        if not typ or typ[1] or arg.offset not in self.nested or arg.get_parent().offset not in self.active:
+            return None
+        # The enclosing class can instantiate its field after completing
+        # the nested type. Emit checks in that same scope, after the type.
+        name = f"{key[-1]}<{typ[0]}>"
+        qualified = "::".join([*key[:-1], name])
+        self.names[die.offset] = (list(key[:-1]), name)
+        for method in methods:
+            if not self.interface.method(method, name):
+                return None
+            self.interface.methods[method.offset]["dependentOwner"] = True
+        checks = [f'static_assert(sizeof(::{qualified}) == {size}, "record size");']
+        for member in die.iter_children():
+            if member.tag != "DW_TAG_member":
+                continue
+            offset = attribute(member, "data_member_location")
+            field = spelling(member)
+            checks.append(f'static_assert(__builtin_offsetof(::{qualified}, {field}) == {offset}, "field offset");')
+        self.nested[arg.offset] = self.nested[arg.offset] + "\n" + "\n".join(checks)
+        return tag_name(die) + " " + qualified, "", size, alignment_hint(die)
 
     def describe(self, die):
         item = self.system(die)
@@ -627,13 +788,16 @@ class TargetLayouts(LayoutTypes):
                 self.resolve(child)
         # Resolve() visits providers first. Preserve that order for siblings.
         owned = {child.offset for child in children}
-        return [text for offset, text in self.nested.items() if offset in owned]
+        primaries = self.interface.nested_primaries.get(parent.offset, {}) if self.interface else {}
+        return [*primaries.values(), *(text for offset, text in self.nested.items() if offset in owned)]
 
     def manifest(self, cu):
         # A nested type inside an unsupported enclosing class is not visible.
         visible = []
         for offset, row in self.records.items():
             node = cu.dwarfinfo.get_DIE_from_refaddr(offset)
+            if self.interface and offset in self.interface.dependent_records:
+                node = self.interface.dependent_records[offset][1]
             while node.get_parent().tag in RECORDS:
                 node = node.get_parent()
             if row["system"] or node.offset in self.definitions:
@@ -647,14 +811,19 @@ class TargetLayouts(LayoutTypes):
                 members.append(row)
         return dict(headers=list(self.includes.values()), types=visible, headerProbes=self.probes,
                     memberDeclarations=members,
+                    importedData=[b for b in self.import_members.values() if b["owner"] in published]
+                    if self.interface else [],
+                    threadLocals=[b for b in self.tls_members.values() if b["owner"] in published]
+                    if self.interface else [],
+                    declarationSurfaces=list(self.interface.surfaces.values()) if self.interface else [],
                     systemTypes=[r for r in self.origins.values() if r["status"] == "target-checked"],
                     unprovenSystemTypes=list(self.unproven.values()),
                     unresolvedHeaders=[dict(die=k, file=v) for k, v in self.missing.items()])
 
 
 def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None, defined=None,
-           pending_includes=None):
-    layouts = (TargetLayouts(cu, prefix, external, target, defined)
+           pending_includes=None, bindings=None):
+    layouts = (TargetLayouts(cu, prefix, external, target, defined, bindings)
                if cu and target is not None else LayoutTypes(prefix, external))
     unsupported = []
     aliases = {}

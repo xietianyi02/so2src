@@ -558,9 +558,13 @@ def emit_inline_members(folder, parts, project, original, candidate, profile):
 
 def operator_bindings(folder, parts, project, old, new, profile):
     """Resolve overloaded operators by their Clang declarations and exact source ranges."""
+    from forensics import itanium
+
     changed = {name for name in old if old[name] == {"plt"} and new.get(name) == {"got"}}
     if not changed:
         return
+    trees, _ = itanium.parse(changed)
+    streams = {name: operand for name, tree in trees.items() if (operand := itanium.stream_insertion(tree))}
     edited, files, modes = [], {}, {}
     scalar = INTEGERS | {"float", "double", "long double"}
     operators = {"+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "==", "!=", "<", ">", "<=", ">="}
@@ -574,7 +578,9 @@ def operator_bindings(folder, parts, project, old, new, profile):
         while nodes:
             node = nodes.pop()
             nodes.extend(node.get("inner", ()))
-            if node.get("mangledName") in changed and node.get("kind") == "CXXMethodDecl":
+            symbol = node.get("mangledName")
+            if symbol in changed and (node.get("kind") == "CXXMethodDecl"
+                                      or symbol in streams and node.get("kind") == "FunctionDecl"):
                 targets[node["id"]] = node
             if node.get("kind") == "CXXOperatorCallExpr":
                 expressions.append(node)
@@ -591,6 +597,7 @@ def operator_bindings(folder, parts, project, old, new, profile):
 
         tree = parse(body, "c++")
         replacements, insertions, impl = {}, defaultdict(set), {}
+        used = set()
         for expr in expressions:
             kids = expr.get("inner", [])
             if len(kids) != 3 or expr.get("valueCategory") != "lvalue":
@@ -602,6 +609,13 @@ def operator_bindings(folder, parts, project, old, new, profile):
             if not method:
                 continue
             param = [c for c in method.get("inner", []) if c.get("kind") == "ParmVarDecl"]
+            stream = streams.get(method["mangledName"])
+            if method["kind"] == "FunctionDecl":
+                # A free binary operator has an explicit left operand.
+                # The ABI of this overload supplies the stream reference.
+                if not stream or len(param) != 2:
+                    continue
+                param = param[1:]
             result = expr["type"].get("desugaredQualType", expr["type"]["qualType"])
             owner = left["type"].get("desugaredQualType", left["type"]["qualType"])
             op = method["name"].removeprefix("operator")
@@ -615,9 +629,9 @@ def operator_bindings(folder, parts, project, old, new, profile):
                 continue
             arg = param[0]["type"].get("desugaredQualType", param[0]["type"]["qualType"])
             site, lhs, rhs = span(expr), span(left), span(right)
-            if arg not in scalar or not all((site, lhs, rhs)):
+            if (arg not in scalar and not (stream and stream[0] == "PointerType")) or not all((site, lhs, rhs)):
                 continue
-            if site[0] != lhs[0] or site[1] != rhs[1] or raw[lhs[1] : rhs[0]].strip() != op.encode():
+            if site[0] != lhs[0] or site[1] != rhs[1] or lhs[1] >= rhs[0]:
                 continue
             if any(lo < site[1] and site[0] < hi for lo, hi in replacements):
                 continue
@@ -627,6 +641,7 @@ def operator_bindings(folder, parts, project, old, new, profile):
             if not block.parent:
                 continue
             wrapper = "so2src_import" + method["mangledName"]
+            used.add(method["mangledName"])
             proto = f'extern "C" {owner}& {wrapper}({owner}& self, {arg} value)'
             insertions[block.start_byte].add(proto + ";\n")
             impl[wrapper] = (
@@ -639,11 +654,17 @@ def operator_bindings(folder, parts, project, old, new, profile):
         if not replacements:
             continue
 
-        declarations = helper_types(body, tu, folder, profile)
+        # Standard operators are declared by the target headers. Pulling
+        # unrelated user classes into this helper can break declaration
+        # dependencies on private data members and template arguments.
+        declarations = []
+        if not used <= streams.keys():
+            declarations.append(f'#include "{Path(tu["header"]).name}"')
+            declarations.extend(helper_types(body, tu, folder, profile))
+        if used & streams.keys():
+            declarations.insert(0, "#include <ostream>")
         helper = helper_name(tu["object"], "c++")
-        files[helper] = "\n".join(
-            [f'#include "{Path(tu["header"]).name}"', *declarations, *impl.values(), ""]
-        )
+        files[helper] = "\n".join([*declarations, *impl.values(), ""])
         modes[tu["object"]] = ["-fno-plt"]
         replacements.update({(at, at): "".join(sorted(lines)).encode() for at, lines in insertions.items()})
         for (lo, hi), replacement in sorted(replacements.items(), reverse=True):
@@ -749,10 +770,24 @@ def local_calls(raw, original, candidate, profile, project, old=None, new=None):
 
 def placed_trials(raw, config, original, candidate, profile, project, units, old=None, new=None):
     """Re-evaluate scan order and contiguous emission even with pending bodies."""
-    if not config.get("layout", {}).get("linkScript"):
+    old, new = old or evidence(original), new or evidence(candidate)
+    layout = config.get("layout", {})
+    if not layout.get("linkScript"):
+        # A single TU can emit a continuous .text alongside independently
+        # ordered COMDATs. LLD can permute those existing input sections
+        # without changing any compiler flag or splitting a contiguous run.
+        if (profile["kind"] == "blink" and profile.get("guestFamily") != "gcc"
+                and not layout.get("order") and link_gc.ORDER_FILE not in config["ldflags"]):
+            before, after = ([n for _, n in image["order"].get(".text", ())]
+                             for image in (old, new))
+            common = set(before).intersection(after)
+            ordered = list(dict.fromkeys(n for n in before if n in common))
+            if ordered != list(dict.fromkeys(n for n in after if n in common)):
+                options = dict(layout, lld=True, order={".text": ordered})
+                yield ("按原库函数顺序重排已有输入节", raw,
+                       dict(config, layout=options, ldflags=[*config["ldflags"], link_gc.ORDER_FILE]))
         return
     from permuter import emission
-    old, new = old or evidence(original), new or evidence(candidate)
     parts = project_layout.texts(raw, project)
     order = link_gc.relocation_order(candidate.parent, original, project, profile, config, old, new)
     for label, edited, settings in emission.trials(original, candidate, project, parts, profile,
@@ -762,8 +797,38 @@ def placed_trials(raw, config, original, candidate, profile, project, units, old
         yield "按原库函数顺序安排链接器扫描的输入重定位", raw, order
 
 
+def _table_conversion(comparisons):
+    """A candidate replaced branches with an indirect jump or a bit lookup."""
+    from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind, Register
+
+    def features(pairs, side):
+        branches = lookups = 0
+        for pair in pairs:
+            entry = pair.get(side)
+            if not entry or not entry.get("encoding"):
+                continue
+            ins = Decoder(64, bytes.fromhex(entry["encoding"])).decode()
+            if ins.flow_control == FlowControl.CONDITIONAL_BRANCH:
+                branches += 1
+            if (ins.flow_control == FlowControl.INDIRECT_BRANCH or
+                    ins.mnemonic in (Mnemonic.SHR, Mnemonic.SAR, Mnemonic.SHL)
+                    and ins.op1_kind == OpKind.REGISTER and ins.op1_register == Register.CL):
+                lookups += 1
+        return branches, lookups
+
+    for unit in comparisons:
+        if unit.get("classification") != "body-difference":
+            continue
+        pairs = unit.get("assembly", ())
+        before, old = features(pairs, "original")
+        after, new = features(pairs, "candidate")
+        if before > after and new > old:
+            return True
+    return False
+
+
 def trials(raw, config, original, candidate, profile, project, *, before_body_repair=False, units=(),
-           compiler_only=False):
+           compiler_only=False, comparisons=()):
     if not project:
         return
     old, new = evidence(original), evidence(candidate)
@@ -810,9 +875,14 @@ def trials(raw, config, original, candidate, profile, project, *, before_body_re
                         helpers=files,
                         unitFlags=flags,
                         helperMode={n: "-fplt" for n in files},
+                        preserveHelperCalls=sorted(files),
                     ),
                 ),
             )
+        if (not profile.get("flagsKnown") and not {"-fjump-tables", "-fno-jump-tables"}.intersection(config["flags"])
+                and _table_conversion(comparisons)):
+            yield ("按原始分支与候选表查询差异调整 switch 降低策略", raw,
+                   dict(config, flags=[*config["flags"], "-fno-jump-tables"]))
         for mode, cc_flag in (("plt", "-fplt"), ("got", "-fno-plt")):
             if not any(
                 wanted == {mode} and wanted != new["bindings"].get(name)
@@ -953,8 +1023,9 @@ def symbol_order(config, profile, project, old):
     if config.get("layout", {}).get("order"):
         return
     layout = dict(config.get("layout", {}), objects=link_order(project, old["init"]))
-    clang = profile["kind"] in ("host", "blink") or "clang" in profile.get("compiler", "").lower()
-    lld = profile["kind"] in ("host", "blink") or "lld" in profile.get("ld", "").lower()
+    llvm = profile["kind"] in ("host", "blink") and profile.get("guestFamily") != "gcc"
+    clang = llvm or "clang" in profile.get("compiler", "").lower()
+    lld = llvm or "lld" in profile.get("ld", "").lower()
     driver = profile["kind"] in ("native", "sysroot", "oci") and profile.get(
         "linkDriver", "ld" not in profile
     )

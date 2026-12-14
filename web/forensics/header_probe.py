@@ -15,7 +15,9 @@ def _command(profile):
     if profile.get("kind") == "oci":
         # Supply only the generated probe, never mount a project or a host path.
         cmd = [*target_headers.container(profile), "sh", "-ec", 'cat >"$1"; shift; exec "$@"', "check", name, *cmd]
-    if profile.get("kind") == "blink":
+    if profile.get("guestFamily") == "gcc":
+        cmd = [*cmd, "-fmax-errors=0"]
+    elif profile.get("kind") == "blink":
         cmd = [*cmd, "-ferror-limit", "0"]
     else:
         cmd = [*cmd, "-fdiagnostics-color=never"]

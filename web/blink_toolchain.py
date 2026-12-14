@@ -133,6 +133,10 @@ def compile_flags(flags, language):
         # uses them to decide whether to erase __attribute__ in consumer code.
         "-fgnuc-version=4.2.1",
         "-munwind-tables",
+        # Clang's Linux driver normally supplies this cc1 option. The
+        # compiler, not the source generator, decides which C++ lifetime
+        # variants require distinct bodies under the Itanium ABI.
+        "-mconstructor-aliases",
     ]
     if language == "c++":
         base.extend(["-std=c++14", "-fcxx-exceptions", "-fexceptions"])
@@ -158,8 +162,12 @@ def start_objects(layout):
     return ("crti.o", "crtbeginS.o")
 
 
-def shell(profile):
+def shell(profile, *, interpreter=False):
+    if profile.get("guestFamily") == "gcc":
+        from gnu_guest import shell as guest_shell
+        return guest_shell(profile)
     loader = shlex.quote(profile["loader"])
+    mode = "-m -j" if interpreter else "-m"
 
     def include(scope, path):
         var = '"$tools"' if scope == "toolchain" else '"$SO2SRC_SYSROOT"'
@@ -171,10 +179,14 @@ def shell(profile):
         "tools=${SO2SRC_BLINK_ROOT:?}\n"
         f'loader="$tools"/{loader}\n'
         'guest() { program="$1"; shift; BLINK_LOG_FILENAME="$PWD/compiler-runtime.log" '
-        '"$tools/blink" -m "$loader" --library-path "$tools/conda/lib:${loader%/*}:$SO2SRC_SYSROOT/usr/lib64" '
+        f'"$tools/blink" {mode} "$loader" --library-path "$tools/conda/lib:${{loader%/*}}:$SO2SRC_SYSROOT/usr/lib64" '
         '"$tools/$program" "$@"; }\n'
+        # Large guest allocations can stall LLVM StringMap growth on a
+        # 16 KiB-page host, including during -E without JIT. Use the same
+        # glibc heap policy for all frontend stages, including rebuilds.
         f'guest_cc() {{ lang="$1"; shift; program="$1"; shift 2; if [ "$lang" = c++ ]; then '
-        f'guest "$program" -cc1 {cpp} {cflags} "$@"; else guest "$program" -cc1 {cflags} "$@"; fi; }}\n'
+        f'MALLOC_MMAP_THRESHOLD_=4096 guest "$program" -cc1 {cpp} {cflags} "$@"; '
+        f'else MALLOC_MMAP_THRESHOLD_=4096 guest "$program" -cc1 {cflags} "$@"; fi; }}\n'
     )
 
 

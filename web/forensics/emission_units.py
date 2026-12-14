@@ -41,6 +41,82 @@ def _covered(intervals, bounds):
     return [(a, b) for a, b in intervals if a < hi and lo < b] == [bounds]
 
 
+def definition_ranks(original, units, graph, order):
+    """Recover backend order within each CIE, leaving other positions intact.
+
+    The linker can collect weak methods into their own sections, leaving
+    strong bodies adjacent. The FDE stream still interleaves their emission.
+    A forward call to a later weak definition may also initiate its emission
+    at the end of the TU, instead of needing an explicit retention attribute.
+    """
+    from permuter.emission import _emission_order
+
+    with original.open("rb") as stream:
+        ranks = _emission_order(ELFFile(stream), units)
+    by_key = {u.get("key", u["name"]): u for u in units}
+    nodes = graph["entities"]
+    callers, startup = defaultdict(set), defaultdict(set)
+    for e in graph["edges"]:
+        if (e["kind"] in ("call", "tail-jump") and e["confidence"] in ("confirmed", "preemptible")
+                and e["evidenceRef"].get("encoding") == "plt"):
+            callee, caller = nodes[e["from"]], nodes[e["to"]]
+            if (callee["kind"] == caller["kind"] == "FuncNode" and callee.get("tu")
+                    and callee["tu"] == caller.get("tu") and callee.get("weak")):
+                callers[callee["key"]].add(caller["key"])
+            if (callee["kind"] == "FuncNode" and caller["kind"] == "GlobalInitNode"
+                    and callee.get("tu") and callee["tu"] == caller.get("tu")):
+                startup[callee["tu"]].add(callee["key"])
+    ordered, deferred, early = {}, {}, defaultdict(set)
+    for file, keys in order.items():
+        groups = defaultdict(list)
+        for i, key in enumerate(keys):
+            u = by_key[key]
+            if u.get("cie") is not None and u["name"] in ranks:
+                groups[u["cie"]].append(i)
+        result = keys.copy()
+        for positions in groups.values():
+            old = [keys[i] for i in positions]
+            new = sorted(old, key=lambda k: ranks[by_key[k]["name"]])
+            strong = {k for k in old if not nodes["func:" + k].get("weak")}
+            if [k for k in old if k in strong] != [k for k in new if k in strong]:
+                continue
+            emitted = set()
+            for i, key in zip(positions, new, strict=True):
+                result[i] = key
+                if consumers := callers.get(key, set()) & emitted:
+                    deferred[key] = consumers
+                # A dynamic initializer can force early IR declarations of
+                # the constructors it calls. An independent .init_array
+                # routine seen earlier in the same CIE precedes that use.
+                if (nodes["func:" + key].get("registrations") and not startup[file] & emitted
+                        and startup[file].intersection(new) and key not in startup[file]):
+                    early[file].add(key)
+                emitted.add(key)
+        ordered[file] = result
+    return ordered, deferred, early
+
+
+def independent_methods(cu, functions):
+    """Identify weak C++ methods with an individual emission interval.
+
+    Clang can put ordinary functions of a CU in one section and its
+    inline definitions in separate COMDATs. Splitting the entire CU
+    would also split the continuous run. Require precise coverage by
+    both the CU ranges and the line program before trying ODR emission.
+    """
+    try:
+        info = cu.dwarfinfo
+        bounds = list(project_layout.ranges(cu.get_top_DIE(), info))
+        sequences = _sequences(info.line_program_for_CU(cu))
+        candidates = set(bounds).intersection(sequences)
+        return {f["id"] for f in functions if f and f.get("weak") and f.get("memberOf")
+                and f.get("cu") == cu.cu_offset and not f.get("aliases") and f.get("size")
+                and (span := (f["address"], f["address"] + f["size"])) in candidates
+                and _covered(bounds, span) and _covered(sequences, span)}
+    except (DWARFError, ELFError, ValueError, KeyError, IndexError):
+        return set()
+
+
 def _groups(obj):
     """An alias at the same address occupies the same interval. COMDATs are already separable."""
     table = obj.get_section_by_name(".symtab")

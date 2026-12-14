@@ -99,7 +99,8 @@ def signatures(graph, functions, records, cpp):
         yield key, name, result, ", ".join(params) or "void"
 
 
-def generate(tu, records, graph, version, functions=(), *, constraints=(), member_declarations=()):
+def generate(tu, records, graph, version, functions=(), *, constraints=(), member_declarations=(),
+             method_abis=None):
     """Measurements are constants in the target object, not host AST estimates."""
     cpp = tu["language"] == "c++"
     prefix = "so2src_abi_" + version[:16]
@@ -163,18 +164,30 @@ def generate(tu, records, graph, version, functions=(), *, constraints=(), membe
                     check("offsetof", f"__builtin_offsetof({typ}, {field})", member["byteOffset"], field)
                 continue
             bits = member["bits"]
-            if (member["bitOffset"] is None or member["type"].get("encoding") not in (2, 5, 6, 7, 8)
+            spec = member["type"]
+            underlying = spec.get("enumUnderlying") if cpp else None
+            encoding = (underlying or spec).get("encoding")
+            if (member["bitOffset"] is None or encoding not in (2, 5, 6, 7, 8)
                     or not 0 < bits <= 64):
                 raise ValueError("unresolved bitfield " + name + "::" + field)
+            load, store = f"p->{field}", "x"
+            if underlying:
+                enum = f"decltype((({typ} *)0)->{field})"
+                integer = f"{prefix}_underlying_{i}_{j}"
+                lines.append(f"using {integer} = __underlying_type({enum});")
+                check("enum-width", f"sizeof({integer})", underlying["size"], field)
+                check("enum-sign", f"({integer}(-1) < {integer}(0))", int(encoding in (5, 6)), field)
+                load = f"static_cast<{integer}>({load})"
+                store = f"static_cast<{enum}>(x)"
             read = f"{prefix}_read_{i}_{j}"
             write = f"{prefix}_write_{i}_{j}"
             helpers.extend((read, write))
             fields.append(dict(type=identifier, name=name, field=field, read=read, write=write,
-                               bits=bits, size=node["size"], signed=member["type"]["encoding"] in (5, 6),
-                               boolean=member["type"]["encoding"] == 2,
+                               bits=bits, size=node["size"], signed=encoding in (5, 6),
+                               boolean=encoding == 2,
                                offset=member["bitOffset"]))
-            lines.extend([f"unsigned long long {read}(const {typ} *p) {{return p->{field};}}",
-                          f"void {write}({typ} *p, unsigned long long x) {{p->{field} = x;}}"])
+            lines.extend([f"unsigned long long {read}(const {typ} *p) {{return {load};}}",
+                          f"void {write}({typ} *p, unsigned long long x) {{p->{field} = {store};}}"])
         members = special_members(node)
         if not cpp or node["size"] > 16 or identifier not in by_value:
             continue
@@ -191,7 +204,7 @@ def generate(tu, records, graph, version, functions=(), *, constraints=(), membe
                          f"__builtin_types_compatible_p(__typeof__(&{name}), {alias})")
         expected.append(dict(kind="function-abi", key=key, name=name, expected=1,
                              signature=f"{result} ({params})", evidenceRef=graph["entities"]["func:"+key]["signatureRef"]))
-    if cpp and member_declarations:
+    if cpp and (member_declarations or method_abis):
         owners = {(r["cu"], r["die"]): r["name"] for r in records}
         methods = {(r["cu"], r["die"]): r for r in member_declarations
                    if r["status"] == "proposed" and r["role"] == "method" and not r["deleted"]}
@@ -199,10 +212,16 @@ def generate(tu, records, graph, version, functions=(), *, constraints=(), membe
             fn = graph["entities"]["func:" + key]
             sig = fn.get("signature", {})
             decl = sig.get("declaration")
-            if not decl or not fn.get("memberOf"):
+            if not fn.get("memberOf"):
                 continue
-            method = methods.get((decl["cu"], decl["die"]))
-            if not method or not (owner := owners.get((method["cu"], method["owner"]))):
+            method = decl and methods.get((decl["cu"], decl["die"]))
+            owner = method and owners.get((method["cu"], method["owner"]))
+            if not owner and method_abis and key in method_abis:
+                # A declaration-only receiver has no sizeof/alignment evidence.
+                # Check the member pointer independently of the record layout.
+                method = method_abis[key]
+                owner = method["owner"]
+            if not owner:
                 continue
             # Selecting the exact overload also checks result, cv/ref qualifiers and
             # static vs implicit-object ABI, none of which an ELF name alone proves.
@@ -266,18 +285,18 @@ def inspect_object(path, spec):
 
 
 def measure(runner, work, source, tu, plan, profile, flags, graph, records, *, functions=(), constraints=(),
-            frame_pointer=False, member_declarations=()):
+            frame_pointer=False, member_declarations=(), method_abis=None):
     """Compile only this TU with the exact target arguments and temporary helpers."""
     file = tu["source"]
     version = run_metrics.identity(dict(sources=project_layout.versions(source), tu=file, flags=flags,
                                         facts=graph["factsSha256"], profile=profile, constraints=constraints,
                                         framePointer=frame_pointer, functions=sorted(functions),
-                                       members=member_declarations))
+                                        members=member_declarations, methodAbis=method_abis))
     row = dict(file=file, version=version, phase="interface", placeholders=[], helpers=[],
                checks=[], errors=[], ok=False, sourceSha256=project_layout.fingerprint(source))
     try:
         suffix, spec = generate(tu, records, graph, version, functions, constraints=constraints,
-                                member_declarations=member_declarations)
+                                member_declarations=member_declarations, method_abis=method_abis)
         if not spec["expected"]:
             row.update(ok=True, noConcreteRecords=True, noSignatureProbe=True)
             return row

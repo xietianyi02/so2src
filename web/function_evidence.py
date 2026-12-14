@@ -12,6 +12,7 @@ from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind
 
 from dwarf_header_gen import attribute, spelling
 from forensics import dwarf as debug
+from forensics.locations import InlineArguments
 from init_evidence import Addresses
 from project_layout import ranges
 
@@ -169,6 +170,7 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
     for cu in dwarf.iter_CUs():
         program = dwarf.line_program_for_CU(cu)
         top = cu.get_top_DIE()
+        arguments = InlineArguments(cu)
 
         def filename(idx):
             path = files.file(top, idx)
@@ -192,6 +194,7 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
             if key not in definitions:
                 definitions[key] = dict(**files.declaration(die), name=spelling(origin),
                     qualified=debug.qualified(origin), linkage=debug.linkage(die),
+                    artificial=bool(attribute(origin, "artificial")),
                     external=bool(debug.inherited(die, "external")), fileMD5=files.line_digest(die),
                     role=debug.role(origin), templateArguments=debug.template_arguments(die))
                 # A CU-local abstract subprogram alone proves neither an authored
@@ -242,6 +245,10 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
             instances[instance] = dict(definition=key, originChain=[debug.ref(d) for d in history],
                 callFile=files.file(die, site), callLine=attribute(die, "call_line"),
                 callChain=path[::-1], ranges=spans, callers=callers)
+            if values := arguments.constants(die, spans):
+                instances[instance]["constantArguments"] = values
+            if definitions[key].get("origin") == "project" and (values := arguments.registers(die, spans)):
+                instances[instance]["registerArguments"] = values
             owner = die.get_parent()
             if owner.tag == "DW_TAG_subprogram" and definitions[key].get("abstractLocalProcedure"):
                 instances[instance]["directOwner"] = {
