@@ -280,7 +280,7 @@ class Interface:
         """Match families across real, distinct specializations in this CU."""
         families = defaultdict(list)
         for offset in sorted(self.required):
-            die = cu.get_DIE_from_refaddr(offset)
+            die = cu.dwarfinfo.get_DIE_from_refaddr(offset)
             if (not attribute(die, "byte_size") or self.layouts.files.declaration(die)["origin"] != "project"
                     or not (item := _dependent_record(die))):
                 continue
@@ -342,7 +342,7 @@ class Interface:
         # the parameter position against an actual Itanium specialization
         # in the same declaration, even when all its methods were inlined.
         for offset in self.required:
-            owner = cu.get_DIE_from_refaddr(offset)
+            owner = cu.dwarfinfo.get_DIE_from_refaddr(offset)
             children = list(owner.iter_children())
             if any(c.tag == "DW_TAG_template_type_param" and "DW_AT_type" not in c.attributes
                    for c in children):

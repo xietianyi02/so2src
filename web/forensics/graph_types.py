@@ -4,6 +4,7 @@ from collections import defaultdict
 
 import dependency_graph as graph
 from dwarf_header_gen import RECORDS, QUALIFIERS, attribute, spelling
+from forensics import streaming
 from forensics import dwarf as debug
 from project_layout import ranges
 
@@ -223,7 +224,7 @@ def _signature(facts, die, dwarf, files):
 def collect(facts, dwarf, profile):
     files = debug.SourceFiles(dwarf, profile)
     by_name = defaultdict(list)
-    for cu in dwarf.iter_CUs():
+    for cu in streaming.compilation_units(dwarf):
         for die in cu.iter_DIEs():
             if die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
                 _record(facts, die, files)
@@ -258,7 +259,7 @@ def collect(facts, dwarf, profile):
             for symbol in node["symbols"]:
                 globals_[symbol].append(node)
     headers = {tu["source"]: tu["header"] for tu in facts.plan}
-    for cu in dwarf.iter_CUs():
+    for cu in streaming.compilation_units(dwarf):
         if cu.cu_offset not in facts.by_cu:
             continue
         for die in cu.iter_DIEs():

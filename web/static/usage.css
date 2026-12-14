@@ -70,3 +70,13 @@
   .usage-stats small, .usage-extra { font-size: .74rem; }
   .usage-extra { gap: .3rem .85rem; }
 }
+
+.active-runs { margin-bottom: 1rem; }
+.step-summary { width: clamp(15rem, 25vw, 23rem); max-width: 100%; white-space: normal; font-variant-numeric: tabular-nums; }
+.step-summary > div { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; }
+.step-summary strong { font-weight: 600; }
+.step-summary b { color: var(--accent); font-weight: 650; }
+.step-summary small { display: block; font-size: .77rem; color: var(--label-2); line-height: 1.55; }
+.step-summary progress { accent-color: var(--accent); display: block; width: 100%; height: .45rem; margin: .4rem 0; border: 0; border-radius: 1rem; overflow: hidden; }
+.step-summary progress::-webkit-progress-bar { background: var(--line); }
+.step-summary progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }

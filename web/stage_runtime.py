@@ -31,7 +31,10 @@ def write(path, value):
 
 
 def write_json(path, value):
-    write(path, json.dumps(value, ensure_ascii=False, indent=2))
+    tmp = path.with_suffix(path.suffix + ".new")
+    with tmp.open("w", encoding="utf-8", buffering=256 * 1024) as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2)
+    tmp.replace(path)
 
 
 def read_json(path):

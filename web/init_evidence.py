@@ -17,6 +17,7 @@ from iced_x86 import (
     RegisterExt,
 )
 from obj_verify import Image
+from forensics import streaming
 
 ARGS = [Register.RDI, Register.RSI, Register.RDX, Register.RCX, Register.R8, Register.R9]
 VOLATILE = set(ARGS + [Register.RAX, Register.R10, Register.R11])
@@ -75,7 +76,7 @@ class Addresses:
         return result
 
 
-def collect(path, units):
+def collect(path, units, *, progress=streaming.quiet):
     from forensics import reaching
 
     with Path(path).open("rb") as stream:
@@ -196,7 +197,7 @@ def collect(path, units):
                             row["call"] = {"load": {"got": bound[0]}}
             functions[hex(start)] = dict(name=u["name"], events=rows)
         references = {}
-        for u in units:
+        for u in streaming.tracked(units, progress, "索引静态引用"):
             start = u["address"]
             if hex(start) in functions:
                 continue

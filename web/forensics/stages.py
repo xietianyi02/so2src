@@ -1,13 +1,13 @@
 """Collect immutable ELF inputs, DWARF and decompiler evidence."""
 
-import json
+import gc
 import shutil
 from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 
 import dependency_graph
-from forensics import ir, minidebug, source_paths, static_objects, target_headers
+from forensics import ir, minidebug, source_paths, static_objects, streaming, target_headers
 import function_evidence
 import init_evidence
 import project_layout
@@ -20,7 +20,8 @@ from elf_verify import (
     inspect,
 )
 from source_safety import safe_source
-from stage_runtime import KUNA, execute, write_json
+from stage_runtime import KUNA, write_json
+from forensics.functions import decompile
 
 
 class EvidenceStages:
@@ -44,8 +45,12 @@ class EvidenceStages:
     def evidence(self, s):
         work = self.folder(s)
         original = work / "original.so"
-        info = inspect(original)
         graph_mode = (s.get("scheduler") or dependency_graph.scheduler()) == "graph"
+        progress = streaming.Progress(work)
+        info = inspect(original, work=work, progress=progress,
+                       defer_headers=graph_mode and not hasattr(self, "draft"))
+        gc.collect()
+        progress("识别工具链与补充符号")
         if graph_mode:
             minidebug.enrich(original, info)
         profile = toolchains.select(info)
@@ -56,8 +61,11 @@ class EvidenceStages:
             profile = target_headers.with_roots(profile, info["translationUnits"])
             if not retained:
                 declarations = project_layout.target_layout(info["translationUnits"], original, profile,
-                                                            pending=pending)
-        ledger = init_evidence.collect(original, info["units"])
+                                                            pending=pending, progress=progress,
+                                                            work=work, snapshot=info["sha256"])
+        gc.collect()
+        progress("分析初始化与静态引用")
+        ledger = init_evidence.collect(original, info["units"], progress=progress)
         typed = {}
         if graph_mode and not retained and ledger["initializers"]:
             with original.open("rb") as stream:
@@ -99,6 +107,7 @@ class EvidenceStages:
                         header=path.removeprefix("include/"), rows=[start, end], first=function["events"][start]["pc"],
                         last=function["events"][end-1]["pc"], count=len(run), function=run[0]["function"]))
         write_json(work / "init-evidence.json", ledger)
+        progress("分析链接依赖")
         if info["dependencies"]:
             linked = self.dependencies(dict(s, profile=profile), info["dependencies"])
             origins = self.store.providers(s["job"])
@@ -107,14 +116,12 @@ class EvidenceStages:
             if not retained:
                 project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
                                                 profile=profile if graph_mode else None, declarations=declarations,
-                                                pending=pending)
+                                                pending=pending, progress=progress, work=work)
         if retained:
             for tu in info["translationUnits"]:
                 tu.update(retained[tu["source"]])
                 declarations[tu["source"]] = dict(headerContract="snapshot", headers=[], types=[])
         for file, manifest in declarations.items():
-            for probe in manifest.get("headerProbes", ()):
-                run_metrics.record(work, "headerProbe", phase="interface", file=file, **probe)
             slots = [r["opaqueSlot"] for r in manifest.get("types", ()) if r.get("opaqueSlot")]
             if slots:
                 info.setdefault("opaqueSlots", {})[file] = slots
@@ -122,9 +129,11 @@ class EvidenceStages:
                 info.setdefault("unprovenSystemTypes", {})[file] = manifest["unprovenSystemTypes"]
         roots = [self.library_dir(), self.ws.library.paths[s["lib"]].parent,
                  *(Path(p) for p in getattr(self.ws, "debug_directories", ()))]
+        progress("定位外部类型")
         external = provider_types.collect(original, roots)
         if external:
             write_json(work/"provider-types.json", external)
+        progress("写入函数索引")
         write_json(work / "index.json", info)
         profile["allowUndefined"] = bool(dynamic_contract(original)["imports"])
         by_address = {a: tu for tu in info["translationUnits"] for a in tu["addresses"]}
@@ -132,35 +141,13 @@ class EvidenceStages:
         notes = []
         kuna = KUNA.is_file()
 
-        for u in info["units"]:
+        policy = project_layout.source_policy(info["translationUnits"])
+        for u, fn, reason in decompile(work, original, info["units"], KUNA if kuna else None, progress):
             owner = by_address[u["address"]]
-            log = (
-                execute(
-                    [
-                        KUNA,
-                        "decompile",
-                        original,
-                        hex(u["address"]),
-                        "--addr",
-                        "--json",
-                        "--omit",
-                        "aliases,ranges,line_mappings",
-                        "--max-fn-seconds",
-                        "6",
-                        "--max-fn-memory",
-                        "640",
-                    ],
-                    work,
-                    timeout=14,
-                )
-                if kuna
-                else {"code": 127, "stderr": "Kuna 未安装，使用 Capstone 反汇编"}
-            )
             clues = {}
             try:
-                if log["code"]:
-                    raise ValueError(log["stderr"] or f"工具退出 {log['code']}")
-                fn = json.loads(log["stdout"])["functions"][0]
+                if not fn:
+                    raise ValueError(reason or "反编译结果缺失或地址不符")
                 clues = {k: fn[k] for k in ("types", "variables") if k in fn}
                 if fn["address"] != u["address"] or fn.get("error"):
                     raise ValueError("反编译结果缺失或地址不符")
@@ -169,7 +156,7 @@ class EvidenceStages:
                         name=u["name"], key=u.get("key", u["name"]),
                         address=hex(u["address"]),
                         asm=u["asm"],
-                        code=safe_source(fn["code"], language=owner["language"], **project_layout.source_policy(info["translationUnits"])),
+                        code=safe_source(fn["code"], language=owner["language"], **policy),
                         **clues,
                         hidden=u.get("hidden", False), local=u.get("local", False),
                     )
@@ -192,12 +179,14 @@ class EvidenceStages:
                 unit["miniSymbol"] = alias
         graph_info = None
         if run_metrics.enabled() or graph_mode:
-            details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode)
+            progress("提取调用与异常证据")
+            details = function_evidence.collect(original, info["units"], profile=profile, control_flow=graph_mode, progress=progress)
             if graph_mode and not retained:
                 project_layout.shared_inline_headers(info["translationUnits"], declarations, details, names)
             write_json(work / "function-evidence.json", details)
             notes.extend(details["notes"])
-            analysis = ir.collect(original, info, recovered)
+            progress("分析中间表示")
+            analysis = ir.collect(original, info, recovered, progress=progress)
             write_json(work / "analysis-evidence.json", analysis)
             notes.extend(analysis["notes"])
             for u in recovered:
@@ -206,6 +195,7 @@ class EvidenceStages:
                 if u["address"] in details["functions"]:
                     u["callEvidence"] = details["functions"][u["address"]]
             if graph_mode:
+                progress("构建依赖图")
                 facts = dependency_graph.build(original, info, profile=profile, evidence=details,
                                                 analysis=analysis, initialization=ledger, providers=external,
                                                 declarations=declarations, recovered=recovered, pending_includes=pending)
@@ -216,7 +206,9 @@ class EvidenceStages:
                 graph_info = dict(version=facts["version"], sha256=facts["factsSha256"],
                                   entities=len(facts["entities"]), edges=len(facts["edges"]),
                                   unresolved=len(facts["unresolved"]), conflicts=len(facts["conflicts"]))
+        progress("写入取证结果")
         write_json(work / "evidence.json", recovered)
+        progress("汇总取证结果")
         payload = dict(
             provider=toolchains.version([KUNA, "--version"]) if kuna else "Capstone",
             toolchain=profile,

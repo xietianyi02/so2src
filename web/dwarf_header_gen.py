@@ -551,7 +551,7 @@ class TargetLayouts(LayoutTypes):
 
     _TYPES = RECORDS | {"DW_TAG_enumeration_type", "DW_TAG_typedef"}
 
-    def __init__(self, cu, prefix, external, profile, defined=None, bindings=None):
+    def __init__(self, cu, prefix, external, profile, defined=None, bindings=None, *, submit=None):
         super().__init__(prefix, external)
         self.bindings, self.tls_members, self.import_members = bindings or {}, {}, {}
         from forensics import dwarf, header_probe, target_headers
@@ -628,7 +628,19 @@ class TargetLayouts(LayoutTypes):
                 self._reject(item, "unusable-qualified-name")
                 continue
             pending[die.offset] = (name, size, align)
-        self.probes, failures = header_probe.check(profile, {n for n, _ in self.includes}, pending.values(), forwards)
+        # Only immutable probe inputs may leave the DWARF reader thread.
+        args = (profile, tuple(sorted({n for n, _ in self.includes})),
+                tuple(dict.fromkeys(pending.values())), tuple(sorted(forwards)))
+        self._pending = pending
+        if submit is None:
+            self.finish(header_probe.check(*args))
+        else:
+            self.probe_future = submit(*args)
+
+    def finish(self, result):
+        self.probes, failures = result
+        pending = self._pending
+        del self._pending
         for offset, spec in pending.items():
             item = self.origins[offset]
             if spec in failures:
@@ -822,9 +834,11 @@ class TargetLayouts(LayoutTypes):
 
 
 def header(cu, prefix="so2src_", external=None, exported=None, *, target=None, manifest=None, defined=None,
-           pending_includes=None, bindings=None):
-    layouts = (TargetLayouts(cu, prefix, external, target, defined, bindings)
-               if cu and target is not None else LayoutTypes(prefix, external))
+           pending_includes=None, bindings=None, prepared=None):
+    layouts = prepared
+    if layouts is None:
+        layouts = (TargetLayouts(cu, prefix, external, target, defined, bindings)
+                   if cu and target is not None else LayoutTypes(prefix, external))
     unsupported = []
     aliases = {}
     for die in cu.iter_DIEs() if cu else ():

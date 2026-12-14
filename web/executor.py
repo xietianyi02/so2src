@@ -76,7 +76,14 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
         self.relink_lock = threading.Lock()
         self.workers = max(1, int(os.environ.get("SO2SRC_WORKERS", "2")))
 
+    def evidence(self, state):
+        if getattr(self, "isolate_evidence", False):
+            from forensics.worker import isolated
+            return isolated(self, state)
+        return super().evidence(state)
+
     def start(self):
+        self.isolate_evidence = True
         for i in range(self.workers):
             threading.Thread(
                 target=self.work, name=f"so2src-worker-{i}", daemon=True

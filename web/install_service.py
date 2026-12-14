@@ -36,6 +36,7 @@ config = dict(
             "PATH",
             "SO2SRC_TOOLCHAINS",
             "SO2SRC_WORKERS",
+            "SO2SRC_EVIDENCE_WORKERS",
             "SO2SRC_MAX_TURNS",
             "SO2SRC_MAX_MODEL_CALLS",
             "SO2SRC_MAX_RAW_TOKENS",

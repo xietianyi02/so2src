@@ -348,6 +348,13 @@ class Handler(AtlasHandler):
                 for job in jobs:
                     published = job["state"] not in ("queued", "running")
                     folder = ws.data / "runs" / job["id"]
+                    if job["state"] == "running" and job["stage"] == "evidence":
+                        if row := run_progress.evidence_progress(folder):
+                            job["reason"] = row["label"]
+                            if "active" in row:
+                                job["evidenceActive"] = row["active"]
+                            if row["total"]:
+                                job["reason"] += f' · {row["completed"]:,} / {row["total"]:,} {row["unit"]}'
                     job["hasSource"] = published and (folder / "project.zip").is_file()
                     job["hasCandidate"] = published and (folder / "candidate.zip").is_file()
                 self.json_response(

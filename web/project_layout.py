@@ -13,7 +13,7 @@ from elftools.elf.elffile import ELFFile
 from elftools.dwarf.descriptions import describe_form_class
 from elftools.dwarf.ranges import BaseAddressEntry
 from dwarf_header_gen import attribute, header
-from forensics import source_paths
+from forensics import source_paths, streaming
 from toolchains import recorded_flags
 
 Snapshot = dict[str, bytes]
@@ -43,8 +43,8 @@ def source_path(name, index, language):
     return str(path.with_suffix(".cpp" if language == "c++" else ".c"))
 
 
-def infer(elf, dwarf, units, language):
-    owners, details, spans = {}, {}, []
+def infer(elf, dwarf, units, language, spans, *, defer_headers=False):
+    owners, details = {}, {}
     if dwarf:
         for cu in dwarf.iter_CUs():
             top = cu.get_top_DIE()
@@ -53,10 +53,6 @@ def infer(elf, dwarf, units, language):
             name = attribute(top, "name", b"").decode(errors="replace")
             producer = attribute(top, "producer", b"").decode(errors="replace")
             details[key] = (name, "c++" if lang in CPP else "c" if lang in {1, 2, 12, 29, 44} else language, cu, recorded_flags(producer))
-            spans.extend((a, b, key) for a, b in ranges(top, dwarf))
-            for die in cu.iter_DIEs():
-                if die.tag == "DW_TAG_subprogram":
-                    spans.extend((a, b, key) for a, b in ranges(die, dwarf))
     # STT_FILE scopes only local symbols. Global symbols appear in a separate
     # tail of .symtab, so never attribute them to the last file in the table.
     anchors = {}
@@ -103,7 +99,8 @@ def infer(elf, dwarf, units, language):
             groups[-1].append(addr)
         for group in groups:
             files = {anchors[a] for a in group if a in anchors}
-            if len(files) == 1 and all(neighbors[a].issubset(group) for a in group):
+            members = set(group)
+            if len(files) == 1 and all(neighbors[a].issubset(members) for a in group):
                 key, = files
                 owners.update((a,key) for a in group)
 
@@ -156,7 +153,7 @@ def infer(elf, dwarf, units, language):
         original = source_paths.relative_file(name, directory)
         path = names.reserve(source_path(original or name, i, lang))
         types = names.reserve(f"include/so2src_types_{PurePosixPath(path).stem}.h")
-        contents, skipped = header(cu)
+        contents, skipped = header(streaming.detached(cu) if cu and not defer_headers else None)
         result.append(dict(source=path, language=lang, flags=flags, evidence=key[0], originalFile=name,
                            originalPath=original, headerOrigins={}, header=types,
                            headerText=contents, unsupportedTypes=skipped,
@@ -224,7 +221,7 @@ def _data_bindings(elf):
     return {k: v for k, v in result.items() if v}
 
 
-def target_layout(plan, path, profile, *, pending=None):
+def target_layout(plan, path, profile, *, pending=None, progress=streaming.quiet, work=None, snapshot=None):
     """Render a target-specific header and a separate, addressable probe inventory."""
     declarations = {}
     with path.open("rb") as stream:
@@ -234,15 +231,9 @@ def target_layout(plan, path, profile, *, pending=None):
         dwarf = elf.get_dwarf_info(follow_links=False)
         defined = _definitions(elf)
         bindings = _data_bindings(elf)
-        for tu in plan:
-            if tu.get("cuOffset") is None:
-                continue
-            manifest = declarations[tu["source"]] = {}
-            target = dict(profile, language=tu["language"])
-            tu["headerText"], tu["unsupportedTypes"] = header(
-                dwarf.get_CU_at(tu["cuOffset"]), target=target, manifest=manifest, defined=defined, bindings=bindings,
-                pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
-    return declarations
+        from forensics.layout_pipeline import render
+        return render(plan, dwarf, profile, defined, bindings, pending, progress,
+                      work=work, snapshot=snapshot)
 
 
 def complete_headers(plan, pending, declarations, graph):
@@ -308,7 +299,8 @@ def shared_inline_headers(plan, declarations, evidence, names):
             declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
 
 
-def dependency_types(plan, paths, original=None, *, profile=None, declarations=None, pending=None):
+def dependency_types(plan, paths, original=None, *, profile=None, declarations=None, pending=None,
+                     progress=streaming.quiet, work=None):
     """Attach independently named DWARF declarations from resolved direct DT_NEEDED libraries."""
     if not plan:
         return
@@ -320,7 +312,7 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                 continue
             chunks = []
             skipped = []
-            for cu in elf.get_dwarf_info(follow_links=False).iter_CUs():
+            for cu in streaming.compilation_units(elf.get_dwarf_info(follow_links=False)):
                 source, unknown = header(cu, prefix=f"so2src_dep{n}_", exported=exported)
                 if source != "#pragma once\n":
                     chunks.append(source.removeprefix("#pragma once\n"))
@@ -337,14 +329,17 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                 dwarf = elf.get_dwarf_info(follow_links=False)
                 defined = _definitions(elf)
                 bindings = _data_bindings(elf)
+                if profile:
+                    from forensics.layout_pipeline import render
+                    manifests = render(plan, dwarf, profile, defined, bindings, pending, progress, work=work, external=exported)
+                    if declarations is not None:
+                        declarations.update(manifests)
                 for tu in plan:
                     if tu.get("cuOffset") is not None:
-                        cu = dwarf.get_CU_at(tu["cuOffset"])
-                        target = dict(profile, language=tu["language"]) if profile else None
-                        manifest = declarations.setdefault(tu["source"], {}) if declarations is not None else None
-                        text, tu["unsupportedTypes"] = header(
-                            cu, external=exported, target=target, manifest=manifest, defined=defined, bindings=bindings,
-                            pending_includes=pending.setdefault(tu["source"], {}) if pending is not None else None)
+                        if not profile:
+                            cu = streaming.detached(dwarf.get_CU_at(tu["cuOffset"]))
+                            tu["headerText"], tu["unsupportedTypes"] = header(cu, external=exported)
+                        text = tu["headerText"]
                         factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
                                      if n.startswith("include/so2src_factory_")]
                         prefix = "".join(f'#include "{n}"\n' for n in factories)

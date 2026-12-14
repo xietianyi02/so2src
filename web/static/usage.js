@@ -68,7 +68,41 @@ function range(low, high) {
   return low <= 0 ? `约 ${max} 分钟内` : `约 ${min === max ? min : min + "–" + max} 分钟`;
 }
 
+function evidenceStats(row) {
+  const done = row.completed, total = row.total;
+  const rate = (done - (row.restored || 0)) / row.elapsed;
+  const measured = row.elapsed >= 5 && Number.isFinite(rate) && rate > 0;
+  const seconds = measured && total > done ? Math.ceil((total - done) / rate) : null;
+  const units = row.unit === "函数" ? "个函数" : row.active != null ? "个编译单元" : "项";
+  const speed = row.unit === "字节" ? (rate / 1048576).toFixed(2) + " MiB/s" :
+    rate >= 1 ? rate.toFixed(1) + " " + units + "/秒" : (rate * 60).toFixed(1) + " " + units + "/分钟";
+  const percent = total ? Math.floor(1000 * done / total) / 10 : null;
+  return { seconds, speed, percent };
+}
+
+export function evidenceSummary(row, esc) {
+  const { seconds, percent } = evidenceStats(row);
+  const left = seconds ? "本步剩余 " + range(seconds, seconds) : "";
+  const active = row.active ? row.active + " 个单元处理中" : "";
+  const count = row.total ? number(row.completed) + " / " + number(row.total) + " " +
+    (row.active != null ? "个编译单元" : row.unit) : "";
+  const note = [count, active, left].filter(Boolean).join(" · ");
+  return `<div class="step-summary">
+    <div><strong>${esc(row.label)}</strong>${percent == null ? "" : `<b>${percent}%</b>`}</div>
+    <progress aria-label="${esc(row.label)}" ${row.total ? `max="${row.total}" value="${row.completed}"` : ""}></progress>
+    ${note ? `<small>${esc(note)}</small>` : ""}
+  </div>`;
+}
+
 function estimate(info, active) {
+  const row = info.evidence;
+  if (row) {
+    const { seconds, speed } = evidenceStats(row);
+    if (seconds) return ["当前步骤预计剩余", range(seconds, seconds),
+      "平均 " + speed + "，不含后续步骤。"];
+    if (row.total && row.completed === row.total) return ["当前步骤", "已完成", "正在进入下一步"];
+    return ["当前取证步骤", "进行中", row.total ? "等待足够的进度数据" : "此步骤暂无可计数的总量"];
+  }
   const e = info.estimate;
   if (!e) {
     const work = info.work;
@@ -112,15 +146,22 @@ export function progressView(j, ui, stage) {
   const active = calls.filter(c => c.state === "pending");
   const current = active.at(-1);
   const turn = p.turn ?? j.events.at(-1)?.turn;
-  const source = p.source, work = p.work;
+  const source = p.source, work = p.work, evidence = p.evidence;
   const [scope, eta, hint] = estimate(p, current);
   const items = [];
+  if (evidence?.updated) {
+    items.push(`本步已用 ${timer(Math.max(0, p.now - evidence.updated + evidence.elapsed), true)}`);
+    items.push(`最近更新 ${new Date(evidence.updated * 1000).toLocaleTimeString("zh-CN", {hour12: false})}`);
+  }
+  if (evidence?.active != null) items.push(`处理中 ${number(evidence.active)} 个编译单元`);
+  if (evidence?.restored) items.push(`已恢复 ${number(evidence.restored)} 个单元`);
+  if (evidence?.shared) items.push(`复用检查 ${number(evidence.shared)} 次`);
   if (p.functions != null) items.push(`取证 ${number(p.recovered)} / ${number(p.functions)} 个函数`);
   if (p.lastCheck) items.push(`第 ${p.lastCheck.turn} 轮同址同编码 ${number(p.lastCheck.matched)} / ${number(p.lastCheck.total)} 条指令`);
   if (p.stageStarted) items.push(`本阶段 ${timer(p.now - p.stageStarted, true)}`);
   if (p.previousSourceSeconds) items.push(`上轮生成耗时 ${duration(p.previousSourceSeconds)}`);
-  const done = work?.completed ?? source?.completed, total = work?.total ?? (source && 1 + source.sizes.length);
-  const step = work ? workLabel[work.scope] : source ? (done === 0 ? "生成共享声明" : done < total ?
+  const done = evidence?.completed ?? work?.completed ?? source?.completed, total = evidence?.total ?? work?.total ?? (source && 1 + source.sizes.length);
+  const step = evidence ? evidence.label : work ? workLabel[work.scope] : source ? (done === 0 ? "生成共享声明" : done < total ?
     `生成函数定义 · 第 ${done} / ${total - 1} 批` : "组装源码") :
     phaseLabel[current?.phase] || stage;
   if (source) {
@@ -136,7 +177,7 @@ export function progressView(j, ui, stage) {
   return `<div class="run-live">
     <div><div class="live-step">${turn ? `第 ${turn} 轮 · ` : ""}${esc(step)}</div>
     ${file ? `<div class="live-file">${esc(file)}</div>` : ""}
-    ${total ? `<div class="live-meter"><progress aria-label="当前环节已完成的步骤" max="${total}" value="${done}"></progress><span>${done} / ${total} ${work ? "项" : "步"} · ${Math.floor(100 * done / total)}%</span></div>` : ""}
+    ${total ? `<div class="live-meter"><progress aria-label="当前环节已完成的步骤" max="${total}" value="${done}"></progress><span>${number(done)} / ${number(total)} ${evidence?.active != null ? "个编译单元" : evidence ? esc(evidence.unit) : work ? "项" : "步"} · ${Math.floor(1000 * done / total) / 10}%</span></div>` : ""}
     <div class="live-note">${items.join(" · ")}</div>${request}</div>
     <div class="live-estimate"><div class="live-note">${scope}</div><strong>${eta}</strong>
     <div class="live-note">${hint}</div></div></div>`;

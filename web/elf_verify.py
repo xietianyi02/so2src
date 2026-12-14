@@ -12,6 +12,7 @@ from elftools.elf.elffile import ELFFile
 from iced_x86 import CpuidFeature, Decoder, FlowControl, Mnemonic, Register
 from function_diff import diagnose
 from function_discovery import discover
+from forensics import streaming
 import project_layout
 
 
@@ -64,7 +65,7 @@ def digest(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def inspect(path):
+def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
     """Index every sized function in .text. The verifier independently covers every executable mapping."""
     with path.open("rb") as stream:
         elf = ELFFile(stream)
@@ -88,6 +89,7 @@ def inspect(path):
         cxx = set()
         if any(n.startswith(("libstdc++.so", "libc++.so")) for n in deps):
             cxx.add("DT_NEEDED")
+        progress("索引 ELF 符号")
         functions = {}
         unsized = {}
         # Prefer exported names over internal aliases at the same address.
@@ -121,8 +123,12 @@ def inspect(path):
                                            hidden=(sym["st_other"]["visibility"] in ("STV_HIDDEN", "STV_INTERNAL")))
         dwarf = elf.get_dwarf_info(follow_links=False) if elf.has_dwarf_info() else None
         producers = set()
+        fingerprint = digest(path)
+        ownership = []
         if dwarf:
-            for cu in dwarf.iter_CUs():
+            for cu, intervals, symbols in streaming.address_index(dwarf, work, fingerprint, progress):
+                key = ("DWARF", cu.cu_offset)
+                ownership.extend((a, b, key) for a, b in intervals)
                 attributes = cu.get_top_DIE().attributes
                 lang = attributes.get("DW_AT_language")
                 # DW_LANG_C_plus_plus and its 03, 11, 14, 17 and 20 revisions.
@@ -131,16 +137,11 @@ def inspect(path):
                 attr = attributes.get("DW_AT_producer")
                 if attr and isinstance(attr.value, bytes):
                     producers.add(attr.value.decode(errors="replace"))
-                for die in cu.iter_DIEs():
-                    if die.tag != "DW_TAG_subprogram":
-                        continue
-                    spans = list(project_layout.ranges(die, dwarf))
-                    if len(spans) == 1:
-                        addr, stop = spans[0]
-                        symbol = die.attributes.get("DW_AT_linkage_name") or die.attributes.get("DW_AT_name")
-                        if symbol and isinstance(symbol.value, bytes) and text["sh_addr"] <= addr < stop <= text["sh_addr"] + text["sh_size"]:
-                            functions.setdefault(addr, dict(name=symbol.value.decode(errors="replace"), address=addr,
-                                                            size=stop-addr, origin="DWARF", hidden=addr not in unsized))
+                for addr, stop, symbol in symbols:
+                    if text["sh_addr"] <= addr < stop <= text["sh_addr"] + text["sh_size"]:
+                        functions.setdefault(addr, dict(name=symbol, address=addr, size=stop-addr,
+                                                        origin="DWARF", hidden=addr not in unsized))
+        progress("解析异常展开表")
         if dwarf and dwarf.has_EH_CFI():
             for entry in dwarf.EH_CFI_entries():
                 header = getattr(entry, "header", {})
@@ -167,7 +168,9 @@ def inspect(path):
                     functions[addr]["cie"] = entry.cie.offset
         # Trace sized roots for calls to hidden functions. Zero-sized CRT helpers
         # are already produced by the toolchain and indexed by runtime_units().
-        cfg_roots = {a: v for a, v in unsized.items() if not elf.get_section_by_name(".init") or not v[1]}
+        progress("定位控制流入口")
+        has_init = elf.get_section_by_name(".init") is not None
+        cfg_roots = {a: v for a, v in unsized.items() if not has_init or not v[1]}
         crt = [(u["address"], u["address"] + u["size"]) for u in runtime_units(path)
                if u["name"] in ("frame_dummy", "__do_global_dtors_aux", "register_tm_clones", "deregister_tm_clones")]
         discover(elf, text, functions, cfg_roots, crt)
@@ -191,15 +194,12 @@ def inspect(path):
                 if rel["r_info_type"] == 6 and symbols.get_symbol(rel["r_info_sym"])["st_shndx"] == "SHN_UNDEF":
                     got_imports[rel["r_offset"]] = symbols.get_symbol(rel["r_info_sym"]).name
         hints = dict(endbrEntries=0, gotCalls=0, framePointers=0, stackCanaries=0, v3Functions=0)
-        for unit in units:
-            stream.seek(text["sh_offset"] + unit["address"] - text["sh_addr"])
-            raw = stream.read(unit["size"])
-            compiler_features(raw, unit, got_imports, hints)
-            unit["asm"] = "\n".join(
-                f"{i.address:#x}  {i.mnemonic} {i.op_str}"
-                for i in Cs(CS_ARCH_X86, CS_MODE_64).disasm(raw, unit["address"])
-            )
-        plan = project_layout.infer(elf, dwarf, units, "c++" if cxx else "c")
+        from forensics.functions import instructions
+        instructions(stream, text, units, got_imports, hints, progress, parallel=work is not None)
+        progress("归属编译单元")
+        plan = project_layout.infer(elf, dwarf, units, "c++" if cxx else "c", ownership,
+                                    defer_headers=defer_headers)
+        del ownership
         if plan:
             plan[0]["dataSections"] = sorted({s.name for s in elf.iter_sections() if s["sh_flags"] & 6 == 2})
         from layout_align import dynamic_options
@@ -235,7 +235,7 @@ def inspect(path):
             eligible=len(units),
             units=units,
             textBytes=text["sh_size"],
-            sha256=digest(path),
+            sha256=fingerprint,
         )
 
 
@@ -635,21 +635,20 @@ def runtime_units(path):
         if not syms:
             return []
         result = []
-        for ix, sec in enumerate(elf.iter_sections()):
-            if not sec["sh_flags"] & 4:
-                continue
-            symbols = sorted(
-                (s["st_value"], s["st_size"], s.name)
-                for s in syms.iter_symbols()
-                if s["st_info"]["type"] == "STT_FUNC" and s["st_shndx"] == ix
-            )
-            for i, (addr, size, name) in enumerate(symbols):
+        sections = {ix: sec for ix, sec in enumerate(elf.iter_sections()) if sec["sh_flags"] & 4}
+        grouped = defaultdict(list)
+        for sym in syms.iter_symbols():
+            ix = sym["st_shndx"]
+            if ix in sections and sym["st_info"]["type"] == "STT_FUNC":
+                grouped[ix].append((sym["st_value"], sym["st_size"], sym.name))
+        for ix, sec in sections.items():
+            symbols = sorted(grouped[ix])
+            starts = [row[0] for row in symbols]
+            for addr, size, name in symbols:
                 if size:
                     continue
-                end = next(
-                    (a for a, _, _ in symbols[i + 1 :] if a > addr),
-                    sec["sh_addr"] + sec["sh_size"],
-                )
+                pos = bisect_right(starts, addr)
+                end = starts[pos] if pos < len(starts) else sec["sh_addr"] + sec["sh_size"]
                 result.append(
                     dict(name=name, address=addr, size=end - addr, origin="CRT")
                 )

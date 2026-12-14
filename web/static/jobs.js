@@ -1,4 +1,4 @@
-import { progressView, usageView } from "./usage.js";
+import { evidenceSummary, progressView, usageView } from "./usage.js?v=progress2";
 const statuses = {
   draft: "草稿",
   queued: "排队中",
@@ -43,7 +43,7 @@ export function runViews(ui) {
         "尚无运行记录",
         "选择一组输入库并开始批次后，执行记录将出现在这里。",
       );
-    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${esc(labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.changed))}</td><td>${j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${j.evidence ? evidenceSummary(j.evidence, esc) : esc(j.stage === "evidence" && j.state === "running" ? j.reason : labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.evidence?.updated ? j.evidence.updated * 1000 : j.changed))}</td><td>${j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
   }
   function commands(logs) {
     return (logs || [])

@@ -171,6 +171,13 @@ def measured_work(work, started, now):
     return result
 
 
+def evidence_progress(work):
+    try:
+        return json.loads((work / "evidence-progress.json").read_text())
+    except (OSError, ValueError):
+        return None
+
+
 def describe(store, work, job):
     now = time()
     events = job["events"]
@@ -204,6 +211,9 @@ def describe(store, work, job):
     started = _timestamp(event["started"])
     elapsed = max(0, now - started)
     progress.update(stageStarted=started, turn=turn)
+    if event["stage"] == "evidence":
+        progress["evidence"] = evidence_progress(work)
+        return progress
     progress["estimate"] = historical_forecast(store, event["stage"], turn, elapsed, evidence, calls)
     if event["stage"] in ("source", "compile"):
         progress["work"] = measured_work(work, started, now)

@@ -8,6 +8,7 @@ import subprocess
 from elftools.elf.elffile import ELFFile
 from elftools.common.exceptions import ELFError
 
+from forensics import streaming
 from dwarf_header_gen import RECORDS, attribute, scope, spelling
 
 
@@ -83,7 +84,7 @@ def collect(original, roots):
         if not any(n.startswith("_ZTI") for n in undefined):
             return []
         required = {}
-        for cu in elf.get_dwarf_info(follow_links=False).iter_CUs():
+        for cu in streaming.compilation_units(elf.get_dwarf_info(follow_links=False)):
             for die in cu.iter_DIEs():
                 if die.tag != "DW_TAG_inheritance":
                     continue

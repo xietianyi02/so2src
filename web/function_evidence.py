@@ -2,6 +2,7 @@
 
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
+from copy import copy, deepcopy
 from io import BytesIO
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from elftools.dwarf.callframe import FDE
 from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind
 
 from dwarf_header_gen import attribute, spelling
-from forensics import dwarf as debug
+from forensics import dwarf as debug, streaming
 from forensics.locations import InlineArguments
 from init_evidence import Addresses
 from project_layout import ranges
@@ -167,8 +168,15 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
     files = debug.SourceFiles(dwarf, profile)
     sizes = {u["address"]: u["size"] for u in units}
     starts = sorted(sizes)
-    for cu in dwarf.iter_CUs():
+    for cu in streaming.compilation_units(dwarf):
         program = dwarf.line_program_for_CU(cu)
+        if program is not None:
+            # DWARFInfo retains LineProgram objects. Decode into a private
+            # copy so decoded rows die with this CU. DW_LNE_define_file
+            # extends the header, which must remain visible to SourceFiles.
+            program = copy(program)
+            program.header = deepcopy(program.header)
+            files.tables[cu.cu_offset] = program
         top = cu.get_top_DIE()
         arguments = InlineArguments(cu)
 
@@ -185,6 +193,12 @@ def _lines(dwarf, records, units, result, definitions, instances, profile, unres
                 for pc in pcs[bisect_left(pcs, previous.address):bisect_left(pcs, state.address)]:
                     records[pc].update(file=filename(previous.file), line=previous.line, column=previous.column)
             previous = None if state.end_sequence else state
+        if program is not None:
+            # Only file metadata is needed for subsequent inline references.
+            metadata = copy(dwarf.line_program_for_CU(cu))
+            metadata.header = program.header
+            files.tables[cu.cu_offset] = metadata
+            del program
         for die in cu.iter_DIEs():
             if die.tag != "DW_TAG_inlined_subroutine":
                 continue
@@ -281,7 +295,7 @@ def _flow(insns, index):
     return edges, references
 
 
-def collect(path, units, *, profile=None, control_flow=False):
+def collect(path, units, *, profile=None, control_flow=False, progress=streaming.quiet):
     result, records, notes = {}, {}, []
     definitions, instances, unresolved, frames = {}, {}, [], {}
     with Path(path).open("rb") as stream:
@@ -310,7 +324,7 @@ def collect(path, units, *, profile=None, control_flow=False):
         addresses = sorted({ptr for ptr, _ in pointers.values()})
         ends = dict(zip(addresses, addresses[1:]))
         lsda_data = table.data() if addresses else b""
-        for u in units:
+        for u in streaming.tracked(units, progress, "分析函数调用与异常边"):
             base = u["address"]
             sec, off = index.image.locate(base)
             if sec is None or u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init")):
@@ -360,6 +374,7 @@ def collect(path, units, *, profile=None, control_flow=False):
                 result[hex(base)] = entry
         if elf.has_dwarf_info(strict=True):
             try:
+                progress("解析行号与内联实例")
                 _lines(dwarf, records, units, result, definitions, instances, profile, unresolved)
             except errors as exc:
                 notes.append("DWARF: " + str(exc)[:160])

@@ -6,6 +6,7 @@ from elftools.common.exceptions import DWARFError, ELFError
 from elftools.elf.elffile import ELFFile
 import pypcode
 
+from forensics import streaming
 from forensics.constraints import analyze, MAX_INSNS
 from obj_verify import Image
 from source_batches import LANGUAGES, Parser, descendants
@@ -29,7 +30,7 @@ def _parameters(dwarf, tu):
         return {}
     addresses = set(tu["addresses"])
     found = {}
-    for die in dwarf.get_CU_at(tu["cuOffset"]).iter_DIEs():
+    for die in streaming.detached(dwarf.get_CU_at(tu["cuOffset"])).iter_DIEs():
         if die.tag != "DW_TAG_subprogram" or "DW_AT_low_pc" not in die.attributes:
             continue
         base = die.attributes["DW_AT_low_pc"].value
@@ -79,7 +80,7 @@ def cross_check(ctx, raw, base, facts, insns):
     )
 
 
-def collect(path, info, recovered):
+def collect(path, info, recovered, *, progress=streaming.quiet):
     result, notes, ctx = {}, [], None
     by_address = {int(u["address"], 16): u for u in recovered}
     owners = {a: t for t in info["translationUnits"] for a in t["addresses"]}
@@ -94,7 +95,7 @@ def collect(path, info, recovered):
                     signatures.update(_parameters(dwarf, tu))
                 except (DWARFError, ELFError, ValueError, KeyError, IndexError, TypeError) as exc:
                     notes.append("DWARF signatures: " + str(exc)[:160])
-        for u in info["units"]:
+        for u in streaming.tracked(info["units"], progress, "分析函数中间表示"):
             base = u["address"]
             if base not in by_address:
                 continue

@@ -8,6 +8,7 @@ must agree with the original CU and the ELF object extent.
 from elftools.common.exceptions import DWARFError, ELFError
 from elftools.dwarf.dwarf_expr import DWARFExprParser
 
+from forensics import streaming
 from dwarf_header_gen import attribute, spelling, wrapped
 from forensics import dwarf, graph_types
 
@@ -250,7 +251,7 @@ def plans(elf, units, manifest, ledger, *, profile=None):
         if not work:
             continue
         targets = {s for fn in work.values() for ev in fn["events"] if (s := callee(ev))}
-        index = Objects(debug.get_CU_at(tu["cuOffset"]), manifest.get(tu["source"], {}), symbols, targets)
+        index = Objects(streaming.detached(debug.get_CU_at(tu["cuOffset"])), manifest.get(tu["source"], {}), symbols, targets)
         for address, fn in work.items():
             groups = index.blocks(fn, files)
             if groups:

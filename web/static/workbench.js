@@ -1,7 +1,7 @@
 import { modelSummary, modelView } from "./models.js";
-import { tickClocks } from "./usage.js";
+import { tickClocks } from "./usage.js?v=progress2";
 import { showSource } from "./sources.js";
-import { runViews } from "./jobs.js";
+import { runViews } from "./jobs.js?v=progress2";
 import { drawLayers } from "./layers.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -143,6 +143,21 @@ async function runPage(page, id, token) {
 async function refreshWorkspace() {
   const seq = ++latestWorkspaceRequest;
   const next = await request("/api/workspace");
+  // Summaries signal changes. Fetch counters only when an active step changes.
+  await Promise.all(next.jobs.filter(j => j.state === "running" && j.stage === "evidence").map(async j => {
+    const old = data?.jobs.find(item => item.id === j.id);
+    if (old?.evidence && old.reason === j.reason && old.evidenceActive === j.evidenceActive &&
+        old.changed === j.changed && old.activity?.[0] === j.activity?.[0]) {
+      j.evidence = old.evidence;
+      return;
+    }
+    try {
+      const detail = await request("/api/job?id=" + encodeURIComponent(j.id));
+      if (detail.progress?.evidence) j.evidence = detail.progress.evidence;
+    } catch {
+      // Keep the workspace usable if a job changes state during the poll.
+    }
+  }));
   if (seq !== latestWorkspaceRequest) return false;
   const changed =
     !data ||
@@ -328,6 +343,8 @@ function sampleCard() {
 function overview() {
   const libs = data.libraries,
     bytes = libs.reduce((s, l) => s + l.size, 0);
+  const running = data.jobs.filter(j => j.state === "running");
+  const recent = running.concat(data.jobs.filter(j => j.state !== "running").slice(0, Math.max(0, 4 - running.length)));
   const featured = [
     "liborion_cpp_stripe.so",
     "liborion_cpp.so",
@@ -349,7 +366,7 @@ function overview() {
     ) +
     `<section class="hero"><div class="hero-content"><h2>ELF <span>→</span> SRC</h2><p>Linux 共享库的源码还原与逐指令验收</p><a class="hero-link" href="#pipeline">查看流程编排 ${icon("arrow-right")}</a></div><div class="hero-visual" aria-hidden="true"><canvas class="hero-art"></canvas></div></section>
  <dl class="metrics" aria-label="工作区指标">${metric("已登记输入库", libs.length, "个", "database")}${metric("输入总大小", formatSize(bytes).split(" ")[0], formatSize(bytes).split(" ")[1], "hard-drive")}${metric("已建批次", data.batches.length, "个", "layers-3")}${metric("指令复验通过", new Set(data.jobs.filter((j) => j.state === "passed").map((j) => j.lib)).size, "个", "badge-check")}</dl>
- <section class="panel full-gap">${panelhead("最近运行", "activity", link("查看批次", "#batches", "arrow-right"))}${runUI.list(data.jobs.slice(0, 4))}</section>
+ <section class="panel full-gap">${panelhead("最近运行", "activity", link("查看批次", "#batches", "arrow-right"))}${runUI.list(recent)}</section>
  <section class="panel full-gap">${panelhead("还原流水线", "git-branch")}${stageStrip()}</section>
  <div class="split"><section class="panel">${panelhead("输入库", "database", link("查看全部", "#libraries", "arrow-right"))}${table(rows, true)}</section>
  <section class="panel">${panelhead("历史验证样例", "fingerprint")}${sampleCard()}<a class="row-link" href="#build/history">查看样例字节对照 ${icon("arrow-right")}</a></section></div>
@@ -384,6 +401,7 @@ function libraryRows() {
   icons();
 }
 function batches() {
+  const running = data.jobs.filter(j => j.state === "running");
   let body = data.batches.length
     ? `<div class="table-scroll"><table><thead><tr><th>批次名称</th><th>输入库</th><th>状态</th><th>创建时间</th></tr></thead><tbody>${data.batches.map((b) => `<tr data-href="#batch/${b.id}"><td><a href="#batch/${b.id}">${esc(b.name)}</a></td><td>${b.libs.length}</td><td>${runUI.tag(b.status)}</td><td class="small mono">${esc(formatDate(b.created))}</td></tr>`).join("")}</tbody></table></div>`
     : blank(
@@ -398,6 +416,7 @@ function batches() {
       "本机持久保存的任务清单",
       btn("创建批次", "new", "plus", true),
     ) +
+    (running.length ? `<section class="panel active-runs">${panelhead("正在运行", "activity")}${runUI.list(running)}</section>` : "") +
     `<section class="panel">${panelhead("批次清单", "layers-3", `<span class="count">${data.batches.length}</span>`)}${body}</section>`
   );
 }
