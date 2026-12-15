@@ -10,7 +10,7 @@ from uuid import uuid4
 import run_metrics
 
 FILE = "model-budget.json"
-CEILINGS = {"maxModelCalls": 64, "maxRawTokens": 1_800_000}
+CEILINGS = {"maxModelCalls": 256, "maxRawTokens": 1_800_000}
 HTTP_OUTPUT = 16_384
 CLI_OUTPUT = 32_768
 

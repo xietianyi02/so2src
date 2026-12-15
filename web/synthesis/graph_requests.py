@@ -24,6 +24,7 @@ class Requests:
         self.sliced = False
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
+        self.sent_contexts = set()
         self.stopped = None
         self.policy = project_layout.source_policy(compiler.plan)
         self.reserved = {p for unit in compiler.manifest.values() for p in unit.get("sharedInlines", {}).values()}
@@ -89,6 +90,12 @@ class Requests:
             if self.stopped:
                 raise ValueError(self.stopped)
             confirm()
+            fingerprint = run_metrics.identity(context)
+            if fingerprint in self.sent_contexts:
+                run_metrics.schedule(self.work, "duplicate-request-skipped", phase=context.get("phase"),
+                                     inputVersion=version, contextSha256=fingerprint)
+                raise ValueError("相同输入、证据和反馈已请求过模型，跳过重复调用")
+            self.sent_contexts.add(fingerprint)
             result = model_agent.generate(context, read, log_path=self.work / "model-calls.jsonl")
             confirm()
             return result

@@ -28,7 +28,16 @@ def _collect(state, root, db, entries, paths, directories, snapshot):
         name = next((entry["name"] for entry in entries if entry["id"] == state["lib"]), "ELF")
         with acquire(work, snapshot, name) as cache:
             worker.cache_dir = cache
-            return worker.evidence(state)
+            if state.get("scheduler") != "graph":
+                return worker.evidence(state)
+            from forensics import evidence_bundle, streaming
+            restored, reason = evidence_bundle.restore(worker, state, snapshot, streaming.Progress(work))
+            if restored is not None:
+                return restored
+            changes, payload = worker.evidence(state)
+            saved = evidence_bundle.save(worker, state, snapshot, changes, payload)
+            payload["bundleStatus"] = f"{reason} · {saved}"
+            return changes, payload
     except Exception:
         traceback.print_exc()
         raise

@@ -48,13 +48,15 @@ def inventory(data):
             except (OSError, UnicodeError):
                 name = "ELF"
             size = 0
-            for f in path.iterdir():
+            bundle = path / "bundle"
+            complete = not bundle.is_symlink() and (bundle / "manifest.sha256").is_file()
+            for f in path.rglob("*"):
                 try:
-                    if not f.is_symlink() and not f.name.startswith("."):
+                    if not f.is_symlink() and f.is_file() and not f.name.startswith("."):
                         size += f.stat().st_size
                 except FileNotFoundError:
                     pass
-            rows.append(dict(snapshot=path.parent.name, generation=path.name, name=name, bytes=size,
+            rows.append(dict(snapshot=path.parent.name, generation=path.name, name=name, bytes=size, bundle=complete,
                              active=_busy(path), pending=(path / ".discard").exists()))
     return sorted(rows, key=lambda row: row["name"])
 

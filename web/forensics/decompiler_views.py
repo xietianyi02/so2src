@@ -1,5 +1,6 @@
 """Per-job, address-keyed pseudocode. Views are evidence, never build inputs."""
 from base64 import b64decode
+import ast
 from contextlib import closing
 from hashlib import sha256
 import json
@@ -17,12 +18,38 @@ import psutil
 
 from forensics.capacity import ceiling, MIB, spare
 from forensics import signature_review
+from forensics.prior_evidence import previous
 
 from source_safety import safe_source
 
 ENGINES = ("Kuna", "Ghidra", "angr")
 SCRIPTS = Path(__file__).with_name("decompilers")
 DATABASE = "decompiler-views.sqlite"
+
+
+def analysis_key(engine, script):
+    """Track analysis changes independently of comments and CFG telemetry."""
+    if engine != "angr":
+        return sha256(script.read_bytes()).hexdigest()
+    tree = ast.parse(script.read_bytes())
+    for fn in tree.body:
+        if isinstance(fn, ast.FunctionDef) and fn.name == "_build":
+            for child in fn.body:
+                if isinstance(child, ast.FunctionDef) and child.name == "report":
+                    child.body = [ast.Pass()]
+    return sha256(ast.dump(tree, include_attributes=False).encode()).hexdigest()
+
+
+def _analysis_namespace(db, engine, script):
+    # Pin the first compatible raw digest so existing entries and outcome
+    # checksums remain readable without duplicating the pseudocode BLOBs.
+    raw = sha256(script.read_bytes()).hexdigest()
+    if engine != "angr":
+        return raw
+    key = analysis_key(engine, script)
+    db.execute("CREATE TABLE IF NOT EXISTS reusable.scripts (analysis TEXT PRIMARY KEY, raw TEXT)")
+    db.execute("INSERT OR IGNORE INTO reusable.scripts VALUES (?,?)", (key, raw))
+    return db.execute("SELECT raw FROM reusable.scripts WHERE analysis=?", (key,)).fetchone()[0]
 
 
 def _environment(tools):
@@ -145,6 +172,17 @@ def _run(engine, args, folder, tools, targets, heartbeat, pool):
                 process.wait()
 
 
+def _outcome_digest(context, address, code, error, ms):
+    header = json.dumps([context, address, error, ms, code is None]).encode()
+    return sha256(header + (code or b"")).hexdigest()
+
+
+def _save_outcome(db, context, address, code, error, ms):
+    checksum = _outcome_digest(context, address, code, error, ms)
+    db.execute("INSERT OR REPLACE INTO reusable.outcomes VALUES(?,?,?,?,?,?)",
+               (context, address, code, error, ms, checksum))
+
+
 class Views:
     def __init__(self, work, snapshot, policy, units):
         self.work = work
@@ -202,10 +240,13 @@ class Views:
         self.db.execute("ATTACH DATABASE ? AS reusable", (str(cache / "extra-pseudocode.sqlite"),))
         self.db.execute("""CREATE TABLE IF NOT EXISTS reusable.entries(
             context TEXT,address TEXT,code BLOB,digest TEXT,PRIMARY KEY(context,address))""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS reusable.outcomes(
+            context TEXT,address TEXT,code BLOB,error TEXT,millis INTEGER,digest TEXT,
+            PRIMARY KEY(context,address))""")
         for engine in ENGINES[1:]:
-            self._collect_one(engine, original, units, owners, offsets, progress, tools)
+            self._collect_one(engine, original, units, owners, offsets, progress, tools, cache)
 
-    def _collect_one(self, engine, original, units, owners, offsets, progress, tools):
+    def _collect_one(self, engine, original, units, owners, offsets, progress, tools, cache):
         label = f"{engine} 反编译"
         start = monotonic()
         remaining = dict(offsets)
@@ -219,6 +260,7 @@ class Views:
         saved_success = False
         retry = {}
         retried = recovered = 0
+        cached_failures = cached_auxiliary = 0
 
         def report():
             nonlocal function_start, last_save
@@ -230,8 +272,8 @@ class Views:
                 if self.db.in_transaction and (last_save is None or monotonic() - last_save >= 5):
                     self.db.commit()
                     last_save = monotonic()
-            progress(label, total-len(remaining), total, "函数", restored=restored,
-                     failed=failed, engine=engine, retrying=len(retry) if retried else 0, **pool)
+            progress(label, total-len(remaining), total, "函数", restored=restored + cached_failures,
+                     cachedFailures=cached_failures, cachedAuxiliary=cached_auxiliary, failed=failed, engine=engine, retrying=len(retry) if retried else 0, **pool)
 
         progress(f"准备 {engine} 反编译")
         for unit in units:
@@ -244,7 +286,7 @@ class Views:
                 folder = Path(tmp).resolve()
                 version, args, script = _command(engine, tools, original.resolve(), folder)
                 identity = sha256(json.dumps([self.snapshot, engine, version,
-                    sha256(script.read_bytes()).hexdigest(), "ELF-VA-v1"]).encode())
+                    _analysis_namespace(self.db, engine, script), "ELF-VA-v1"]).encode())
                 for unit in units:
                     identity.update(f"{unit['address']}:{unit['size']},".encode())
                 context = identity.hexdigest()
@@ -259,6 +301,31 @@ class Views:
                                     (engine, address, code, owners[va]["language"]))
                     del remaining[va]
                     restored += 1
+                # Ordinary successful entries always win. Terminal errors and
+                # no-DWARF output are kept separate from typed pseudocode.
+                def restore_outcome(va, code, error, ms):
+                    nonlocal cached_failures, cached_auxiliary, failed, restored
+                    self.db.execute("INSERT INTO views VALUES(?,?,?,?,?,?)",
+                                    (engine, hex(va), code, error, ms, owners[va]["language"]))
+                    if code is None:
+                        failed += 1
+                        cached_failures += 1
+                    else:
+                        restored += 1
+                        cached_auxiliary += 1
+                    del remaining[va]
+
+                for address, code, error, ms, checksum in self.db.execute(
+                        "SELECT address,code,error,millis,digest FROM reusable.outcomes WHERE context=?",
+                        (context,)):
+                    va = int(address, 16)
+                    if va in remaining and _outcome_digest(context, address, code, error, ms) == checksum:
+                        restore_outcome(va, code, error, ms)
+                if engine == "Ghidra" and remaining and not (cached_failures or cached_auxiliary):
+                    prior = previous(self.work, cache, self.snapshot, engine, total, set(remaining))
+                    for va, (code, error, ms) in prior.items():
+                        _save_outcome(self.db, context, hex(va), code, error, ms)
+                        restore_outcome(va, code, error, ms)
                 self.db.commit()
                 report()
                 if remaining:
@@ -283,6 +350,8 @@ class Views:
                                 failed += 1
                                 if engine == "Ghidra":
                                     retry[address] = (text[:600] or "空结果", ms)
+                                elif not ok and text:
+                                    _save_outcome(self.db, context, hex(address), None, text[:800], ms)
                             del remaining[address]
                             pool["inFlight"] = min(pool["inFlight"], len(remaining))
                             report()
@@ -312,6 +381,9 @@ class Views:
                             self.db.execute(
                                 "UPDATE views SET code=?,error=?,millis=? WHERE engine=? AND address=?",
                                 (blob, message[:1200], first_ms + ms, engine, hex(address)))
+                            _save_outcome(self.db, context, hex(address), blob, message[:1200], first_ms + ms)
+                            if len(retry) % 128 == 0:
+                                self.db.commit()
                             pool["inFlight"] = min(pool["inFlight"], len(retry))
                             report()
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
@@ -324,7 +396,8 @@ class Views:
             report()
         self.finish(engine, version, start, restored, problem)
         self.summary[engine].update(peakWorkers=pool.get("peakWorkers", 0),
-                                    firstResultSeconds=first_result)
+                                    firstResultSeconds=first_result, cachedFailures=cached_failures,
+                                    cachedAuxiliary=cached_auxiliary)
         if "cfg" in pool:
             self.summary[engine]["cfg"] = pool["cfg"]
         if retried:
@@ -358,7 +431,7 @@ def bind(request, lookup, work):
     if not addresses:
         return request, lookup
     uri = path.resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri)) as db:
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         snapshot, policy = db.execute("SELECT snapshot,policy FROM metadata").fetchone()
         if request.get("originalSha256", snapshot) != snapshot:
             raise ValueError("反编译证据与输入不匹配")
@@ -381,7 +454,7 @@ def bind(request, lookup, work):
             raise ValueError("超出当前函数取证范围")
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 12:
             raise ValueError("无效的反编译文本页")
-        with closing(sqlite3.connect(uri)) as db:
+        with closing(sqlite3.connect(uri, uri=True)) as db:
             row = db.execute("SELECT code,error,language FROM views WHERE engine=? AND address=?",
                              (engines[engine], address)).fetchone()
         if not row or not row[0]:

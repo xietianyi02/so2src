@@ -1,19 +1,23 @@
 """Infer translation-unit ownership and materialize a reproducible multi-file project."""
 
 from bisect import bisect_right
-from hashlib import sha256
+from contextlib import closing, nullcontext
+from hashlib import file_digest, sha256
 import difflib
 from pathlib import Path, PurePosixPath
 import json
 import re
+import sqlite3
 
 from rebuild import project_units, valid_input
 
+import elftools
 from elftools.elf.elffile import ELFFile
 from elftools.dwarf.descriptions import describe_form_class
 from elftools.dwarf.ranges import BaseAddressEntry
 from dwarf_header_gen import attribute, header
 from forensics import source_paths, streaming
+from forensics.capacity import BatchCache
 from toolchains import recorded_flags
 
 Snapshot = dict[str, bytes]
@@ -299,8 +303,39 @@ def shared_inline_headers(plan, declarations, evidence, names):
             declarations[tu["source"]].setdefault("sharedInlines", {})[provider] = name
 
 
+def _dependency_units(stream, elf, prefix, db, progress):
+    cache = None
+    if db is not None:
+        stream.seek(0)
+        fingerprint = file_digest(stream, "sha256").hexdigest()
+        stream.seek(0)
+        # The prefix is part of emitted type names. Bump the schema when
+        # changing dependency header generation or exported type semantics.
+        cache = BatchCache(db, ["dependency-types-v1", fingerprint, prefix, elftools.__version__])
+    dwarf = elf.get_dwarf_info(follow_links=False)
+    total = dwarf.debug_info_sec.size if dwarf.has_debug_info else 0
+    completed = restored = 0
+    progress("分析链接依赖", 0, total, "字节", dependency=Path(stream.name).name)
+    for cu in streaming.compilation_units(dwarf):
+        key = cache.key(cu.cu_offset) if cache else None
+        row = cache.read(key) if cache else None
+        if row is None:
+            exports = {}
+            source, unknown = header(cu, prefix=prefix, exported=exports)
+            if cache:
+                cache.save(key, (source, unknown, exports))
+        else:
+            source, unknown, specs = row
+            exports = {name: tuple(spec) for name, spec in specs.items()}
+            restored += cu.size
+        completed += cu.size
+        progress("分析链接依赖", completed, total, "字节", restored=restored,
+                 dependency=Path(stream.name).name)
+        yield source, unknown, exports
+
+
 def dependency_types(plan, paths, original=None, *, profile=None, declarations=None, pending=None,
-                     progress=streaming.quiet, work=None):
+                     progress=streaming.quiet, work=None, cache_dir=None):
     """Attach independently named DWARF declarations from resolved direct DT_NEEDED libraries."""
     if not plan:
         return
@@ -312,11 +347,14 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                 continue
             chunks = []
             skipped = []
-            for cu in streaming.compilation_units(elf.get_dwarf_info(follow_links=False)):
-                source, unknown = header(cu, prefix=f"so2src_dep{n}_", exported=exported)
-                if source != "#pragma once\n":
-                    chunks.append(source.removeprefix("#pragma once\n"))
-                skipped.extend(unknown)
+            connection = (closing(sqlite3.connect(cache_dir / "dependency-types.sqlite", timeout=30))
+                          if cache_dir else nullcontext())
+            with connection as db:
+                for source, unknown, exports in _dependency_units(stream, elf, f"so2src_dep{n}_", db, progress):
+                    exported.update(exports)
+                    if source != "#pragma once\n":
+                        chunks.append(source.removeprefix("#pragma once\n"))
+                    skipped.extend(unknown)
         if chunks:
             name = f"include/dep_{n:02}.h"
             headers[name] = "#pragma once\n" + "\n".join(chunks)

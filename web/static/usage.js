@@ -167,7 +167,7 @@ function estimate(info, active) {
 // Conditional paths cannot be inferred from the position of the live step.
 const evidenceGroups = [
   ["ELF 与调试信息", [
-    ["索引 ELF 符号"], ["索引 DWARF 地址范围", true], ["解析异常展开表"], ["定位控制流入口"],
+    ["索引 ELF 符号", false, "核对完整取证缓存"], ["索引 DWARF 地址范围", true], ["解析异常展开表"], ["定位控制流入口"],
   ]],
   ["函数与类型布局", [
     ["反汇编与编译器特征"], ["归属编译单元", false, "匹配函数所属文件", "整理编译单元"], ["识别工具链与补充符号"], ["分析目标类型布局", true],
@@ -266,7 +266,8 @@ export function progressView(j, ui, stage) {
   } else if (evidence?.poolSize) items.push(`并发 ${evidence.inFlight} / ${evidence.poolSize} · 待合并 ${evidence.buffered} 批`);
   if (evidence?.engine && evidence.failed) items.push(`未取得伪代码 ${number(evidence.failed)} 个函数`);
   if (evidence?.retrying) items.push(`合并重试剩余 ${number(evidence.retrying)} 个函数`);
-  if (evidence?.restored) items.push(`缓存命中 ${number(evidence.restored)} ${evidence.engine || evidence.poolSize ? evidence.unit : "个单元"}` +
+  if (evidence?.dependency) items.push(`当前依赖 ${esc(evidence.dependency)}`);
+  if (evidence?.restored) items.push(`缓存命中 ${number(evidence.restored)} ${evidence.engine || evidence.poolSize || evidence.dependency ? evidence.unit : "个单元"}` +
     (evidence.total ? `（${(100 * evidence.restored / evidence.total).toFixed(1)}%）` : ""));
   if (evidence?.shared) items.push(`复用检查 ${number(evidence.shared)} 次`);
   if (p.functions != null) items.push(`取证 ${number(p.recovered)} / ${number(p.functions)} 个函数`);

@@ -2,9 +2,9 @@ import { analysisTools, createAnalysis, toolLink, resetAnalysisSelection } from 
 import { elfList, excluded, removeEntry, restoreCatalog, restoreFiles, scanFiles, migrateCatalog, elfRequest } from "./elf-catalog.js?v=unified1";
 import "/atlas/workspace.js?v=catalog1";
 import { modelSummary, modelView } from "./models.js";
-import { tickClocks } from "./usage.js?v=cfg2";
+import { tickClocks } from "./usage.js?v=bundle1";
 import { showSource } from "./sources.js";
-import { runViews } from "./jobs.js?v=elf-inputs";
+import { runViews } from "./jobs.js?v=bundle1";
 import { drawLayers } from "./layers.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -929,7 +929,7 @@ async function cacheDialog() {
       <p class="subnote">续跑与新任务共用同一份取证缓存。清除后需要重新计算，原库与作业记录保留。</p>
       <div class="pickbox full-gap">${entries.map(row => `
         <div class="cache-line"><div><strong>${esc(row.name)}</strong>
-        <small title="${esc(row.snapshot)}">SHA256 ${esc(row.snapshot.slice(0, 16))}… · ${formatSize(row.bytes)}${row.pending ? " · 待清除" : row.active ? " · 使用中" : ""}</small></div>
+        <small title="${esc(row.snapshot)}">SHA256 ${esc(row.snapshot.slice(0, 16))}… · ${formatSize(row.bytes)} · ${row.bundle ? "含整套缓存" : "分项缓存"}${row.pending ? " · 待清除" : row.active ? " · 使用中" : ""}</small></div>
         <button class="btn" data-action="cache-confirm" data-key="${esc(row.generation)}" ${row.pending ? "disabled" : ""} aria-label="清除 ${esc(row.name)} 的缓存">清除</button></div>`).join("") ||
         '<p class="subnote">暂无共享取证缓存</p>'}</div>`,
       `<small>${entries.length} 个文件 · ${formatSize(total)}</small>

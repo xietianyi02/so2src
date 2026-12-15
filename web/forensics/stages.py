@@ -67,6 +67,16 @@ def _initialization(work, original, info, progress, inputs):
 
 
 class EvidenceStages:
+    def provider_roots(self, s):
+        scope = self.store.batch_scope(s["job"])
+        roots = [self.library_dir()]
+        if scope is None:
+            roots.extend((self.ws.library.paths[s["lib"]].parent,
+                          *(Path(p) for p in getattr(self.ws, "debug_directories", ()))))
+        else:
+            roots.extend(self.ws.library.paths[key] for key in sorted(scope) if key != s["lib"])
+        return roots
+
     def retained_headers(self, plan):
         """Only an explicit draft replay can supply a historical header contract."""
         return {}
@@ -103,6 +113,9 @@ class EvidenceStages:
         pending = {} if graph_mode and not retained else None
         if graph_mode:
             profile = target_headers.with_roots(profile, info["translationUnits"])
+            if cache != work and not retained:
+                from forensics import evidence_bundle
+                evidence_bundle.begin(self, s, info["sha256"], profile)
             if not retained:
                 declarations = project_layout.target_layout(info["translationUnits"], original, profile,
                                                             pending=pending, progress=progress,
@@ -142,7 +155,7 @@ class EvidenceStages:
             if not retained:
                 project_layout.dependency_types(info["translationUnits"], debug_inputs, original,
                                                 profile=profile if graph_mode else None, declarations=declarations,
-                                                pending=pending, progress=progress, work=work)
+                                                pending=pending, progress=progress, work=work, cache_dir=cache)
         if retained:
             for tu in info["translationUnits"]:
                 tu.update(retained[tu["source"]])
@@ -153,15 +166,8 @@ class EvidenceStages:
                 info.setdefault("opaqueSlots", {})[file] = slots
             if manifest.get("unprovenSystemTypes"):
                 info.setdefault("unprovenSystemTypes", {})[file] = manifest["unprovenSystemTypes"]
-        scope = self.store.batch_scope(s["job"])
-        roots = [self.library_dir()]
-        if scope is None:
-            roots.extend((self.ws.library.paths[s["lib"]].parent,
-                          *(Path(p) for p in getattr(self.ws, "debug_directories", ()))))
-        else:
-            roots.extend(self.ws.library.paths[key] for key in sorted(scope) if key != s["lib"])
         progress("定位外部类型")
-        external = provider_types.collect(original, roots, work=cache, snapshot=info["sha256"], progress=progress)
+        external = provider_types.collect(original, self.provider_roots(s), work=cache, snapshot=info["sha256"], progress=progress)
         if external:
             write_json(work/"provider-types.json", external)
         progress("准备函数索引")
@@ -211,6 +217,7 @@ class EvidenceStages:
             spool.flush()
             gc.collect()
             views.finish("Kuna", kuna_version, started, kuna_stats.get("restored", 0))
+            views.summary["Kuna"]["cachedFailures"] = kuna_stats.get("cachedFailures", 0)
             views.collect(original, info["units"], by_address, cache, progress, TOOLS)
             coverage = views.coverage()
             write_json(work / "decompilers.json", dict(snapshot=info["sha256"], engines=views.summary,

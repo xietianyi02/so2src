@@ -119,6 +119,16 @@ def discover(info, default):
 
 
 def compile_flags(flags, language):
+    # cc1 takes a relocation model, PIC level and PIE bit separately.
+    # Keep the historical PIC default when the driver mode is unspecified.
+    modes = {
+        "-fPIC": (2, False), "-fpic": (1, False),
+        "-fPIE": (2, True), "-fpie": (1, True),
+        "-fno-pic": (0, False), "-fno-PIC": (0, False),
+        "-fno-pie": (0, False), "-fno-PIE": (0, False),
+    }
+    flags = list(flags)
+    level, pie = next((modes[f] for f in reversed(flags) if f in modes), (2, False))
     base = [
         "-cc1",
         "-triple",
@@ -126,9 +136,9 @@ def compile_flags(flags, language):
         "-target-cpu",
         "x86-64",
         "-mrelocation-model",
-        "pic",
-        "-pic-level",
-        "2",
+        "pic" if level else "static",
+        *(["-pic-level", str(level)] if level else []),
+        *(["-pic-is-pie"] if pie else []),
         # Match the GNU compatibility macros from the Linux Clang driver. glibc
         # uses them to decide whether to erase __attribute__ in consumer code.
         "-fgnuc-version=4.2.1",
@@ -145,7 +155,7 @@ def compile_flags(flags, language):
             base.append("-mframe-pointer=" + ("all" if flag.startswith("-fno") else "none"))
         elif flag in ("-fstack-protector-strong", "-fno-stack-protector"):
             base.extend(["-stack-protector", "2" if flag.endswith("strong") else "0"])
-        elif flag in ("-fPIC", "-fpic", "-fplt", "-fno-semantic-interposition"):
+        elif flag in modes or flag in ("-fplt", "-fno-semantic-interposition"):
             continue
         elif flag in ("-fno-asynchronous-unwind-tables", "-fno-unwind-tables"):
             base = [f for f in base if f != "-munwind-tables"]

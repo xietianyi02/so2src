@@ -35,8 +35,8 @@ class BuildStages:
         root = target_paths.sysroot()
         return Path(os.environ.get("SO2SRC_LIBDIR", root / "usr/lib64")).resolve()
 
-    def dependencies(self, s, needed):
-        work = self.folder(s)
+    def dependencies(self, s, needed, *, destination=None):
+        work = destination if destination is not None else self.folder(s)
         folder = work / "dependencies"
         linked = []
         # Inputs imported via HTTP are stored under hashes. Preserve the ELF dependency name.
@@ -180,10 +180,10 @@ class BuildStages:
                 compiler = "guest_cc " + shlex.quote(tu["language"]) + " " + shlex.quote(profile["cc"])
                 if helper in layout.get("helpers",{}):
                     safe_source((directory/helper).read_text(),language=tu["language"],**project_layout.source_policy(project))
-                    mode = layout.get("helperMode",{}).get(helper,"-fno-plt")
+                    helper_mode = layout.get("helperMode",{}).get(helper,"-fno-plt")
                     helper_flags = [f for f in args if f not in ("-fno-plt","-fplt")]
-                    if mode == "-fno-plt":
-                        helper_flags.append(mode)
+                    if helper_mode == "-fno-plt":
+                        helper_flags.append(helper_mode)
                     if helper in layout.get("preserveHelperCalls", ()):
                         # The shim is always_inline. Retain the distinct
                         # imported operator it invokes when link evidence
@@ -310,6 +310,17 @@ class BuildStages:
                         timeout = min(900, 180 * max(1, len(active)))
                     result = self._execute(["/bin/sh", "-x", name, *action], directory, env=env, timeout=timeout)
                 ok = not result["code"]
+                if not ok and historical and not guest_gcc and metrics_dir and phase != "link":
+                    # Only driver/frontend diagnostics without source locations.
+                    # A model edit cannot change the locked compiler invocation.
+                    for stream in ("diagnosticStart", "stderr"):
+                        for line in (result.get(stream) or "").splitlines():
+                            if re.match(r"^(?:clang(?:-\d+)?(?: -cc1)?: )?error: "
+                                        r"(?:unknown argument|unsupported option|invalid argument|"
+                                        r"unknown option|unsupported argument)[: ]", line):
+                                run_metrics.schedule(metrics_dir, "toolchain-error", stage=phase,
+                                                     target=target_object, diagnostic=line[:500])
+                                raise RuntimeError("目标编译器拒绝构建参数，已停止源码修复 · " + line[:500])
                 return result
             finally:
                 run_metrics.record(metrics_dir, "execution", stage=phase, phase=measurement_phase, ok=ok,

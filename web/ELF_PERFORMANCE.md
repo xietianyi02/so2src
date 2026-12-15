@@ -49,3 +49,21 @@
 有已核对文件偏移的入口时，CFGFast 使用全部这些入口，保留符号、异常展开和控制流发现，关闭额外的函数序言与未覆盖区域猜测扫描。可能少发现未列入目标的辅助函数。原始目标、地址校验及失败统计保持不变。
 
 页面单列建图预估百分比和最近上报的节点、函数数。发现数可能随图整理变化。逐函数估时从建图完成后开始，扣除缓存命中。首条成功结果立即提交，后续有待写入的结果时每隔约五秒随心跳或新结果提交，常规批次提交仍生效。续跑复用相同上下文的成功结果，仍需重新建图。旧版适配脚本的结果不混用。
+
+### angr 逐函数开销
+
+工作台的 [angr 导出进程](forensics/decompilers/angr_export.py) 对每个目标地址调用单函数 `Decompiler`。以下适配仅用于 angr 10.0.8，在 CFG 构建完成后启用，离开导出循环时撤销方法替换。所有索引均限于这个串行进程内的一个 Project。其他版本沿用引擎原有实现。安装见[三套反编译器](TOOLCHAINS.md#三套反编译器)。
+
+| 10.0.8 调用位置 | 数据范围与处理 |
+| --- | --- |
+| `Decompiler._set_global_variables` 与 `CrossFunctionTypeInference.populate_global_variables` | 两个入口分别初始化 `kb.variables` 和 `kb.dec_variables`，各管理器成功后才复用。不同管理器、不同反编译模式独立处理。 |
+| `Clinic._recover_and_link_variables` → `VariableRecoveryFast._post_analysis` | 每个函数仍有独立的临时知识库。首次读取标签时生成的符号与 PLT 映射由临时知识库共享，和主知识库中可能被改名的标签分开。 |
+| `PatternContext.from_project` | 缓存不可变的平台、运行时及内核目标判断，避免反复扫描符号与 RTTI 数据节。每个函数的模式匹配继续独立执行。 |
+| `VariableManagerInternal.assign_variable_names` | 两个命名阶段都只对全局管理器里待命名的变量应用原生命名规则。函数内部变量独立处理。 |
+| `Clinic._collect_externs` | 原有表达式遍历器直接查询管理器的有序集合，省去复制全局列表及逐表达式线性搜索。 |
+| `Clinic._fix_abnormal_switch_case_heads` 和 `RecursiveStructurer._get_switch_case_entries` | 根据当前 AIL 图或函数的块地址筛选跳转表，按 CFG 原始顺序处理命中的表。完整 CFG 保留。 |
+| `CrossFunctionTypeInference.register_referenced_union_structs` | 按反编译模式维护联合结构类型的名称索引，沿局部变量、引用的全局变量、当前函数原型、推断结果、被调函数参数与嵌套字段收集引用。 |
+
+函数地址、名称及符号地址查询在此版本已有索引。CFG 的非精确地址查询首次需要时建立地址索引。工作台不调用整库 `BinaryDecompiler` 路径。Phoenix 处理不完整 switch 合并时仍可能检查全部跳转表，生成新联合结构类型时原生字段检查也会查看已有类型名。这两处只在相应的分支触发。CFG、过程内数据流、类型求解和结构化仍有独立成本。
+
+页面真实作业进入逐函数阶段后，作业目录的 `angr-index-stats.json` 在第一个结果、每 128 条及最后一条结果后更新。`functions`、`errors` 和 `functionMillis` 仅含本次实际调用，不含缓存命中与建图时间。`inferenceGlobalRequests` 表示推断请求数，`inferenceGlobalBuilds`、`decompilerGlobalBuilds`、`labelBuilds` 和 `patternContextBuilds` 为对应初始化次数。未触发的计数可省略。适配脚本变化会使旧 angr 缓存隔离。结果消费者退出后，导出进程在后续建图回调或领取下一函数前退出。

@@ -12,6 +12,8 @@ from functools import lru_cache
 import json
 from multiprocessing import get_context
 
+from forensics.prior_evidence import previous
+
 from capstone import Cs, CS_ARCH_X86, CS_MODE_64
 
 
@@ -158,16 +160,29 @@ def decompile(work, original, units, kuna, progress, *, snapshot=None, cache_dir
         path = ((cache_dir or work) if snapshot else Path(tmp)) / "decompile-functions.sqlite"
         with closing(sqlite3.connect(path, timeout=30)) as db:
             store = BatchCache(db, context)
-            pending = []
+            negatives = BatchCache(db, ["terminal-v1", context])
+            pending, errors = [], {}
             for i, unit in enumerate(units, 1):
-                if not valid(store.read(store.key(identity(unit))), unit):
-                    pending.append(unit)
+                key = identity(unit)
+                if not valid(store.read(store.key(key)), unit):
+                    error = negatives.read(negatives.key(key))
+                    if isinstance(error, str) and error:
+                        errors[key] = error
+                    else:
+                        pending.append(unit)
                 if i % 1024 == 0:
-                    progress(label, i - len(pending), len(units), "函数", restored=i - len(pending))
+                    progress(label, i - len(pending), len(units), "函数", restored=i - len(pending),
+                             failed=len(errors))
+            if pending and not errors:
+                prior = previous(work, cache_dir, snapshot, "Kuna", len(units),
+                                 {u["address"] for u in pending})
+                if prior:
+                    errors.update((identity(u), prior[u["address"]][1]) for u in pending)
+                    negatives.save_many((negatives.key(k), v) for k, v in errors.items())
+                    pending.clear()
             restored = len(units) - len(pending)
             if stats is not None:
-                stats["restored"] = restored
-            errors = {}
+                stats.update(restored=restored - len(errors), cachedFailures=len(errors))
 
             lock = Lock()
 
@@ -198,7 +213,7 @@ def decompile(work, original, units, kuna, progress, *, snapshot=None, cache_dir
                         log.write(json.dumps(entry, ensure_ascii=False)+"\n")
                     processed += len(good) if retry else len(batch)
                     outstanding -= len(batch)
-                return missing, reason, retry
+                return missing, reason, retry, entry["failures"]
 
             # Serial Kuna mode isolates pool failures without a separate
             # binary load per missing address. Split failed commands once more.
@@ -217,14 +232,20 @@ def decompile(work, original, units, kuna, progress, *, snapshot=None, cache_dir
                     progress(step, count, len(units), unit, **details)
 
                 batches = groups(pending, size, 512 << 10)
-                for batch, (missing, reason, retry) in ordered(
+                for batch, (missing, reason, retry, failures) in ordered(
                         pool, workers, batches, resolve, report, label, len(pending), "函数",
                         weight=len, cost=cost if lanes > 1 else original.stat().st_size + 896 * MIB):
                     if retry:
                         again.extend(missing)
                     else:
+                        terminal = []
                         for unit in missing:
-                            errors[identity(unit)] = reason or "重试后反编译结果仍缺失或无效"
+                            key = identity(unit)
+                            error = failures[hex(unit["address"])]
+                            errors[key] = error
+                            if not reason and error != "无有效结果":
+                                terminal.append((negatives.key(key), error))
+                        negatives.save_many(terminal)
                 pending = again
 
             progress(label, len(units), len(units), "函数", restored=restored, failed=len(errors))

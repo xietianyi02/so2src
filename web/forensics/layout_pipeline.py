@@ -118,8 +118,17 @@ def context_keys(profile, snapshot, pending, work, *, defined, bindings):
                 raise ValueError("no accessible target header roots")
             for root in sorted(roots):
                 visit(root)
-        return (identity([snapshot, elftools.__version__, profile, pending, digest.hexdigest(),
-                         {k: os.environ.get(k) for k in ("PATH", "SDKROOT", "COMPILER_PATH", "GCC_EXEC_PREFIX")}]),)
+        env = {k: os.environ.get(k) for k in ("PATH", "SDKROOT", "COMPILER_PATH", "GCC_EXEC_PREFIX")}
+
+        def key(config):
+            return identity([snapshot, elftools.__version__, config, pending, digest.hexdigest(), env])
+
+        if profile.get("linkMode", "shared") == "shared":
+            # The original shared-library profile omitted the default mode.
+            # Also read entries written while the default was explicit.
+            base = {k: v for k, v in profile.items() if k != "linkMode"}
+            return key(base), key(dict(base, linkMode="shared"))
+        return (key(profile),)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as exc:
         # An incomplete inventory cannot justify reusing earlier declarations.
         logging.getLogger(__name__).warning("Layout cache disabled: %s: %s", type(exc).__name__, exc)
@@ -192,7 +201,9 @@ def render(plan, debug, profile, defined, bindings, pending, progress, *,
         def collect(index, row):
             tu, token = todo[index]
             records = row[2]["headerProbes"]
-            if token and (not records or records[-1]["ok"]):
+            # A completed compiler rejection leaves a valid partial manifest.
+            # Preserve its rejected types. Do not persist process exceptions.
+            if token and (not records or records[-1]["ok"] or records[-1].get("sha256")):
                 data = json.dumps(row, ensure_ascii=False)
                 with db:
                     db.execute("INSERT OR REPLACE INTO layouts VALUES (?,?,?)",

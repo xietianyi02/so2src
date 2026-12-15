@@ -1,4 +1,4 @@
-import { evidenceSummary, progressView, usageView } from "./usage.js?v=cfg2";
+import { evidenceSummary, progressView, usageView } from "./usage.js?v=bundle1";
 const statuses = {
   draft: "草稿",
   queued: "排队中",
@@ -210,10 +210,14 @@ export function runViews(ui) {
         return (
           factrows([
             ["反编译工具", p.provider || "Kuna"],
+            ...(p.bundleStatus ? [["完整取证缓存", p.bundleStatus]] : []),
+            ...(p.bundleSource ? [["完整取证缓存", "已复用作业 " + p.bundleSource + " 的取证结果"]] : []),
             ...Object.entries(p.decompilers || {}).map(([name, row]) => [
               name + " · " + (row.version || "不可用"),
               "有伪代码 " + row.produced + " / " + row.total + " · 未取得 " + row.failed +
               (row.restored == null ? "" : " · 缓存命中 " + row.restored + " · 新取得 " + (row.produced - row.restored)) +
+              (row.cachedFailures ? " · 沿用失败记录 " + row.cachedFailures : "") +
+              (row.cachedAuxiliary ? " · 命中结果中未导入 DWARF 的辅助伪代码 " + row.cachedAuxiliary : "") +
               " · " + row.seconds + " 秒" +
               (row.peakWorkers ? " · 峰值并发 " + row.peakWorkers + " 路" : "") +
               (row.retriedWithoutDwarf ? " · 首轮失败后未导入 DWARF 重试 " + row.retriedWithoutDwarf +

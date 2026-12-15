@@ -331,6 +331,10 @@ class Generation:
                         self.log("resumed", file=file, reason="declarations-and-abi-confirmed", functions=active)
                     return
             except (model_budget.Stop, model_agent.ModelUnavailable) as exc:
+                if not self.slice and isinstance(exc, model_budget.Stop):
+                    # No bodies can be requested after an interface budget stop.
+                    # Let run() preserve the committed snapshot and report all gaps.
+                    raise
                 reason = self.stop_requests(exc)
                 if not self.recover_interface(file, active, supported, reduced):
                     self.defer(dict.fromkeys(active, reason), reason=reason)
@@ -1049,6 +1053,12 @@ class Generation:
     def run(self, out):
         if self.offline:
             return dict(status="blocked", halt=True, reason="还原必须通过工作台实际调用在线模型"), {}
+        # An interrupted first pass has no committed definitions to deliver.
+        # Do not replay every interface when dispatch is already closed.
+        if not self.slice:
+            budget = model_budget.summary(self.work)
+            if budget and budget.get("stop"):
+                return dict(status="blocked", halt=True, reason=budget["stop"]), dict(modelBudget=budget)
         self.log("configuration", configuration=self.compiler.config, flags=self.compiler.flags,
                  toolchain=self.compiler.profile["name"], ordered=self.compiler.ordered,
                  target=self.compiler.inputs.target)
