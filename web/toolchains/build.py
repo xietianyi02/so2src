@@ -130,11 +130,15 @@ class BuildStages:
             compiler += ' --sysroot="${SO2SRC_SYSROOT:?}"'
             linker += ' --sysroot="${SO2SRC_SYSROOT:?}"'
         target = [] if system else ["--target=x86_64-unknown-linux-gnu", "-nostdlibinc"]
+        mode = profile.get("linkMode", "shared")
+        relocation = {"shared": "-fPIC", "pie": "-fPIE", "static-pie": "-fPIE",
+                      "executable": "-fno-pie", "static": "-fno-pie"}[mode]
         ccflags = [
             *target,
             *(
-                ["-fPIC"]
-                if not profile.get("flagsKnown") and "-fPIC" not in flags
+                [relocation]
+                if not profile.get("flagsKnown") and not set(flags).intersection(
+                    {"-fPIC", "-fpic", "-fPIE", "-fpie", "-fno-pie", "-fno-PIE", "-fno-pic", "-fno-PIC"})
                 else []
             ),
             *flags,
@@ -205,13 +209,16 @@ class BuildStages:
                         "-o", "-" if historical else expanded]
             redirect = " > " + shlex.quote(expanded) if historical else ""
             preprocess_lines.append(compiler + " " + shlex.join(pre_args) + redirect)
-        ld = ["-shared"]
+        ld = {"shared": ["-shared"], "pie": ["-pie"],
+              "executable": ["-no-pie"] if driver else [],
+              "static": ["-static"],
+              "static-pie": ["-static-pie"] if driver else ["-static", "-pie", "--no-dynamic-linker"]}[mode]
         if not profile.get("allowUndefined"):
             ld.append("-Wl,--no-undefined" if driver else "--no-undefined")
         ld.extend(profile.get("ldflags", []))
         if profile["kind"] in ("native", "sysroot"):
             ld.append("-Wl,-t" if driver else "-t")
-        if soname:
+        if soname and mode == "shared":
             ld += (
                 ["-Xlinker", "-soname", "-Xlinker", soname]
                 if driver

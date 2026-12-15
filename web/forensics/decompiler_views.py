@@ -16,6 +16,7 @@ from elftools.elf.elffile import ELFFile
 import psutil
 
 from forensics.capacity import ceiling, MIB, spare
+from forensics import signature_review
 
 from source_safety import safe_source
 
@@ -84,9 +85,10 @@ def _run(engine, args, folder, tools, targets, heartbeat, pool):
     log = folder / "backend.log"
     with log.open("wb") as stream, output.open("rb") as results:
         env = _environment(tools)
-        lanes = (_ghidra_lanes(env, len(targets)) if engine == "Ghidra"
-                 else min(ceiling(), len(targets)))
-        pool.update(poolSize=lanes if engine == "Ghidra" else 1, inFlight=0, buffered=0, workerLimit=lanes)
+        lanes = _ghidra_lanes(env, len(targets)) if engine == "Ghidra" else 1
+        pool.update(poolSize=lanes, inFlight=0, buffered=0, workerLimit=lanes)
+        if engine == "angr":
+            pool["cfg"] = {}
         process = subprocess.Popen([*args, str(lanes)], cwd=folder, stdin=subprocess.DEVNULL, stdout=stream,
                                    stderr=subprocess.STDOUT, start_new_session=True,
                                    env=env)
@@ -107,6 +109,12 @@ def _run(engine, args, folder, tools, targets, heartbeat, pool):
                         process.wait(timeout=1)
                     except subprocess.TimeoutExpired:
                         pass
+                    continue
+                if engine == "angr" and line.startswith(b"@cfg\t"):
+                    if monotonic() > deadline:
+                        raise TimeoutError("angr 建图超时")
+                    pool["cfg"].update(json.loads(line.split(b"\t", 1)[1]))
+                    heartbeat()
                     continue
                 if line.startswith(b"@pool\t"):
                     size, active = map(int, line.split()[1:])
@@ -146,15 +154,16 @@ class Views:
             DROP TABLE IF EXISTS views;
             DROP TABLE IF EXISTS metadata;
             DROP TABLE IF EXISTS symbols;
-            CREATE TABLE symbols(address TEXT PRIMARY KEY, name TEXT);
+            CREATE TABLE symbols(address TEXT PRIMARY KEY, name TEXT, display TEXT, debug TEXT);
             CREATE TABLE metadata(snapshot TEXT, policy TEXT);
             CREATE TABLE views(engine TEXT, address TEXT, code BLOB, error TEXT, millis INTEGER,
                 language TEXT, PRIMARY KEY(address,engine));
         """)
         self.db.execute("INSERT INTO metadata VALUES(?,?)",
                         (snapshot, json.dumps(policy, default=list)))
-        self.db.executemany("INSERT INTO symbols VALUES(?,?)",
-                            ((hex(u["address"]), u["name"]) for u in units))
+        labels = signature_review.demangle(u["name"] for u in units)
+        self.db.executemany("INSERT INTO symbols(address,name,display) VALUES(?,?,?)",
+                            ((hex(u["address"]), u["name"], labels.get(u["name"])) for u in units))
         self.summary = {}
         self.count = 0
         self.db.commit()
@@ -205,10 +214,22 @@ class Views:
         version, problem = "", ""
         pool = {}
         first_result = None
+        function_start = None
+        last_save = None
+        saved_success = False
         retry = {}
         retried = recovered = 0
 
         def report():
+            nonlocal function_start, last_save
+            if engine == "angr" and pool.get("peakWorkers"):
+                if function_start is None:
+                    function_start = monotonic()
+                pool["functionElapsed"] = round(monotonic() - function_start, 2)
+                # Heartbeats also flush pending writes during a slow next function.
+                if self.db.in_transaction and (last_save is None or monotonic() - last_save >= 5):
+                    self.db.commit()
+                    last_save = monotonic()
             progress(label, total-len(remaining), total, "函数", restored=restored,
                      failed=failed, engine=engine, retrying=len(retry) if retried else 0, **pool)
 
@@ -254,6 +275,10 @@ class Views:
                             if blob:
                                 self.db.execute("INSERT OR REPLACE INTO reusable.entries VALUES(?,?,?,?)",
                                                 (context, hex(address), blob, sha256(blob).hexdigest()))
+                                if engine == "angr" and not saved_success:
+                                    self.db.commit()
+                                    last_save = monotonic()
+                                    saved_success = True
                             else:
                                 failed += 1
                                 if engine == "Ghidra":
@@ -300,8 +325,24 @@ class Views:
         self.finish(engine, version, start, restored, problem)
         self.summary[engine].update(peakWorkers=pool.get("peakWorkers", 0),
                                     firstResultSeconds=first_result)
+        if "cfg" in pool:
+            self.summary[engine]["cfg"] = pool["cfg"]
         if retried:
             self.summary[engine].update(retriedWithoutDwarf=retried, recoveredWithoutDwarf=recovered)
+
+
+def _comparison(db, work, address):
+    views = []
+    for engine in ENGINES:
+        row = db.execute("SELECT code,error,millis,language FROM views WHERE address=? AND engine=?",
+                         (address, engine)).fetchone()
+        blob, error, ms, language = row or (None, "尚无取证记录", None, "c++")
+        try:
+            code = zlib.decompress(blob).decode() if blob else None
+        except (zlib.error, UnicodeError):
+            code, error = None, "反编译记录损坏"
+        views.append(dict(engine=engine, millis=ms, error=error, code=code, language=language))
+    return dict(views=views, review=signature_review.review(db, work, address, views))
 
 
 def bind(request, lookup, work):
@@ -353,6 +394,14 @@ def bind(request, lookup, work):
         end = offset + limit * 512
         result = dict(engine=engines[engine], address=address, text=code[offset:end],
                       next=end if end < len(code) else None)
+        if offset == 0:
+            with closing(sqlite3.connect(uri, uri=True)) as db:
+                summary = _comparison(db, work, address)["review"]
+            # Only structured counts cross the model boundary. Other engines'
+            # raw text still requires its own scoped, safety-checked lookup.
+            result["signatureEvidence"] = {key: summary[key] for key in (
+                "explicitParameters", "symbolParameters", "dwarfParameters", "toolParameters",
+                "hasDwarfResult", "differentHeaders", "ambiguousDwarf")}
         if row[1]:
             result["warning"] = "未导入 DWARF 的重试结果，只作为辅助线索。类型与签名须独立核对。"
         return result
@@ -367,21 +416,31 @@ def browse(work, query):
         raise ValueError("该作业没有保存多工具反编译结果")
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if address := query.get("address"):
-            results = []
-            for engine in ENGINES:
-                row = db.execute("SELECT code,error,millis FROM views WHERE address=? AND engine=?",
-                                 (address,engine)).fetchone()
-                if not row:
-                    continue
-                code, error, ms = row
-                results.append(dict(engine=engine, millis=ms, error=error,
-                                    code=zlib.decompress(code).decode() if code else None))
-            return dict(views=results)
+            return _comparison(db, work, address)
         term = query.get("q","").lower()
         page = int(query.get("page",0))
         if not 0 <= page <= 10**7:
             raise ValueError("页码无效")
-        rows = db.execute("""SELECT address,name FROM symbols WHERE instr(address,?)
-                            OR instr(lower(name),?) ORDER BY rowid LIMIT 41 OFFSET ?""",
-                          (term,term,page*40)).fetchall()
-        return dict(matches=[dict(address=a,name=n) for a,n in rows[:40]], more=len(rows)>40)
+        if signature_review.indexed(db):
+            rows = db.execute("""SELECT address,name,display FROM symbols WHERE instr(address,?)
+                                OR instr(lower(name),?) OR instr(lower(display),?)
+                                ORDER BY rowid LIMIT 41 OFFSET ?""",
+                              (term, term, term, page*40)).fetchall()
+        else:
+            rows = []
+            skip = page * 40
+            cursor = db.execute("SELECT address,name FROM symbols ORDER BY rowid")
+            while batch := cursor.fetchmany(256 if term else 41):
+                labels = signature_review.demangle(n for _, n in batch) if term or skip < len(batch) else {}
+                for a, n in batch:
+                    label = labels.get(n)
+                    if term and not any(term in s.lower() for s in (a, n, label or "")):
+                        continue
+                    if skip:
+                        skip -= 1
+                        continue
+                    rows.append((a, n, label))
+                if len(rows) >= 41:
+                    break
+        return dict(matches=[dict(address=a, name=label or n, symbol=n)
+                             for a, n, label in rows[:40]], more=len(rows)>40)

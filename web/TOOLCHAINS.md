@@ -189,7 +189,7 @@ web/.venv/bin/python -m venv "$tools_dir/angr-env"
 
 其他平台选择对应架构的官方发行包，使用 `SO2SRC_GHIDRA_HOME`、`SO2SRC_JAVA_HOME`、`SO2SRC_ANGR_PYTHON` 指定安装位置。工作台读取 Ghidra 发行元数据和隔离环境的 angr 包版本。取证仅从工作台正常作业进入。查看「执行记录 → ELF 取证」的分引擎计数与「按函数对照反编译结果」。旧记录不补跑。工程级验收仍以经过在线模型生成、源码检查、编译链接与隔离重编后的独立判定为准。
 
-Ghidra 的 Java 导出脚本使用标准库线程池，每路独占一个原生反编译器。angr 的隔离环境用 psutil 7.2.2 采集工作进程常驻内存和系统可用内存。两者共用 `SO2SRC_EVIDENCE_WORKERS` 上限。见[并发预算与耗时口径](ELF_PERFORMANCE.md#如何看新作业)。
+Ghidra 的 Java 导出脚本使用标准库线程池，每路独占一个原生反编译器。angr 10.0.8 在独立进程中单路建图和反编译，`SO2SRC_EVIDENCE_WORKERS` 不增加其进程数。见[并发预算与耗时口径](ELF_PERFORMANCE.md#如何看新作业)。
 
 ### 取证工具与缓存失效
 

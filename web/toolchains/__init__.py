@@ -282,6 +282,7 @@ def select(info):
         raise ValueError("工具链参数须为字符串数组")
     return dict(
         profile,
+        linkMode=info.get("linkMode", "shared"),
         language=language,
         compilerHints=info.get("compilerHints", {}),
         cflags=flags,

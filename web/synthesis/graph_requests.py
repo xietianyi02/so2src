@@ -21,6 +21,7 @@ class Requests:
         self.compiler_helpers = {}
         self.hints = {}
         self.generated = False
+        self.sliced = False
         self.units = {u.get("key", u["name"]): u for u in units}
         self.calls = []
         self.stopped = None
@@ -47,10 +48,16 @@ class Requests:
         dependencies = "".join(text.decode() for path, text in headers.items()
                                if path not in omit)
         dependencies += "".join(snapshot.shared[path].decode() for path in snapshot.inline_headers.get(file, ()))
+        local = set(self.compiler.ordered[file])
+        candidates = self.units.keys()
+        if self.sliced:
+            consumers = {"func:" + k for k in keys}
+            candidates = sorted({self.graph["entities"][e["from"]].get("key") for e in self.graph["edges"]
+                                 if e["to"] in consumers and e["requires"] == "signature"} & self.units.keys())
+        others = (self.units[k] for k in candidates if k not in local)
         translation = dict(file=file, typeDeclarations=tu["headerText"] + dependencies,
                            otherFunctions=[dict(name=v["name"], signature=v["code"].partition("{")[0][:300])
-                                           for k, v in self.units.items() if k not in self.compiler.ordered[file]
-                                           and not v.get("local")])
+                                           for v in others if not v.get("local")])
         profile = dict(self.compiler.profile, language=tu["language"], cflags=self.compiler.flags,
                        translationUnit=translation)
         context, lookup, _ = self.compiler.runner.generation_context(self.work, units, previous, feedback, profile)
@@ -119,6 +126,9 @@ class Requests:
                                                    for n in inline if n["id"] in reserved]
         if initializers:
             context["globalInitializers"] = initializers
+        if self.sliced and not startup and not retained and file in snapshot.interfaces and not previous:
+            context["appendDeclarations"] = True
+            context["measuredPreamble"] = snapshot.interfaces[file]
         if startup:
             context["lockedInterface"] = self.startup_preamble(snapshot, file, keys)
         elif not initializers and any(source_batches.compiler_init(self.compiler.names[k])

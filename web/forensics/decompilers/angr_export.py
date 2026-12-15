@@ -1,27 +1,78 @@
-"""Isolated angr workers. Every CFG uses the full input and the same entry seeds."""
+"""One isolated interpreter and one normalized CFG per input."""
 from base64 import b64encode
-from collections import deque
+import gc
+from importlib.metadata import version
+import json
 import logging
-from multiprocessing import get_context
-from multiprocessing.connection import wait
-from pathlib import Path
 import signal
 import sys
 from time import monotonic
-
-import psutil
-
-
-MIB = 1024 ** 2
 
 
 def expired(*_):
     raise TimeoutError("angr exceeded 60 seconds")
 
 
-def _worker(pipe, binary, targets):
-    # Import native libraries only inside the fresh interpreter. Never fork
-    # a process with a live loader, solver, or knowledge base.
+def _decompiler(project):
+    # Private hook, scoped to the inspected version and this project's KB.
+    if version("angr") != "10.0.8":
+        return project.analyses.Decompiler
+    from angr.analyses.decompiler.decompiler import Decompiler
+
+    initialized = None
+
+    class ImageDecompiler(Decompiler):
+        def _set_global_variables(self):
+            nonlocal initialized
+            manager = self.kb.variables["global"]
+            if manager is not initialized:
+                # The stock pass scans every ELF symbol to fill missing globals.
+                # Publish only after success, including in the event of SIGALRM.
+                super()._set_global_variables()
+                initialized = manager
+
+    return project.analyses[ImageDecompiler]
+
+
+def _build(project, seeds, sink, start):
+    last = None
+
+    def report(percentage, text=None, cfg=None, *, ready=False, **kwargs):
+        nonlocal last
+        now = monotonic()
+        if not ready and last is not None and now - last < 1:
+            return
+        last = now
+        data = dict(percent=100 if ready else min(99.9, round(float(percentage), 1)),
+                    seconds=round(now - start, 1))
+        if cfg is not None:
+            data.update(nodes=len(cfg.graph), functions=len(cfg.functions))
+        sink.write("@cfg\t" + json.dumps(data) + "\n")
+
+    # Keep every verified entry (including cache hits), symbols, unwind data
+    # and control-flow discoveries. Avoid speculative scans of unclaimed bytes.
+    options = dict(function_prologues=False, force_smart_scan=False, force_complete_scan=False) if seeds else {}
+    cfg = project.analyses.CFGFast(normalize=True, function_starts=seeds,
+                                   progress_callback=report, **options)
+    report(100, cfg=cfg, ready=True)
+    return cfg.model
+
+
+def _code(decompile, project, model, mapped):
+    if mapped is None:
+        raise ValueError("ELF mapping mismatch")
+    fn = project.kb.functions.get(mapped)
+    if fn is None or fn.addr != mapped or fn.is_simprocedure:
+        raise ValueError("no native function at exact entry")
+    result = decompile(fn, cfg=model, use_cache=False, update_cache=False)
+    text = result.codegen.text if result.codegen else ""
+    if not text.strip():
+        raise ValueError("empty decompilation")
+    return text
+
+
+def export(binary, targets, output, limit):
+    start = monotonic()
     import angr
 
     logging.getLogger("angr").setLevel(logging.ERROR)
@@ -38,162 +89,27 @@ def _worker(pipe, binary, targets):
                 seeds.append(mapped)
             if requested:
                 entries[address] = mapped
-    cfg = project.analyses.CFGFast(normalize=True, function_starts=seeds)
-    signal.signal(signal.SIGALRM, expired)
-    pipe.send(None)
-    while True:
-        try:
-            address = pipe.recv()
-        except EOFError:
-            return
-        start = monotonic()
-        status = "ok"
-        try:
-            mapped = entries[address]
-            if mapped is None:
-                raise ValueError("ELF mapping mismatch")
-            fn = cfg.kb.functions.get(mapped)
-            if fn is None or fn.addr != mapped or fn.is_simprocedure:
-                raise ValueError("no native function at exact entry")
-            signal.alarm(60)
-            result = project.analyses.Decompiler(fn, cfg=cfg.model, use_cache=False, update_cache=False)
-            text = result.codegen.text if result.codegen else ""
-            if not text.strip():
-                raise ValueError("empty decompilation")
-        except Exception as exc:
-            status, text = "error", f"{type(exc).__name__}: {exc}"
-        finally:
-            signal.alarm(0)
-        elapsed = int((monotonic() - start) * 1000)
-        pipe.send((address, status, elapsed, text))
-
-
-def _row(sink, address, status, elapsed, text):
-    encoded = b64encode(text.encode("utf-8", "replace")).decode("ascii")
-    sink.write(f"{address}\t{status}\t{elapsed}\t{encoded}\n")
-
-
-def export(binary, targets, output, limit):
-    with open(targets) as source:
-        todo = deque(addr for addr, _, requested in (map(int, line.split()) for line in source) if requested)
-    if not todo:
-        return
-    limit = min(int(limit), len(todo))
-    ctx = get_context("spawn")
-    workers = {}
-    active = {}
-    peak = Path(binary).stat().st_size
-
-    def start():
-        parent, child = ctx.Pipe()
-        proc = ctx.Process(target=_worker, args=(child, binary, targets))
-        try:
-            proc.start()
-        except OSError:
-            parent.close()
-            raise
-        finally:
-            child.close()
-        workers[parent] = proc
-
-    def stop(pipe):
-        proc = workers.pop(pipe)
-        pipe.close()
-        if proc.is_alive():
-            proc.terminate()
-        proc.join(timeout=2)
-        if proc.is_alive():
-            proc.kill()
-            proc.join()
-        proc.close()
 
     with open(output, "w", encoding="ascii", buffering=1) as sink:
-        previous = None
-        sample_at = 0
-        retire = False
-        try:
-            start()
-            while workers:
-                counts = len(workers), len(active)
-                if previous != counts:
-                    sink.write(f"@pool\t{counts[0]}\t{counts[1]}\n")
-                    previous = counts
-                for pipe in wait(list(workers), timeout=1):
-                    address = active.pop(pipe, None)
-                    try:
-                        row = pipe.recv()
-                    except (EOFError, OSError):
-                        stop(pipe)
-                        if address is not None:
-                            _row(sink, address, "error", 0, "angr worker exited during decompilation")
-                        # Do not keep spawning replacements after a failed load or crash.
-                        limit = len(workers)
-                        if not workers and todo:
-                            raise RuntimeError("angr workers stopped before completing the requested entries")
-                        continue
-                    if address is not None:
-                        if not row or row[0] != address:
-                            raise ValueError("angr worker returned an unexpected entry")
-                        _row(sink, *row)
-                    elif row is not None:
-                        raise ValueError("unexpected angr startup message")
-                    if retire and len(workers) > 1:
-                        stop(pipe)
-                        retire = False
-                    elif todo:
-                        address = todo.popleft()
-                        try:
-                            pipe.send(address)
-                        except OSError:
-                            todo.appendleft(address)
-                            stop(pipe)
-                            limit = len(workers)
-                            if not workers:
-                                raise
-                            continue
-                        active[pipe] = address
-                    else:
-                        stop(pipe)
-                if not todo:
-                    # A late CFG may still be loading after every address was assigned.
-                    for pipe in workers.keys() - active.keys():
-                        stop(pipe)
-                    continue
-                now = monotonic()
-                if not active or now < sample_at:
-                    continue
-                sample_at = now + 1
-                measured = True
-                for proc in workers.values():
-                    try:
-                        peak = max(peak, psutil.Process(proc.pid).memory_info().rss)
-                    except psutil.Error:
-                        measured = False
-                memory = psutil.virtual_memory()
-                spare = memory.available - max(1024 * MIB, memory.total // 10)
-                cost = peak * 5 // 4 + 512 * MIB
-                # Measure a complete CFG before admitting more. Reserve for all
-                # new processes now, even if their RSS has not risen yet.
-                retire = False
-                if measured and len(active) == len(workers) and spare >= cost:
-                    for _ in range(min(limit - len(workers), spare // cost, len(todo))):
-                        try:
-                            start()
-                        except OSError:
-                            # Existing workers can still finish the queue.
-                            limit = len(workers)
-                            break
-                elif spare < 0 and len(workers) > 1:
-                    # Discard a cold, unassigned replica first. Active workers
-                    # finish their current entry before retiring.
-                    cold = workers.keys() - active.keys()
-                    if cold:
-                        stop(next(iter(cold)))
-                    else:
-                        retire = True
-        finally:
-            for pipe in list(workers):
-                stop(pipe)
+        model = _build(project, seeds, sink, start)
+        del seeds
+        gc.collect()
+        decompile = _decompiler(project)
+        signal.signal(signal.SIGALRM, expired)
+        sink.write("@pool\t1\t1\n")
+        for address, mapped in entries.items():
+            start = monotonic()
+            status = "ok"
+            try:
+                signal.alarm(60)
+                text = _code(decompile, project, model, mapped)
+            except Exception as exc:
+                status, text = "error", f"{type(exc).__name__}: {exc}"
+            finally:
+                signal.alarm(0)
+            elapsed = int((monotonic() - start) * 1000)
+            encoded = b64encode(text.encode("utf-8", "replace")).decode("ascii")
+            sink.write(f"{address}\t{status}\t{elapsed}\t{encoded}\n")
 
 
 if __name__ == "__main__":

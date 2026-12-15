@@ -874,7 +874,20 @@ dialog:has(.decompiler-picker) { width: min(96rem, 96vw); }
 .decompiler-picker select { min-width:0; flex:2 1 24rem; max-width:100%; }
 .decompiler-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
 .decompiler-grid section { min-width:0; }
+.decompiler-grid .signature-review {
+  grid-column:1/-1; padding:.75rem 1rem; border:1px solid var(--line);
+  border-radius:.75rem; overflow-wrap:anywhere; font-size:.875rem;
+}
+.signature-review h3 { margin:0 0 .4rem; }
+.signature-review p { margin:.35rem 0 0; }
+.signature-review code, .tool-signature { font-size:.825rem; overflow-wrap:anywhere; }
+.tool-signature { display:block; margin-bottom:.5rem; }
 .decompiler-grid h3 { font-size:.875rem; }
 .decompiler-grid .code { white-space:pre; overflow:auto; max-height:57vh; }
 dialog:has(.decompiler-grid) .subnote { overflow-wrap:anywhere; }
 @media(max-width:850px) { .decompiler-grid { grid-template-columns:1fr; } }
+
+.slice-form { display: grid; gap: 1rem; margin-block: 1rem; }
+.slice-form label:not([hidden]) { display: grid; gap: .35rem; min-width: 0; font-size: .875rem; }
+.slice-form :is(input, select) { width: 100%; min-width: 0; }
+.slice-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .65rem; }

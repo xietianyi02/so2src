@@ -2,7 +2,7 @@
 
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
-from threading import Lock
+from threading import Condition, Lock
 import traceback
 from types import SimpleNamespace
 
@@ -16,18 +16,17 @@ class EvidenceWorker(EvidenceStages, BuildStages):
         return self.root / state["job"]
 
 
-def _collect(state, root, db, entries, paths, directories):
+def _collect(state, root, db, entries, paths, directories, snapshot):
     worker = EvidenceWorker()
     worker.root = root
     worker.store = RunStore(db)
     library = SimpleNamespace(lock=Lock(), paths=paths, entries=entries)
     worker.ws = SimpleNamespace(library=library, debug_directories=directories)
     try:
-        from elf_verify import digest
         from forensics.shared_cache import acquire
         work = worker.folder(state)
         name = next((entry["name"] for entry in entries if entry["id"] == state["lib"]), "ELF")
-        with acquire(work, digest(work / "original.so"), name) as cache:
+        with acquire(work, snapshot, name) as cache:
             worker.cache_dir = cache
             return worker.evidence(state)
     except Exception:
@@ -35,19 +34,30 @@ def _collect(state, root, db, entries, paths, directories):
         raise
 
 
-# The queue can run other stages concurrently. Admit only one full ELF image
-# at a time, with bounded parallelism inside the image.
-_slot = Lock()
+# Each snapshot has an exclusive cache lease. Wait before spawning a worker
+# so duplicate inputs neither contend for that lease nor occupy both slots.
+_slots = Condition()
+_active_snapshots = set()
 
 
 def isolated(runner, state):
+    from elf_verify import digest
     from forensics.streaming import Progress
-    Progress(runner.folder(state))("等待取证进程")
-    with _slot:
+    work = runner.folder(state)
+    Progress(work)("等待取证进程")
+    snapshot = digest(work / "original.so")
+    with _slots:
+        _slots.wait_for(lambda: len(_active_snapshots) < 2 and snapshot not in _active_snapshots)
+        _active_snapshots.add(snapshot)
+    try:
         library = runner.ws.library
         with library.lock:
             entries = [dict(id=e["id"], name=e["name"]) for e in library.entries]
             paths = dict(library.paths)
         with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
             return pool.submit(_collect, state, runner.root, runner.store.path, entries, paths,
-                               getattr(runner.ws, "debug_directories", ())).result()
+                               getattr(runner.ws, "debug_directories", ()), snapshot).result()
+    finally:
+        with _slots:
+            _active_snapshots.remove(snapshot)
+            _slots.notify_all()

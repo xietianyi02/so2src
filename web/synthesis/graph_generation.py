@@ -10,6 +10,7 @@ import source_batches
 from stage_runtime import read_json, write_json
 from synthesis import cluster, cold_start, compiler_helpers, declaration_state, declarations, graph_objects, model_budget
 from synthesis.graph_requests import Requests
+from synthesis import slices
 
 
 def _diagnostic(error, keys):
@@ -36,6 +37,9 @@ class Generation:
         self.compiler = cluster.Compiler(runner, work, info, self.graph, state["profile"], plan["units"])
         self.offline = os.environ.get("SO2SRC_SOURCE_MODE") == "evidence"
         self.requests = Requests(self.compiler, units)
+        grant = runner.store.latest_slice(state["job"])
+        self.slice = slices.Slice(self, grant) if grant else None
+        self.requests.sliced = bool(self.slice)
         self.nodes = self.graph["entities"]
         self.ready = set()
         self.held = set()
@@ -51,13 +55,11 @@ class Generation:
         self.anchors = graph_objects.Anchors(work, self.graph)
         self.ledger = self.work / "cluster-ledger.jsonl"
         self.sequence = sum(1 for _ in run_metrics._rows(self.ledger))
-        self.groups = [[self.requests.units[k] for k in self.compiler.ordered[tu["source"]]
-                       if k in self.requests.units] for tu in self.compiler.plan]
-        self.drafts = cluster.evidence_interfaces(work, self.compiler.plan, self.groups, self.graph)
         self.cross = cold_start.cross_declarations(self.graph, self.compiler)
         self.failures = set()
         self.graph["pendingFunctions"] = {}
-        self.graph["declarationStates"] = declaration_state.inventory(self.graph, self.compiler.names)
+        if not self.slice or not self.slice.saved or "declarationStates" not in self.graph:
+            self.graph["declarationStates"] = declaration_state.inventory(self.graph, self.compiler.names)
         self.joint_edges = list(cold_start.linked_entries(self.graph))
         self.signatures = set()
         self.activated = {}
@@ -165,7 +167,8 @@ class Generation:
         eligible = {k: row for k, row in trial.checks.items() if k not in self.held}
         self.anchors.refresh(version, eligible, trial.spans, trial.files, interfaces,
                              self.compiler.config, objects)
-        graph.save(self.work, self.graph)
+        if not self.slice:
+            graph.save(self.work, self.graph)
 
     def absent(self, snapshot):
         """A compiler-emitted symbol is present only when the target actually emits it."""
@@ -234,12 +237,45 @@ class Generation:
 
     def stop_requests(self, error):
         reason = error.reason if isinstance(error, model_budget.Stop) else "provider-unavailable"
+        if self.slice:
+            self.slice.pause(self, reason if isinstance(error, model_budget.Stop) else str(error)[:300] or reason)
         self.requests.stopped = reason
         self.log("generation-stopped", reason=reason, inputVersion=self.version())
         return reason
 
+    def extend_slice(self, file):
+        """Probe newly admitted declarations with the frozen prefix and all prior bodies."""
+        active = self.activated[file]
+        new = set(self.compiler.ordered[file]) - self.held - active
+        if not new:
+            return
+        withheld = set(self.compiler.ordered[file]) - active - new
+        prefix = self.current.interfaces[file]
+        draft = self.drafts[file]
+        # Existing declarations (e.g. a class header) can already cover the next group.
+        proposals = [prefix]
+        if new <= draft.prototypes.keys():
+            proposals.append("\n".join([prefix, *(draft.prototypes[k] for k in sorted(new))]))
+        feedback = None
+        for proposal in [*proposals, None]:
+            try:
+                with self.action("extend-interface", file, new, feedback):
+                    if proposal is None:
+                        extra = self.requests.interface(self.current, file, active=new, feedback=feedback)
+                        proposal = prefix.rstrip() + "\n" + extra
+                    trial = self.current.edit(file, interface=proposal)
+                    self.check_extension(trial, file, withheld, "shared-inline")
+                    self.commit(trial, file, (), "extend-interface")
+                    active.update(new)
+                    return
+            except ValueError as exc:
+                feedback = _diagnostic(exc, new)
+        self.obstacle(new, "interface-extension-rejected", diagnostic=feedback)
+
     def skeleton(self, file):
         keys = self.compiler.ordered[file]
+        if self.slice:
+            keys = [k for k in keys if k in self.slice.selected]
         previous, feedback = "", None
         reduced = []
         supported = set()
@@ -431,18 +467,32 @@ class Generation:
             if (not self.current.checks.get(key, {}).get("objectComparisonSha256")
                     or not declarations.inline_present(self.current.indices[file], self.nodes[identifier])):
                 self.obstacle([key], "missing-emitted-inline")
-        done = self.facts_ready | {graph.function(k) for k in generated - self.held}
         waiting = {k for keys in self.inline_queue.values() for k in keys}
-        blocked = self.unavailable | {graph.function(k) for k in self.held | waiting}
-        frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
-        graph.refresh(frontier, satisfied=done, blocked=blocked, waiting=self.waiting)
-        for key in ("frontier", "sccs", "readyQueue", "topologicalOrder", "blocked"):
-            self.graph[key] = frontier[key]
-        groups = {s["id"]: s for s in self.graph["sccs"]}
-        ready = [k for k in self.graph["readyQueue"] if k.startswith("func:")]
-        self.log("ready", queue=ready, blocked=self.graph["blocked"], inputVersion=self.version(),
+        if self.slice:
+            # Keep the complete library graph immutable during per-cluster scheduling.
+            # Any omitted function with a hard edge into this scope must block the consumer.
+            active = self.slice.selected - generated
+            nodes = {graph.function(k): self.nodes[graph.function(k)] for k in active}
+            blocked = {graph.function(k) for k in active & (self.held | waiting)}
+            for edge in self.slice_edges:
+                if edge["from"] not in nodes and edge["hard"] and not edge["satisfied"]:
+                    provider = self.nodes[edge["from"]]
+                    if (edge["from"] in self.unavailable or
+                            provider.get("key") in self.held and provider["kind"] == "FuncNode"):
+                        blocked.add(edge["to"])
+            frontier = graph.condense(nodes, self.slice_edges, blocked=blocked, waiting=self.waiting)
+        else:
+            done = self.facts_ready | {graph.function(k) for k in generated - self.held}
+            blocked = self.unavailable | {graph.function(k) for k in self.held | waiting}
+            frontier = dict(self.graph, edges=[*self.graph["edges"], *self.joint_edges])
+            graph.refresh(frontier, satisfied=done, blocked=blocked, waiting=self.waiting)
+            for key in ("frontier", "sccs", "readyQueue", "topologicalOrder", "blocked"):
+                self.graph[key] = frontier[key]
+            graph.save(self.work, self.graph)
+        groups = {s["id"]: s for s in frontier["sccs"]}
+        ready = [k for k in frontier["readyQueue"] if k.startswith("func:")]
+        self.log("ready", queue=ready, blocked=frontier["blocked"], inputVersion=self.version(),
                  reason=groups[ready[0]]["reasons"] if ready else None)
-        graph.save(self.work, self.graph)
         if not ready:
             return []
         for key in ready:
@@ -516,39 +566,72 @@ class Generation:
         from synthesis import elf_expressions
 
         self.prepare_helpers()
-        # This pass supplies optional model context only. Gaps in the lifter
-        # do not make a function unavailable to the online generator.
-        try:
-            self.requests.hints, declined = elf_expressions.expression_hints(self.compiler, self.requests.units)
-        except (ValueError, KeyError, IndexError, OverflowError) as exc:
-            self.log("expression-evidence-unavailable", reason=str(exc)[:256])
-        else:
-            self.log("expression-evidence", functions=sorted(self.requests.hints), unavailable=declined)
         deferred = {self.nodes[e["to"]]["key"] for e in self.graph["edges"]
                     if e["kind"] == "initializer-effect"}
         for file, keys in self.compiler.ordered.items():
             starts = deferred.intersection(keys)
+            if self.slice:
+                starts.update(k for k in keys if source_batches.compiler_init(self.compiler.names[k]))
             if starts and any(not source_batches.compiler_init(self.compiler.names[k]) for k in keys):
                 self.startups[file] = starts
                 self.held.update(starts)
                 self.compiler.pending.update(starts)
                 self.log("initializers-deferred", file=file, functions=sorted(starts))
+        files = self.compiler.tus
+        hints = self.requests.units
+        if self.slice:
+            self.slice.restore(self)
+            self.slice.plan(self)
+            self.signatures = declaration_state.confirmed(self.graph)
+            files = [f for f in self.compiler.tus if f in self.slice.files]
+            hints = {k: hints[k] for k in self.slice.selected if k in hints}
+            if self.slice.finish:
+                self.drafts = {f: cluster.OfflineInterface() for f in self.ready}
+                self.resolve_providers()
+                return
+        # This pass supplies optional model context only. Gaps in the lifter
+        # do not make a function unavailable to the online generator.
+        try:
+            self.requests.hints, declined = elf_expressions.expression_hints(self.compiler, hints)
+        except (ValueError, KeyError, IndexError, OverflowError) as exc:
+            self.log("expression-evidence-unavailable", reason=str(exc)[:256])
+        else:
+            self.log("expression-evidence", functions=sorted(self.requests.hints), unavailable=declined)
+        groups = [[hints[k] for k in self.compiler.ordered[tu["source"]] if k in hints]
+                  for tu in self.compiler.plan]
+        self.drafts = cluster.evidence_interfaces(self.work, self.compiler.plan, groups, self.graph)
         targets = {f: {k for k in keys if self.nodes[graph.function(k)].get("memberOf")}
-                   for f, keys in self.compiler.ordered.items()}
+                   for f, keys in self.compiler.ordered.items() if f in files}
         for file, required in sorted(targets.items()):
-            if required:
-                self.measure_headers(file, required)
+            if required and file not in self.ready:
+                self.measure_headers(file, required - self.held if self.slice else required)
         self.signatures = declaration_state.confirmed(self.graph)
         for file, proposals in self.cross.items():
             draft = self.drafts[file]
             draft.preamble.extend(text for text in proposals.values() if text not in draft.preamble)
-        graph.save(self.work, self.graph)
-        for file in self.compiler.tus:
-            self.skeleton(file)
+        if not self.slice:
+            graph.save(self.work, self.graph)
+        for file in files:
+            if file in self.ready:
+                self.extend_slice(file)
+            else:
+                self.skeleton(file)
+            if self.slice:
+                self.slice.save(self)
         # A later TU may disprove a prototype referenced by a previously
         # measured sibling. Rebuild its reduced interface before generating
         # any definitions. Each iteration removes at least one active key.
-        while stale := [f for f in sorted(self.ready) if self.activated[f] & self.held]:
+        while True:
+            rejected = self.held - self.slice.outside if self.slice else self.held
+            stale = [f for f in sorted(self.ready) if self.activated[f] & rejected]
+            if not stale:
+                break
+            if self.slice:
+                # An already compiled TU cannot be withdrawn under frozen bodies.
+                # Withhold those consumers until the next full revalidation instead.
+                for file in stale:
+                    self.obstacle(self.activated[file] - self.slice.outside, "withdrawn-declaration")
+                break
             for file in stale:
                 self.ready.remove(file)
                 trial = self.current.edit(file, interface="")
@@ -567,6 +650,18 @@ class Generation:
         self.joint_edges.extend(cold_start.joint_recursion(self.graph))
         self.graph["generationEdges"] = self.joint_edges
         self.unavailable = set(missing)
+        if self.slice:
+            admitted = {graph.function(k) for k in self.slice.selected}
+            self.slice_edges = [e for edges in (self.graph["edges"], self.joint_edges) for e in edges
+                                if e["to"] in admitted]
+        self.layout_needs = defaultdict(set)
+        for edge in self.graph["edges"]:
+            if edge["hard"] and not edge["satisfied"]:
+                self.layout_needs[edge["to"]].add(edge["from"])
+        self.visible_types = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
+                              for r in self.compiler.manifest.get(f, {}).get("types", ())}
+        self.opaque_types = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
+                             for r in self.compiler.manifest.get(f, {}).get("types", ()) if r.get("opaqueSlot")}
         for key in sorted(self.compiler.names.keys() - self.held):
             if missing := self.layout_gaps(key, self.current):
                 self.unavailable.update(missing)
@@ -596,16 +691,8 @@ class Generation:
             raise ValueError("interface loses measured objects " + ", ".join(sorted(lost)))
 
     def layout_gaps(self, key, snapshot):
-        visible = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
-                   for r in self.compiler.manifest.get(f, {}).get("types", ())}
-        opaque = {"type:{cu:x}:{die:x}".format(**r) for f in self.ready
-                  for r in self.compiler.manifest.get(f, {}).get("types", ()) if r.get("opaqueSlot")}
-        # A successful probe of an outer size cannot substitute for a
-        # missing by-value provider. Follow only confirmed hard dependencies.
-        needs = defaultdict(set)
-        for edge in self.graph["edges"]:
-            if edge["hard"] and not edge["satisfied"]:
-                needs[edge["to"]].add(edge["from"])
+        visible, opaque = self.visible_types, self.opaque_types
+        needs = self.layout_needs
         target = graph.function(key)
         pending = list(needs[target])
         checked, missing = set(), set()
@@ -827,6 +914,8 @@ class Generation:
         initializer is enough to prove that an ELF entry was emitted.
         """
         for file, starts in self.startups.items():
+            if self.slice and file in self.slice.initialized:
+                continue
             if file not in self.ready or self.requests.stopped:
                 continue
             keys = sorted(starts)
@@ -868,6 +957,9 @@ class Generation:
                         self.compiler.pending.difference_update(starts)
                         self.held.difference_update(starts)
                         self.commit(trial, file, keys, "initializers")
+                        if self.slice:
+                            self.slice.initialized.add(file)
+                            self.slice.save(self)
                         self.log("initializers-committed", file=file, functions=keys, inputVersion=self.version())
                         break
                 except ValueError as exc:
@@ -964,6 +1056,8 @@ class Generation:
         ordinary = None
         try:
             populate(self)
+            if self.slice and not self.slice.finish:
+                self.slice.pause(self)
             if self.repair_queue and any(t["language"] == "c++" for t in self.compiler.plan):
                 from synthesis import object_search
                 object_search.improve(self, "c++")
@@ -980,8 +1074,12 @@ class Generation:
         missing = sorted(self.absent(self.current))
         selected = self.compiler.selected(self.current).difference(missing)
         for key, state in self.graph["declarationStates"].items():
-            if key not in missing:
+            if key in selected:
                 state["implementation"] = "generated"
+        if self.slice:
+            slices.atomic(self.work / "slice-progress.json", dict(sequence=self.slice.sequence, finish=True,
+                          total=len(self.compiler.names), generated=len(selected),
+                          added=len(selected - self.slice.prior), skipped=len(missing), planned=0))
         graph.save(self.work, self.graph)
         self.log("generation-complete", functions=sorted(selected), missing=missing,
                  repairQueue=sorted(self.repair_queue), inputVersion=self.version())

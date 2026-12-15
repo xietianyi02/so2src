@@ -84,13 +84,19 @@ def populate(generation):
     c = generation.compiler
     generation.ledger_actions = Ledger(generation.work, 1, c.profile, c.flags, c.inputs.target)
     generation.prepare()
+    if generation.slice and generation.slice.finish:
+        return
     while True:
         while keys := generation.refresh():
             if generation.attempted.intersection(keys):
                 raise ValueError("graph did not advance")
             generation.attempted.update(keys)
             generation.generate(keys)
+            if generation.slice:
+                generation.slice.save(generation)
         if generation.next_inline():
+            if generation.slice:
+                generation.slice.save(generation)
             continue
         break
 

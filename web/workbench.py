@@ -19,7 +19,6 @@ import target_paths
 from pathlib import Path
 import sqlite3
 import sys
-import tempfile
 import re
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
@@ -35,6 +34,7 @@ import elf_catalog
 from instruction_view import render as instruction_view
 from toolchains import default_data
 from executor import Runner
+from synthesis import model_budget, slices
 from forensics import shared_cache, decompiler_views
 from synthesis import model_settings
 from synthesis.providers import ModelUnavailable
@@ -112,43 +112,6 @@ class Workspace:
             except Exception:
                 entry.update(arch="未知", bits=None, kind="未知")
 
-    def import_file(self, name, stream, length):
-        if not name.strip() or len(name) > 255 or any(ord(c) < 32 for c in name):
-            raise ValueError("文件名称无效")
-        name = Path(name).name
-        with tempfile.NamedTemporaryFile(dir=self.uploads, delete=False) as sink:
-            stage = Path(sink.name)
-        try:
-            digest = sha256()
-            remaining = length
-            with stage.open("wb") as out:
-                while remaining:
-                    chunk = stream.read(min(remaining, 1024**2))
-                    if not chunk:
-                        raise ValueError("文件传输不完整")
-                    out.write(chunk)
-                    digest.update(chunk)
-                    remaining -= len(chunk)
-            meta = metadata(stage)
-            if meta["kind"] != "ET_DYN":
-                raise ValueError("请选择 ET_DYN 共享对象")
-            key = "input-" + digest.hexdigest()
-            entry = dict(id=key, name=name, size=length, **meta)
-            with self.library.lock:
-                if key in self.library.paths:
-                    return next(i for i in self.library.entries if i["id"] == key)
-                os.replace(stage, self.uploads / key)
-                with closing(sqlite3.connect(self.db)) as db, db:
-                    db.execute(
-                        "INSERT OR IGNORE INTO imports VALUES (?,?,?)",
-                        (key, name, length),
-                    )
-                self.library.paths[key] = self.uploads / key
-                self.library.entries.append(entry)
-            return entry
-        finally:
-            stage.unlink(missing_ok=True)
-
     def batches(self, jobs):
         states = {}
         costs = {}
@@ -195,6 +158,16 @@ class Workspace:
                 )
             ]
 
+    def batch_names(self, ids):
+        with self.library.lock:
+            names = {
+                item["id"]: item["name"]
+                for item in self.library.entries
+            }
+        if any(key not in names for key in ids):
+            raise ValueError("批次中的 ELF 输入已不可用")
+        return names
+
     def create_batch(self, fields):
         if not isinstance(fields, dict):
             raise ValueError("批次数据无效")
@@ -207,8 +180,9 @@ class Workspace:
             or not ids
             or not all(isinstance(i, str) and i in self.library.paths for i in ids)
         ):
-            raise ValueError("请选择已登记的 SO 文件")
+            raise ValueError("请从列表中选择 ELF 文件")
         ids = list(dict.fromkeys(ids))
+        self.batch_names(ids)
         key = fields.get("requestId", uuid4().hex)
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
             raise ValueError("无效的提交标识")
@@ -262,8 +236,8 @@ class Workspace:
         return batch
 
     def enqueue(self, db, key):
-        names = {item["id"]: item["name"] for item in self.library.entries}
         members = [r[0] for r in db.execute("SELECT lib FROM members WHERE batch=?", (key,))]
+        names = self.batch_names(members)
         inputs = {lib: (self.library.paths[lib], names[lib]) for lib in members}
         self.store.enqueue(db, key, names, batch_dependencies.edges(inputs))
 
@@ -393,6 +367,9 @@ class Handler(AtlasHandler):
                         job["reason"] = "请先在所属批次继续还原依赖库 " + "、".join(waiting)
                 job["metrics"] = run_metrics.read(work, details=True, running=job["state"] == "running")
                 job["progress"] = run_progress.describe(ws.store, work, job)
+                if (work / "slice-progress.json").is_file():
+                    job["sliceProgress"] = json.loads((work / "slice-progress.json").read_bytes())
+                    job["sliceBudget"] = model_budget.summary(work)
                 if job["state"] == "partial":
                     job["replays"] = list(source_view.related_candidates(ws.data, work))
                 return self.json_response(job)
@@ -434,6 +411,21 @@ class Handler(AtlasHandler):
                 return self.json_response({"error": "产物不存在"}, 404)
             self._download(path, job["id"][:8])
             return
+        if url.path == "/api/source-slice":
+            if not self.local_request():
+                return
+            query = parse_qs(url.query)
+            key = query.get("id", [""])[0]
+            job = next((j for j in ws.store.summaries() if j["id"] == key), None)
+            if not job or job["state"] != "paused" or job["stage"] not in ("source", "evidence"):
+                return self.json_response({"error": "请选择已暂停的作业"}, 409)
+            try:
+                result = slices.describe(ws.data / "runs" / key, ws.store.latest_slice(key),
+                                         query.get("file", [""])[0])
+                self.json_response(result)
+            except (OSError, KeyError, ValueError) as error:
+                self.json_response({"error": str(error)}, 422)
+            return
         if url.path == "/api/workspace":
             if self.local_request():
                 with ws.library.lock:
@@ -459,6 +451,7 @@ class Handler(AtlasHandler):
                         resources=ws.resources.read(layouts),
                         evidenceCache=True,
                         supportsEvidencePause=True,
+                        supportsSourceSlices=True,
                         elfBackend=True,
                         libraries=entries,
                         batches=ws.batches(jobs),
@@ -529,8 +522,9 @@ class Handler(AtlasHandler):
                 if self.headers.get_content_type() != "application/octet-stream":
                     return self.send_error(415)
                 name = parse_qs(url.query).get("name", [""])[0]
-                result = self.server.workspace.import_file(name, self.rfile, length)
-                self.server.catalog.sync()
+                # Compatibility route for older tabs, using the same catalog and storage.
+                added = self.server.catalog.ingest(name, self.rfile, length, False)
+                result = next(e for e in self.server.catalog.listing()["files"] if e["id"] == added["id"])
             else:
                 if (
                     not 0 < length <= 1024**2
@@ -551,7 +545,19 @@ class Handler(AtlasHandler):
                     if url.path == "/api/resume":
                         if os.environ.get("SO2SRC_SOURCE_MODE") == "evidence":
                             raise ValueError("请启用在线模型后再继续还原")
-                        ws.store.resume(fields.get("ids"))
+                        grant = None
+                        if "slice" in fields:
+                            ids = fields.get("ids")
+                            if (not isinstance(ids, list) or len(ids) != 1 or
+                                    not any(j["id"] == ids[0] and j["state"] == "paused" for j in ws.store.summaries())):
+                                raise ValueError("请选择一个已暂停的任务")
+                            work = ws.data / "runs" / ids[0]
+                            grant = slices.options(work, fields["slice"])
+                            grant["modelRevision"] = fields["modelRevision"]
+                            previous = ws.store.latest_slice(ids[0])
+                            if previous and previous["mode"] == "finish" and grant["mode"] != "finish":
+                                raise ValueError("已进入收尾，只能继续收尾")
+                        ws.store.resume(fields.get("ids"), grant)
                         result = {"ids": fields["ids"]}
                     elif url.path == "/api/start":
                         with closing(sqlite3.connect(ws.db)) as db, db:

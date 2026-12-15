@@ -69,14 +69,19 @@ def inspect(path, *, work=None, cache_dir=None, progress=streaming.quiet, defer_
     """Index every sized function in .text. The verifier independently covers every executable mapping."""
     with path.open("rb") as stream:
         elf = ELFFile(stream)
-        if (elf["e_machine"], elf.elfclass, elf.little_endian, elf["e_type"]) != (
-            "EM_X86_64",
-            64,
-            True,
-            "ET_DYN",
-        ) or any(p["p_type"] == "PT_INTERP" for p in elf.iter_segments()):
-            raise ValueError("当前重建工具链支持 Linux x86-64 ET_DYN 共享库")
+        if (elf["e_machine"], elf.elfclass, elf.little_endian) != ("EM_X86_64", 64, True):
+            raise ValueError(f'{elf["e_machine"]} / ELF{elf.elfclass} 缺少匹配的解码器和重建工具链')
+        if elf["e_type"] not in ("ET_EXEC", "ET_DYN"):
+            raise ValueError(f'{elf["e_type"]} 缺少对应的链接与独立验收方案')
         dynamic = elf.get_section_by_name(".dynamic")
+        interp = any(p["p_type"] == "PT_INTERP" for p in elf.iter_segments())
+        pie = dynamic is not None and any(t["d_val"] & 0x08000000 for t in dynamic.iter_tags("DT_FLAGS_1"))
+        if elf["e_type"] == "ET_EXEC":
+            mode = "executable" if interp or dynamic is not None else "static"
+        elif interp or pie:
+            mode = "pie" if interp else "static-pie"
+        else:
+            mode = "shared"
         name = (
             next((t.soname for t in dynamic.iter_tags("DT_SONAME")), "")
             if dynamic
@@ -206,6 +211,7 @@ def inspect(path, *, work=None, cache_dir=None, progress=streaming.quiet, defer_
         from layout_align import dynamic_options
         from toolchains.fingerprint import observe
         return dict(
+            linkMode=mode,
             observedLinkOptions=dynamic_options(elf),
             elfFingerprint=observe(elf),
             translationUnits=plan,
@@ -402,7 +408,15 @@ def mapped_rows(rx, ranges, plans):
                     yield pc, enc, op, valid, "data" if valid is None else "instruction"
 
 
+def _image_identity(path):
+    with path.open("rb") as stream:
+        elf = ELFFile(stream)
+        return (elf["e_type"], elf["e_machine"], elf.elfclass, elf.little_endian, elf["e_entry"],
+                tuple(p.data() for p in elf.iter_segments() if p["p_type"] == "PT_INTERP"))
+
+
 def compare(original, candidate, detail=None):
+    identity_equal = _image_identity(original) == _image_identity(candidate)
     left, ls, lplans = _read_layout(original)
     right, rs, rplans = _read_layout(candidate)
     geometry_equal = lplans == rplans and all(plan is not None for plan in lplans.values())
@@ -476,13 +490,14 @@ def compare(original, candidate, detail=None):
             writer.close()
     original_bytes = sum(len(v[0]) for v in left.values())
     exact = (
-        bool(old_count) and geometry_equal
+        bool(old_count) and geometry_equal and identity_equal
         and all(s["equal"] for s in spans)
         and not unknown
         and matched_bytes == original_bytes
     )
     return dict(
         instructionExact=exact,
+        imageIdentityEqual=identity_equal,
         executableMappingsEqual=bool(original_bytes) and all(s["equal"] for s in spans),
         sectionBoundariesEqual=geometry_equal,
         boundariesConfirmed=exact,

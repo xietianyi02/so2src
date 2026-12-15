@@ -1,5 +1,5 @@
 // No browser-side file store. IndexedDB is opened only to drain an old catalog.
-let snapshot = {uploads: [], hidden: []}, cached, version, base = "";
+let snapshot = {files: [], hidden: []}, cached, version, base = "";
 let available = false;
 export async function elfRequest(action, data, binary=false) {
   if (!available) throw Error("后端分析服务尚未连接");
@@ -25,20 +25,20 @@ export async function restoreCatalog(workspace) {
   snapshot = await elfRequest("catalog");
 }
 
-export function elfList(data) {
-  const key = JSON.stringify([data.directory,data.libraries,snapshot]);
+export function elfList() {
+  const key = JSON.stringify(snapshot);
   if (key !== version) {
     version = key;
-    cached = data.libraries.filter(row=>!snapshot.hidden.includes(row.id)).map(row=>({
-      ...row, path:row.id.startsWith("lib-") ? data.directory+"/"+row.name : row.name,
-    })).concat(snapshot.uploads);
+    const hidden = new Set(snapshot.hidden);
+    cached = snapshot.files.filter(row => !hidden.has(row.id));
   }
   return cached;
 }
-export function excluded(data) {
-  return data.libraries.filter(row=>snapshot.hidden.includes(row.id));
+export function excluded() {
+  const hidden = new Set(snapshot.hidden);
+  return snapshot.files.filter(row => hidden.has(row.id));
 }
-export async function restoreRegistered(rows) {
+export async function restoreFiles(rows) {
   snapshot = await elfRequest("restore",{ids:rows.map(row=>row.id)});
 }
 export async function removeEntry(row) {
@@ -100,7 +100,7 @@ export async function migrateCatalog(progress) {
       progress(i+1,keys.length);
       try {
         if (row.removed) {
-          if (!row.id.startsWith("lib-") && !row.id.startsWith("input-")) throw Error("无法识别旧登记记录");
+          if (!row.id.startsWith("lib-") && !row.id.startsWith("input-")) throw Error("无法识别旧文件记录");
           await elfRequest("remove",{ids:[row.id]});
         }
         else await upload(row,true);

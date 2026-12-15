@@ -218,10 +218,11 @@ def _budget(request, texts, overhead):
     includes lookup counters and a response instruction added by model_agent.
     """
     interface = request.get("phase") == "interface"
-    if not interface and (request.get("phase") not in ("definitions", "repair", "subtree")
+    joint = request.get("phase") == "definitions" and len(request.get("functions", ())) > 1
+    if not (interface or joint) and (request.get("phase") not in ("definitions", "repair", "subtree")
                           or len(request.get("functions", ())) != 1):
         return
-    limit = 21000 if interface else 5000
+    limit = 21000 if interface or joint else 5000
     paged = []
     budget = request["budget"] = dict(method="estimated-utf8-bytes/3", estimatedInputTokens=limit,
                                       target=[2000, limit], paged=paged, overLimitReason=None)
@@ -242,7 +243,10 @@ def _budget(request, texts, overhead):
         if isinstance(value, (list, str)):
             if len(value) <= keep:
                 return
-            owner[key] = value[:keep]
+            if joint and key == "functions":
+                owner[key] = [{k: row[k] for k in ("name", "key", "address") if k in row} for row in value]
+            else:
+                owner[key] = value[:keep]
         elif key == "feedback" and isinstance(value, dict) and keep:
             if len(raw) <= keep:
                 return
@@ -265,7 +269,7 @@ def _budget(request, texts, overhead):
     tu = {}
     if "translationUnit" in request:
         tu = request["translationUnit"] = dict(request["translationUnit"])
-    if interface:
+    if interface or joint:
         # Prefer identifiers and the locked declarations to raw evidence.
         # Large TUs can still retrieve every field, including diagnostic history.
         for owner, fields in (
@@ -273,7 +277,8 @@ def _budget(request, texts, overhead):
             (tu, ("otherFunctions", "typeOffsets")),
             (request, ("recordEvidence", "tables", "previous", "feedback", "initializationLedger")),
             (tu, ("typeDeclarations",)),
-            (request, ("signatures", "lockedInterface", "sharedInlineDefinitions", "functions")),
+            (request, ("signatures", "lockedInterface", "measuredPreamble", "sharedInlineDefinitions",
+                       "inlineConstraints", "interface", "functions")),
         ):
             for field in fields:
                 if estimate() <= limit:

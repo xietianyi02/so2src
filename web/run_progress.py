@@ -245,6 +245,11 @@ def describe(store, work, job):
     if event["stage"] == "evidence":
         progress["evidence"] = evidence_progress(work)
         return progress
+    if event["stage"] == "source" and (work / "slice-progress.json").exists():
+        # A partial scope has no comparable whole-library ETA.
+        progress["work"] = measured_work(work, started, now)
+        progress["estimate"] = None
+        return progress
     progress["estimate"] = historical_forecast(store, event["stage"], turn, elapsed, evidence, calls)
     if event["stage"] in ("source", "compile"):
         progress["work"] = measured_work(work, started, now)

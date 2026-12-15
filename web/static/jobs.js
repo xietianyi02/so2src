@@ -1,4 +1,4 @@
-import { evidenceCosts, evidenceSummary, progressView, usageView } from "./usage.js?v=evidence13";
+import { evidenceSummary, progressView, usageView } from "./usage.js?v=cfg2";
 const statuses = {
   draft: "草稿",
   queued: "排队中",
@@ -43,12 +43,12 @@ export function runViews(ui) {
       return blank(
         "inbox",
         "尚无运行记录",
-        "从 ELF 列表选择已登记的共享库并启动批次后，执行记录将出现在这里。",
+        "从 ELF 列表选择文件并启动批次后，执行记录将出现在这里。",
       );
     return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table>
-      <thead><tr><th>SO 文件</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="操作"></th></tr></thead>
+      <thead><tr><th>ELF 文件</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="操作"></th></tr></thead>
       <tbody>${jobs.map((j) => {
-        const stage = j.state === "paused" ? "ELF 取证已完成" :
+        const stage = j.state === "paused" ? (j.stage === "source" ? j.reason : "ELF 取证已完成") :
           j.stage === "evidence" && j.state === "running" ? j.reason : labels[j.stage] || j.stage;
         const action = j.state === "paused" ? (allowResume ? resumeButton([j]) : link("查看取证", "#job/" + j.id, "scan-search")) :
           j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right");
@@ -198,6 +198,7 @@ export function runViews(ui) {
     const p = e.payload;
     if (!e.finished) return '<p class="subnote">正在执行…</p>';
     if (p.status === "cancelled") return pre(p.reason || "已停止");
+    if (p.slicePaused) return pre(j.reason);
     if (p.error) return pre(p.error);
     switch (e.stage) {
       case "input":
@@ -330,6 +331,7 @@ export function runViews(ui) {
     const p = e.payload;
     if (!e.finished) return badge("执行中", "blue");
     if (p.status === "cancelled") return badge("已停止", "gray");
+    if (p.slicePaused) return badge("分片暂停", "amber");
     if (p.error) return badge("受阻", "amber");
     if (e.stage === "source")
       return badge(p.diff ? "有源码改动" : "沿用源码", "gray");
@@ -393,12 +395,11 @@ export function runViews(ui) {
           .join("") +
         "</tbody></table></div></section>"
       : "";
-    const costs = (page === "job" ? evidenceCosts(j, ui) : "") +
-      metrics(j.metrics, j.state === "running", j.progress?.now);
+    const costs = metrics(j.metrics, j.state === "running", j.progress?.now);
     const timeline = `<div class="run-stages">${Object.entries(labels)
       .map(([id, name]) => {
         const e = j.events.filter((e) => e.stage === id).at(-1);
-        const state = e?.finished
+        const state = e?.payload?.slicePaused ? "current" : e?.finished
           ? e.payload.error ||
             e.payload.ok === false ||
             e.payload.exact === false
@@ -411,9 +412,17 @@ export function runViews(ui) {
       })
       .join("")}</div>`;
     const paused = j.state === "paused";
+    const part = j.sliceProgress, budget = j.sliceBudget;
+    const slice = part && budget?.sliceSequence ? factrows([
+      ["当前分片", "第 " + budget.sliceSequence + " 片" + (part.finish ? " · 收尾" : "")],
+      ["已生成（验收前）", part.generated + " / " + part.total],
+      ["本片调用", budget.sliceCalls + " / " + budget.maxModelCalls],
+      ["本片原始 Token", (budget.sliceRawTokens ?? "未确认") + " / " + budget.maxRawTokens],
+      ["累计原始 Token", budget.rawTokens ?? "未确认"],
+    ]) : "";
     return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}
       <p class="section-body">${esc(j.reason)}${paused ? "当前模型为 " + esc(model) + "。" : ""}</p>
-      ${timeline}${progressView(j, ui, labels[j.stage] || j.stage)}
+      ${slice}${timeline}${progressView(j, ui, labels[j.stage] || j.stage)}
       <div class="actions">${paused ? resumeButton([j]) : source}${page === "job" && !paused ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#elf-native/" + j.lib, "scan-search")}</div></section>
       ${costs}${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }

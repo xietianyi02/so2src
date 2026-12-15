@@ -98,27 +98,3 @@
 .evidence-plan > ol > .plan-now { border-color: var(--accent); }
 .evidence-plan .plan-now div { color: var(--accent); }
 .evidence-plan li [aria-current="step"] { color: var(--accent); background: var(--tint); border-radius: .35rem; font-weight: 600; }
-
-.evidence-costs .cost-row {
-  display: grid;
-  grid-template-columns: minmax(13rem, 1.5fr) 3fr minmax(9rem, max-content);
-  align-items: center;
-  gap: 1rem;
-  font-size: .84rem;
-  padding: .42rem 0;
-}
-.evidence-costs .cost-row small { margin-left: .6rem; color: var(--label-2); white-space: nowrap; }
-.evidence-costs .cost-row strong { text-align: right; font-weight: 580; font-variant-numeric: tabular-nums; }
-.evidence-costs .cost-track { overflow: hidden; background: var(--line); border-radius: .5rem; }
-.evidence-costs .cost-track i { display: block; height: .44rem; background: var(--accent); border-radius: inherit; }
-.evidence-costs .usage-more { margin-top: .55rem; }
-.evidence-costs dl { display: grid; grid-template-columns: minmax(10rem, 1fr) 3fr; gap: .7rem 1rem; font-size: .84rem; }
-.evidence-costs dt { font-weight: 600; }
-.evidence-costs dd { color: var(--label-2); }
-.evidence-costs .table-scroll :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
-@media (max-width: 760px) {
-  .evidence-costs .cost-row { grid-template-columns: 1fr auto; gap: .3rem .55rem; font-size: .78rem; }
-  .evidence-costs .cost-track { grid-area: 2 / 1 / 3 / 3; }
-  .evidence-costs dl { grid-template-columns: 1fr; gap: .25rem; }
-  .evidence-costs dd { margin-bottom: .55rem; }
-}

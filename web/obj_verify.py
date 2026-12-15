@@ -50,7 +50,7 @@ class Image:
         self.boundaries = {}
         self.section_bytes = {}
         self.relocations = defaultdict(dict)
-        self.linked = elf["e_type"] == "ET_DYN"
+        self.linked = elf["e_type"] in ("ET_DYN", "ET_EXEC")
         if (
             elf["e_machine"] != "EM_X86_64"
             or elf.elfclass != 64

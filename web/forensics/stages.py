@@ -1,6 +1,7 @@
 """Collect immutable ELF inputs, DWARF and decompiler evidence."""
 
 from contextlib import closing, nullcontext
+from tempfile import TemporaryFile
 from time import monotonic
 import gc
 import json
@@ -27,6 +28,7 @@ from elf_verify import (
 from source_safety import safe_source
 from stage_runtime import KUNA, TOOLS, write_json
 from forensics.decompiler_views import Views
+from forensics import decompiler_views, signature_review
 from forensics.evidence_index import Passes
 from forensics.functions import decompile
 
@@ -116,12 +118,14 @@ class EvidenceStages:
                                      profile=profile, path=original, progress=progress)
         progress("写入静态引用证据")
         writes["init-evidence.json"] = tables.write(work / "init-evidence.json", ledger)
+        ledger_digest = digest(work / "init-evidence.json")
         if not retained:
             from forensics.shared_cache import link_ledger
             link_ledger(work, cache)
             write_json(cache / "init-checkpoint.json", dict(
-                schema=2, snapshot=info["sha256"], inputs=inputs, digest=digest(work / "init-evidence.json"),
+                schema=2, snapshot=info["sha256"], inputs=inputs, digest=ledger_digest,
             ))
+        del ledger  # Reload the published evidence only when building the graph.
         progress("分析链接依赖")
         deferred = set()
         if info["dependencies"]:
@@ -171,7 +175,10 @@ class EvidenceStages:
         kuna = KUNA.is_file()
 
         policy = project_layout.source_policy(info["translationUnits"])
-        with closing(Views(work, info["sha256"], policy, info["units"])) as views:
+        with (
+            closing(Views(work, info["sha256"], policy, info["units"])) as views,
+            TemporaryFile(mode="w+", encoding="utf-8", dir=work) as spool,
+        ):
             started = monotonic()
             kuna_stats = {}
             try:
@@ -185,34 +192,24 @@ class EvidenceStages:
                 views.record("Kuna", u["address"], owner["language"],
                              fn["code"] if fn and not reason else "", reason)
                 clues = {}
+                code = None
                 try:
                     if not fn:
                         raise ValueError(reason or "反编译结果缺失或地址不符")
                     clues = {k: fn[k] for k in ("types", "variables") if k in fn}
                     if fn["address"] != u["address"] or fn.get("error"):
                         raise ValueError("反编译结果缺失或地址不符")
-                    recovered.append(
-                        dict(
-                            name=u["name"], key=u.get("key", u["name"]),
-                            address=hex(u["address"]),
-                            asm=u["asm"],
-                            code=safe_source(fn["code"], language=owner["language"], **policy),
-                            **clues,
-                            hidden=u.get("hidden", False), local=u.get("local", False),
-                        )
-                    )
+                    code = safe_source(fn["code"], language=owner["language"], **policy)
                 except (KeyError, IndexError, TypeError, ValueError) as exc:
                     notes.append(f"{u['name']}: {str(exc)[:200]}")
                     if u["asm"]:
-                        recovered.append(
-                            dict(
-                                name=u["name"], key=u.get("key", u["name"]),
-                                address=hex(u["address"]),
-                                asm=u["asm"],
-                                code="", **clues,
-                                hidden=u.get("hidden", False), local=u.get("local", False),
-                            )
-                        )
+                        code = ""
+                # External engines only need the address index. Keep the large
+                # payloads off the parent heap while their graphs are resident.
+                spool.write(json.dumps([u["address"], u["asm"], code, clues], ensure_ascii=False) + "\n")
+                u["asm"] = None
+            spool.flush()
+            gc.collect()
             views.finish("Kuna", kuna_version, started, kuna_stats.get("restored", 0))
             views.collect(original, info["units"], by_address, cache, progress, TOOLS)
             coverage = views.coverage()
@@ -221,6 +218,18 @@ class EvidenceStages:
             for name, result in views.summary.items():
                 if result["error"]:
                     notes.append(f'{name} · {result["error"]}')
+            spool.seek(0)
+            for u, line in zip(info["units"], spool, strict=True):
+                address, asm, code, clues = json.loads(line)
+                if address != u["address"]:
+                    raise ValueError("反编译证据临时文件与入口顺序不符")
+                u["asm"] = asm
+                if code is not None:
+                    recovered.append(dict(
+                        name=u["name"], key=u.get("key", u["name"]), address=hex(address),
+                        asm=asm, code=code, **clues,
+                        hidden=u.get("hidden", False), local=u.get("local", False),
+                    ))
         catalogue = {u["address"]: u["miniSymbol"] for u in info["units"] if "miniSymbol" in u}
         for unit in recovered:
             if alias := catalogue.get(int(unit["address"], 16)):
@@ -261,6 +270,10 @@ class EvidenceStages:
                         progress("等待证据写入")
                         writes.update(passes.finish_writes())
                     progress("构建依赖图")
+                    if digest(work / "init-evidence.json") != ledger_digest:
+                        raise ValueError("初始化证据在取证期间发生变化")
+                    with (work / "init-evidence.json").open(encoding="utf-8") as stream:
+                        ledger = json.load(stream)
                     facts = dependency_graph.build(original, info, profile=profile, evidence=details,
                                                     analysis=analysis, initialization=ledger, providers=external,
                                                     declarations=declarations, recovered=recovered, pending_includes=pending,
@@ -271,6 +284,7 @@ class EvidenceStages:
                         dict(schema=1, originalSha256=info["sha256"], factsSha256=facts["factsSha256"],
                              units=declarations))
                     writes["dependency-graph.json"] = dependency_graph.save(work, facts)
+                    signature_review.publish(work / decompiler_views.DATABASE, facts)
                     graph_info = dict(version=facts["version"], sha256=facts["factsSha256"],
                                       entities=len(facts["entities"]), edges=len(facts["edges"]),
                                       unresolved=len(facts["unresolved"]), conflicts=len(facts["conflicts"]))

@@ -335,6 +335,7 @@ class Compiler:
         self.config = run_metrics.identity(dict(original=graph["originalSha256"], facts=graph["factsSha256"],
                                                profile=profile, flags=self.flags, plan=self.plan, declarations=manifest,
                                                target=self.inputs.target))
+        self.keys_by_address = {u["address"]: u.get("key", u["name"]) for u in reversed(info["units"])}
         order = {name: [self.key_at(a) for a in tu["addresses"]] for name, tu in self.tus.items()}
         if (profile["kind"] == "blink" and profile.get("guestFamily") != "gcc"
                 and any(tu["language"] == "c++" for tu in self.plan)):
@@ -351,7 +352,7 @@ class Compiler:
         self.globals = {s for n in graph["entities"].values() for s in n.get("symbols", ())}
 
     def key_at(self, address):
-        return next(u.get("key", u["name"]) for u in self.info["units"] if u["address"] == address)
+        return self.keys_by_address[address]
 
     def selected(self, snapshot):
         return (set(snapshot.definitions) | {

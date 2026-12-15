@@ -13,7 +13,7 @@ from typing import TypedDict
 import dependency_graph
 import run_metrics
 from run_store import UNFINISHED
-from synthesis import model_budget, trace
+from synthesis import model_budget, slices, trace
 from forensics.stages import EvidenceStages
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
@@ -110,7 +110,11 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                     changes = ordinary_recovery(self, s, payload)
                 except (ValueError, OSError, KeyError) as exc:
                     run_metrics.schedule(self.folder(s), "ordinary-unavailable", reason=str(exc)[:400])
+        except slices.Pause:
+            raise
         except model_budget.Stop as exc:
+            if stage == "source" and self.store.latest_slice(s["job"]) and exc.reason in model_budget.REFILLABLE:
+                raise slices.Pause(str(exc)) from exc
             changes = dict(status="partial" if s.get("best") else "blocked", halt=True, reason=str(exc))
             payload = dict(modelStop=exc.reason)
         except Exception as e:
@@ -217,7 +221,10 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         continue
                     if not snap.values or snap.next:
                         run_metrics.begin(self.root / key)
-                        model_budget.begin(self.root / key)
+                        grant = self.store.latest_slice(key)
+                        if grant and mode != "graph":
+                            raise ValueError("分片仅支持在线图调度")
+                        model_budget.begin(self.root / key, grant)
                         if mode == "graph":
                             trace.begin(self.root / key, resumed=bool(snap.values), historical=hasattr(self, "draft"),
                                         offline=os.environ.get("SO2SRC_SOURCE_MODE") == "evidence")
@@ -234,6 +241,8 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                                 score=[],
                             )
                         options = dict(interrupt_before=["source"], durability="sync") if pause else {}
+                        if grant:
+                            options["durability"] = "sync"
                         result = graph.invoke(initial, config, **options)
                         if pause and graph.get_state(config).next == ("source",):
                             self.pause_after_evidence(key)
@@ -241,6 +250,15 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                     else:
                         result = snap.values
                     self.store.finish(key, result["status"], result["reason"])
+                except slices.Pause as exc:
+                    work = self.root / key
+                    run_metrics.record(work, "pauseAfterSlice")
+                    budget = model_budget.summary(work)
+                    run_metrics.schedule(work, "slice-paused", reason=str(exc), budget=budget)
+                    turn = graph.get_state(config).values.get("turn", 0) + 1
+                    self.store.event(key, "source", turn, str(exc),
+                                     dict(slicePaused=True, budget=budget))
+                    self.store.finish(key, "paused", str(exc))
                 except Exception as exc:
                     traceback.print_exc()
                     run_metrics.snapshot(self.root / key, finish=True)

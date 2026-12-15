@@ -32,6 +32,9 @@ class RunStore:
                 CREATE TABLE IF NOT EXISTS evidence_pauses(
                     batch TEXT NOT NULL, lib TEXT NOT NULL, released INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY(batch,lib));
+                CREATE TABLE IF NOT EXISTS source_slices(
+                    job TEXT, sequence INTEGER, options TEXT NOT NULL,
+                    PRIMARY KEY(job, sequence));
                 CREATE TABLE IF NOT EXISTS isolated_batches(batch TEXT PRIMARY KEY);
                 CREATE INDEX IF NOT EXISTS events_by_job ON events(job, seq);
             """)
@@ -108,24 +111,42 @@ class RunStore:
         with closing(self.connect()) as db, db:
             db.execute("UPDATE jobs SET state='queued' WHERE state='running'")
 
-    def resume(self, ids):
+    def latest_slice(self, key):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT options FROM source_slices WHERE job=? ORDER BY sequence DESC LIMIT 1",
+                             (key,)).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def resume(self, ids, options=None):
         if not isinstance(ids, list) or not ids or not all(isinstance(key, str) for key in ids):
-            raise ValueError("请选择已完成 ELF 取证的任务")
+            raise ValueError("请选择已暂停的任务")
+        if options and len(ids) != 1:
+            raise ValueError("一次只能授权一个作业的分片")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for key in dict.fromkeys(ids):
                 row = db.execute(
-                    "SELECT batch,lib FROM jobs WHERE id=? AND state='paused' AND stage='evidence'",
-                    (key,),
+                    "SELECT batch,lib,stage FROM jobs WHERE id=? AND state='paused'", (key,)
                 ).fetchone()
-                if not row or not db.execute(
-                    "UPDATE evidence_pauses SET released=1 WHERE batch=? AND lib=? AND released=0",
-                    (row["batch"], row["lib"]),
-                ).rowcount:
+                if not row or row["stage"] not in ("source", "evidence"):
                     raise ValueError("任务未在等待继续，请刷新任务状态")
+                if row["stage"] == "evidence":
+                    if not db.execute(
+                        "UPDATE evidence_pauses SET released=1 WHERE batch=? AND lib=? AND released=0",
+                        (row["batch"], row["lib"]),
+                    ).rowcount:
+                        raise ValueError("取证检查点已释放")
+                elif not options:
+                    raise ValueError("请为下一片确认预算")
+                if options:
+                    seq = db.execute("SELECT COALESCE(MAX(sequence),0) FROM source_slices WHERE job=?",
+                                     (key,)).fetchone()[0]
+                    if options["sequence"] != seq + 1 or bool(seq) != (row["stage"] == "source"):
+                        raise ValueError("分片状态已更新，请刷新页面")
+                    db.execute("INSERT INTO source_slices VALUES(?,?,?)", (key, seq + 1, json.dumps(options)))
                 db.execute(
                     "UPDATE jobs SET state='queued',stage='source',reason=?,changed=? WHERE id=?",
-                    ("取证已完成，等待调度源码生成", now(), key),
+                    ("等待调度源码生成", now(), key),
                 )
 
     def next_job(self):
@@ -153,7 +174,9 @@ class RunStore:
         with closing(self.connect()) as db, db:
             db.execute(
                 """INSERT INTO events(job,stage,turn,started,finished,payload) VALUES(?,?,?,?,?,?)
-                     ON CONFLICT(job,stage,turn) DO UPDATE SET finished=excluded.finished,payload=excluded.payload""",
+                     ON CONFLICT(job,stage,turn) DO UPDATE SET
+                     started=CASE WHEN excluded.finished IS NULL THEN excluded.started ELSE events.started END,
+                     finished=excluded.finished,payload=excluded.payload""",
                 (
                     job,
                     stage,

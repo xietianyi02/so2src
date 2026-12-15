@@ -70,10 +70,21 @@ function range(low, high) {
   return low <= 0 ? `约 ${max} 分钟内` : `约 ${min === max ? min : min + "–" + max} 分钟`;
 }
 
+function cfgProgress(row) {
+  const cfg = row?.cfg;
+  if (!cfg || cfg.percent === 100) return null;
+  const label = cfg.percent == null ? "angr · 加载与准备建图" : "angr · 构建控制流图";
+  const mark = cfg.percent == null ? "准备中" : "CFG 约 " + cfg.percent + "%";
+  const counts = cfg.nodes == null ? "" :
+    number(cfg.nodes) + " 个节点 · 发现 " + number(cfg.functions) + " 个函数";
+  return {label, mark, counts, percent: cfg.percent};
+}
+
 function evidenceStats(row) {
   const done = row.completed, total = row.total;
-  const rate = (done - (row.restored || 0)) / row.elapsed;
-  const measured = row.elapsed >= 5 && Number.isFinite(rate) && rate > 0;
+  const elapsed = row.functionElapsed ?? row.elapsed;
+  const rate = (done - (row.restored || 0)) / elapsed;
+  const measured = elapsed >= 5 && Number.isFinite(rate) && rate > 0;
   const seconds = !row.retrying && measured && total > done ? Math.ceil((total - done) / rate) : null;
   const units = row.unit === "函数" ? "个函数" : row.active != null ? "个编译单元" : row.unit || "项";
   const speed = row.unit === "字节" ? (rate / 1048576).toFixed(2) + " MiB/s" :
@@ -83,6 +94,11 @@ function evidenceStats(row) {
 }
 
 export function evidenceSummary(row, esc) {
+  const cfg = cfgProgress(row);
+  if (cfg) return `<div class="step-summary">
+    <div><strong>${esc(cfg.label)}</strong><b>${esc(cfg.mark)}</b></div>
+    <progress aria-label="建图估计进度" ${cfg.percent == null ? "" : `max="100" value="${cfg.percent}"`}></progress>
+    <small>${esc(cfg.counts || "等待建图统计")}</small></div>`;
   const { seconds, percent } = evidenceStats(row);
   const left = seconds ? "本步剩余 " + range(seconds, seconds) : "";
   const active = row.poolSize ? row.inFlight + " / " + row.poolSize + (row.jobsPerBatch ? " 批处理中 · 每批最多 " + row.jobsPerBatch + " 路" : " 路处理中") :
@@ -101,6 +117,8 @@ export function evidenceSummary(row, esc) {
 function estimate(info, active) {
   const row = info.evidence;
   if (row) {
+    const cfg = cfgProgress(row);
+    if (cfg) return ["建图进度", cfg.mark, "节点总数未知，建图后按实际反编译速度估时。"];
     const { seconds, speed } = evidenceStats(row);
     if (row.retrying) return [row.retryRound ? "Kuna 第 "+row.retryRound+" 轮" : "反编译重试",
       "剩余 "+number(row.retrying)+" 个函数", "按批次更新。重试耗时差异较大，暂停使用首轮均速估算。"];
@@ -210,10 +228,10 @@ function evidencePlan(row, esc, job) {
       const logged = history.filter(event => step.includes(event.label));
       const ran = logged.length || step.some(label => seen.has(label));
       const spent = logged.reduce((sum, event) => sum + event.seconds, 0);
-      const mark = active ? (row.total ? evidenceStats(row).percent + "%" : "当前") :
+      const mark = active ? (cfgProgress(row)?.mark ?? (row.total ? evidenceStats(row).percent + "%" : "当前")) :
         n < index ? (logged.length ? "完成 · " + duration(spent) : ran || !optional ? "完成" :
           row.finishedSteps ? "跳过" : "按需") : optional ? "按需" : "待执行";
-      return `<li ${active ? 'aria-current="step"' : ""}><span>${n + 1}. ${esc(active ? row.label : name)}</span><small>${mark}</small></li>`;
+      return `<li ${active ? 'aria-current="step"' : ""}><span>${n + 1}. ${esc(active ? row.label : name)}</span><small>${esc(mark)}</small></li>`;
     }).join("");
     return `<li class="plan-${state}"><div><b>${i+1} · ${title}</b><small>${status}</small></div><ol>${list}</ol></li>`;
   }).join("");
@@ -233,6 +251,7 @@ export function progressView(j, ui, stage) {
   const current = active.at(-1);
   const turn = p.turn ?? j.events.at(-1)?.turn;
   const source = p.source, work = p.work, evidence = p.evidence;
+  const cfg = cfgProgress(evidence);
   const [scope, eta, hint] = estimate(p, current);
   const items = [];
   if (evidence?.updated) {
@@ -240,7 +259,8 @@ export function progressView(j, ui, stage) {
     items.push(`最近更新 ${new Date(evidence.updated * 1000).toLocaleTimeString("zh-CN", {hour12: false})}`);
   }
   if (evidence?.active != null) items.push(`处理中 ${number(evidence.active)} 个编译单元`);
-  if (evidence?.jobsPerBatch) items.push(`并行批次 ${evidence.inFlight} / ${evidence.poolSize} · 每批最多 ${evidence.jobsPerBatch} 路、${evidence.batchLimit} 个函数`);
+  if (cfg) items.push(cfg.counts || "等待建图统计");
+  else if (evidence?.jobsPerBatch) items.push(`并行批次 ${evidence.inFlight} / ${evidence.poolSize} · 每批最多 ${evidence.jobsPerBatch} 路、${evidence.batchLimit} 个函数`);
   else if (evidence?.engine && evidence.poolSize) {
     items.push(`在途函数 ${evidence.inFlight} · 已分配 ${evidence.poolSize} 路 · 上限 ${evidence.workerLimit} 路`);
   } else if (evidence?.poolSize) items.push(`并发 ${evidence.inFlight} / ${evidence.poolSize} · 待合并 ${evidence.buffered} 批`);
@@ -254,7 +274,7 @@ export function progressView(j, ui, stage) {
   if (p.stageStarted) items.push(`本阶段 ${timer(p.now - p.stageStarted, true)}`);
   if (p.previousSourceSeconds) items.push(`上轮生成耗时 ${duration(p.previousSourceSeconds)}`);
   const done = evidence?.completed ?? work?.completed ?? source?.completed, total = evidence?.total ?? work?.total ?? (source && 1 + source.sizes.length);
-  const step = evidence ? evidence.label : work ? workLabel[work.scope] : source ? (done === 0 ? "生成共享声明" : done < total ?
+  const step = evidence ? (cfg?.label ?? evidence.label) : work ? workLabel[work.scope] : source ? (done === 0 ? "生成共享声明" : done < total ?
     `生成函数定义 · 第 ${done} / ${total - 1} 批` : "组装源码") :
     phaseLabel[current?.phase] || stage;
   if (source) {
@@ -270,49 +290,12 @@ export function progressView(j, ui, stage) {
   return `<div class="run-live">
     <div><div class="live-step">${turn ? `第 ${turn} 轮 · ` : ""}${esc(step)}</div>
     ${file ? `<div class="live-file">${esc(file)}</div>` : ""}
-    ${total ? `<div class="live-meter"><progress aria-label="当前环节已完成的步骤" max="${total}" value="${done}"></progress><span>${number(done)} / ${number(total)} ${evidence?.active != null ? "个编译单元" : evidence ? esc(evidence.unit) : work ? "项" : "步"} · ${Math.floor(1000 * done / total) / 10}%</span></div>` : ""}
+    ${cfg ? `<div class="live-meter"><progress aria-label="建图估计进度" ${cfg.percent == null ? "" : `max="100" value="${cfg.percent}"`}></progress></div>` :
+      total ? `<div class="live-meter"><progress aria-label="当前环节已完成的步骤" max="${total}" value="${done}"></progress><span>${number(done)} / ${number(total)} ${evidence?.active != null ? "个编译单元" : evidence ? esc(evidence.unit) : work ? "项" : "步"} · ${Math.floor(1000 * done / total) / 10}%</span></div>` : ""}
     <div class="live-note">${items.join(" · ")}</div>${request}</div>
     <div class="live-estimate"><div class="live-note">${scope}</div><strong>${eta}</strong>
     <div class="live-note">${hint}</div></div></div>
     ${evidence ? evidencePlan(evidence, esc, j) : ""}`;
-}
-
-export function evidenceCosts(job, {esc, panelhead, badge}) {
-  const data = job.progress?.evidenceCosts;
-  if (!data?.intervals.length) return "";
-  const rows = [...data.intervals].sort((a, b) => b.seconds - a.seconds);
-  const longest = rows[0].seconds || 1;
-  const elapsed = n => n < 1 ? Math.round(n * 1000) + " 毫秒" : duration(n);
-  const size = n => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + " GiB" :
-    n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + " MiB" : number(n) + " B";
-  const intervals = list => list.map(row => `<div class="cost-row">
-    <span>${esc(row.label)}${data.attempts > 1 ? `<small>第 ${row.attempt} 次</small>` : ""}</span>
-    <span class="cost-track" aria-hidden="true"><i style="width:${100 * row.seconds / longest}%"></i></span>
-    <strong>${elapsed(row.seconds)}</strong></div>`).join("");
-  const writes = Object.entries(data.writes).sort((a, b) => b[1].bytes - a[1].bytes);
-  return `<section class="panel full-gap evidence-costs">
-    ${panelhead("ELF 取证耗时", "timer", badge(data.attempts + " 次启动", "gray"))}
-    <p class="usage-note">按单次步骤耗时从长到短排列。只统计有起止记录的区间，重启前未结束的步骤不计时。</p>
-    ${intervals(rows.slice(0, 5))}
-    ${rows.length > 5 ? `<details class="usage-more" data-event="cost-steps">
-      <summary>其余 ${rows.length - 5} 个取证区间</summary>${intervals(rows.slice(5))}</details>` : ""}
-    ${writes.length ? `<details class="usage-more" data-event="cost-writes">
-      <summary>证据文件与写入耗时 · 共 ${writes.length} 份</summary>
-      <p>写入可与分析同时进行。这里单独计时，不能与上面的步骤相加。</p>
-      <div class="table-scroll"><table><thead><tr><th>文件</th><th>大小</th><th>写入耗时</th></tr></thead>
-      <tbody>${writes.map(([name, item]) => `<tr><td class="mono">${esc(name)}</td>
-        <td>${size(item.bytes)}</td><td>${item.seconds == null ? "未记录" : elapsed(item.seconds)}</td></tr>`).join("")}
-      </tbody></table></div></details>` : ""}
-    <details class="usage-more" data-event="cost-plan">
-      <summary>性能优化方案 · Ghidra、angr 与第 20～23 步</summary>
-      <p>以下是当前版本的调度方式。历史作业只展示当时记录的耗时。</p>
-      <dl>
-        <dt>18 · Ghidra</dt><dd>多路反编译器共享一次导入，按完成顺序写回。需要补建函数时等待在途读取结束。</dd>
-        <dt>19 · angr</dt><dd>先用一路构建完整控制流图，根据实测内存和系统余量增减进程。空闲进程领取下一个函数。</dd>
-        <dt>20～21 · 调用与调试信息</dt><dd>并行解码调用和数据引用。每个编译单元一次遍历提取行号、内联、签名与类型，按原顺序合并。</dd>
-        <dt>22～23 · 中间表示与依赖图</dt><dd>复用地址索引和已解析的签名。证据分块写入并同步计算摘要，构图前等待写入完成。</dd>
-      </dl>
-    </details></section>`;
 }
 
 function pricingView(groups, esc) {

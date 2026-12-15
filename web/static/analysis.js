@@ -1,4 +1,4 @@
-import { elfList, elfRequest } from "./elf-catalog.js?v=server2";
+import { elfList, elfRequest } from "./elf-catalog.js?v=unified1";
 const tools = [
   ["summary", "目录汇总", "folders"],
   ["overview", "文件概览", "file-chart-column"],
@@ -50,12 +50,12 @@ const format = n => n.toLocaleString("zh-CN");
 const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
 
 export async function createAnalysis(container, getData) {
-  await Promise.all([import("/atlas/labels.js?v=embedded2"),import("/atlas/native.js?v=server2")]);
+  await Promise.all([import("/atlas/labels.js?v=embedded2"),import("/atlas/native.js?v=unified1")]);
   const element = document.createElement("section");
   const root = element.attachShadow({ mode: "open" });
   root.innerHTML = `
     <link rel="stylesheet" href="/atlas/style.css">
-    <link rel="stylesheet" href="/analysis.css?v=server2">
+    <link rel="stylesheet" href="/analysis.css?v=unified1">
     <div class="controls">
       <div class="modes" role="group" aria-label="分析范围">
         <button id="directoryMode" type="button">目录汇总</button>

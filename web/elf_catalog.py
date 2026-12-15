@@ -1,4 +1,4 @@
-"""Durable analysis-only inputs, background indexing and bounded result queries."""
+"""Unified ELF inputs, background indexing and bounded result queries."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from hashlib import sha256
@@ -50,7 +50,8 @@ class Catalog:
                 CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, path TEXT, size INTEGER,
                     meta TEXT, signature TEXT, hash TEXT, hidden INTEGER DEFAULT 0,
                     requested INTEGER DEFAULT 0, error TEXT);
-                CREATE UNIQUE INDEX IF NOT EXISTS upload_path ON files(path) WHERE meta IS NOT NULL;
+                DROP INDEX IF EXISTS upload_path;
+                CREATE UNIQUE INDEX IF NOT EXISTS input_version ON files(path,hash) WHERE meta IS NOT NULL;
                 CREATE TABLE IF NOT EXISTS results(hash TEXT PRIMARY KEY, state TEXT, stage TEXT,
                     manifest TEXT, revision INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS items(hash TEXT, mode TEXT, name TEXT, kind TEXT,
@@ -60,6 +61,8 @@ class Catalog:
                     PRIMARY KEY(hash,tab,offset));
                 UPDATE results SET state='queued' WHERE state='running';
             """)
+            for row in db.execute("SELECT * FROM files WHERE meta IS NOT NULL"):
+                self._attach(row["id"], row["path"], row["hash"], row["size"], json.loads(row["meta"]))
         self.sync()
         Thread(target=self.worker, daemon=True, name="elf-index").start()
         self.wake.set()
@@ -70,9 +73,17 @@ class Catalog:
             db.row_factory = sqlite3.Row
             yield db
 
+    def _attach(self, key, path, digest_key, size, meta):
+        # The same stable ID resolves both analysis and batch input across restarts.
+        library = self.ws.library
+        with library.lock:
+            if key not in library.paths:
+                library.paths[key] = self.root / digest_key
+                library.entries.append(dict(id=key, path=path, name=path.split("/")[-1], size=size, **meta))
+
     def sync(self):
         with self.ws.library.lock:
-            entries = list(self.ws.library.entries)
+            entries = [e for e in self.ws.library.entries if not e["id"].startswith("elf-")]
         with self.lock, self.connect() as db:
             changed = False
             previous = dict(db.execute("SELECT id,signature FROM files WHERE meta IS NULL"))
@@ -99,10 +110,10 @@ class Catalog:
     def listing(self):
         with self.connect() as db:
             rows = db.execute("SELECT * FROM files ORDER BY path").fetchall()
+        with self.ws.library.lock:
+            entries = {e["id"]: e for e in self.ws.library.entries}
         return dict(hidden=[r["id"] for r in rows if r["hidden"]],
-                    uploads=[dict(id=r["id"], path=r["path"], name=r["path"].split("/")[-1],
-                                  size=r["size"], analysisOnly=True, **json.loads(r["meta"]))
-                             for r in rows if r["meta"]])
+                    files=[dict(entries[r["id"]], path=r["path"]) for r in rows if r["id"] in entries])
 
     def ingest(self, path, stream, length, migrating):
         if not 4 <= length <= UPLOAD_LIMIT:
@@ -130,31 +141,29 @@ class Catalog:
                 with stage.open("rb") as src:
                     elf = ELFFile(src)
                     meta = dict(arch=elf.get_machine_arch(), bits=elf.elfclass, kind=elf["e_type"])
-            except Exception:
-                meta = dict(arch="未知", bits=None, kind="未知")
+            except Exception as exc:
+                raise ValueError("无法读取 ELF 文件头") from exc
             with self.lock, self.connect() as db:
-                old = db.execute("SELECT id,hash FROM files WHERE meta IS NOT NULL AND path=?", (path,)).fetchone()
-                if migrating and old and old["hash"] != key:
-                    raise ValueError("后端已有同路径的不同文件，保留浏览器副本")
+                old = db.execute("SELECT id FROM files WHERE meta IS NOT NULL AND path=? AND hash=?",
+                                 (path, key)).fetchone()
+                if old:
+                    db.execute("UPDATE files SET hidden=0,requested=1 WHERE id=?", (old["id"],))
+                    return dict(id=old["id"])
                 match = db.execute("""SELECT * FROM files WHERE meta IS NULL AND size=?
                     AND (path=? OR path=?)""", (length,path,self.ws.label.split("/")[0]+"/"+path)).fetchall()
                 for row in match:
                     original = self.ws.library.paths[row["id"]]
                     if (row["hash"] or digest(original)) == key and signature(original)==row["signature"]:
                         db.execute("UPDATE files SET hidden=0,requested=1,hash=? WHERE id=?", (key,row["id"]))
-                        if old:
-                            db.execute("DELETE FROM files WHERE id=?", (old["id"],))
                         return dict(id=row["id"])
                 dest = self.root / key
                 if not dest.exists():
                     os.replace(stage, dest)
                 identifier = "elf-" + uuid4().hex
-                if old:
-                    db.execute("DELETE FROM files WHERE id=?", (old["id"],))
-                    if old["hash"] == key:
-                        identifier = old["id"]
                 db.execute("INSERT INTO files(id,path,size,meta,hash,requested) VALUES(?,?,?,?,?,1)",
                            (identifier,path,length,json.dumps(meta),key))
+                db.commit()
+                self._attach(identifier, path, key, length, meta)
                 return dict(id=identifier)
         finally:
             stage.unlink(missing_ok=True)
@@ -164,10 +173,9 @@ class Catalog:
         with self.lock, self.connect() as db:
             for key in ids:
                 if action == "remove":
-                    db.execute("DELETE FROM files WHERE id=? AND meta IS NOT NULL", (key,))
                     db.execute("UPDATE files SET hidden=1,requested=0 WHERE id=?", (key,))
                 elif action == "restore":
-                    db.execute("UPDATE files SET hidden=0 WHERE id=?", (key,))
+                    db.execute("UPDATE files SET hidden=0,requested=1 WHERE id=?", (key,))
                 elif action == "retry":
                     db.execute("UPDATE files SET error=NULL WHERE id=?", (key,))
                     db.execute("""UPDATE results SET state='queued' WHERE state='failed'
@@ -217,7 +225,7 @@ class Catalog:
         path = self.root / row["hash"] if row["meta"] else self.ws.library.paths[row["id"]]
         key = row["hash"] or digest(path)
         if row["signature"] and signature(path)!=row["signature"]:
-            raise ValueError("登记文件已变化，请刷新清单")
+            raise ValueError("输入文件已变化，请刷新清单")
         with self.connect() as db:
             db.execute("UPDATE files SET hash=? WHERE id=? AND signature IS ?", (key,row["id"],row["signature"]))
             current = db.execute("SELECT state FROM results WHERE hash=?", (key,)).fetchone()
@@ -228,7 +236,7 @@ class Catalog:
         result = subprocess.run([sys.executable,"-B",str(Path(__file__).with_name("elf_index.py")),
                                  str(self.database),key,str(path)], pass_fds=(self.owner.fileno(),), stderr=subprocess.PIPE, text=True)
         if row["signature"] and signature(path)!=row["signature"]:
-            raise ValueError("解析期间登记文件发生了变化")
+            raise ValueError("解析期间输入文件发生了变化")
         with self.connect() as db:
             state, stage = ("ready","已完成") if not result.returncode else (
                 "failed", (result.stderr.strip() or f"解析进程退出 {result.returncode}").splitlines()[-1][:500])
@@ -278,7 +286,7 @@ class Catalog:
         try:
             path = self.root / row["hash"] if row["meta"] else self.ws.library.paths[row["id"]]
             if row["signature"] and signature(path)!=row["signature"]:
-                raise ValueError("登记文件已变化")
+                raise ValueError("输入文件已变化")
             page = inspect_file(path,tab,offset,24)
         except Exception as exc:
             page = dict(error=str(exc) or type(exc).__name__)

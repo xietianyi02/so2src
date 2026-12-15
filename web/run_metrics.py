@@ -240,13 +240,16 @@ def snapshot(work, *, finish=False, details=False, running=True):
         return None  # Historical jobs did not record trials or an accurate start.
     first = starts[0]
     calls = list(requests(work, activity, running=running and not finish))
-    # A job can wait for the user once, across any number of service restarts.
     end = time()
-    paused = next((r["time"] for r in activity if r.get("kind") == "pauseAfterEvidence"), None)
-    waiting = 0
+    waiting, paused = 0, None
+    for event in activity:
+        if event.get("kind") in ("pauseAfterEvidence", "pauseAfterSlice") and paused is None:
+            paused = event["time"]
+        elif event.get("kind") == "start" and paused is not None:
+            waiting += max(0, event["time"] - paused)
+            paused = None
     if paused is not None:
-        resumed = next((r["time"] for r in starts if r["time"] > paused), end)
-        waiting = max(0, resumed - paused)
+        waiting += max(0, end - paused)
     elapsed = round(max(0, end - first["time"] - waiting), 3)
     result = dict(schema=2, toolFirst=first["toolFirst"], **_totals(activity, calls),
                   elapsedSeconds=elapsed, billingGroups=billing_groups(calls),

@@ -22,9 +22,12 @@ def _read_mappings(path):
         if (
             len(header) != 64
             or header[:7] != b"\x7fELF\x02\x01\x01"
-            or struct.unpack_from("<HH", header, 16) != (3, 62)
+            or struct.unpack_from("<HH", header, 16) not in ((2, 62), (3, 62))
         ):
-            raise ValueError("需要小端 Linux x86-64 ET_DYN")
+            raise ValueError("独立解码需要小端 x86-64 可执行文件或共享库")
+        image_type = struct.unpack_from("<H", header, 16)[0]
+        entry = struct.unpack_from("<Q", header, 24)[0]
+        interpreters = []
         (start,) = struct.unpack_from("<Q", header, 32)
         stride, count = struct.unpack_from("<HH", header, 54)
         if stride != 56 or start + count * stride > path.stat().st_size:
@@ -34,6 +37,11 @@ def _read_mappings(path):
             kind, flags, off, va, _, size, memory, _ = struct.unpack(
                 "<II6Q", stream.read(stride)
             )
+            if kind == 3:
+                if interpreters or not size or off + size > path.stat().st_size:
+                    raise ValueError("无效的 ELF 解释器段")
+                stream.seek(off)
+                interpreters.append(stream.read(size))
             if kind != 1 or not flags & 1:
                 continue
             if size > memory or off + size > path.stat().st_size or va in result:
@@ -46,7 +54,7 @@ def _read_mappings(path):
         if base < end:
             raise ValueError("可执行映射重叠")
         end = base + memory
-    return result, offsets
+    return result, offsets, (image_type, entry, tuple(interpreters))
 
 
 def mappings(path):
@@ -215,8 +223,8 @@ def _relative(a, b, left, right):
 
 
 def verify(original, rebuilt, ledger, *, legacy_pairing=False):
-    a, aoffset = _read_mappings(original)
-    b, boffset = _read_mappings(rebuilt)
+    a, aoffset, image = _read_mappings(original)
+    b, boffset, candidate = _read_mappings(rebuilt)
     asects, adata = section_ranges(original)
     bsects, bdata = section_ranges(rebuilt)
     left, right = _plans(a, aoffset, asects), _plans(b, boffset, bsects)
@@ -268,7 +276,8 @@ def verify(original, rebuilt, ledger, *, legacy_pairing=False):
             if r:
                 y = next(new, None)
     size = sum(len(v[2]) for v in a.values())
-    exact = bytes_equal and geometry_equal and not unknown and matched_bytes == size and bool(original_count)
+    exact = (image == candidate and bytes_equal and geometry_equal and not unknown
+             and matched_bytes == size and bool(original_count))
     return dict(
         exact=exact,
         decoder="iced-x86 1.21.0",

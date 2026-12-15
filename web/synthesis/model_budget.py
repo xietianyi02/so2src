@@ -65,14 +65,23 @@ def _raw(data):
     return sum(row["rawTokens"] or 0 for row in data["requests"].values())
 
 
+REFILLABLE = {"maxModelCalls", "maxRawTokens", "insufficient-raw-tokens"}
+
+
+def _usage(data):
+    grant = data.get("grant", {})
+    return len(data["requests"]) - grant.get("calls", 0), _raw(data) - grant.get("tokens", 0)
+
+
 def _reason(data):
     if data["stop"]:
         return data["stop"]
     if any(row["rawTokens"] is None for row in data["requests"].values()):
         return "unknown-usage"
-    if len(data["requests"]) >= data["limits"]["maxModelCalls"]:
+    calls, tokens = _usage(data)
+    if calls >= data["limits"]["maxModelCalls"]:
         return "maxModelCalls"
-    if _raw(data) >= data["limits"]["maxRawTokens"]:
+    if tokens >= data["limits"]["maxRawTokens"]:
         return "maxRawTokens"
 
 
@@ -89,6 +98,8 @@ def _load(path):
         ):
             raise ValueError
         for key, row in data["requests"].items():
+            if "slice" in row and ("grant" not in data or not _positive(row["slice"])):
+                raise ValueError
             # Pre-split CLI entries already charged an entire context. Keep
             # their original reservations intact when resuming a job.
             legacy = row["joint"] and "contextWindow" not in row
@@ -105,6 +116,20 @@ def _load(path):
                 or row["rawTokens"] is not None
                 and not _positive(row["rawTokens"])
             ):
+                raise ValueError
+        if "grant" in data:
+            grant = data["grant"]
+            if any(type(data["jobLimits"][k]) is not int or not caps[k] <= data["jobLimits"][k] <= limit
+                   for k, limit in CEILINGS.items()):
+                raise ValueError
+            if not isinstance(grant, dict) or not _positive(grant["sequence"]):
+                raise ValueError
+            calls, tokens = grant["calls"], grant["tokens"]
+            rows = list(data["requests"].values())
+            if (type(calls) is not int or type(tokens) is not int or not 0 <= calls <= len(rows)
+                    or tokens != sum(r["rawTokens"] or 0 for r in rows[:calls])
+                    or any(r.get("slice", 0) >= grant["sequence"] for r in rows[:calls])
+                    or any(r.get("slice") != grant["sequence"] for r in rows[calls:])):
                 raise ValueError
         return data
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -163,13 +188,28 @@ def _reconcile(work, data):
         raise ValueError
 
 
-def begin(work):
+def begin(work, grant=None):
     """Bind limits before the first stage, including both schedulers and resumed jobs."""
     caps = limits()
     try:
-        with _transaction(work, create=True) as data:
+        with _transaction(work, create=grant is None) as data:
+            if grant:
+                prior = data.get("grant", {}).get("sequence", 0)
+                if prior not in (grant["sequence"], grant["sequence"] - 1):
+                    raise Stop("slice-sequence-mismatch")
+                if prior != grant["sequence"]:
+                    if _reason(data) not in REFILLABLE | {None}:
+                        raise Stop(_reason(data))
+                    data["grant"] = dict(sequence=grant["sequence"], calls=len(data["requests"]), tokens=_raw(data))
+                    data.setdefault("jobLimits", dict(data["limits"]))
+                    data["limits"] = {k: min(grant[k], data["jobLimits"][k]) for k in caps}
+                    data["stop"] = None
+            elif "grant" in data:
+                raise Stop("missing-slice-authorization")
             for k, cap in caps.items():
                 data["limits"][k] = min(data["limits"][k], cap)
+                if "jobLimits" in data:
+                    data["jobLimits"][k] = min(data["jobLimits"][k], cap)
             data["stop"] = _reason(data)
             if not data["stop"]:
                 try:
@@ -177,6 +217,8 @@ def begin(work):
                 except (KeyError, ValueError, TypeError, AttributeError, OSError):
                     data["stop"] = "inconsistent-request-history"
     except Stop as exc:
+        if grant or exc.reason == "missing-slice-authorization":
+            raise
         # Preserve the corrupt file. reserve() will refuse dispatch while
         # offline compilation and independent delivery remain possible.
         run_metrics.schedule(work, "model-stop", reason=exc.reason)
@@ -225,7 +267,7 @@ def reserve(work, *, input_bound, output_bound, joint=False, window=None):
                 reason = "context-window-exceeded"
             else:
                 amount = input_bound + output_bound
-                if _raw(data) + amount > data["limits"]["maxRawTokens"]:
+                if _usage(data)[1] + amount > data["limits"]["maxRawTokens"]:
                     reason = "insufficient-raw-tokens"
         if reason:
             data["stop"] = reason
@@ -237,6 +279,8 @@ def reserve(work, *, input_bound, output_bound, joint=False, window=None):
                 "reserved": amount,
                 "rawTokens": None,
             }
+            if "grant" in data:
+                row["slice"] = data["grant"]["sequence"]
             if joint:
                 row["contextWindow"] = window
             data["requests"][key] = row
@@ -289,6 +333,9 @@ def summary(work):
     return dict(
         **data["limits"],
         modelCalls=len(data["requests"]),
+        **(dict(sliceSequence=data["grant"]["sequence"], sliceCalls=_usage(data)[0],
+                sliceRawTokens=None if pending else _usage(data)[1], jobLimits=data["jobLimits"])
+           if "grant" in data else {}),
         rawTokens=None if pending else _raw(data),
         unconfirmedReserved=sum(r["reserved"] for r in pending),
         stop=_reason(data),
