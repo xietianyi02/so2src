@@ -84,7 +84,7 @@ globalThis.ElfDwarfTypes = (() => {
     return {form,value};
   }
 
-  function collect(doc) {
+  function collect(doc, progress, emit) {
     const rows=[], warnings=new Set(), cache=new Map();
     const sections=new Map(doc.sections.map(s=>[s.name,s]));
     const relocated=new Set(doc.sections.filter(s=>s.type===4||s.type===9).map(s=>s.info));
@@ -165,8 +165,14 @@ globalThis.ElfDwarfTypes = (() => {
       const section=byOffset.get(first.range.off);
       if (!section) continue;
       for (let i=0;i<table.count;i++) {
+        progress?.(table.name+' · '+(i+1)+' / '+table.count);
         try {readUnit(section,table.at(i));}
         catch (error) {warnings.add(section.name+' · '+error.message);}
+        // Members are complete only after their compilation unit has been read.
+        if(emit && rows.length>=2048){
+          for(let start=0;start<rows.length;start+=2048)emit('types',rows.slice(start,start+2048));
+          rows.length=0;
+        }
       }
     }
     return {rows,warnings:[...warnings]};

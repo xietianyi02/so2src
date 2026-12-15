@@ -1,6 +1,10 @@
 """Local so2src workbench. The ELF Atlas reader is shared with the existing inspector."""
 
 import argparse
+from threading import Lock
+from time import monotonic, time
+
+import psutil
 import run_metrics
 import run_progress
 import source_view
@@ -26,10 +30,12 @@ sys.path.insert(0, str(ROOT.parent / "elf-inspector"))
 from elftools.common.exceptions import ELFError
 from elftools.elf.elffile import ELFFile
 from serve import AtlasHandler, DIST, Library, UPLOAD_LIMIT
-from run_store import RunStore
+from run_store import RunStore, UNFINISHED
+import elf_catalog
 from instruction_view import render as instruction_view
 from toolchains import default_data
 from executor import Runner
+from forensics import shared_cache, decompiler_views
 from synthesis import model_settings
 from synthesis.providers import ModelUnavailable
 
@@ -47,6 +53,38 @@ def metadata(path):
 import batch_dependencies
 
 
+class Resources:
+    """Share a system CPU interval across the server's short-lived HTTP threads."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.last = monotonic()
+        self.ticks = psutil.cpu_times()
+        self.cpu = None
+
+    def read(self, folders):
+        with self.lock:
+            now = monotonic()
+            if now - self.last >= 0.5:
+                ticks = psutil.cpu_times()
+                total = sum(ticks) - sum(self.ticks)
+                idle = ticks.idle - self.ticks.idle
+                if total > 0:
+                    self.cpu = max(0, min(100, round(100 * (1 - idle / total))))
+                self.last, self.ticks = now, ticks
+            cpu = self.cpu
+        memory = psutil.virtual_memory()
+        probes = {}
+        for folder in folders:
+            try:
+                row = json.loads((folder / "layout-load.json").read_text())
+                if 0 <= time() - row["updated"] < 5:
+                    probes[folder.name] = row
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return dict(cpu=cpu, total=memory.total, available=memory.available, probes=probes)
+
+
 class Workspace:
     def __init__(self, directory, data):
         self.label = "/".join(directory.resolve().parts[-2:])
@@ -54,6 +92,7 @@ class Workspace:
         self.data = data
         self.uploads = data / "inputs"
         self.uploads.mkdir(parents=True, exist_ok=True)
+        self.resources = Resources()
         self.db = data / "workspace.sqlite"
         with closing(sqlite3.connect(self.db)) as db, db:
             db.executescript("""
@@ -121,7 +160,7 @@ class Workspace:
                 # or receives a usage receipt, without fetching all job events.
                 job["activity"] = [p.stat().st_size if p.is_file() else 0
                                    for p in (work/"activity.jsonl", work/"model-calls.jsonl")]
-            elif job["state"] != "queued" and (work / "metrics.json").is_file():
+            elif job["state"] not in UNFINISHED and (work / "metrics.json").is_file():
                 costs.setdefault(job["batch"], []).append(dict(metrics=run_metrics.read(work)))
 
         def status(key):
@@ -130,6 +169,8 @@ class Workspace:
                 return "draft"
             if "running" in items:
                 return "running"
+            if "paused" in items:
+                return "paused"
             if "queued" in items:
                 return "queued"
             if all(i == "passed" for i in items):
@@ -144,9 +185,13 @@ class Workspace:
                 members.setdefault(batch, []).append(lib)
             return [
                 dict(id=i, name=n, created=c, libs=members.get(i, []), status=status(i),
+                     pauseAfterEvidence=bool(pause), pausedCount=states.get(i, []).count("paused"),
+                     batchOnly=bool(isolated),
                      metrics=run_metrics.aggregate(costs[i]) if i in costs and len(costs[i]) == len(states[i]) else None)
-                for i, n, c in db.execute(
-                    "SELECT id,name,created FROM batches ORDER BY rowid DESC"
+                for i, n, c, pause, isolated in db.execute(
+                    """SELECT id,name,created,EXISTS(SELECT 1 FROM evidence_pauses WHERE batch=batches.id),
+                              EXISTS(SELECT 1 FROM isolated_batches WHERE batch=batches.id)
+                       FROM batches ORDER BY rowid DESC"""
                 )
             ]
 
@@ -162,17 +207,23 @@ class Workspace:
             or not ids
             or not all(isinstance(i, str) and i in self.library.paths for i in ids)
         ):
-            raise ValueError("请选择已登记的输入库")
+            raise ValueError("请选择已登记的 SO 文件")
         ids = list(dict.fromkeys(ids))
         key = fields.get("requestId", uuid4().hex)
         if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{32}", key):
             raise ValueError("无效的提交标识")
         start = fields.get("start") is True
+        pause = fields.get("pauseAfterEvidence", False)
+        isolated = fields.get("batchOnly", False)
+        if not isinstance(pause, bool) or not isinstance(isolated, bool):
+            raise ValueError("请选择有效的运行方式")
         batch = dict(
             id=key,
             name=name.strip(),
             created=stamp(),
             libs=ids,
+            pauseAfterEvidence=pause,
+            batchOnly=isolated,
             status="queued" if start else "draft",
         )
         with closing(sqlite3.connect(self.db)) as db, db:
@@ -184,9 +235,17 @@ class Workspace:
                 db.executemany(
                     "INSERT INTO members VALUES (?,?)", ((key, i) for i in ids)
                 )
+                if pause:
+                    db.executemany(
+                        "INSERT INTO evidence_pauses(batch,lib) VALUES (?,?)", ((key, i) for i in ids)
+                    )
+                if isolated:
+                    db.execute("INSERT INTO isolated_batches(batch) VALUES (?)", (key,))
             else:
                 existing = db.execute(
-                    "SELECT name,created FROM batches WHERE id=?", (key,)
+                    """SELECT name,created,EXISTS(SELECT 1 FROM evidence_pauses WHERE batch=batches.id),
+                              EXISTS(SELECT 1 FROM isolated_batches WHERE batch=batches.id)
+                       FROM batches WHERE id=?""", (key,)
                 ).fetchone()
                 members = [
                     row[0]
@@ -194,8 +253,9 @@ class Workspace:
                         "SELECT lib FROM members WHERE batch=? ORDER BY rowid", (key,)
                     )
                 ]
-                if existing[0] != batch["name"] or members != ids:
-                    raise ValueError("提交标识已被另一组输入使用")
+                if (existing[0] != batch["name"] or members != ids or
+                        bool(existing[2]) != pause or bool(existing[3]) != isolated):
+                    raise ValueError("提交标识已被另一组输入或运行方式使用")
                 batch["created"] = existing[1]
             if start:
                 self.enqueue(db, key)
@@ -251,6 +311,24 @@ class Handler(AtlasHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         ws = self.server.workspace
+        if url.path in ("/atlas", "/atlas/", "/atlas/index.html", "/atlas/native.html", "/evidence.html"):
+            target = "elf-overview" if url.path in ("/atlas", "/atlas/", "/atlas/index.html") else "elf-native"
+            key = parse_qs(url.query).get("id", [""])[0]
+            if key in ws.library.paths:
+                target += "/" + key
+            self.send_response(302)
+            self.send_header("Location", "/#" + target)
+            self.end_headers()
+            return
+        if url.path.startswith("/api/elf/"):
+            return elf_catalog.handle(self,url,self.server.catalog)
+        if url.path == "/api/evidence-cache":
+            if self.local_request():
+                try:
+                    self.json_response(dict(entries=shared_cache.inventory(ws.data)))
+                except OSError:
+                    self.json_response({"error": "无法读取取证缓存目录"}, 500)
+            return
         if url.path == "/api/model":
             if self.local_request():
                 self.json_response(self.server.models.public())
@@ -267,7 +345,7 @@ class Handler(AtlasHandler):
             else:
                 run = key.removeprefix("candidate-")
                 job = next((j for j in ws.store.summaries() if j["id"] == run), None)
-                if not job or job["state"] in ("queued", "running"):
+                if not job or job["state"] in UNFINISHED:
                     return self.json_response({"error": "此任务尚无可浏览的源码"}, 404)
                 path = ws.data / "runs" / job["id"] / ("candidate.zip" if run != key else "project.zip")
                 if run == key:
@@ -278,6 +356,20 @@ class Handler(AtlasHandler):
                 return self.json_response({"error": "未找到交付源码"}, 404)
             except (BadZipFile, OSError, ValueError, KeyError) as exc:
                 return self.json_response({"error": "无法读取源码 · " + str(exc)}, 422)
+        if url.path == "/api/decompiler-views":
+            if not self.local_request():
+                return
+            query = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            identifier = query.get("id", "")
+            with closing(ws.store.connect()) as db:
+                found = db.execute("SELECT id FROM jobs WHERE id=?", (identifier,)).fetchone()
+            if not found or not re.fullmatch(r"[0-9a-f]{32}", identifier):
+                return self.json_response({"error":"找不到作业"}, 404)
+            try:
+                result = decompiler_views.browse(ws.data / "runs" / identifier, query)
+            except (ValueError, OSError, sqlite3.Error) as exc:
+                return self.json_response({"error":str(exc)}, 422)
+            return self.json_response(result)
         if url.path in ("/api/job", "/api/artifact", "/api/instructions"):
             if not self.local_request():
                 return
@@ -294,6 +386,11 @@ class Handler(AtlasHandler):
                 return self.json_response({"error": "任务不存在"}, 404)
             if url.path == "/api/job":
                 work = ws.data / "runs" / job["id"]
+                if job["state"] == "queued" and job["stage"] == "source":
+                    waiting = [name for name, provider in ws.store.providers(identifier).items()
+                               if not provider["cyclic"] and provider["state"] == "paused"]
+                    if waiting:
+                        job["reason"] = "请先在所属批次继续还原依赖库 " + "、".join(waiting)
                 job["metrics"] = run_metrics.read(work, details=True, running=job["state"] == "running")
                 job["progress"] = run_progress.describe(ws.store, work, job)
                 if job["state"] == "partial":
@@ -328,10 +425,7 @@ class Handler(AtlasHandler):
                 self.wfile.write(body)
                 return
             name = query.get("file", [""])[0]
-            if name not in ("report.json", "project.zip", "candidate.zip", "boundaries.json") or job["state"] in (
-                "queued",
-                "running",
-            ):
+            if name not in ("report.json", "project.zip", "candidate.zip", "boundaries.json") or job["state"] in UNFINISHED:
                 return self.json_response({"error": "产物尚不可用"}, 404)
             path = ws.data / "runs" / job["id"] / name
             if name == "boundaries.json":
@@ -345,13 +439,16 @@ class Handler(AtlasHandler):
                 with ws.library.lock:
                     entries = list(ws.library.entries)
                 jobs = ws.store.summaries()
+                layouts = []
                 for job in jobs:
-                    published = job["state"] not in ("queued", "running")
+                    published = job["state"] not in UNFINISHED
                     folder = ws.data / "runs" / job["id"]
                     if job["state"] == "running" and job["stage"] == "evidence":
                         if row := run_progress.evidence_progress(folder):
+                            job["evidence"] = row
                             job["reason"] = row["label"]
                             if "active" in row:
+                                layouts.append(folder)
                                 job["evidenceActive"] = row["active"]
                             if row["total"]:
                                 job["reason"] += f' · {row["completed"]:,} / {row["total"]:,} {row["unit"]}'
@@ -359,6 +456,10 @@ class Handler(AtlasHandler):
                     job["hasCandidate"] = published and (folder / "candidate.zip").is_file()
                 self.json_response(
                     dict(
+                        resources=ws.resources.read(layouts),
+                        evidenceCache=True,
+                        supportsEvidencePause=True,
+                        elfBackend=True,
                         libraries=entries,
                         batches=ws.batches(jobs),
                         jobs=jobs,
@@ -376,7 +477,7 @@ class Handler(AtlasHandler):
             key = parse_qs(url.query).get("id", [""])[0]
             path = self.server.library.paths.get(key)
             if path is None:
-                return self.json_response({"error": "找不到输入库"}, 404)
+                return self.json_response({"error": "找不到 SO 文件"}, 404)
             try:
                 with path.open("rb") as file:
                     elf = ELFFile(file)
@@ -408,7 +509,9 @@ class Handler(AtlasHandler):
 
     def do_POST(self):
         url = urlsplit(self.path)
-        if url.path not in ("/api/batches", "/api/import", "/api/start", "/api/model"):
+        if url.path.startswith("/api/elf/"):
+            return elf_catalog.handle(self,url,self.server.catalog)
+        if url.path not in ("/api/batches", "/api/import", "/api/start", "/api/resume", "/api/model", "/api/evidence-cache/clear"):
             return super().do_POST()
         if not self.local_request():
             return
@@ -427,6 +530,7 @@ class Handler(AtlasHandler):
                     return self.send_error(415)
                 name = parse_qs(url.query).get("name", [""])[0]
                 result = self.server.workspace.import_file(name, self.rfile, length)
+                self.server.catalog.sync()
             else:
                 if (
                     not 0 < length <= 1024**2
@@ -435,10 +539,21 @@ class Handler(AtlasHandler):
                     return self.send_error(400)
                 fields = json.loads(self.rfile.read(length))
                 ws = self.server.workspace
+                if url.path == "/api/evidence-cache/clear":
+                    if not isinstance(fields, dict) or fields.get("confirm") is not True:
+                        raise ValueError("请确认清除取证缓存")
+                    return self.json_response(shared_cache.clear(ws.data, fields.get("generations")))
                 with self.server.models.lock:
-                    if ("modelRevision" in fields and fields["modelRevision"] != self.server.models.revision):
+                    if not isinstance(fields, dict):
+                        raise ValueError("批次数据无效")
+                    if ("modelRevision" in fields or url.path == "/api/resume") and fields.get("modelRevision") != self.server.models.revision:
                         raise ValueError("模型设置已更新，请刷新页面并重新确认")
-                    if url.path == "/api/start":
+                    if url.path == "/api/resume":
+                        if os.environ.get("SO2SRC_SOURCE_MODE") == "evidence":
+                            raise ValueError("请启用在线模型后再继续还原")
+                        ws.store.resume(fields.get("ids"))
+                        result = {"ids": fields["ids"]}
+                    elif url.path == "/api/start":
                         with closing(sqlite3.connect(ws.db)) as db, db:
                             ws.enqueue(db, fields["id"])
                         result = {"id": fields["id"]}
@@ -502,6 +617,7 @@ def main():
     workspace = Workspace(args.library_dir, args.data_dir)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.workspace = workspace
+        server.catalog = elf_catalog.Catalog(workspace)
         server.library = workspace.library
         server.sample = sample_result()
         server.initial_file = None

@@ -273,27 +273,7 @@ def initializer_preamble(work, prior, project, unit, raw, mapped, symbol, before
         if not found:
             return {}
         address, fn = found
-        runs = init_evidence.factory_runs(fn)
-        # The immutable source headers already contain the calls and both stores.
-        # Preserve their position and endpoints in this comparison as a single row.
-        reduced = list(fn["events"])
-        for run in reversed(runs):
-            a, b = run[0], run[-1]
-            reduced[a["start"] : b["end"]] = [
-                dict(
-                    pc=fn["events"][a["start"]]["pc"],
-                    write={
-                        "factoryRun": a["function"],
-                        "first": a["symbol"],
-                        "last": b["symbol"],
-                        "count": len(run),
-                    },
-                    value=None,
-                )
-            ]
-        return init_evidence.compact(
-            dict(initializers={address: dict(fn, events=reduced)}, relativeTables=[]), [address]
-        )
+        return init_evidence.compact(dict(initializers={address: fn}, relativeTables=[]), [address])
 
     old = raw[file][offset:stop]
     request = dict(

@@ -43,13 +43,9 @@ class Requests:
         tu = self.compiler.tus[file]
         units = [self.units[k] for k in keys if k in self.units]
         omit = {t["header"] for t in self.compiler.plan} | self.reserved
-        # Generated storage definitions have a precise initialization
-        # position. They are never part of the TU's declaration preamble.
-        definitions = {path for n in self.graph["entities"].values() if n.get("role") == "initializer"
-                       for path in n.get("definitionHeaders", ())}
         headers = project_layout.headers(self.compiler.plan)
         dependencies = "".join(text.decode() for path, text in headers.items()
-                               if path not in omit and path not in definitions)
+                               if path not in omit)
         dependencies += "".join(snapshot.shared[path].decode() for path in snapshot.inline_headers.get(file, ()))
         translation = dict(file=file, typeDeclarations=tu["headerText"] + dependencies,
                            otherFunctions=[dict(name=v["name"], signature=v["code"].partition("{")[0][:300])
@@ -58,11 +54,6 @@ class Requests:
         profile = dict(self.compiler.profile, language=tu["language"], cflags=self.compiler.flags,
                        translationUnit=translation)
         context, lookup, _ = self.compiler.runner.generation_context(self.work, units, previous, feedback, profile)
-        if context.get("staticDefinitionHeaders"):
-            context["initializerTables"] = {
-                item["header"]: headers["include/" + item["header"]].decode()
-                for item in context["staticDefinitionHeaders"]
-            }
         context.update(model_context.graph_slice(self.graph, keys, input_version=snapshot.version(self.compiler.config),
                                                  anchors=anchors))
         generated = [self.compiler.names[k] for k, callers in self.compiler_helpers.items()
@@ -200,7 +191,7 @@ class Requests:
     def bodies(self, snapshot, file, keys, anchors, *, inline=None, feedback=None, previous=""):
         language = self.compiler.tus[file]["language"]
         context, lookup = self._context(snapshot, file, keys, previous, feedback or "", anchors=anchors)
-        for key in ("globalInitializers", "initializationLedger", "staticDefinitionHeaders", "initializerTables"):
+        for key in ("globalInitializers", "initializationLedger"):
             context.pop(key, None)
         if inline:
             rows = [dict(name=inline["linkage"] or inline["qualified"], qualified=inline["qualified"],

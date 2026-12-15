@@ -5,11 +5,15 @@ globalThis.ElfSymbolIndex = (() => {
     struct:'结构体', class:'类', union:'联合体', enum:'枚举', typedef:'类型别名'
   };
 
-  function collect(doc) {
+  function collect(doc, progress, emit) {
     const symbols=[];
     const tables=doc.tables.filter(t=>t.cat==='symbols');
     for (const [tableIndex,table] of tables.entries()) {
       for (let index=0;index<table.count;index++) {
+        if(index%2048===0){
+          if(emit && symbols.length)emit('symbols',symbols.splice(0));
+          progress?.(table.name+' · '+index+' / '+table.count+' 个符号');
+        }
         const record=table.at(index), fields=Object.fromEntries(record.fields.map(f=>[f.name,f]));
         const [binding,type]=fields.st_info.value.split(' / ');
         const sectionIndex=Number(fields.st_shndx.v);
@@ -23,7 +27,12 @@ globalThis.ElfSymbolIndex = (() => {
           table:table.name,tableIndex,index});
       }
     }
-    const types=ElfDwarfTypes.collect(doc);
+    if(emit && symbols.length)emit('symbols',symbols.splice(0));
+    const types=ElfDwarfTypes.collect(doc,progress,emit);
+    if(emit){
+      for(let i=0;i<types.rows.length;i+=2048)emit('types',types.rows.slice(i,i+2048));
+      return {warnings:types.warnings};
+    }
     return {symbols, types:types.rows, warnings:types.warnings,
       paths:Array.from(ElfAtlas.sourceRecords(doc),r=>r.source)};
   }

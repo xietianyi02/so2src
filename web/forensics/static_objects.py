@@ -1,15 +1,10 @@
-"""Recover typed namespace object initializers, ordered by original side effects.
-
-For a SysV return split between integer registers, associate each store with
-its defining call by provenance. Both the return type and the destination
-must agree with the original CU and the ELF object extent.
-"""
+"""Associate ELF initialization events with DWARF objects and call signatures."""
 
 from elftools.common.exceptions import DWARFError, ELFError
 from elftools.dwarf.dwarf_expr import DWARFExprParser
 
 from forensics import streaming
-from dwarf_header_gen import attribute, spelling, wrapped
+from dwarf_header_gen import attribute, spelling
 from forensics import dwarf, graph_types
 
 
@@ -18,7 +13,10 @@ def callee(event):
     if not isinstance(target, dict):
         return None
     target = target.get("load", target)
-    return target.get("got") or target.get("plt") if isinstance(target, dict) else None
+    if isinstance(target, dict):
+        return target.get("got") or target.get("plt") or (
+            target.get("symbol") if target.get("displacement") == 0 else None
+        )
 
 
 def qualified(entity):
@@ -27,30 +25,6 @@ def qualified(entity):
     if (all(p.tag == "DW_TAG_namespace" for p in parents)
             and all(s and s.isascii() and s.isidentifier() for s in path) and path[0] != "std"):
         return path
-
-
-def arguments(event, formals):
-    actual = event.get("args", ())
-    if len(formals) > len(actual):
-        return None
-    result = []
-    for value, arg in zip(actual, formals):
-        if type(value) is not int or arg.get("encoding") not in (2, 5, 6, 7, 8):
-            return None
-        bits = 8 * arg["size"]
-        value &= (1 << bits) - 1
-        if arg["encoding"] == 2:
-            if value > 1:
-                return None
-            result.append("true" if value else "false")
-        else:
-            if arg["encoding"] in (5, 6) and value & (1 << (bits-1)):
-                value -= 1 << bits
-            text = f"{value}ULL" if value >= 1 << 63 else str(value)
-            if value == -(1 << 63):
-                text = "(-9223372036854775807LL - 1)"
-            result.append(f'static_cast<{arg["name"]}>({text})')
-    return result
 
 
 def direct_address(parser, var):
@@ -65,34 +39,19 @@ def direct_address(parser, var):
         return expr[0].args[0]
 
 
-def prototype(die, visible):
+def prototype(die):
+    """Describe the declared signature without inferring a return ABI from stores."""
     decl = list(dwarf.chain(die))[-1]
-    name = qualified(decl)
-    if not name or not dwarf.inherited(die, "external"):
-        return
-    spec = graph_types.describe(dwarf.target(die))
-    key = spec.get("record")
-    if not key or spec["indirect"] or key not in visible:
-        return
-    result = visible[key]
-    if not 0 < result["size"] <= 16 or result.get("callingConvention") == 4:
-        return
     formals = []
+    variadic = False
     for param in decl.iter_children():
         if param.tag == "DW_TAG_unspecified_parameters":
-            return
-        if param.tag != "DW_TAG_formal_parameter":
-            continue
-        typ = graph_types.describe(dwarf.target(param))
-        if (attribute(param, "artificial") or typ["indirect"]
-                or typ.get("encoding") not in (2, 5, 6, 7, 8)
-                or typ.get("size") not in (1, 2, 4, 8)
-                or not typ["name"].isascii() or not all(w.isidentifier() for w in typ["name"].split())):
-            return
-        formals.append(typ)
-    params = ", ".join(p["name"] for p in formals) or "void"
-    return dict(path=name, result=key, type=result["name"], width=result["size"], formals=formals,
-                source=wrapped(name[:-1], f'{result["name"]} {name[-1]}({params});'))
+            variadic = True
+        elif param.tag == "DW_TAG_formal_parameter":
+            typ = graph_types.describe(dwarf.target(param))
+            formals.append(dict(typ, artificial=bool(dwarf.inherited(param, "artificial"))))
+    return dict(qualified=dwarf.qualified(decl), result=graph_types.describe(dwarf.target(die)),
+                formals=formals, variadic=variadic, declaration=dwarf.ref(decl))
 
 
 class Objects:
@@ -105,7 +64,8 @@ class Objects:
         for die in cu.iter_DIEs():
             if die.tag == "DW_TAG_subprogram":
                 symbol = dwarf.linkage(die)
-                if symbol in functions and (p := prototype(die, visible)):
+                if symbol in functions:
+                    p = prototype(die)
                     if self.callees.setdefault(symbol, p) != p:
                         self.callees[symbol] = None
             if die.tag != "DW_TAG_variable" or "DW_AT_location" not in die.attributes:
@@ -150,51 +110,7 @@ class Objects:
             if self.storage.setdefault(symbol, item) != item:
                 self.storage[symbol] = None
 
-    def call(self, item):
-        api = self.callees.get(callee(item))
-        if not api:
-            return
-        args = arguments(item, api["formals"])
-        if args is None:
-            return
-        return api, "::" + "::".join(api["path"]) + "(" + ", ".join(args) + ")"
-
-    def assignment(self, rows, start):
-        # Only consume stores which cover this exact return object. A
-        # partial write, a second symbol or an interleaved effect stops it.
-        event = rows[start]
-        call = self.call(event)
-        if not call:
-            return
-        api, expr = call
-        end, symbol, occupied = start + 1, None, set()
-        register_offset = {"rax": 0, "rdx": 8}
-        while end < len(rows):
-            store = rows[end]
-            value = store.get("value")
-            if not isinstance(value, dict) or value.get("returnedAt") != event["pc"]:
-                break
-            dst = store.get("write") or {}
-            symbol = symbol or dst.get("symbol")
-            lo, width = dst.get("displacement"), store.get("width")
-            if (symbol != dst.get("symbol") or dst.get("size") != api["width"]
-                    or type(lo) is not int or lo != register_offset.get(value.get("register"))
-                    or width not in (1, 2, 4, 8) or lo + width > api["width"]):
-                return
-            span = set(range(lo, lo + width))
-            if span & occupied:
-                return
-            occupied.update(span)
-            end += 1
-        var = self.storage.get(symbol)
-        if (not var or var["type"] != api["result"] or var["width"] != api["width"]
-                or len(occupied) != api["width"]):
-            return
-        qualifier = "const " if var["const"] else ""
-        line = f'static __attribute__((used)) {qualifier}::{api["type"]} {var["path"][-1]} = {expr};'
-        return end, api["source"], wrapped(var["path"][:-1], line), symbol
-
-    def _origin(self, symbol, files):
+    def origin(self, symbol, files):
         # Storage already matched the ELF symbol, CU, address and full object extent.
         # A bad or missing line table must not discard that independent evidence.
         try:
@@ -205,71 +121,63 @@ class Objects:
                 AssertionError, NotImplementedError):
             return None, None
 
-    def blocks(self, function, files):
-        rows = function["events"]
-        blocks, index, names = [], 0, set()
-        while index < len(rows):
-            candidate = self.assignment(rows, index)
-            if not candidate:
-                index += 1
-                continue
-            stop, decl, code, symbol = candidate
-            if symbol in names:
-                return []
-            names.add(symbol)
-            target = callee(rows[index])
-            path, line = self._origin(symbol, files)
-            if (not blocks or blocks[-1]["target"] != target or blocks[-1]["end"] != index
-                    or blocks[-1]["path"] != path):
-                blocks.append(dict(start=index, target=target, declaration=decl, definitions=[],
-                                   path=path, lines=[]))
-            group = blocks[-1]
-            group["definitions"].append(code)
-            group["lines"].append(line)
-            group["end"] = stop
-            index = stop
-        return blocks
 
-
-def plans(elf, units, manifest, ledger, *, profile=None):
+def plans(elf, units, manifest, ledger, *, profile=None, path=None, progress=streaming.quiet):
     """Per-CU, per-address descriptions. Keep no open ELF references."""
     table = elf.get_section_by_name(".symtab")
     if not table or not elf.has_dwarf_info(strict=True) or not ledger.get("initializers"):
-        return {}
+        return
     symbols = {}
     for symbol in table.iter_symbols():
         if (symbol.name and isinstance(symbol["st_shndx"], int)
                 and symbol["st_info"]["type"] == "STT_OBJECT" and symbol["st_size"]):
-            symbols[symbol.name] = symbol if symbol.name not in symbols else None
+            symbols[symbol.name] = (dict(st_value=symbol["st_value"], st_size=symbol["st_size"],
+                                        st_info=dict(bind=symbol["st_info"]["bind"]))
+                                    if symbol.name not in symbols else None)
     debug = elf.get_dwarf_info(follow_links=False)
-    files = dwarf.SourceFiles(debug, profile)
-    result = {}
+    items = []
     for tu in units:
         if tu.get("cuOffset") is None or tu["language"] != "c++":
             continue
         work = {a: ledger["initializers"][hex(a)] for a in tu["addresses"] if hex(a) in ledger["initializers"]}
         if not work:
             continue
-        targets = {s for fn in work.values() for ev in fn["events"] if (s := callee(ev))}
-        index = Objects(streaming.detached(debug.get_CU_at(tu["cuOffset"])), manifest.get(tu["source"], {}), symbols, targets)
-        for address, fn in work.items():
-            groups = index.blocks(fn, files)
-            if groups:
-                result[address] = groups
-                fn["typedFactories"] = {block["target"]: index.callees[block["target"]] for block in groups}
-            for event in fn["events"]:
-                dst = event.get("write") or {}
-                if ((obj := dst.get("symbol")) and (item := index.storage.get(obj))
-                        and dst.get("size") == item["width"]):
-                    fn.setdefault("objectStores", {})[obj] = item
-                if callee(event) and (args := event.get("args")) and isinstance(args[0], dict):
-                    obj = args[0].get("symbol")
-                    if (item := index.storage.get(obj)) and item["type"] and args[0].get("displacement") == 0:
-                        fn.setdefault("objectArguments", {})[obj] = item
-                    elif ((item := index.receivers.get(obj)) and args[0].get("displacement") == 0
-                          and args[0].get("size") == item["width"]):
-                        fn.setdefault("constructorStorage", {})[obj] = item
-    return result
+        items.append(dict(cuOffset=tu["cuOffset"], work=work,
+                          types=manifest.get(tu["source"], {}).get("types", ())))
+    for updates in streaming.dwarf_tasks(
+        path, debug, items, _objects, (symbols, profile), progress, "映射静态对象类型"
+    ):
+        for address, fields in updates.items():
+            ledger["initializers"][hex(address)].update(fields)
+
+
+def _objects(debug, task, context):
+    symbols, profile = context
+    files = dwarf.SourceFiles(debug, profile)
+    work = task["work"]
+    targets = {s for fn in work.values() for ev in fn["events"] if (s := callee(ev))}
+    index = Objects(streaming.detached(debug.get_CU_at(task["cuOffset"])), task, symbols, targets)
+    for fn in work.values():
+        for event in fn["events"]:
+            target = callee(event)
+            if target and (api := index.callees.get(target)):
+                fn.setdefault("callTypes", {})[target] = api
+            dst = event.get("write") or event.get("writeTarget") or {}
+            if ((obj := dst.get("symbol")) and (item := index.storage.get(obj))
+                    and dst.get("size") == item["width"]):
+                stores = fn.setdefault("objectStores", {})
+                if obj not in stores:
+                    path, line = index.origin(obj, files)
+                    stores[obj] = dict(item, sourcePath=path, line=line)
+            if target and (args := event.get("args")) and isinstance(args[0], dict):
+                obj = args[0].get("symbol")
+                if (item := index.storage.get(obj)) and item["type"] and args[0].get("displacement") == 0:
+                    fn.setdefault("objectArguments", {})[obj] = item
+                elif ((item := index.receivers.get(obj)) and args[0].get("displacement") == 0
+                      and args[0].get("size") == item["width"]):
+                    fn.setdefault("constructorStorage", {})[obj] = item
+    return {a: {k: v for k, v in fn.items() if k not in ("events", "name")}
+            for a, fn in work.items()}
 
 
 def constructor_parameters(source, linkage, parameters):

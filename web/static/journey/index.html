@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用三行 C++ 读懂编译、汇编、链接和逆向推理，逐位拆解 x86-64 机器码，逐字节探索真实 ELF 共享库。">
+  <title>字节漫游 · 从 C++ 到 .so</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="journey.css">
+  <script>
+    try { if (localStorage.getItem('journey-theme') === 'dark') document.documentElement.dataset.theme = 'dark' } catch {}
+  </script>
+  <script defer src="../vendor/lucide.min.js"></script>
+  <script defer src="guide.js"></script>
+  <script defer src="steps.js"></script>
+  <script defer src="bytes.js"></script>
+  <script defer src="library.js"></script>
+</head>
+<body>
+  <a class="skip" href="#steps">跳到流程</a>
+  <header class="masthead">
+    <div class="wrap mast-inner">
+      <a class="brand" href="#tour"><img src="mark.svg" alt="" width="34" height="36">字节漫游</a>
+      <nav aria-label="页面导航" id="sections">
+        <a href="#tour" aria-current="location">流程导览</a>
+        <a href="#bytes">字节拆解</a>
+        <a href="#elf">ELF 地图</a>
+        <a href="#limits">还原边界</a>
+      </nav>
+      <div class="tools">
+        <button type="button" id="open-terms"><i data-lucide="book-open"></i>术语表</button>
+        <span class="divider"></span>
+        <button type="button" class="icon-button" aria-label="切换深色模式" id="theme" title="切换明暗主题">
+          <i data-lucide="moon"></i><i data-lucide="sun"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section id="tour" class="wrap" aria-labelledby="headline">
+      <div class="hero">
+        <div class="intro">
+          <div class="platform"><i data-lucide="cpu"></i> Linux <b>·</b> x86-64 <b>·</b> ELF64</div>
+          <h1 id="headline">从 <span>C++</span> 到 <em>.so</em></h1>
+          <p id="lead">跟着一个加法函数，看 3 行源码如何变成 4 个字节的机器码，再沿着字节找回代码的逻辑。</p>
+          <div class="direction" role="group" aria-label="学习方向">
+            <button id="forward" aria-pressed="true">正向编译<i data-lucide="arrow-right"></i></button>
+            <button id="reverse" aria-pressed="false"><i data-lucide="arrow-left"></i>逆向还原</button>
+          </div>
+        </div>
+        <div class="hero-art"><img src="layers.svg" alt="三层文件依次是 add.cpp 源文件、add.o 目标文件和 libadd.so 共享库" width="566" height="304"></div>
+      </div>
+
+      <article class="paper walkthrough" id="steps" aria-label="分步讲解">
+        <div id="rail" role="group" aria-label="流程步骤"></div>
+        <div class="lesson">
+          <div id="display"></div>
+          <div class="lesson-copy">
+            <div id="explain" aria-live="polite"></div>
+            <div class="lesson-nav">
+              <button class="secondary" id="previous"><i data-lucide="arrow-left"></i>上一步</button>
+              <button class="primary" id="next"></button>
+            </div>
+          </div>
+        </div>
+        <div class="connections">
+          <details id="deeper" class="more">
+            <summary><i data-lucide="layers-3"></i><span id="deeper-title">深入了解</span><i data-lucide="chevron-down"></i></summary>
+            <div id="deeper-body"></div>
+          </details>
+          <button id="mirror"></button>
+        </div>
+      </article>
+      <p class="caption"><i data-lucide="info"></i>加法函数采用一种可能的优化编码。编译器版本和选项会影响结果，页面仅演示推导过程。</p>
+    </section>
+
+    <section id="bytes" class="wrap chapter" aria-labelledby="bytes-title">
+      <div class="eyebrow"><i data-lucide="binary"></i>字节拆解</div>
+      <h2 id="bytes-title">4 个字节，藏着两条指令</h2>
+      <p class="lead">一个字节有 8 位，用两个十六进制数字表示。点选字节，看每一位在这里代表什么。</p>
+      <div class="paper explorer">
+        <div class="tabs" id="byte-tabs" role="group" aria-label="选择字节来源"></div>
+        <div class="byte-panes">
+          <div id="byte-grid"></div>
+          <div id="byte-info" class="decode" aria-live="polite"></div>
+        </div>
+        <div class="byte-note" id="byte-note"></div>
+      </div>
+    </section>
+
+    <section id="elf" class="wrap chapter" aria-labelledby="elf-title">
+      <div class="eyebrow"><i data-lucide="box"></i>ELF 地图</div>
+      <h2 id="elf-title">共享库里还有什么？</h2>
+      <p class="lead">换一份真实的共享库，看文件头如何指向代码、符号和调试信息。这里的 K10 原库与上面的加法示意相互独立。</p>
+      <div class="paper file-panel">
+        <!-- Reading material only. Source recorded in results/m6-p2-fixup/inputs.json (flash-first-run). -->
+        <script id="reading-source" type="application/json">
+          {
+            "size": 215176,
+            "sha256": "e4c00d51e6aeb6da7fd3a479df237dd322c21ff8b393d264ec74c3328dc0e94f",
+            "header": [
+              "7F 45 4C 46 02 01 01 00 00 00 00 00 00 00 00 00",
+              "03 00 3E 00 01 00 00 00 B0 34 00 00 00 00 00 00",
+              "40 00 00 00 00 00 00 00 88 3F 03 00 00 00 00 00",
+              "00 00 00 00 40 00 38 00 09 00 40 00 24 00 22 00"
+            ]
+          }
+        </script>
+        <div class="file-top">
+          <div class="file-id"><i data-lucide="file-box"></i><div>
+            <strong id="file-name">liborion_cpp_flash_modules_address_agent.so</strong>
+            <small id="file-meta">K10 · ELF64 · x86-64 · 小端序</small>
+          </div></div>
+          <button id="read-file" class="secondary"><i data-lucide="folder-open"></i>浏览完整原库</button>
+          <input type="file" hidden id="choose-file" accept=".so">
+        </div>
+        <div id="file-message" role="status"></div>
+        <div id="file-layout"></div>
+        <div class="file-nav">
+          <label><span class="sr">跳到文件区域</span><select id="regions"></select></label>
+          <form id="offset-form">
+            <label for="offset">文件偏移</label>
+            <input id="offset" type="text" autocomplete="off" spellcheck="false" placeholder="0x10" aria-describedby="offset-error">
+            <button type="submit" class="secondary">跳转<i data-lucide="corner-down-left"></i></button>
+          </form>
+          <span id="offset-error" role="alert"></span>
+        </div>
+        <div class="file-panes">
+          <div>
+            <div id="file-hex"></div>
+            <div class="file-ctrl">
+              <button class="icon-button" id="page-prev" aria-label="上一页字节"><i data-lucide="chevron-left"></i></button>
+              <span id="range"></span>
+              <button class="icon-button" id="page-next" aria-label="下一页字节"><i data-lucide="chevron-right"></i></button>
+            </div>
+          </div>
+          <aside class="decode" id="file-info" aria-live="polite"></aside>
+        </div>
+        <details class="more" id="file-details">
+          <summary><i data-lucide="map"></i>沿着文件头找到函数<i data-lucide="chevron-down"></i></summary>
+          <div class="reading">
+            <p><b>先认文件。</b>从偏移 0 读起，前四个字节是 <code>7F 45 4C 46</code>。后面的 <code>02 01</code> 告诉我们按 64 位布局、小端序读数字。偏移是从文件开头数过的字节数，第一个字节的偏移是 0。</p>
+            <p><b>顺着目录走。</b>点 <button data-offset="40">e_shoff</button> 找到节头表起点，再用 <button data-offset="58">e_shentsize</button> 和 <button data-offset="60">e_shnum</button> 确定每项长度和项数。节名来自 <button data-offset="62">e_shstrndx</button> 指定的字符串表。浏览完整文件时，可以直接跳到表中对应的记录。</p>
+            <p><b>从名字走到指令。</b>在完整文件里点“一个函数符号”。<code>st_name</code> 指向字符串表里的名字，<code>st_value</code> 给出该函数的链接虚拟地址。按包含它的 LOAD 段换算成文件偏移，就能跳到函数入口。一个地址也可能有多个名字。</p>
+            <p><b>有些区域没有节名。</b>头表、节之间的空隙可能都不属于任何节。<code>.bss</code> 等 NOBITS 节只占内存空间，没有同等长度的文件字节。调试数据、指令和填充需要不同的解读方式，字节面板只标出解析器有依据的字段。</p>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section id="limits" class="wrap chapter" aria-labelledby="limits-title">
+      <div class="eyebrow"><i data-lucide="git-merge"></i>还原边界</div>
+      <h2 id="limits-title">为什么没法把编译倒放？</h2>
+      <p class="lead">编译会丢掉信息。下面两种写法在加法有定义时做同一件事，优化后可能落到同一组指令上。</p>
+      <div class="paper convergence">
+        <div class="twins">
+          <div><b>写法 A</b><pre><code>int add(int a, int b) {
+    return a + b;
+}</code></pre></div>
+          <div><b>写法 B</b><pre><code>int add(int x, int y) {
+    int sum = x + y;
+    return sum;
+}</code></pre></div>
+        </div>
+        <svg viewBox="0 0 800 52" preserveAspectRatio="none" aria-hidden="true" class="merge"><path d="M200 0v4q0 16 18 16h164q18 0 18 16v12m200-48v4q0 16-18 16H418q-18 0-18 16"/><path d="m394 42 6 7 6-7"/></svg>
+        <div class="same"><code>8D 04 37 C3</code><span>同一种可能的编码</span></div>
+        <div id="evidence" role="group" aria-label="根据可用证据判断能还原什么">
+          <button aria-pressed="true">只有机器码</button>
+          <button aria-pressed="false">加上符号名</button>
+          <button aria-pressed="false">再加调试信息</button>
+        </div>
+        <div id="inference" aria-live="polite"></div>
+      </div>
+      <div class="faq">
+        <details>
+          <summary>正向和逆向，哪些步骤能一一对应？<i data-lucide="plus"></i></summary>
+          <p>汇编和反汇编最接近一对逆操作。给定 CPU 模式和指令边界，可以按手册从编码读出指令。链接时多个输入节会被合并，事后一般很难精确拆出原来的每个 .o。编译时被删去的临时变量、预处理时展开的宏，也不会凭空出现在反编译结果里。重编比对则是额外的一步，用来找出候选源码与已知证据的差异。</p>
+        </details>
+        <details>
+          <summary>函数做的事一样，机器码就会一样吗？<i data-lucide="plus"></i></summary>
+          <p>不同的优化级别、寄存器选择和指令选择都可以改变编码。例如把第一个参数复制到 EAX，再用 ADD 加第二个参数，也能返回相同的和。它比这里的 LEA 多一条指令，还会改写算术标志。C++ 函数的返回值相同，仍不足以证明指令相同。</p>
+        </details>
+        <details>
+          <summary>所有函数的指令相同，整个 .so 就相同吗？<i data-lucide="plus"></i></summary>
+          <p>还要看只读数据、可写数据、导出符号、重定位和装载布局。即使这些也吻合，构建标识、调试路径和对齐填充仍可能让整个文件不同。要证明整份文件逐字节相等，需要比较长度和全部字节。</p>
+        </details>
+        <details>
+          <summary>遇到真正的 C++ 工程，还要补哪些信息？<i data-lucide="plus"></i></summary>
+          <p>先用动态依赖、类型和调用点整理头文件、类布局、虚表与函数声明，再推断每个函数体。被内联的函数可能没有独立入口，异常展开表可能补充边界线索。候选源码要经过安全检查，按目标环境编译链接，根据差异继续修正，最后隔离重建并独立验收。单个函数吻合，整库仍可能只完成一部分。</p>
+        </details>
+        <details>
+          <summary>继续阅读手册和规范<i data-lucide="plus"></i></summary>
+          <div class="refs">
+            <a href="https://clang.llvm.org/docs/CommandGuide/clang.html" target="_blank" rel="noreferrer">Clang 编译阶段</a>
+            <a href="https://llvm.org/docs/LangRef.html#add-instruction" target="_blank" rel="noreferrer">LLVM IR 的 add</a>
+            <a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html" target="_blank" rel="noreferrer">Intel 指令手册 · 卷 2</a>
+            <a href="https://gitlab.com/x86-psABIs/x86-64-ABI" target="_blank" rel="noreferrer">System V AMD64 ABI</a>
+            <a href="https://itanium-cxx-abi.github.io/cxx-abi/abi.html#mangling" target="_blank" rel="noreferrer">C++ 名称修饰</a>
+            <a href="https://gabi.xinuos.com/elf/02-eheader.html" target="_blank" rel="noreferrer">ELF 文件头</a>
+            <a href="https://gabi.xinuos.com/elf/03-sheader.html" target="_blank" rel="noreferrer">节</a>
+            <a href="https://gabi.xinuos.com/elf/05-symtab.html" target="_blank" rel="noreferrer">符号</a>
+            <a href="https://gabi.xinuos.com/elf/06-reloc.html" target="_blank" rel="noreferrer">重定位</a>
+            <a href="https://gabi.xinuos.com/elf/07-pheader.html" target="_blank" rel="noreferrer">装载</a>
+            <a href="https://gabi.xinuos.com/elf/08-dynamic.html" target="_blank" rel="noreferrer">动态链接</a>
+            <a href="https://dwarfstd.org/" target="_blank" rel="noreferrer">DWARF 调试信息</a>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a class="brand" href="#tour"><img src="mark.svg" width="24" height="25" alt="">字节漫游</a><span>so2src</span><a href="#tour">回到顶部<i data-lucide="arrow-up"></i></a></footer>
+  <dialog id="terms" aria-labelledby="terms-title">
+    <div class="dictionary-head">
+      <h2 id="terms-title">术语表</h2>
+      <button class="icon-button" id="close-terms" aria-label="关闭术语表"><i data-lucide="x"></i></button>
+    </div>
+    <label class="lookup"><i data-lucide="search"></i><input autofocus id="query" aria-label="查找术语" type="search" placeholder="输入术语或中文解释"></label>
+    <dl id="definitions"></dl>
+  </dialog>
+  <noscript>请在浏览器中开启 JavaScript，才能切换步骤并逐字节阅读。</noscript>
+</body>
+</html>

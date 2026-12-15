@@ -330,13 +330,6 @@ class DraftRunner(Runner):
             run_metrics.schedule(work, "draft-header-build", **contract)
         return changes, payload
 
-    def initializer_candidate(self, state):
-        # A failed draft/header experiment must not be scored as an
-        # independent initializer-only source generation.
-        if state.get("scheduler") == "graph":
-            return None
-        return super().initializer_candidate(state)
-
 
 def _run(draft, out, original, *, headers=None, archive_digest=None):
     mode = header_mode(headers, dependency_graph.scheduler())

@@ -1,10 +1,10 @@
 # 从 ELF 识别工具链与编译参数
 
-[安装和验证](#安装和验证) · [选择顺序](#工具链选择顺序) · [登记原环境](#登记原环境) · [依赖与复建](#依赖查找与复建) · [Blink 环境](#blink-历史-linux-编译器) · [C++ 布局](#c-目标文件与链接布局) · [专项回归](#专项回归)
+[安装和验证](#安装和验证) · [选择顺序](#工具链选择顺序) · [登记原环境](#登记原环境) · [依赖与复建](#依赖查找与复建) · [缓存失效](#取证工具与缓存失效) · [Blink 环境](#blink-历史-linux-编译器) · [C++ 布局](#c-目标文件与链接布局) · [专项回归](#专项回归)
 
 工作台和评测使用同一套[执行流程](../ARCHITECTURE.md)。[elf_verify.inspect](elf_verify.py) 从 ELF 提取证据，[toolchains.select](toolchains/__init__.py) 选择构建环境，[Runner.build_files](toolchains/build.py) 为每个编译单元生成命令，[rebuild.py](rebuild.py) 按交付清单复建。下文命令均在仓库根目录执行。
 
-项目默认走依赖图。原库输入、工具版本和包外独立重编命令见 [ELF 源码生成](ELF_RECOVERY.md)。只在获准的开发 sysroot 中进行实际原库还原。仓库根目录的 [agent.md](../agent.md) 和当次用户要求优先于下文历史回归说明。
+项目默认走依赖图。原库输入、工具版本和页面流程见 [ELF 源码生成](ELF_RECOVERY.md)。只在获准的开发 sysroot 中进行实际原库还原。下文的回归命令属于历史资料。按 [AGENTS.md](../AGENTS.md)，目标原库整库跑通前禁止编写、扩充或执行测试。
 
 ## 工具链选择顺序
 
@@ -147,12 +147,63 @@ web/.venv/bin/python -m pip install -r web/requirements.txt
 web/.venv/bin/python web/workbench.py
 ```
 
-工作台支持 [Kuna 1.1017](https://github.com/Noelo-Lab/kuna/releases/tag/v1.1017) 的 JSON 输出。Linux 可从发布页下载对应架构，核对 SHA-256，解压后用 `SO2SRC_KUNA` 指定可执行文件。缺少 Kuna 时，Codex 可根据 Capstone 5.0.7 反汇编、ELF 导入和字段查询生成候选。设置 `SO2SRC_SOURCE_MODE=evidence` 可仅使用本地反编译候选，缺少完整源码证据时可能阻塞。下面的单库命令默认启用 Codex。
+工作台支持 [Kuna 1.1017](https://github.com/Noelo-Lab/kuna/releases/tag/v1.1017) 的 JSON 输出。Linux 可从发布页下载对应架构，核对 SHA-256，解压后用 `SO2SRC_KUNA` 指定可执行文件。Kuna 缺失或未返回有效函数结果时，取证保留可用的反汇编供在线模型参考。还原从[工作台选择原库](ELF_RECOVERY.md#运行一个原库)启动。
+
+### 三套反编译器
+
+工作台用 Kuna 1.1017、[Ghidra 12.2](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build) 和 [angr 10.0.8](https://pypi.org/project/angr/10.0.8/) 分别产生逐函数伪代码。Kuna 安装见上文。Ghidra 使用 [DecompInterface](https://ghidra.re/ghidra_docs/api/ghidra/app/decompiler/DecompInterface.html) 和独立的 [Temurin JDK 25](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2)。angr 使用 [CFGFast 和 Decompiler](https://docs.angr.io/en/latest/analyses/decompiler.html)。为避免替换工作台的 pyelftools、Capstone 和 Z3，angr 单独建 Python 3.12 虚拟环境。
+
+在 Apple Silicon 上从仓库根目录安装，下面的目录为本机默认值。使用普通用户权限，保留系统 Java 配置。
 
 ```sh
-SO2SRC_TOOLCHAINS=/path/to/toolchains.json web/.venv/bin/python -B web/harness.py \
-  --input /path/to/input.so --output "$(mktemp -d)"
+tools_dir="$HOME/Library/Application Support/so2src-workbench/tools"
+mkdir -p "$tools_dir"
+web/.venv/bin/python -m venv "$tools_dir/angr-env"
+"$tools_dir/angr-env/bin/python" -m pip install 'angr==10.0.8' 'psutil==7.2.2'
+(
+  set -e
+  cd "$tools_dir"
+  curl -fL --retry 3 -o temurin25.tar.gz 'https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz'
+  echo '248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b  temurin25.tar.gz' | shasum -a 256 -c -
+  mkdir -p jdk-25
+  tar -xzf temurin25.tar.gz --strip-components=1 -C jdk-25
+  curl -fL --retry 3 -o ghidra-12.2.zip 'https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip'
+  echo '2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67  ghidra-12.2.zip' | shasum -a 256 -c -
+  unzip -q ghidra-12.2.zip
+  # 用 Xcode Command Line Tools 构建发行包缺少的 macOS ARM64 原生组件
+  ghidra_dir="$tools_dir/ghidra_12.2_PUBLIC"
+  d="$ghidra_dir/Ghidra/Features/Decompiler"
+  cd "$d/src/decompile/cpp"
+  nice -n 8 make -j 3 ghidra_opt 'CXX=clang++ -std=c++17' 'ARCH_TYPE=-arch arm64' 'ADDITIONAL_FLAGS=-w'
+  mkdir -p "$d/os/mac_arm_64"
+  install -m 755 ghidra_opt "$d/os/mac_arm_64/decompile"
+  cd "$ghidra_dir/GPL/DemanglerGnu"
+  mkdir -p os/mac_arm_64
+  for v in demangler_gnu_v2_41 demangler_gnu_v2_24; do
+    extra=""
+    if [ "$v" = demangler_gnu_v2_24 ]; then extra="-DMAIN_CPLUS_DEM"; fi
+    clang -arch arm64 -std=gnu17 -O2 -DHAVE_STDLIB_H -DHAVE_STRING_H $extra -I"src/$v/headers" "src/$v/c/"*.c -o "os/mac_arm_64/$v"
+  done
+)
 ```
+
+其他平台选择对应架构的官方发行包，使用 `SO2SRC_GHIDRA_HOME`、`SO2SRC_JAVA_HOME`、`SO2SRC_ANGR_PYTHON` 指定安装位置。工作台读取 Ghidra 发行元数据和隔离环境的 angr 包版本。取证仅从工作台正常作业进入。查看「执行记录 → ELF 取证」的分引擎计数与「按函数对照反编译结果」。旧记录不补跑。工程级验收仍以经过在线模型生成、源码检查、编译链接与隔离重编后的独立判定为准。
+
+Ghidra 的 Java 导出脚本使用标准库线程池，每路独占一个原生反编译器。angr 的隔离环境用 psutil 7.2.2 采集工作进程常驻内存和系统可用内存。两者共用 `SO2SRC_EVIDENCE_WORKERS` 上限。见[并发预算与耗时口径](ELF_PERFORMANCE.md#如何看新作业)。
+
+### 取证工具与缓存失效
+
+| 变更 | 对下一次取证的影响 |
+| --- | --- |
+| 替换 Kuna 可执行文件 | 按二进制 SHA-256 区分反编译结果。相同版本号的不同构建也会分开。 |
+| 修改反编译适配器或模型调度 | 不单独影响初始类型布局。布局按声明生成、DWARF 类型解析、ABI、头文件探测和实际输入独立判断。旧版布局首次升级需重建，其他缓存按各自规则读取。 |
+| 更换 Ghidra 或 angr 版本、适配脚本或入口集合 | 依据原始 ELF 摘要、引擎、版本、适配脚本摘要及入口地址与长度确定共用缓存。缺失或损坏的记录重新提取。 |
+| 改变批次大小或并发数 | 已保存的有效函数仍按原库、基础选项、地址和长度复用。若要观察完整重算耗时，先从工作台清除对应缓存。 |
+| 改变 pyelftools 版本 | DWARF 地址索引、外部基类扫描和初始类型布局分别重新判定有效性。 |
+| 改变目标编译器、sysroot、头文件搜索路径或头文件 | 初始布局重新核对环境指纹。目标头文件探测最终失败的单元仍会重算。 |
+| 更换在线模型 | 模型名称不参与工具证据的缓存键。新作业仍须实际调用所选模型并完成构建与独立验收。 |
+
+Kuna 并行模式会派生工作进程，每个进程自行加载输入。每函数 640 MiB 为工具预算，整机使用量还包括父进程、输入映射、解析结构和输出缓冲。参数说明见[大库取证与恢复](README.md#大库取证与恢复)，安装后可用 `"$SO2SRC_KUNA" decompile-all --help` 查看本机接口，需先设置该变量。
 
 [历史复验记录](../results/issue-1/verification.json)覆盖 Apple Clang 21.0.0、macOS 交叉 GCC 15.2.0、Debian 镜像内的 GCC 12.2.0 和 Ubuntu 24.04 的 GCC 13.3.0。容器测试使用 Docker CLI 29.10.2 与 Colima 0.10.3。Ubuntu 上用普通用户完成 OCI 复建。该虚拟机的 AppArmor 限制普通用户创建网络命名空间，bubblewrap 0.9.0 的原生复建测试使用虚拟机内的 root 运行。
 
@@ -164,10 +215,10 @@ SO2SRC_TOOLCHAINS=/path/to/toolchains.json web/.venv/bin/python -B web/harness.p
 export SO2SRC_BLINK_ROOT="$HOME/Library/Application Support/so2src-workbench/tools/clang10-linux"
 export SO2SRC_SYSROOT=/path/to/target-root
 export SO2SRC_LIBDIR="$SO2SRC_SYSROOT/usr/lib64"
-web/.venv/bin/python -B web/harness.py --input /path/to/input.so --output "$(mktemp -d)"
+web/.venv/bin/python -B web/workbench.py
 ```
 
-`build-manifest.json` 锁定 Blink、Linux 装载器、编译器和链接器、它们的传递运行库、实际使用的 CRT、外部头文件和目标链接输入。独立重编先核对这些文件的摘要，再在空目录和禁网沙盒中编译。运行协议与验证器版本由 harness 存入结果目录。
+`build-manifest.json` 锁定 Blink、Linux 装载器、编译器和链接器、它们的传递运行库、实际使用的 CRT、外部头文件和目标链接输入。独立重编先核对这些文件的摘要，再在空目录和禁网沙盒中编译。工作台按作业 ID 保存运行记录，详见[状态与落盘](../ARCHITECTURE.md#状态与落盘)。
 
 Clang 10 的混合 PLT/GOT 试验使用编译器从带类型的 C/C++ 转发函数生成临时 bitcode，再用 `-mlink-builtin-bitcode` 内联到调用单元。交付包包含转发函数源码，清洁重编会重新生成中间文件。有显式原型的非可变参数自由函数使用声明中的类型。对于返回接收者引用且接受单个标量参数的 C++ 二元重载，Clang 的 JSON AST 提供修饰名与操作数范围。历史 Clang 前端使用 Linux 驱动的 GNU 兼容版本参数，确保 glibc 头文件保留 `used` 等属性。工作台使用 pyelftools 检查编译产物的重定位。[混合绑定试编记录](../results/issue-2-m4/blink-bindings.log)
 

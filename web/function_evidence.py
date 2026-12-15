@@ -9,12 +9,12 @@ from pathlib import Path
 from elftools.common.exceptions import ELFError, DWARFError
 from elftools.elf.elffile import ELFFile
 from elftools.dwarf.callframe import FDE
-from iced_x86 import Decoder, FlowControl, Mnemonic, OpKind
+from iced_x86 import Decoder, FlowControl, InstructionInfoFactory, Mnemonic, OpKind
 
 from dwarf_header_gen import attribute, spelling
 from forensics import dwarf as debug, streaming
 from forensics.locations import InlineArguments
-from init_evidence import Addresses
+from init_evidence import Addresses, address_batches
 from project_layout import ranges
 
 
@@ -156,119 +156,159 @@ def _protected(entry, spans):
     sites = [i for i, row in enumerate(entry.get("callSites", ()))
              if any(lo < int(row["end"], 16) and int(row["start"], 16) < hi for lo, hi in spans)]
     scope = entry.get("scopeTree", {})
+    protected = set(sites)
     groups = [i for i, row in enumerate(scope.get("groups", ()))
-              if inside(int(row["landingPad"], 16)) or set(sites).intersection(row["callSiteIndices"])]
+              if inside(int(row["landingPad"], 16)) or not protected.isdisjoint(row["callSiteIndices"])]
     nodes = [i for i, row in enumerate(scope.get("nodes", ())) if inside(int(row["pc"], 16))]
     return dict(lsda=entry.get("lsda"), callSites=sites, scopeGroups=groups, scopeNodes=nodes,
                 landingPads=[scope["groups"][i]["landingPad"] for i in groups])
 
 
-def _lines(dwarf, records, units, result, definitions, instances, profile, unresolved):
+def _line_unit(dwarf, cu, files, pcs, starts, sizes, visit=None):
+    records = defaultdict(dict)
+    definitions, instances, unresolved = {}, {}, []
+    program = dwarf.line_program_for_CU(cu)
+    if program is not None:
+        # DWARFInfo retains LineProgram objects. Decode into a private
+        # copy so decoded rows die with this CU. DW_LNE_define_file
+        # extends the header, which must remain visible to SourceFiles.
+        program = copy(program)
+        program.header = deepcopy(program.header)
+        files.tables[cu.cu_offset] = program
+    top = cu.get_top_DIE()
+    arguments = InlineArguments(cu)
+
+    filenames = {}
+
+    def filename(idx):
+        if idx not in filenames:
+            path = files.file(top, idx)
+            filenames[idx] = Path(path).name if path else None
+        return filenames[idx]
+
+    previous = None
+    for entry in program.get_entries() if program else ():
+        state = entry.state
+        if state is None:
+            continue
+        if previous:
+            for pc in pcs[bisect_left(pcs, previous.address):bisect_left(pcs, state.address)]:
+                records[pc].update(file=filename(previous.file), line=previous.line, column=previous.column)
+        previous = None if state.end_sequence else state
+    if program is not None:
+        # Only file metadata is needed for subsequent inline references.
+        metadata = copy(dwarf.line_program_for_CU(cu))
+        metadata.header = program.header
+        files.tables[cu.cu_offset] = metadata
+        del program
+    for die in cu.iter_DIEs():
+        if die.tag != "DW_TAG_inlined_subroutine":
+            if visit is not None:
+                visit(die, None)
+            continue
+        history = list(debug.chain(die))
+        origin = history[-1]
+        if visit is not None:
+            visit(die, origin)
+        key = debug.uid(origin)
+        if key not in definitions:
+            definitions[key] = dict(**files.declaration(die, project_path=True), name=spelling(origin),
+                qualified=debug.qualified(origin), linkage=debug.linkage(die),
+                artificial=bool(attribute(origin, "artificial")),
+                external=bool(debug.inherited(die, "external")), fileMD5=files.line_digest(die),
+                role=debug.role(origin), templateArguments=debug.template_arguments(die))
+            # A CU-local abstract subprogram alone proves neither an authored
+            # function nor a compiler-generated initializer. The ELF pass
+            # still needs to identify its concrete caller and side effects.
+            if (origin.tag == "DW_TAG_subprogram" and origin.get_parent().tag == "DW_TAG_compile_unit"
+                    and attribute(origin, "inline") and debug.target(origin) is None
+                    and not any(p.tag in ("DW_TAG_formal_parameter", "DW_TAG_unspecified_parameters")
+                                for p in origin.iter_children())):
+                definitions[key]["abstractLocalProcedure"] = True
+        spans = [(lo, hi) for lo, hi in ranges(die, dwarf) if lo < hi]
+        owners = {}
+        site = attribute(die, "call_file")
+        instance = debug.uid(die)
+        for lo, hi in spans:
+            for pc in pcs[bisect_left(pcs, lo):bisect_left(pcs, hi)]:
+                records[pc].setdefault("inline", []).append(dict(
+                    name=definitions[key]["name"], file=filename(site), line=attribute(die, "call_line"),
+                    start=hex(lo), end=hex(hi), definition=key, instance=instance))
+            # No call opcode is required. For example, a fully inlined
+            # destructor may only contain a store on the exception path.
+            pos = max(0, bisect_right(starts, lo) - 1)
+            cursor = lo
+            for base in starts[pos:bisect_left(starts, hi)]:
+                a, b = max(lo, base), min(hi, base + sizes[base])
+                if a >= b:
+                    continue
+                if cursor < a:
+                    unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, a]))
+                cursor = max(cursor, b)
+                owners.setdefault(base, []).append((a, b))
+            if cursor < hi:
+                unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, hi]))
+        if not spans or len(history) == 1:
+            unresolved.append(dict(instance=instance, reason="missing-range" if not spans else "unknown-origin"))
+        callers = {}
+        for base, clipped in owners.items():
+            addr = hex(base)
+            callers[addr] = dict(ranges=clipped)
+        parent = die.get_parent()
+        path = []
+        while parent and parent.tag != "DW_TAG_compile_unit":
+            if parent.tag in ("DW_TAG_inlined_subroutine", "DW_TAG_subprogram"):
+                path.append(debug.uid(parent))
+            parent = parent.get_parent()
+        instances[instance] = dict(definition=key, originChain=[debug.ref(d) for d in history],
+            callFile=files.file(die, site), callLine=attribute(die, "call_line"),
+            callChain=path[::-1], ranges=spans, callers=callers)
+        if values := arguments.constants(die, spans):
+            instances[instance]["constantArguments"] = values
+        if definitions[key].get("origin") == "project" and (values := arguments.registers(die, spans)):
+            instances[instance]["registerArguments"] = values
+        owner = die.get_parent()
+        if owner.tag == "DW_TAG_subprogram" and definitions[key].get("abstractLocalProcedure"):
+            instances[instance]["directOwner"] = {
+                "id": debug.uid(owner), "entry": attribute(owner, "low_pc"),
+                "symbol": debug.linkage(owner) or spelling(owner),
+            }
+    return records, definitions, instances, unresolved
+
+
+def _merge_lines(rows, records, result, definitions, instances, unresolved):
+    changes, names, sites, missing = rows
+    for address, patch in changes.items():
+        row = records[int(address)]
+        if "inline" in patch:
+            row.setdefault("inline", []).extend(patch.pop("inline"))
+        row.update(patch)
+    for name, declaration in names.items():
+        definitions.setdefault(name, declaration)
+    for key, site in sites.items():
+        for addr, caller in site["callers"].items():
+            if addr not in result:
+                result[addr] = dict(calls=[], tails=[])
+            entry = result[addr]
+            entry.setdefault("inlineInstances", []).append(key)
+            caller.update(_protected(entry, caller["ranges"]))
+        instances[key] = site
+    unresolved.extend(missing)
+
+
+def _lines(dwarf, records, units, result, definitions, instances, profile, unresolved, progress, passes=None):
     pcs = sorted(records)
-    files = debug.SourceFiles(dwarf, profile)
     sizes = {u["address"]: u["size"] for u in units}
     starts = sorted(sizes)
-    for cu in streaming.compilation_units(dwarf):
-        program = dwarf.line_program_for_CU(cu)
-        if program is not None:
-            # DWARFInfo retains LineProgram objects. Decode into a private
-            # copy so decoded rows die with this CU. DW_LNE_define_file
-            # extends the header, which must remain visible to SourceFiles.
-            program = copy(program)
-            program.header = deepcopy(program.header)
-            files.tables[cu.cu_offset] = program
-        top = cu.get_top_DIE()
-        arguments = InlineArguments(cu)
-
-        def filename(idx):
-            path = files.file(top, idx)
-            return Path(path).name if path else None
-
-        previous = None
-        for entry in program.get_entries() if program else ():
-            state = entry.state
-            if state is None:
-                continue
-            if previous:
-                for pc in pcs[bisect_left(pcs, previous.address):bisect_left(pcs, state.address)]:
-                    records[pc].update(file=filename(previous.file), line=previous.line, column=previous.column)
-            previous = None if state.end_sequence else state
-        if program is not None:
-            # Only file metadata is needed for subsequent inline references.
-            metadata = copy(dwarf.line_program_for_CU(cu))
-            metadata.header = program.header
-            files.tables[cu.cu_offset] = metadata
-            del program
-        for die in cu.iter_DIEs():
-            if die.tag != "DW_TAG_inlined_subroutine":
-                continue
-            history = list(debug.chain(die))
-            origin = history[-1]
-            key = debug.uid(origin)
-            if key not in definitions:
-                definitions[key] = dict(**files.declaration(die, project_path=True), name=spelling(origin),
-                    qualified=debug.qualified(origin), linkage=debug.linkage(die),
-                    artificial=bool(attribute(origin, "artificial")),
-                    external=bool(debug.inherited(die, "external")), fileMD5=files.line_digest(die),
-                    role=debug.role(origin), templateArguments=debug.template_arguments(die))
-                # A CU-local abstract subprogram alone proves neither an authored
-                # function nor a compiler-generated initializer. The ELF pass
-                # still needs to identify its concrete caller and side effects.
-                if (origin.tag == "DW_TAG_subprogram" and origin.get_parent().tag == "DW_TAG_compile_unit"
-                        and attribute(origin, "inline") and debug.target(origin) is None
-                        and not any(p.tag in ("DW_TAG_formal_parameter", "DW_TAG_unspecified_parameters")
-                                    for p in origin.iter_children())):
-                    definitions[key]["abstractLocalProcedure"] = True
-            spans = [(lo, hi) for lo, hi in ranges(die, dwarf) if lo < hi]
-            owners = {}
-            site = attribute(die, "call_file")
-            instance = debug.uid(die)
-            for lo, hi in spans:
-                for pc in pcs[bisect_left(pcs, lo):bisect_left(pcs, hi)]:
-                    records[pc].setdefault("inline", []).append(dict(
-                        name=spelling(origin), file=filename(site), line=attribute(die, "call_line"),
-                        start=hex(lo), end=hex(hi), definition=key, instance=instance))
-                # No call opcode is required. For example, a fully inlined
-                # destructor may only contain a store on the exception path.
-                pos = max(0, bisect_right(starts, lo) - 1)
-                cursor = lo
-                for base in starts[pos:bisect_left(starts, hi)]:
-                    a, b = max(lo, base), min(hi, base + sizes[base])
-                    if a >= b:
-                        continue
-                    if cursor < a:
-                        unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, a]))
-                    cursor = max(cursor, b)
-                    owners.setdefault(base, []).append((a, b))
-                if cursor < hi:
-                    unresolved.append(dict(instance=instance, reason="unowned-range", span=[cursor, hi]))
-            if not spans or len(history) == 1:
-                unresolved.append(dict(instance=instance, reason="missing-range" if not spans else "unknown-origin"))
-            callers = {}
-            for base, clipped in owners.items():
-                addr = hex(base)
-                entry = result.setdefault(addr, dict(calls=[], tails=[]))
-                entry.setdefault("inlineInstances", []).append(instance)
-                callers[addr] = dict(ranges=clipped, **_protected(entry, clipped))
-            parent = die.get_parent()
-            path = []
-            while parent and parent.tag != "DW_TAG_compile_unit":
-                if parent.tag in ("DW_TAG_inlined_subroutine", "DW_TAG_subprogram"):
-                    path.append(debug.uid(parent))
-                parent = parent.get_parent()
-            instances[instance] = dict(definition=key, originChain=[debug.ref(d) for d in history],
-                callFile=files.file(die, site), callLine=attribute(die, "call_line"),
-                callChain=path[::-1], ranges=spans, callers=callers)
-            if values := arguments.constants(die, spans):
-                instances[instance]["constantArguments"] = values
-            if definitions[key].get("origin") == "project" and (values := arguments.registers(die, spans)):
-                instances[instance]["registerArguments"] = values
-            owner = die.get_parent()
-            if owner.tag == "DW_TAG_subprogram" and definitions[key].get("abstractLocalProcedure"):
-                instances[instance]["directOwner"] = {
-                    "id": debug.uid(owner), "entry": attribute(owner, "low_pc"),
-                    "symbol": debug.linkage(owner) or spelling(owner),
-                }
+    def read():
+        if passes is not None:
+            yield from passes.scan(dwarf, pcs, starts, sizes, progress)
+            return
+        files = debug.SourceFiles(dwarf, profile)
+        for cu in streaming.compilation_units(dwarf, progress, "解析行号与内联实例"):
+            yield _line_unit(dwarf, cu, files, pcs, starts, sizes)
+    for rows in read():
+        _merge_lines(rows, records, result, definitions, instances, unresolved)
 
 
 def _flow(insns, index):
@@ -295,13 +335,13 @@ def _flow(insns, index):
     return edges, references
 
 
-def collect(path, units, *, profile=None, control_flow=False, progress=streaming.quiet):
+def collect(path, units, *, profile=None, control_flow=False, progress=streaming.quiet, passes=None):
     result, records, notes = {}, {}, []
     definitions, instances, unresolved, frames = {}, {}, [], {}
     with Path(path).open("rb") as stream:
         elf = ELFFile(stream)
         dwarf = elf.get_dwarf_info(follow_links=False)
-        index = Addresses(elf)
+        index = passes.addresses if passes is not None else Addresses(elf)
         slots = defaultdict(list)
         for va, rel in index.image.relocations[None].items():
             if rel and rel.kind in (6, 7):
@@ -324,59 +364,89 @@ def collect(path, units, *, profile=None, control_flow=False, progress=streaming
         addresses = sorted({ptr for ptr, _ in pointers.values()})
         ends = dict(zip(addresses, addresses[1:]))
         lsda_data = table.data() if addresses else b""
-        for u in streaming.tracked(units, progress, "分析函数调用与异常边"):
-            base = u["address"]
-            sec, off = index.image.locate(base)
-            if sec is None or u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init")):
-                continue
-            raw = index.image.data(sec)[off:off + u["size"]]
-            insns = {i.ip: i for i in Decoder(64, raw, ip=base)}
-            calls, rows, tails = {}, [], []
-            for pc, ins in insns.items():
-                tail = (ins.flow_control == FlowControl.UNCONDITIONAL_BRANCH
-                        and not base <= ins.near_branch_target < base + u["size"])
-                if not tail and ins.mnemonic != Mnemonic.CALL and ins.flow_control != FlowControl.INDIRECT_BRANCH:
-                    continue
-                # Unresolved indirect jumps might also be switch dispatch.
-                tail = tail or ins.flow_control == FlowControl.INDIRECT_BRANCH
-                row = records[pc] = _transfer(ins, index, tail, slots)
-                if tail:
-                    tails.append(row)
-                else:
-                    calls[pc] = row["target"]
-                    rows.append(row)
-            entry = dict(calls=rows, tails=tails)
-            if control_flow:
-                branches, references = _flow(insns, index)
-                if branches:
-                    entry["branches"] = branches
-                if references:
-                    entry["references"] = references
-            if base in pointers:
-                pointer, size = pointers[base]
-                pos = pointer - table["sh_addr"]
-                try:
-                    if not 0 <= pos < table["sh_size"]:
-                        raise ValueError("LSDA pointer outside .gcc_except_table")
-                    end = ends[pointer] - table["sh_addr"] if pointer in ends else len(lsda_data)
-                    sites = parse_lsda(lsda_data[pos:end], base, size)
-                    pads = {}
-                    for i, site in enumerate(sites):
-                        if site["landingPad"]:
-                            pads.setdefault(site["landingPad"], []).append(i)
-                    entry.update(lsda=hex(pointer), callSites=sites, landingPads={
-                        p: dict(_cleanup(int(p, 16), insns, calls), callSiteIndices=indices)
-                        for p, indices in pads.items()})
-                    entry["scopeTree"] = scope_tree(entry["landingPads"])
-                except errors as exc:
-                    notes.append(f"LSDA {base:#x}: {str(exc)[:160]}")
-            if rows or tails or "lsda" in entry or "branches" in entry or "references" in entry:
-                result[hex(base)] = entry
+        context = (slots, control_flow, pointers, ends, lsda_data,
+                   table["sh_addr"] if table else 0, table["sh_size"] if table else 0)
+        inputs = (dict(address=u["address"], size=u["size"], name=u["name"]) for u in units)
+        if passes is None:
+            batches = address_batches(path, index, inputs, len(units), _calls, context,
+                                      progress, "分析函数调用与异常边")
+        else:
+            batches = passes.calls(index, inputs, len(units), _calls, context, progress)
+        for entries, transfers, issues in batches:
+            result.update(entries)
+            records.update(transfers)
+            notes.extend(issues)
         if elf.has_dwarf_info(strict=True):
             try:
-                progress("解析行号与内联实例")
-                _lines(dwarf, records, units, result, definitions, instances, profile, unresolved)
+                _lines(dwarf, records, units, result, definitions, instances, profile, unresolved, progress, passes)
             except errors as exc:
                 notes.append("DWARF: " + str(exc)[:160])
     return dict(functions=result, frames=frames, notes=notes, inlineDefinitions=definitions,
                 inlineInstances=instances, unresolved=unresolved)
+
+def _calls(index, batch, context, *, project_data=False):
+    slots, control_flow, pointers, ends, lsda_data, table_address, table_size = context
+    result, records, notes = {}, {}, []
+    if project_data:
+        from forensics.graph_elf import data_accesses
+        factory = InstructionInfoFactory()
+        accesses = []
+    errors = (ELFError, DWARFError, KeyError, ValueError, IndexError, TypeError, AssertionError)
+    for u in batch:
+        base = u["address"]
+        sec, off = index.image.locate(base)
+        startup = u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))
+        if sec is None or (startup and not project_data):
+            if project_data:
+                accesses.append((base, []))
+            continue
+        raw = index.image.data(sec)[off:off + u["size"]]
+        insns = {i.ip: i for i in Decoder(64, raw, ip=base)}
+        if project_data:
+            accesses.append((base, list(data_accesses(insns.values(), factory))))
+            if startup:
+                continue
+        calls, rows, tails = {}, [], []
+        for pc, ins in insns.items():
+            tail = (ins.flow_control == FlowControl.UNCONDITIONAL_BRANCH
+                    and not base <= ins.near_branch_target < base + u["size"])
+            if not tail and ins.mnemonic != Mnemonic.CALL and ins.flow_control != FlowControl.INDIRECT_BRANCH:
+                continue
+            # Unresolved indirect jumps might also be switch dispatch.
+            tail = tail or ins.flow_control == FlowControl.INDIRECT_BRANCH
+            row = _transfer(ins, index, tail, slots)
+            if not project_data:
+                records[pc] = row
+            if tail:
+                tails.append(row)
+            else:
+                calls[pc] = row["target"]
+                rows.append(row)
+        entry = dict(calls=rows, tails=tails)
+        if control_flow:
+            branches, references = _flow(insns, index)
+            if branches:
+                entry["branches"] = branches
+            if references:
+                entry["references"] = references
+        if base in pointers:
+            pointer, size = pointers[base]
+            pos = pointer - table_address
+            try:
+                if not 0 <= pos < table_size:
+                    raise ValueError("LSDA pointer outside .gcc_except_table")
+                end = ends[pointer] - table_address if pointer in ends else len(lsda_data)
+                sites = parse_lsda(lsda_data[pos:end], base, size)
+                pads = {}
+                for i, site in enumerate(sites):
+                    if site["landingPad"]:
+                        pads.setdefault(site["landingPad"], []).append(i)
+                entry.update(lsda=hex(pointer), callSites=sites, landingPads={
+                    p: dict(_cleanup(int(p, 16), insns, calls), callSiteIndices=indices)
+                    for p, indices in pads.items()})
+                entry["scopeTree"] = scope_tree(entry["landingPads"])
+            except errors as exc:
+                notes.append(f"LSDA {base:#x}: {str(exc)[:160]}")
+        if rows or tails or "lsda" in entry or "branches" in entry or "references" in entry:
+            result[hex(base)] = entry
+    return result, accesses if project_data else records, notes

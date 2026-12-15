@@ -410,89 +410,6 @@ def inline_imports(parts, project, old, new, *, helper_mode="got", folder=None, 
     return edits, helpers, flags
 
 
-def discard_unused_results(folder, parts, project, paths, old_symbols, profile):
-    from init_evidence import collect, unused_factory_results
-
-    if not any(
-        h.startswith("include/so2src_factory_") for tu in project for h in tu.get("extraHeaders", ())
-    ):
-        return
-    programs = []
-    for path in paths:
-        with path.open("rb") as stream:
-            elf = ELFFile(stream)
-            table = elf.get_section_by_name(".symtab")
-            if not table:
-                return
-            units = [
-                dict(name=s.name, address=s["st_value"], size=s["st_size"])
-                for s in table.iter_symbols()
-                if s.name.startswith("_GLOBAL__sub_I_")
-                and s["st_info"]["type"] == "STT_FUNC"
-                and s["st_size"]
-            ]
-        programs.append({fn["name"]: fn for fn in collect(path, units)["initializers"].values()})
-    targets = {}
-    original, candidate = programs
-    for name in sorted(original.keys() & candidate.keys()):
-        targets.update(unused_factory_results(original[name], candidate[name]))
-    targets = {name: fn for name, fn in targets.items() if name not in old_symbols}
-    if not targets:
-        return
-    edited = []
-    for body, tu in zip(parts, project, strict=True):
-        raw = body.encode()
-        edits = []
-        headers = {
-            Path(h).stem for h in tu.get("extraHeaders", ()) if h.startswith("include/so2src_factory_")
-        }
-        if headers and tu["language"] == "c++":
-            nodes = clang_tree(folder, tu, profile)
-            names = {}
-            while nodes:
-                node = nodes.pop()
-                nodes.extend(node.get("inner", ()))
-                if (
-                    node.get("kind") == "VarDecl"
-                    and node.get("mangledName") in targets
-                    and node.get("storageClass") == "static"
-                    and not node.get("isUsed")
-                    and not node.get("isReferenced")
-                ):
-                    loc = node.get("loc", {})
-                    if "offset" in loc and "includedFrom" not in loc:
-                        names[loc["offset"]] = targets[node["mangledName"]]
-            source = (folder / tu["source"]).read_bytes()
-            if not source.endswith(raw):
-                return
-            shift = len(source) - len(raw)
-            tree = parse(body, "c++")
-            for decl in descendants(tree, "init_declarator"):
-                ident, call = decl.child_by_field_name("declarator"), decl.child_by_field_name("value")
-                if not ident or ident.type != "identifier" or not call or call.type != "call_expression":
-                    continue
-                target = names.get(ident.start_byte + shift)
-                if not target:
-                    continue
-                fn = call.child_by_field_name("function").text.decode()
-                if not any(fn == ns + "::" + target for ns in headers):
-                    continue
-                # Only our known trivial two-word aggregate is eligible. Keep the
-                # external call and its arguments, while discarding its result.
-                typ = decl.parent.child_by_field_name("type")
-                if not typ or typ.type != "placeholder_type_specifier":
-                    continue
-                # A scalar dummy would itself generate a global store with
-                # -femit-all-decls. An empty aggregate has no fields to store.
-                value = b"(static_cast<void>(" + call.text + b"), [] { struct Empty {}; return Empty{}; }())"
-                edits.append((call.start_byte, call.end_byte, value))
-        for lo, hi, text in sorted(edits, reverse=True):
-            raw = raw[:lo] + text + raw[hi:]
-        edited.append(raw.decode())
-    if edited != parts:
-        return edited
-
-
 def emit_inline_members(folder, parts, project, original, candidate, profile):
     original_names = {name for _, name in original["order"].get(".text", [])}
     candidate_names = {name for _, name in candidate["order"].get(".text", [])}
@@ -745,11 +662,6 @@ def implementation_trials(raw, original, candidate, profile, project, old=None, 
     """Existing compiler-evidenced changes to static storage and inline definitions."""
     old, new = old or evidence(original), new or evidence(candidate)
     parts = project_layout.texts(raw, project)
-    symbols = {name for sec in old["order"].values() for _, name in sec}
-    discarded = discard_unused_results(candidate.parent, parts, project, (original, candidate), symbols, profile)
-    if discarded:
-        yield "initializer", "按初始化账本保留工厂调用并丢弃未使用的返回值", project_layout.replace_sources(
-            raw, project, discarded)
     startup = initializer_alignment.trial(candidate.parent, parts, project, (original, candidate), profile)
     if startup:
         yield "initializer", "按初始化写入与尾调用修正 C++ 静态初始化", project_layout.replace_sources(

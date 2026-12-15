@@ -393,7 +393,7 @@ def assemble(groups, context, lookup, generate, check_source, checkpoint_dir=Non
     interface_calls = len(calls)
     definitions = {}
     body_context = {k:v for k,v in context.items() if k not in
-                    ("globalInitializers", "initializationLedger", "staticDefinitionHeaders")}
+                    ("globalInitializers", "initializationLedger")}
     for batch_index, group in enumerate(groups):
         names = {u["name"] for u in group}
 

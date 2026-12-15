@@ -3,7 +3,7 @@
 from collections import defaultdict
 
 import dependency_graph as graph
-from dwarf_header_gen import RECORDS, QUALIFIERS, attribute, spelling
+from dwarf_header_gen import RECORDS, QUALIFIERS, attribute, member_bit_start, spelling
 from forensics import streaming
 from forensics import dwarf as debug
 from project_layout import ranges
@@ -91,7 +91,7 @@ def array_layout(die):
     return dict(shape=shape, stride=stride, extent=size)
 
 
-def _field(die, union):
+def _field(die, union, record_size):
     typ = debug.target(die)
     spec = describe(typ)  # Reject cyclic qualifier references before following them.
     base = typ
@@ -114,15 +114,7 @@ def _field(die, union):
     if shape and width in (None, shape["extent"]):
         width = shape["extent"]
         spec["array"] = shape
-    start = attribute(die, "data_bit_offset")
-    if start is None and offset is not None:
-        if bits is None:
-            start = 8 * offset
-        else:
-            old = attribute(die, "bit_offset")
-            storage = attribute(die, "byte_size", width)
-            if isinstance(old, int) and isinstance(storage, int):
-                start = 8 * (offset + storage) - old - bits
+    start = member_bit_start(die, offset, bits, width, record_size)
     return dict(name=spelling(die), byteOffset=offset, bitOffset=start, bits=bits, size=width,
                 type=spec, artificial=bool(attribute(die, "artificial")), **debug.ref(die))
 
@@ -161,7 +153,7 @@ def _record(facts, die, files):
             node["bases"].append(dict(type=typ, offset=_offset(child),
                                       virtual=bool(attribute(child, "virtuality")), **debug.ref(child)))
         elif child.tag == "DW_TAG_member" and not attribute(child, "declaration"):
-            field = _field(child, die.tag == "DW_TAG_union_type")
+            field = _field(child, die.tag == "DW_TAG_union_type", size)
             node["members"].append(field)
             start, bits, width = field["bitOffset"], field["bits"], field["size"]
             end = (start + (bits if bits is not None else 8 * width)
@@ -177,7 +169,7 @@ def _record(facts, die, files):
                 node["virtualMethods"].append(_method(child))
 
 
-def _signature(facts, die, dwarf, files):
+def _signature_data(die, dwarf, files):
     pc_ranges = [(a, b) for a, b in ranges(die, dwarf) if a < b]
     if not pc_ranges:
         return
@@ -202,35 +194,82 @@ def _signature(facts, die, dwarf, files):
     owner_die = debug.method_owner(decl)
     if owner_die and decl.get_parent() != owner_die:
         sig["qualified"] = debug.qualified(owner_die) + "::" + spelling(decl)
-    for address, _ in pc_ranges:
+    return [a for a, _ in pc_ranges], sig, reference(die), type_id(owner_die) if owner_die else None, reference(decl)
+
+
+def _bind_signature(facts, addresses, sig, ref, owner, decl_ref):
+    for address in addresses:
         dest = facts.by_address.get(address)
         if not dest:
             continue
         fn = facts.nodes[dest]
         other = fn.get("signature")
         if other and other != sig:
-            facts.conflict(dest, "ambiguous-signature", [fn["signatureRef"], reference(die)])
+            facts.conflict(dest, "ambiguous-signature", [fn["signatureRef"], ref])
             continue
-        fn.update(signature=sig, signatureRef=reference(die))
-        for n, arg in enumerate(params):
-            _use(facts, arg, dest, "parameter", dict(reference(die), argument=n, parameterDie=arg["die"]))
-        _use(facts, result, dest, "return", reference(die))
-        if owner_die:
-            owner = type_id(owner_die)
+        fn.update(signature=sig, signatureRef=ref)
+        for n, arg in enumerate(sig["parameters"]):
+            _use(facts, arg, dest, "parameter", dict(ref, argument=n, parameterDie=arg["die"]))
+        _use(facts, sig["result"], dest, "return", ref)
+        if owner:
             fn["memberOf"] = owner
-            facts.relate(owner, dest, "method", "member-declaration", reference(decl))
+            facts.relate(owner, dest, "method", "member-declaration", decl_ref)
 
 
-def collect(facts, dwarf, profile):
-    files = debug.SourceFiles(dwarf, profile)
+class UnitTypes:
+    """Capture only plain values. References to other CUs are bound after all nodes exist."""
+
+    def __init__(self, offset, source, dwarf, files):
+        self.dwarf = dwarf
+        self.files = files
+        self.source = source
+        self.links = []
+        self.payload = dict(entities={}, conflicts=[])
+        plan = [] if source is None else [dict(cuOffset=offset, source=source, addresses=[])]
+        self.facts = graph.Facts(self.payload, dict(units=[], translationUnits=plan))
+
+    def visit(self, die, origin):
+        if die.tag in RECORDS or die.tag == "DW_TAG_enumeration_type":
+            _record(self.facts, die, self.files)
+        elif self.source is None:
+            return
+        elif die.tag == "DW_TAG_subprogram":
+            if info := _signature_data(die, self.dwarf, self.files):
+                self.links.append(["function", *info])
+        elif die.tag == "DW_TAG_variable" and "DW_AT_location" in die.attributes:
+            if not any(p.tag == "DW_TAG_subprogram" for p in debug.scopes(die)):
+                self.links.append(["global", debug.linkage(die) or spelling(die),
+                                   self.files.declaration(die), describe(debug.target(die)), reference(die)])
+        elif die.tag == "DW_TAG_inlined_subroutine":
+            parent = origin.get_parent()
+            if parent and parent.tag in RECORDS:
+                self.links.append(["inline", type_id(parent), "inline:" + debug.uid(origin), reference(die)])
+
+
+def _install(facts, payload, by_name):
+    for key, node in payload["entities"].items():
+        if key in facts.nodes:
+            raise ValueError("重复的类型节点 " + key)
+        facts.nodes[key] = node
+        if node["name"] and node["size"]:
+            by_name[node["qualified"]].append(node)
+    facts.value["conflicts"].extend(payload["conflicts"])
+
+
+def collect(facts, dwarf, profile, *, progress=streaming.quiet, index=None):
     by_name = defaultdict(list)
-    for cu in streaming.compilation_units(dwarf):
-        for die in cu.iter_DIEs():
-            if die.tag in RECORDS | {"DW_TAG_enumeration_type"}:
-                _record(facts, die, files)
-                node = facts.nodes[type_id(die)]
-                if node["name"] and node["size"]:
-                    by_name[node["qualified"]].append(node)
+    if index is None:
+        files = debug.SourceFiles(dwarf, profile)
+        for cu in streaming.compilation_units(dwarf, progress, "收集依赖图类型"):
+            for die in cu.iter_DIEs():
+                if die.tag in RECORDS or die.tag == "DW_TAG_enumeration_type":
+                    _record(facts, die, files)
+                    node = facts.nodes[type_id(die)]
+                    if node["name"] and node["size"]:
+                        by_name[node["qualified"]].append(node)
+    else:
+        for _, payload in index.parts("types", progress, "收集依赖图类型"):
+            _install(facts, payload, by_name)
     for name, choices in by_name.items():
         def layout(t):
             fields = tuple((m["name"], m["bitOffset"], m["bits"], m["size"]) for m in t["members"])
@@ -240,7 +279,7 @@ def collect(facts, dwarf, profile):
             # The individual measurements remain valid for their own CUs.
             facts.conflict(None, "same-name-different-layout", [t["evidenceRef"] for t in choices],
                            qualified=name, candidates=[t["id"] for t in choices])
-    for node in list(facts.nodes.values()):
+    for node in facts.nodes.values():
         if node["kind"] != "TypeNode":
             continue
         for kind, uses in (("field", node["members"]), ("base", node["bases"])):
@@ -259,12 +298,31 @@ def collect(facts, dwarf, profile):
             for symbol in node["symbols"]:
                 globals_[symbol].append(node)
     headers = {tu["source"]: tu["header"] for tu in facts.plan}
-    for cu in streaming.compilation_units(dwarf):
+    if index is not None:
+        for offset, links in index.parts("links", progress, "关联类型与函数"):
+            for kind, *data in links:
+                if kind == "function":
+                    _bind_signature(facts, *data)
+                elif kind == "global":
+                    symbol, declaration, spec, ref = data
+                    choices = globals_.get(symbol, ())
+                    if len(choices) == 1:
+                        obj, = choices
+                        owner = facts.by_cu[offset]
+                        obj.update(tu=owner, header=headers[owner], sourceDeclaration=declaration)
+                        _use(facts, spec, obj["id"], "global-value", ref)
+                elif kind == "inline":
+                    owner, inline, ref = data
+                    if inline in facts.nodes:
+                        facts.relate(owner, inline, "inline-owner", "complete-layout", ref)
+        return
+    for cu in streaming.compilation_units(dwarf, progress, "关联类型与函数"):
         if cu.cu_offset not in facts.by_cu:
             continue
         for die in cu.iter_DIEs():
             if die.tag == "DW_TAG_subprogram":
-                _signature(facts, die, dwarf, files)
+                if data := _signature_data(die, dwarf, files):
+                    _bind_signature(facts, *data)
             elif die.tag == "DW_TAG_variable" and "DW_AT_location" in die.attributes:
                 choices = globals_.get(debug.linkage(die) or spelling(die), ())
                 if len(choices) == 1 and not any(p.tag == "DW_TAG_subprogram" for p in debug.scopes(die)):

@@ -178,6 +178,36 @@ def evidence_progress(work):
         return None
 
 
+def _evidence_costs(work, evidence):
+    """Keep interrupted attempts separate. An unfinished interval has no duration."""
+    intervals = []
+    previous = None
+    attempt = 0
+    for row in run_metrics._rows(work / "evidence-steps.jsonl"):
+        label = row.get("label")
+        if not isinstance(label, str) or not isinstance(row.get("updated"), (int, float)):
+            previous = None
+            continue
+        if (not previous or label == "等待取证进程"
+                or label == "索引 ELF 符号" and previous["label"] != "等待取证进程"):
+            attempt += 1
+        else:
+            seconds = row.get("previousSeconds", row["updated"] - previous["updated"])
+            if isinstance(seconds, (int, float)) and seconds >= 0:
+                intervals.append(dict(label=previous["label"], seconds=round(seconds, 3), attempt=attempt))
+        previous = row
+    writes = dict(evidence.get("evidenceWrites") or {})
+    if previous and not writes:
+        # A failed job can have complete artifacts without a final stage payload.
+        for name in ("index.json", "init-evidence.json", "function-evidence.json", "analysis-evidence.json",
+                     "dependency-graph.json", "declaration-plan.json", "evidence.json"):
+            try:
+                writes[name] = dict(bytes=(work / name).stat().st_size)
+            except OSError:
+                continue
+    return dict(intervals=intervals, attempts=attempt, writes=writes)
+
+
 def describe(store, work, job):
     now = time()
     events = job["events"]
@@ -199,6 +229,7 @@ def describe(store, work, job):
         functions=evidence.get("selected"),
         recovered=evidence.get("recovered"),
         turn=max((e["turn"] for e in events), default=0),
+        evidenceCosts=_evidence_costs(work, evidence),
     )
     if last:
         verification = last["payload"]

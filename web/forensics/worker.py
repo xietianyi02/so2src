@@ -23,7 +23,13 @@ def _collect(state, root, db, entries, paths, directories):
     library = SimpleNamespace(lock=Lock(), paths=paths, entries=entries)
     worker.ws = SimpleNamespace(library=library, debug_directories=directories)
     try:
-        return worker.evidence(state)
+        from elf_verify import digest
+        from forensics.shared_cache import acquire
+        work = worker.folder(state)
+        name = next((entry["name"] for entry in entries if entry["id"] == state["lib"]), "ELF")
+        with acquire(work, digest(work / "original.so"), name) as cache:
+            worker.cache_dir = cache
+            return worker.evidence(state)
     except Exception:
         traceback.print_exc()
         raise

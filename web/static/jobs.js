@@ -1,11 +1,13 @@
-import { evidenceSummary, progressView, usageView } from "./usage.js?v=progress2";
+import { evidenceCosts, evidenceSummary, progressView, usageView } from "./usage.js?v=evidence13";
 const statuses = {
   draft: "草稿",
   queued: "排队中",
   running: "运行中",
+  paused: "等待继续",
   passed: "通过",
   partial: "部分完成",
   blocked: "阻塞",
+  cancelled: "已停止",
   failed: "执行异常",
 };
 const labels = {
@@ -19,7 +21,7 @@ const labels = {
 };
 export const statusName = (state) => statuses[state] || state;
 export function runViews(ui) {
-  const { esc, icon, badge, panelhead, link, pagehead, factrows, blank } = ui;
+  const { esc, icon, badge, panelhead, link, pagehead, factrows, blank, resumeButton } = ui;
   const tag = (s) =>
     badge(
       statusName(s),
@@ -29,21 +31,33 @@ export function runViews(ui) {
           ? "blue"
           : s === "failed"
             ? "red"
-            : s === "partial" || s === "blocked"
+            : s === "partial" || s === "blocked" || s === "paused"
               ? "amber"
               : "gray",
     );
   const timestamp = (s) =>
     s ? new Date(s).toLocaleTimeString("zh-CN", { hour12: false }) : "";
   const pre = (t) => `<pre class="code logtext">${esc(t)}</pre>`;
-  function list(jobs, route = "job") {
+  function list(jobs, {route = "job", allowResume = false} = {}) {
     if (!jobs.length)
       return blank(
         "inbox",
         "尚无运行记录",
-        "选择一组输入库并开始批次后，执行记录将出现在这里。",
+        "从 ELF 列表选择已登记的共享库并启动批次后，执行记录将出现在这里。",
       );
-    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table><thead><tr><th>输入库</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="打开"></th></tr></thead><tbody>${jobs.map((j) => `<tr data-href="#${route}/${esc(j.id)}"><td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td><td>${tag(j.state)}</td><td>${j.evidence ? evidenceSummary(j.evidence, esc) : esc(j.stage === "evidence" && j.state === "running" ? j.reason : labels[j.stage] || j.stage)}</td><td class="small mono">${esc(timestamp(j.evidence?.updated ? j.evidence.updated * 1000 : j.changed))}</td><td>${j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-scroll" tabindex="0" role="region" aria-label="执行列表"><table>
+      <thead><tr><th>SO 文件</th><th>状态</th><th>所在阶段</th><th>最近更新</th><th aria-label="操作"></th></tr></thead>
+      <tbody>${jobs.map((j) => {
+        const stage = j.state === "paused" ? "ELF 取证已完成" :
+          j.stage === "evidence" && j.state === "running" ? j.reason : labels[j.stage] || j.stage;
+        const action = j.state === "paused" ? (allowResume ? resumeButton([j]) : link("查看取证", "#job/" + j.id, "scan-search")) :
+          j.hasSource ? link("查看源码", "#outputs/" + j.id, "file-code-2") : icon("chevron-right");
+        return `<tr data-href="#${route}/${esc(j.id)}">
+          <td><a class="filename" href="#${route}/${esc(j.id)}">${icon("file-box")}${esc(j.name)}</a></td>
+          <td>${tag(j.state)}</td><td>${j.evidence ? evidenceSummary(j.evidence, esc) : esc(stage)}</td>
+          <td class="small mono">${esc(timestamp(j.evidence?.updated ? j.evidence.updated * 1000 : j.changed))}</td>
+          <td>${action}</td></tr>`;
+      }).join("")}</tbody></table></div>`;
   }
   function commands(logs) {
     return (logs || [])
@@ -183,6 +197,7 @@ export function runViews(ui) {
   function body(j, e) {
     const p = e.payload;
     if (!e.finished) return '<p class="subnote">正在执行…</p>';
+    if (p.status === "cancelled") return pre(p.reason || "已停止");
     if (p.error) return pre(p.error);
     switch (e.stage) {
       case "input":
@@ -194,13 +209,30 @@ export function runViews(ui) {
         return (
           factrows([
             ["反编译工具", p.provider || "Kuna"],
+            ...Object.entries(p.decompilers || {}).map(([name, row]) => [
+              name + " · " + (row.version || "不可用"),
+              "有伪代码 " + row.produced + " / " + row.total + " · 未取得 " + row.failed +
+              (row.restored == null ? "" : " · 缓存命中 " + row.restored + " · 新取得 " + (row.produced - row.restored)) +
+              " · " + row.seconds + " 秒" +
+              (row.peakWorkers ? " · 峰值并发 " + row.peakWorkers + " 路" : "") +
+              (row.retriedWithoutDwarf ? " · 首轮失败后未导入 DWARF 重试 " + row.retriedWithoutDwarf +
+                " 个，其中 " + row.recoveredWithoutDwarf + " 个取得辅助伪代码" : "") +
+              (row.firstResultSeconds != null ? " · 首条返回 " + row.firstResultSeconds + " 秒" : "") +
+              (row.error ? " · " + row.error : ""),
+            ]),
+            ...(p.decompilerCoverage ? [["每个入口取得的伪代码份数",
+              [3,2,1,0].map(n=>n+" 份 · "+(p.decompilerCoverage[n]||0)+" 个函数").join("　")]] : []),
             ["有符号的候选函数", p.functions],
+            ...(p.dependencyGraph ? [["依赖图", "证据冲突 " + p.dependencyGraph.conflicts +
+              " 项 · 未确定的记录 " + p.dependencyGraph.unresolved + " 条"]] : []),
             [
-              p.types ? "纳入还原的源码函数" : "本次选取 / 得到 C",
+              p.types ? "纳入还原的源码函数" : "本次选取 / 含可用证据",
               p.selected + " / " + p.recovered,
             ],
             ["动态依赖", p.dependencies.join(", ") || "无"],
           ]) +
+          (p.decompilers ?
+            `<button class="btn" data-action="compare-views" data-job="${esc(j.id)}">按函数对照反编译结果</button>` : "") +
           (p.types
             ? '<h3 class="minor">DWARF 类型与声明</h3>' +
               p.types
@@ -297,6 +329,7 @@ export function runViews(ui) {
   function verdict(e) {
     const p = e.payload;
     if (!e.finished) return badge("执行中", "blue");
+    if (p.status === "cancelled") return badge("已停止", "gray");
     if (p.error) return badge("受阻", "amber");
     if (e.stage === "source")
       return badge(p.diff ? "有源码改动" : "沿用源码", "gray");
@@ -316,7 +349,7 @@ export function runViews(ui) {
     return "";
   }
   const metrics = (m, running, now) => usageView(m, running, ui, now);
-  function details(j, page) {
+  function details(j, page, model) {
     const files = j.events.findLast(e => e.stage === "publish" && e.payload.files)?.payload.files || [];
     const candidate = files.includes("candidate.zip");
     const replays = (j.replays || []).map(r =>
@@ -360,7 +393,8 @@ export function runViews(ui) {
           .join("") +
         "</tbody></table></div></section>"
       : "";
-    const costs = metrics(j.metrics, j.state === "running", j.progress?.now);
+    const costs = (page === "job" ? evidenceCosts(j, ui) : "") +
+      metrics(j.metrics, j.state === "running", j.progress?.now);
     const timeline = `<div class="run-stages">${Object.entries(labels)
       .map(([id, name]) => {
         const e = j.events.filter((e) => e.stage === id).at(-1);
@@ -376,7 +410,11 @@ export function runViews(ui) {
         return `<span class="${state}">${icon(state === "done" ? "circle-check" : state === "warn" ? "circle-alert" : state === "current" ? "activity" : "circle")}${name}</span>`;
       })
       .join("")}</div>`;
-    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}<p class="section-body">${esc(j.reason)}</p>${timeline}${progressView(j, ui, labels[j.stage] || j.stage)}<div class="actions">${source}${page === "job" ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#atlas/" + j.lib, "scan-search")}</div></section>
+    const paused = j.state === "paused";
+    return `<section class="panel">${panelhead(titles[page] || titles.job, "workflow", tag(j.state))}
+      <p class="section-body">${esc(j.reason)}${paused ? "当前模型为 " + esc(model) + "。" : ""}</p>
+      ${timeline}${progressView(j, ui, labels[j.stage] || j.stage)}
+      <div class="actions">${paused ? resumeButton([j]) : source}${page === "job" && !paused ? link("源码改动", "#attempts/" + j.id, "git-commit-horizontal") + link("构建与比对", "#build/" + j.id, "binary") : ""}${link("所属批次", "#batch/" + j.batch, "layers-3")}${link("原库字段", "#elf-native/" + j.lib, "scan-search")}</div></section>
       ${costs}${rounds}<section class="panel full-gap">${panelhead("执行记录", "list-tree", badge(events.length + " 项", "gray"))}${events.map((e, i) => `<details class="run-event" data-event="${e.stage}-${e.turn}" ${page === "job" ? (i === events.length - 1 ? "open" : "") : "open"}><summary><strong>${esc(labels[e.stage])}</strong>${e.turn > 0 ? `<small>第 ${e.turn} 轮</small>` : ""}${verdict(e)}<time>${esc(timestamp(e.started))} ${e.finished ? "→ " + esc(timestamp(e.finished)) : "执行中"}</time></summary><div class="event-body">${body(j, e)}</div></details>`).join("") || blank("clock-3", "尚无该阶段记录", j.reason)}</section>`;
   }
   return { list, details, tag, titles, metrics };

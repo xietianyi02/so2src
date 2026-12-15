@@ -18,6 +18,16 @@ class InlineArguments:
         self.base = attribute(cu.get_top_DIE(), "low_pc")
         self.parser = LocationParser(cu.dwarfinfo.location_lists())
         self.expr = DWARFExprParser(cu.structs)
+        self.formals = {}
+
+    def _positions(self, parent):
+        # Inline instances often refer to the same abstract subprogram.
+        key = dwarf.uid(parent)
+        if key not in self.formals:
+            offsets = (p.offset for p in parent.iter_children()
+                       if p.tag == "DW_TAG_formal_parameter" and not dwarf.inherited(p, "artificial"))
+            self.formals[key] = {offset: i for i, offset in enumerate(offsets)}
+        return self.formals[key]
 
     def integer(self, data):
         if not data or len(data) > 32:
@@ -88,9 +98,8 @@ class InlineArguments:
                 parent = origin.get_parent()
                 if parent.tag != "DW_TAG_subprogram":
                     continue
-                formals = [p.offset for p in parent.iter_children()
-                           if p.tag == "DW_TAG_formal_parameter" and not dwarf.inherited(p, "artificial")]
-                position = formals.index(origin.offset)
+                formals = self._positions(parent)
+                position = formals[origin.offset]
                 values = list(self.values(parameter, spans, registers=True))
             except (DWARFError, ELFError, KeyError, IndexError, TypeError, ValueError, AttributeError):
                 continue
@@ -117,10 +126,9 @@ class InlineArguments:
             parent = origin.get_parent()
             identity = {}
             if parent and parent.tag == "DW_TAG_subprogram":
-                formals = [p.offset for p in parent.iter_children()
-                           if p.tag == "DW_TAG_formal_parameter" and not dwarf.inherited(p, "artificial")]
+                formals = self._positions(parent)
                 if origin.offset in formals:
-                    identity.update(position=formals.index(origin.offset), count=len(formals))
+                    identity.update(position=formals[origin.offset], count=len(formals))
             for value, ranges in values:
                 result.append(dict(formal=dwarf.uid(origin), name=dwarf.text(dwarf.inherited(parameter, "name")),
                                    instance=dwarf.uid(parameter), value=value, ranges=ranges, **identity))

@@ -391,6 +391,7 @@ td .filename {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.elf-path { overflow-wrap: anywhere; max-width: min(46vw, 34rem); }
 td .filename svg { width: 0.875rem; color: var(--label-2); }
 td a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
 td a:focus-visible { outline-offset: 1px; }
@@ -502,15 +503,6 @@ select, .input {
   background: var(--surface-subtle);
   font: 0.8125rem/1.5 var(--font-mono);
   overflow-wrap: anywhere;
-}
-.fieldframe {
-  display: block;
-  width: 100%;
-  height: 68vh;
-  min-height: 24rem;
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-  background: var(--bg-grouped);
 }
 .alert {
   display: flex;
@@ -827,6 +819,11 @@ dialog::backdrop { background: var(--scrim); }
 .model-options span { display: flex; gap: 0.45rem; align-items: center; font-weight: 650; font-size: 0.92rem; }
 .model-options small, #model-fields small { display: block; color: var(--label-2); font-weight: 400; font-size: 0.8rem; }
 .model-options small { margin-top: 0.35rem; }
+.run-mode { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 0.5rem; }
+.run-mode label { padding: 0.625rem 0.75rem; }
+.run-mode label:has(:disabled) { opacity: 0.6; cursor: default; }
+.run-mode svg { width: 1rem; height: 1rem; }
+.run-mode ~ .pickbox { max-height: clamp(7.5rem, 90vh - 30rem, 14rem); }
 #model-fields { display: grid; gap: var(--gap); margin: 1.5rem 0 1rem; }
 #model-fields label { display: grid; min-width: 0; gap: 0.35rem; font-size: 0.875rem; font-weight: 620; }
 #model-fields input, #model-fields select { min-width: 0; width: 100%; font-weight: 400; }
@@ -845,3 +842,39 @@ dialog::backdrop { background: var(--scrim); }
   .model-options, .model-line { grid-template-columns: minmax(0, 1fr); }
   .model-options label { padding: 0.625rem 0.875rem; }
 }
+
+#resources:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem clamp(1rem, 3vw, 3rem);
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding: .875rem var(--gutter) 0;
+  color: var(--label-2);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+#resources > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#resources strong { color: var(--label); font-weight: 550; }
+#resources small { font-size: .75rem; }
+#resources progress { width: clamp(3rem, 6vw, 6rem); height: .4rem; accent-color: var(--accent); }
+@container (max-width: 38rem) { #resources progress { display: none; } }
+
+.cache-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; }
+.cache-line > div { min-width: 0; overflow-wrap: anywhere; }
+.cache-line small { display: block; margin-top: 4px; }
+.cache-line + .cache-line { border-top: 1px solid var(--line); }
+
+.catalog-info { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; }
+.remove-file { color: var(--danger); white-space: nowrap; }
+
+dialog:has(.decompiler-picker) { width: min(96rem, 96vw); }
+.decompiler-picker { display:flex; flex-wrap:wrap; gap:.625rem; }
+.decompiler-picker .filter { flex:1 1 14rem; }
+.decompiler-picker select { min-width:0; flex:2 1 24rem; max-width:100%; }
+.decompiler-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; }
+.decompiler-grid section { min-width:0; }
+.decompiler-grid h3 { font-size:.875rem; }
+.decompiler-grid .code { white-space:pre; overflow:auto; max-height:57vh; }
+dialog:has(.decompiler-grid) .subnote { overflow-wrap:anywhere; }
+@media(max-width:850px) { .decompiler-grid { grid-template-columns:1fr; } }

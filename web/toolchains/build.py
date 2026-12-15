@@ -18,6 +18,7 @@ import layout_align
 import project_layout
 import rebuild as package
 import run_metrics
+from run_store import UNFINISHED
 from elf_verify import (
     digest,
 )
@@ -43,6 +44,7 @@ class BuildStages:
             entries = {e["id"]: e["name"] for e in self.ws.library.entries}
             paths = dict(self.ws.library.paths)
         providers = self.store.providers(s["job"]) if s.get("job") else {}
+        scope = self.store.batch_scope(s["job"]) if s.get("job") else None
         provenance = {}
         for name in needed:
             if not re.fullmatch(r"[\w.+-]+", name) or name in (".", ".."):
@@ -52,7 +54,7 @@ class BuildStages:
                 folder.mkdir(exist_ok=True)
                 clean = self.root / provider["id"] / "clean"
                 rebuilt, verdict = clean/"candidate.so", clean/"independent.json"
-                if provider["state"] not in ("running", "queued") and rebuilt.is_file() and verdict.is_file() and read_json(verdict)["exact"]:
+                if provider["state"] not in UNFINISHED and rebuilt.is_file() and verdict.is_file() and read_json(verdict)["exact"]:
                     staged = folder/(name + ".new")
                     shutil.copyfile(rebuilt, staged)
                     if digest(staged) != read_json(verdict)["rebuiltSha256"]:
@@ -72,7 +74,8 @@ class BuildStages:
             if not (os.environ.get("SO2SRC_LIBDIR") and path.is_file()):
                 matches = {
                     p for key, p in paths.items()
-                    if key != s["lib"] and Path(entries.get(key, "")).name == name
+                    if key != s["lib"] and (scope is None or key in scope)
+                    and Path(entries.get(key, "")).name == name
                 }
                 if len(matches) > 1:
                     raise ValueError("工作区同名依赖不唯一，请用 SO2SRC_LIBDIR 指定 " + name)

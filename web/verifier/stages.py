@@ -15,7 +15,6 @@ import layout_align
 import project_layout
 import rebuild as package
 import run_metrics
-from synthesis import model_settings
 import toolchains
 import verify_candidate
 from elf_verify import (
@@ -256,70 +255,11 @@ class VerificationStages:
             ),
         ), dict(commands=[log], comparison=result, independent=audit, ok=ok)
 
-    def initializer_candidate(self, state):
-        """Measure proven static definitions if a complete C++ TU could not be compiled."""
-        work = self.folder(state)
-        if not (work/"index.json").exists() or not (work/"init-evidence.json").exists():
-            return None
-        index = read_json(work/"index.json")
-        ledger = read_json(work/"init-evidence.json")["initializers"]
-        plan, snippets, names = [], [], []
-        for tu in index["translationUnits"]:
-            bodies = []
-            for address in tu["addresses"]:
-                initializer = ledger.get(hex(address), {})
-                for inc in initializer.get("sourceIncludes", []):
-                    bodies.append(f'#include "{inc["header"]}"')
-                if initializer.get("sourceIncludes"):
-                    names.append(initializer["name"])
-            if bodies:
-                plan.append(dict(tu, initializersOnly=True))
-                snippets.append("\n".join(bodies)+"\n")
-        if not plan:
-            return None
-        run_metrics.record(work, "fallback", phase="isolation", reason="initializer-only")
-        run_metrics.milestone(work, "initializerOnlyFallback", turn=state.get("turn", 0) + 1)
-        turn = 1 + max((int(p.name.split("-")[-1]) for p in work.glob("attempt-[0-9]*")),default=0)
-        out = self.attempt(state,turn)
-        out.mkdir()
-        project_layout.materialize(out, project_layout.snapshot(plan, snippets), plan)
-        profile = state["profile"]
-        flags = list(profile.get("cflags", ()))
-        if not any(f.startswith("-O") for f in flags):
-            flags.append("-O2")
-        if profile.get("compilerHints",{}).get("gotCalls") and "-fplt" not in flags and "-fno-plt" not in flags:
-            flags.append("-fno-plt")
-        linked = self.dependencies(state,index["dependencies"])
-        logs = self.build_files(out,index["soname"],"-O2","c++",linked=linked,profile=profile,
-                                flags=flags,needed=index["dependencies"],project=plan, metrics_dir=work,
-                                measurement_phase="isolation")
-        if logs[-1]["code"]:
-            self.store.event(state["job"],"initializer-candidate",turn,"初始化定义试编失败",dict(commands=logs))
-            return None
-        write_json(out/"units.json",names)
-        trial = dict(state,turn=turn,best=turn,language="c++")
-        measured, report = self.verify(trial)
-        result, audit = self.clean(trial)
-        self.store.event(state["job"],"initializer-candidate",turn,"已独立复建可证明的静态初始化定义",
-                         dict(commands=logs, independent=audit["independent"], matchedBytes=report["matchedBytes"],
-                              originalStatus=state["status"], originalReason=state["reason"]))
-        if measured["status"] == "matched" and result["status"] == "passed":
-            return dict(trial, **result)
-        return dict(trial, status="partial", partialInitialization=True,
-                    reason="部分静态初始化定义已复建 · "+state["reason"])
-
     def publish(self, s):
         work = self.folder(s)
         work.mkdir(exist_ok=True)
         turn = s.get("best") or s.get("turn")
-        # A blocked online generation must stay blocked. Do not replace the
-        # job with a deterministic initializer-only compilation at publication.
-        if (model_settings.workbench is None and s.get("scheduler") != "graph"
-                and s["status"] != "passed" and s.get("profile")
-                and (not turn or not (self.attempt(s, turn) / "candidate.so").exists())):
-            partial = self.initializer_candidate(s)
-            if partial:
-                s, turn = partial, partial["turn"]
+        # Publish only the selected attempt. Never synthesize code during publication.
         state = s["status"] if s["status"] in {"blocked", "passed"} else "partial"
         if state == "passed" and not (work / "clean/independent.json").is_file():
             # A checkpoint created before independent replay may resume at publish.

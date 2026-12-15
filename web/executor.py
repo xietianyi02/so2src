@@ -12,6 +12,7 @@ from typing import TypedDict
 
 import dependency_graph
 import run_metrics
+from run_store import UNFINISHED
 from synthesis import model_budget, trace
 from forensics.stages import EvidenceStages
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -51,6 +52,7 @@ class State(TypedDict, total=False):
     framePointer: bool
     halt: bool
     linked: list
+    deferredDependencies: list[str]
 
 
 class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, VerificationStages):
@@ -198,19 +200,30 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         "recursion_limit": 16 + 4 * (self.limit + max(1, int(os.environ.get("SO2SRC_FUNCTION_ROUNDS", 8))) + 8),
                     }
                     snap = graph.get_state(config)
+                    release = job.get("evidenceReleased")
+                    if release == 1 and (not snap.values or {"input", "evidence"}.intersection(snap.next)):
+                        raise ValueError("取证完成后的检查点丢失，已停止续跑")
                     prior_mode = snap.values.get("scheduler", "legacy") if snap.next and snap.values else "graph"
                     mode = dependency_graph.scheduler(default=prior_mode)
                     if snap.next and snap.values and snap.values.get("scheduler", "legacy") != mode:
                         raise ValueError("检查点属于另一调度模式")
+                    if snap.next and snap.values and snap.values.get("recipe", "generic") != self.recipe_name:
+                        raise ValueError("检查点属于其他还原配方，请从对应回归入口继续")
+                    # A restart can fall between persisting the graph checkpoint
+                    # and marking the queue paused. Never resume that node implicitly.
+                    pause = release == 0
+                    if pause and snap.next == ("source",):
+                        self.pause_after_evidence(key)
+                        continue
                     if not snap.values or snap.next:
                         run_metrics.begin(self.root / key)
                         model_budget.begin(self.root / key)
                         if mode == "graph":
                             trace.begin(self.root / key, resumed=bool(snap.values), historical=hasattr(self, "draft"),
                                         offline=os.environ.get("SO2SRC_SOURCE_MODE") == "evidence")
-                    if not snap.values:
-                        result = graph.invoke(
-                            dict(
+                        initial = None
+                        if not snap.values:
+                            initial = dict(
                                 job=key,
                                 lib=job["lib"],
                                 recipe=self.recipe_name,
@@ -219,13 +232,12 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                                 status="running",
                                 best=0,
                                 score=[],
-                            ),
-                            config,
-                        )
-                    elif snap.next and snap.values.get("recipe", "generic") != self.recipe_name:
-                        raise ValueError("检查点属于其他还原配方，请从对应回归入口继续")
-                    elif snap.next:
-                        result = graph.invoke(None, config)
+                            )
+                        options = dict(interrupt_before=["source"], durability="sync") if pause else {}
+                        result = graph.invoke(initial, config, **options)
+                        if pause and graph.get_state(config).next == ("source",):
+                            self.pause_after_evidence(key)
+                            continue
                     else:
                         result = snap.values
                     self.store.finish(key, result["status"], result["reason"])
@@ -236,12 +248,16 @@ class Runner(EvidenceStages, SourceStages, BuildStages, ProbeStages, Verificatio
                         key, "failed", f"执行器异常 · {type(exc).__name__}: {exc}"
                     )
 
+    def pause_after_evidence(self, key):
+        run_metrics.record(self.root / key, "pauseAfterEvidence")
+        self.store.finish(key, "paused", "ELF 取证已完成。点击「继续还原」后，从本次取证结果开始生成源码。")
+
     def relink_batches(self):
         # Worker threads share the process lock. A batch is eligible only after its
         # initial jobs finish; dependency receipts make repeat calls crash-recoverable.
         with self.relink_lock:
             jobs = self.store.summaries()
-            active = {j["batch"] for j in jobs if j["state"] in ("queued", "running")}
+            active = {j["batch"] for j in jobs if j["state"] in UNFINISHED}
             for job in jobs:
                 if job["batch"] in active:
                     continue

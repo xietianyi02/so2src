@@ -43,7 +43,7 @@ def source_path(name, index, language):
     return str(path.with_suffix(".cpp" if language == "c++" else ".c"))
 
 
-def infer(elf, dwarf, units, language, spans, *, defer_headers=False):
+def infer(elf, dwarf, units, language, spans, *, defer_headers=False, progress=streaming.quiet):
     owners, details = {}, {}
     if dwarf:
         for cu in dwarf.iter_CUs():
@@ -71,7 +71,7 @@ def infer(elf, dwarf, units, language, spans, *, defer_headers=False):
     # A shared CIE alone does not establish the original file name.
     last_cie = None
     cluster = 0
-    for u in units:
+    for u in streaming.tracked(units, progress, "匹配函数所属文件"):
         addr = u["address"]
         if u.get("cie") is not None and last_cie is not None and u["cie"] != last_cie:
             cluster += 1
@@ -147,7 +147,7 @@ def infer(elf, dwarf, units, language, spans, *, defer_headers=False):
     for unit in units:
         grouped.setdefault(owners[unit["address"]], []).append(unit)
     result, names = [], source_paths.Names()
-    for i, (key, funcs) in enumerate(grouped.items()):
+    for i, (key, funcs) in enumerate(streaming.tracked(grouped.items(), progress, "整理编译单元", "个编译单元")):
         name, lang, cu, flags = details.get(key, ("", language, None, []))
         directory = attribute(cu.get_top_DIE(), "comp_dir", b"").decode(errors="replace") if cu else ""
         original = source_paths.relative_file(name, directory)
@@ -221,7 +221,7 @@ def _data_bindings(elf):
     return {k: v for k, v in result.items() if v}
 
 
-def target_layout(plan, path, profile, *, pending=None, progress=streaming.quiet, work=None, snapshot=None):
+def target_layout(plan, path, profile, *, pending=None, progress=streaming.quiet, work=None, snapshot=None, cache_dir=None):
     """Render a target-specific header and a separate, addressable probe inventory."""
     declarations = {}
     with path.open("rb") as stream:
@@ -233,7 +233,7 @@ def target_layout(plan, path, profile, *, pending=None, progress=streaming.quiet
         bindings = _data_bindings(elf)
         from forensics.layout_pipeline import render
         return render(plan, dwarf, profile, defined, bindings, pending, progress,
-                      work=work, snapshot=snapshot)
+                      work=work, snapshot=snapshot, path=path, cache_dir=cache_dir)
 
 
 def complete_headers(plan, pending, declarations, graph):
@@ -331,19 +331,14 @@ def dependency_types(plan, paths, original=None, *, profile=None, declarations=N
                 bindings = _data_bindings(elf)
                 if profile:
                     from forensics.layout_pipeline import render
-                    manifests = render(plan, dwarf, profile, defined, bindings, pending, progress, work=work, external=exported)
+                    manifests = render(plan, dwarf, profile, defined, bindings, pending, progress, work=work, external=exported, path=original)
                     if declarations is not None:
                         declarations.update(manifests)
-                for tu in plan:
-                    if tu.get("cuOffset") is not None:
-                        if not profile:
+                else:
+                    for tu in plan:
+                        if tu.get("cuOffset") is not None:
                             cu = streaming.detached(dwarf.get_CU_at(tu["cuOffset"]))
                             tu["headerText"], tu["unsupportedTypes"] = header(cu, external=exported)
-                        text = tu["headerText"]
-                        factories = [PurePosixPath(n).name for n in tu.get("extraHeaders", ())
-                                     if n.startswith("include/so2src_factory_")]
-                        prefix = "".join(f'#include "{n}"\n' for n in factories)
-                        tu["headerText"] = text.replace("#pragma once\n","#pragma once\n"+prefix,1)
     if headers:
         includes = "".join(f'#include "{PurePosixPath(name).name}"\n' for name in headers)
         for tu in plan:

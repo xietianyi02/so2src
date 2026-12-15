@@ -1,6 +1,6 @@
-(() => {
+globalThis.mountElfInspector = function(root, host) {
   'use strict';
-  const $=s=>document.querySelector(s), main=$('#main'), nav=$('#nav');
+  const $=s=>root.querySelector(s), main=$('#main'), nav=$('#nav');
   const E=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;return el};
   const paths={
     overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -22,7 +22,7 @@
     file:'M5 3h10l4 4v14H5z M14 3v5h5'
   };
   function icon(key){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');svg.setAttribute('class','icon');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.55');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('stroke-linecap','round');svg.setAttribute('aria-hidden','true');p.setAttribute('d',paths[key]||paths.file);svg.append(p);return svg}
-  document.querySelectorAll('[data-icon]').forEach(el=>el.append(icon(el.dataset.icon)));
+  root.querySelectorAll('[data-icon]').forEach(el=>el.append(icon(el.dataset.icon)));
   const button=(label,fn,cls='outline')=>{const b=E('button',cls,label);b.type='button';b.onclick=fn;return b};
   const {hex,catNames}=ElfAtlas;
   const {bilingual:b,viewEnglish,fieldLabel}=ElfLabels;
@@ -76,9 +76,8 @@
   let decoderStatus='',decoderRequest;
   let workspace=null,selectedIndex=-1,importSeq=0,loadingFile=false,fileError='',sourceQuery='';
   const localParser=/^http:\/\/127\.0\.0\.1:\d+$/.test(location.origin);
-  const largeFile = entry => localParser && entry.file.size >= 8*1024*1024;
   if(localParser){
-    $('#nativeCatalog').hidden=false;
+    if(!host)$('#nativeCatalog').hidden=false;
     views.native=b('本机字段浏览','Native Field Browser');
     desc.native='按区段读取字段、文件偏移和原始字节。';
     sectionsNav[0][1].push('native');
@@ -179,6 +178,7 @@
     return {coveredBytes,gaps:unknown,padding,sections};
   }
   function navRender(){
+    if(host)return;
     const scroll=nav.scrollTop;
     nav.replaceChildren();
     const summary=view==='summary';
@@ -202,7 +202,10 @@
     if(id!=='summary'&&workspace&&!file)return selectFile(0,id);
     view=id;hexSegment=segment;
     if(id!=='summary')fileView=id;
-    group=tableGroup;page=0;query='';filtered=null;searchSeq++;$('#sidebar').classList.remove('show');render();window.scrollTo({top:0});
+    group=tableGroup;page=0;query='';filtered=null;searchSeq++;
+    if(host)host.navigate(view,workspace?.entries[selectedIndex]?.catalogId,summarySection);
+    else $('#sidebar').classList.remove('show');
+    render();window.scrollTo({top:0});
   }
   desc.sources='展开 DWARF 记录的源码目录，点击文件查看字段、偏移和原始字节。';
   function heading(){
@@ -215,11 +218,21 @@
   function render(){
     navRender();
     const summary=view==='summary';
-    $('#crumb').textContent=views[summary?summarySection:view];
-    $('#analysisTab').setAttribute('aria-current',summary?'false':'page');
-    $('#summaryTab').setAttribute('aria-current',summary?'page':'false');
-    $('#filePicker').hidden=summary||!workspace;
-    main.replaceChildren(heading());
+    if(host){
+      main.replaceChildren();
+      if(!workspace?.entries.length || (!summary && !file)){
+        main.append(E('p','panel empty',workspace?.entries.length
+          ? '请在上方选择 ELF 文件。'
+          : 'ELF 列表为空，请前往「管理 ELF 列表」上传或恢复文件。'));
+        return;
+      }
+    }else{
+      $('#crumb').textContent=views[summary?summarySection:view];
+      $('#analysisTab').setAttribute('aria-current',summary?'false':'page');
+      $('#summaryTab').setAttribute('aria-current',summary?'page':'false');
+      $('#filePicker').hidden=summary||!workspace;
+      main.replaceChildren(heading());
+    }
     if(summary){directorySummary();return}
     if(loadingFile||fileError){
       const status=E('p','panel empty',loadingFile?'正在读取 '+file.name+'…':fileError);
@@ -230,17 +243,9 @@
     if(view==='native' && file){
       const entry=workspace.entries[selectedIndex];
       entry.name=file.name;
-      const host=E('div');
-      main.append(host);
-      ElfNative.mount(host,entry,nativeTableId);
-      return;
-    }
-    if(!model && file && largeFile(workspace.entries[selectedIndex])){
-      const panel=E('div','panel empty');
-      panel.append(E('p','','此文件默认分页读取。完整浏览器视图会索引整个文件。'),
-        button('分页读取字段',()=>go('native'),'primary'),
-        button('载入完整浏览器视图',()=>selectFile(selectedIndex,view,'',true)));
-      main.append(panel);
+      const fields=E('div');
+      main.append(fields);
+      ElfNative.mount(fields,entry,nativeTableId);
       return;
     }
     if(!model){
@@ -254,7 +259,7 @@
       return;
     }
     if(view==='symbols'){singleSymbolView();return}
-    if(view==='overview'){overview();warnings();return}if(view==='hex'){hexPage();return}if(view==='advanced'){advanced();return}if(view==='sources'){sourceTreeView();return}tableView();
+    if(view==='overview'){overview();warnings();if(!rangeIndex)indexRanges(model);return}if(view==='hex'){hexPage();return}if(view==='advanced'){advanced();return}if(view==='sources'){sourceTreeView();return}tableView();
   }
   function overview(){
     const hero=E('section','hero'),left=E('div','hero-left'),kind=E('div','file-kind');
@@ -553,6 +558,8 @@
   function summaryTree(container,rows,label,openFile){
     const batch=workspace;
     const input=treeSearch(container,label);
+    const state=batch.directoryView[summarySection]??={query:''};
+    input.value=state.query;
     const tree=E('div','source-tree');
     container.append(tree);
     function renderNodes(folder,depth,expand){
@@ -581,6 +588,7 @@
       return list;
     }
     function paint(){
+      state.query=input.value;
       const term=input.value.trim().toLowerCase(), root=treeFolder();
       let matches=0;
       for(const {parts,owners,isDirectory} of rows){
@@ -593,7 +601,7 @@
         if(!folder.files.has(name))folder.files.set(name,new Map());
         for(const [index,path] of owners)folder.files.get(name).set(index,path);
       }
-      tree.replaceChildren(matches?renderNodes(root,0,Boolean(term)&&matches<=100):E('p','empty',b('没有匹配的路径','No Matching Paths')));
+      tree.replaceChildren(matches?renderNodes(root,0,(Boolean(term)||summarySection==='files')&&matches<=100):E('p','empty',b('没有匹配的路径','No Matching Paths')));
     }
     let frame;
     input.oninput=()=>{
@@ -609,11 +617,7 @@
       return;
     }
     if(summarySection==='symbols'||summarySection==='sources'){
-      const panel=E('section','panel');
-      panel.id='summary-index';
-      main.append(panel);
-      updateSourceSummary(workspace);
-      void indexSources(workspace);
+      indexSummary(workspace,summarySection==='sources'?'paths':'symbols');
       return;
     }
     if(summarySection!=='files'){
@@ -626,22 +630,11 @@
     const binaries=workspace.entries.map(({path},index)=>({parts:path.split('/'),owners:new Map([[index,path]])}));
     summaryTree(binaryPanel,binaries,b('搜索 ELF 文件或目录','Search ELF files or directories'),index=>selectFile(index));
     main.append(binaryPanel);
-  }
-
-  function readDirectory(entry){
-    if(entry.directory)return Promise.resolve(entry.directory);
-    if(!entry.directoryRequest){
-      const request=largeFile(entry)
-        ? ElfNative.readManifest(entry).then(ElfWorkspace.nativeDirectory)
-        : readIndex(entry,true);
-      entry.directoryRequest=request.then(tables=>{
-        entry.directory=tables;
-        return tables;
-      }).catch(error=>{
-        entry.directoryError=error.message;
-      }).finally(()=>{delete entry.directoryRequest});
-    }
-    return entry.directoryRequest;
+    const info=binaryHead.querySelector('.subtle'), batch=workspace;
+    void summarize(batch,binaryPanel,'directory',()=>{
+      const count=batch.entries.reduce((sum,e)=>sum+(e.directory?.length||0),0);
+      info.textContent=batch.entries.length+' 个 ELF 文件 · 已索引 '+count.toLocaleString()+' 张子表';
+    });
   }
 
   function structureSummary(batch,category){
@@ -662,21 +655,16 @@
     head.append(columns);
     table.append(head,body);
     scroll.append(table);
-    const foot=E('div','pager'),notice=E('div');
-    panel.append(tools,scroll,foot,notice);
+    const foot=E('div','pager');
+    panel.append(tools,scroll,foot);
     main.append(panel);
 
+    let complete=false;
     function paint(){
       const term=settings.query.trim().toLowerCase(), matches=[];
-      let owners=0, pending=0, deferred=0;
-      const failures=[];
+      let owners=0;
       for(const [index,entry] of batch.entries.entries()){
-        if(!entry.directory){
-          if(entry.directoryError)failures.push(entry);
-          else if(largeFile(entry)&&!batch.readLargeDirectories)deferred++;
-          else pending++;
-          continue;
-        }
+        if(!entry.directory)continue;
         const previous=matches.length;
         for(const subtable of entry.directory){
           if(subtable.cat!==category)continue;
@@ -685,14 +673,16 @@
         }
         if(matches.length>previous)owners++;
       }
-      status.textContent=owners+' 个文件 · '+matches.length+' 张子表'+(pending?' · '+pending+' 个文件正在读取':'');
+      const total=matches.reduce((sum,{subtable})=>sum+(subtable.count??0),0);
+      const partial=matches.some(({subtable})=>subtable.count==null);
+      status.textContent=owners+' 个文件 · '+matches.length+' 张子表 · '+(partial?'已计数 ':'')+total.toLocaleString()+' 条';
       settings.page=Math.min(settings.page,Math.max(0,Math.ceil(matches.length/perPage)-1));
       const start=settings.page*perPage,end=Math.min(start+perPage,matches.length);
       body.replaceChildren();
       for(const {index,entry,subtable} of matches.slice(start,end)){
         const tr=E('tr'),cell=E('td');
         const link=button(tableLabel(subtable),()=>{
-          void selectFile(index,subtable.nativeId?'native':category,'',false,subtable);
+          void selectFile(index,subtable.nativeId?'native':category,'',subtable);
         },'symbol-link');
         link.title=entry.path+' · '+subtable.name;
         cell.append(link);
@@ -701,7 +691,7 @@
         body.append(tr);
       }
       if(!matches.length){
-        const tr=E('tr'),cell=E('td','empty',pending?'正在读取文件目录…':
+        const tr=E('tr'),cell=E('td','empty',!complete?'正在读取文件目录…':
           term?'没有匹配的文件或子表。':'已读取的文件中没有此类子表。');
         cell.colSpan=3;tr.append(cell);body.append(tr);
       }
@@ -715,141 +705,193 @@
         actions.append(prev,next);
         foot.append(E('span','',(start+1)+'–'+end+' / '+matches.length),actions);
       }
-      notice.replaceChildren();
-      if(deferred){
-        const bar=E('div','toolbar');
-        bar.append(E('span','subtle',deferred+' 个大文件尚未计入目录。'),
-          button('读取大文件分页目录',()=>{batch.readLargeDirectories=true;render()}));
-        notice.append(bar);
-      }
-      if(failures.length){
-        const details=E('details','warnings');
-        details.append(E('summary','',failures.length+' 个文件的目录读取失败'));
-        for(const entry of failures)details.append(E('p','',entry.path+' · '+entry.directoryError));
-        details.append(button('重试',()=>{
-          for(const entry of failures){
-            delete entry.directoryError;
-            if(largeFile(entry))delete entry.id;
-          }
-          render();
-        }));
-        notice.append(details);
-      }
     }
-
     search.oninput=()=>{settings.query=search.value;settings.page=0;paint()};
-    paint();
-    async function readEntries(){
-      for(const entry of batch.entries){
-        if(!panel.isConnected)return;
-        if(entry.directory || entry.directoryError || (largeFile(entry)&&!batch.readLargeDirectories))continue;
-        await readDirectory(entry);
-        if(!panel.isConnected)return;
-        paint();
+    void summarize(batch,panel,'directory',finished=>{complete=finished;paint()});
+  }
+
+  // Keep at most one full-file indexing worker alive, even during navigation.
+  const indexKeys={directory:'directory',paths:'sourceIndex',symbols:'symbolData'};
+  let queue=Promise.resolve();
+  function queuedIndex(entry,kind,progress,active){
+    const work=queue.then(async()=>{
+      if(!active())return;
+      const key=indexKeys[kind];
+      if(entry[key])return;
+      if(kind==='directory' && entry.libraryId && !entry.libraryFile){
+        progress('读取分页目录');
+        entry.directory=ElfWorkspace.nativeDirectory(await ElfNative.readManifest(entry));
+      }else{
+        entry[key]=await readIndex(entry,kind,progress,active);
       }
-    }
-    void readEntries();
+    });
+    queue=work.catch(()=>{});
+    return work;
   }
 
-  function updateSourceSummary(batch){
-    const panel=$('#summary-index');
-    if(!panel || batch!==workspace)return;
-    if(batch.indexed<batch.entries.length){
-      panel.replaceChildren(E('p','toolbar subtle','正在索引符号与源码路径（'+batch.indexed+' / '+batch.entries.length+'）…'));
-      return;
-    }
-    panel.replaceChildren();
-    if(summarySection==='symbols'){
-      renderSymbols(panel,batch.entries,true);
-    }else{
-      const head=E('div','panel-head');
-      head.append(E('h2','',b('合并源码目录','Combined Source Tree')),
-        E('span','subtle',batch.sourcePaths.size+' 条路径'));
-      panel.append(head);
-      if(batch.sourcePaths.size){
-        summaryTree(panel,[...batch.sourcePaths.values()],b('搜索源码路径或 ELF 文件','Search source paths or ELF files'),
-          (index,path)=>selectFile(index,'sources',path,largeFile(batch.entries[index])));
-      }else panel.append(E('p','empty','已索引的文件中没有可显示的 DWARF 源码路径。'));
-    }
-    if(batch.sourceErrors)panel.append(E('p','toolbar subtle',batch.sourceErrors+' 个文件读取或解析失败。'));
-    if(batch.deferred){
-      const bar=E('div','toolbar');
-      bar.append(E('span','subtle',batch.deferred+' 个大文件尚未计入此汇总。'),
-        button('纳入大文件完整索引',()=>{
-          batch.includeLarge=true;
-          batch.indexed=batch.deferred=batch.sourceErrors=0;
-          updateSourceSummary(batch);
-          void indexSources(batch);
-        }));
-      panel.append(bar);
-    }
+  function progressBar(panel){
+    const bar=E('div','toolbar index-progress'), meter=E('progress'), label=E('span','subtle');
+    meter.setAttribute('aria-label','文件处理进度');
+    label.setAttribute('role','status');
+    bar.append(meter,label);
+    panel.prepend(bar);
+    return (done,total,failed,message)=>{
+      meter.max=total||1;
+      meter.value=done;
+      label.textContent='已处理 '+done+' / '+total+' 个文件 · 成功 '+(done-failed)+
+        (failed?' · 失败 '+failed:'')+(message?' · '+message:'');
+    };
   }
 
-  async function indexSources(batch){
-    if(batch.indexing||batch.indexed===batch.entries.length)return;
-    batch.indexing=true;
-    while(batch===workspace&&view==='summary'&&['symbols','sources'].includes(summarySection)&&batch.indexed<batch.entries.length){
-      const index=batch.indexed;
+  async function summarize(batch,panel,kind,paint){
+    const active=()=>panel.isConnected && workspace===batch;
+    const entries=batch.entries, total=entries.length;
+    const update=progressBar(panel);
+    const errors=E('details','warnings'), title=E('summary');
+    errors.append(title);
+    errors.hidden=true;
+    panel.append(errors);
+    const key=indexKeys[kind];
+    // Display cached results immediately. Smaller pending files finish first.
+    const pending=entries.filter(entry=>!entry[key]).sort((a,b)=>a.file.size-b.file.size);
+    let done=total-pending.length, failed=0, last=0;
+    let timer;
+    function redraw(){
+      clearTimeout(timer);
+      if(!active())return;
+      paint(done===total);
+      last=performance.now();
+    }
+    update(done,total,failed,'');
+    redraw();
+    for(const entry of pending){
+      if(!active())return;
+      const progress=message=>{
+        if(active())update(done,total,failed,entry.path+' · '+message);
+      };
+      progress('等待读取');
       try{
-        if(largeFile(batch.entries[index]) && !batch.includeLarge){
-          batch.deferred=(batch.deferred||0)+1;
-          batch.indexed++;
-          if(batch.indexed===batch.entries.length)updateSourceSummary(batch);
-          continue;
-        }
-        const {paths}=await indexFile(batch.entries[index]);
-        if(batch!==workspace)break;
-        for(const {path,isDirectory} of paths){
-          if(!path)continue;
-          const parts=sourcePathParts(path), key=JSON.stringify([isDirectory,parts]);
-          if(!batch.sourcePaths.has(key))batch.sourcePaths.set(key,{parts,isDirectory,owners:new Map()});
-          batch.sourcePaths.get(key).owners.set(index,path);
-        }
-      }catch{
-        batch.sourceErrors++;
+        await queuedIndex(entry,kind,progress,active);
+      }catch(error){
+        if(!active())return;
+        failed++;
+        title.textContent=failed+' 个文件未完成解析';
+        errors.hidden=false;
+        errors.append(E('p','',entry.path+' · '+error.message));
       }
-      batch.indexed++;
-      if(batch===workspace&&view==='summary')updateSourceSummary(batch);
+      if(!active())return;
+      done++;
+      update(done,total,failed,'');
+      const wait=400-(performance.now()-last);
+      if(done===total || done-failed===1 || wait<=0)redraw();
+      else {
+        clearTimeout(timer);
+        timer=setTimeout(redraw,wait);
+      }
       await new Promise(resolve=>setTimeout(resolve,0));
     }
-    batch.indexing=false;
+    if(failed && active())errors.append(button('重试失败文件',render));
   }
-  let workerAvailable=typeof Worker!=='undefined' && location.protocol!=='file:';
-  function indexFile(entry){
-    if(entry.symbolData)return Promise.resolve(entry.symbolData);
-    if(entry.pendingIndex)return entry.pendingIndex;
-    entry.pendingIndex=readIndex(entry,false).then(result=>{
-      entry.symbolData=result;
-      entry.indexError='';
-      return result;
-    }).catch(error=>{entry.indexError=error.message;throw error}).finally(()=>{delete entry.pendingIndex});
-    return entry.pendingIndex;
-  }
-  async function readIndex(entry,directory){
-    if(workerAvailable){
-      const reply=await new Promise(resolve=>{
-        let worker;
-        try{
-          worker=new Worker('symbol-worker.js');
-          worker.onmessage=({data})=>{worker.terminate();resolve(data)};
-          worker.onerror=()=>{worker.terminate();resolve(null)};
-          worker.postMessage({file:entry.file,directory});
-        }catch{worker?.terminate();resolve(null)}
-      });
-      if(reply?.error)throw Error(reply.error);
-      if(reply)return reply.result;
-      workerAvailable=false;
+
+  function indexSummary(batch,kind){
+    const panel=E('section','panel'), content=E('div');
+    panel.append(content);
+    main.append(panel);
+    const paths=new Map(), merged=new Set();
+    let composing=false, pending=false, finished=false;
+    content.addEventListener('compositionstart',()=>{composing=true});
+    content.addEventListener('compositionend',()=>{
+      composing=false;
+      setTimeout(()=>{if(pending && panel.isConnected)paint(finished)},0);
+    });
+    function paint(complete){
+      finished=complete;
+      const focused=content.contains(root.activeElement)?root.activeElement:null;
+      if(composing || focused?.matches('select')){
+        pending=true;
+        if(!composing)focused.onblur=()=>setTimeout(()=>{
+          if(pending && panel.isConnected)paint(finished);
+        },0);
+        return;
+      }
+      pending=false;
+      const caret=focused?.matches('input')?[focused.selectionStart,focused.selectionEnd]:null;
+      draw(complete);
+      if(caret){
+        const input=content.querySelector('input');
+        input?.focus({preventScroll:true});
+        input?.setSelectionRange(...caret);
+      }
     }
-    const doc=entry.file===file&&model?model:ElfAtlas.parse(await entry.file.arrayBuffer(),directory?false:'workspace');
-    return directory?ElfWorkspace.tableDirectory(doc):ElfSymbolIndex.collect(doc);
+    function draw(complete){
+      if(kind==='symbols'){
+        renderSymbols(content,batch.entries,true);
+        return;
+      }
+      for(const [index,entry] of batch.entries.entries()){
+        if(!entry.sourceIndex || merged.has(entry))continue;
+        merged.add(entry);
+        for(const {path,isDirectory} of entry.sourceIndex){
+          if(!path)continue;
+          const parts=sourcePathParts(path), key=JSON.stringify([isDirectory,parts]);
+          if(!paths.has(key))paths.set(key,{parts,isDirectory,owners:new Map()});
+          paths.get(key).owners.set(index,path);
+        }
+      }
+      const head=E('div','panel-head');
+      head.append(E('h2','',b('合并源码目录','Combined Source Tree')),
+        E('span','subtle',paths.size+' 条路径'));
+      content.replaceChildren(head);
+      if(paths.size){
+        summaryTree(content,[...paths.values()],b('搜索源码路径或 ELF 文件','Search source paths or ELF files'),
+          (index,path)=>selectFile(index,'sources',path));
+      }else if(complete)content.append(E('p','empty','已索引的文件中没有可显示的 DWARF 源码路径。'));
+    }
+    void summarize(batch,panel,kind,paint);
+  }
+
+  async function readIndex(entry,kind,progress,active){
+    const current=workspace.entries[selectedIndex]===entry && model;
+    const input=current ? file : entry.libraryId ? await host.read(entry,{
+      current:active, progress:n=>progress('读取 '+bytesize(n)+' / '+bytesize(entry.size))
+    }) : entry.file;
+    if(!active())throw new DOMException('已切换视图','AbortError');
+    progress('解析 ELF 结构');
+    if(typeof Worker!=='undefined' && location.protocol!=='file:'){
+      return new Promise((resolve,reject)=>{
+        const worker=new Worker((host?.assets || '')+'symbol-worker.js?v=progress2');
+        const chunks={symbols:[],types:[]};
+        const stop=()=>{clearInterval(watch);worker.terminate()};
+        const fail=error=>{stop();reject(error)};
+        const watch=setInterval(()=>{
+          if(!active())fail(new DOMException('已切换视图','AbortError'));
+        },250);
+        worker.onmessage=({data})=>{
+          if(data.progress){progress(data.progress);return}
+          if(data.key){chunks[data.key].push(...data.rows);return}
+          stop();
+          if(data.error)reject(Error(data.error));
+          else resolve(kind==='symbols'?{...chunks,...data.result}:data.result);
+        };
+        worker.onerror=e=>fail(Error(e.message||'后台解析器未能启动'));
+        worker.onmessageerror=()=>fail(Error('后台解析结果无法读取'));
+        try{worker.postMessage({file:input,kind})}catch(error){fail(error)}
+      });
+    }
+    const mode=kind==='paths'?true:kind==='symbols'?'workspace':false;
+    const doc=current||await ElfAtlas.parseAsync(await input.arrayBuffer(),mode,progress,active);
+    if(kind==='directory')return ElfWorkspace.tableDirectory(doc);
+    if(kind==='paths')return Array.from(ElfAtlas.sourceRecords(doc),r=>r.source);
+    return ElfSymbolIndex.collect(doc,progress);
   }
 
   async function singleSymbolView(){
     const entry=workspace.entries[selectedIndex], panel=E('section','panel');
     main.append(panel);
-    if(!entry.symbolData)panel.append(E('p','toolbar subtle','正在读取符号与调试类型…'));
+    const status=E('p','toolbar subtle','正在读取符号与调试类型…');
+    panel.append(status);
     try{
-      await indexFile(entry);
+      await queuedIndex(entry,'symbols',message=>{status.textContent=message},()=>panel.isConnected);
       if(panel.isConnected)renderSymbols(panel,[entry],false);
     }catch(error){
       if(panel.isConnected)panel.replaceChildren(E('p','empty','读取符号失败 · '+error.message));
@@ -864,7 +906,7 @@
       const saved=entry.symbolView??={};
       saved.mode=mode;
       saved[mode]={type:row.type,table:row.table,search:row.name,page:0};
-      if(!(await selectFile(index,'symbols','',largeFile(entry))))return;
+      if(!(await selectFile(index,'symbols')))return;
     }
     if(workspace.entries[selectedIndex]!==entry||view!=='symbols')return;
     if(!isType){
@@ -898,7 +940,6 @@
     header.append(E('h2','',summary?b('符号汇总','Symbol Summary'):b('符号分类','Symbol Types')));
     if(summary)header.append(E('span','subtle',valid.length+' / '+entries.length+' 个 ELF 文件'));
     panel.replaceChildren(header,tabs,content);
-    for(const entry of entries.filter(e=>e.indexError))panel.append(E('p','toolbar subtle',entry.path+' · '+entry.indexError));
     function open(mode){
       saved.mode=mode;
       for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.dataset.mode===mode));
@@ -918,7 +959,7 @@
         }
       }
       const tools=E('div','toolbar'), kinds=E('div','symbol-kinds'), search=E('input');
-      let type=settings.type,page=settings.page,matches=[];
+      let type=settings.type,page=settings.page,matches=[],matchCount=0;
       function selector(key,label,choices){
         const select=E('select');select.setAttribute('aria-label',label);
         const all=E('option','',label);all.value='';select.append(all);
@@ -928,7 +969,7 @@
       }
       const pathCounts=new Map();
       for(const entry of valid)pathCounts.set(entry.path,(pathCounts.get(entry.path)||0)+1);
-      const fileChoices=valid.map((entry,i)=>[String(i),pathCounts.get(entry.path)>1?entry.path+' (#'+(i+1)+')':entry.path]);
+      const fileChoices=valid.map((entry,i)=>[String(entries.indexOf(entry)),pathCounts.get(entry.path)>1?entry.path+' (#'+(i+1)+')':entry.path]);
       const filenames=summary?selector('file',b('全部文件','All Files'),fileChoices):null;
       const tables=new Set(), states=new Set();
       for(const {rows} of groups)for(const row of rows){tables.add(row.table);states.add(row.state)}
@@ -948,9 +989,9 @@
       function paint(){
         settings.page=page;
         body.replaceChildren();foot.replaceChildren();
-        const start=page*perPage, end=Math.min(matches.length,start+perPage);
-        for(let i=start;i<end;i++){
-          const {fileIndex,row}=matches[i], entry=valid[fileIndex], tr=E('tr');
+        const start=page*perPage, end=Math.min(matchCount,start+perPage);
+        for(const {fileIndex,row} of matches){
+          const entry=valid[fileIndex], tr=E('tr');
           const name=E('td','field-name'), link=button(row.name,()=>inspectSymbolRow(entry,row,isType),'symbol-link');
           link.title=row.name;name.append(link);tr.append(name);
           const values=[row.type,...(isType?[]:[row.binding]),row.state,...(isType?[]:[row.visibility,row.section]),
@@ -962,24 +1003,29 @@
           const tr=E('tr'),td=E('td','empty',isType&&!groups.some(g=>g.rows.length)?
             '没有可列出的 DWARF 具名类型。':b('没有匹配项','No Matches'));td.colSpan=labels.length;tr.append(td);body.append(tr);
         }
-        const actions=E('div'),prev=button(b('上一页','Previous'),()=>{page--;paint()}),next=button(b('下一页','Next'),()=>{page++;paint()});
-        prev.disabled=!page;next.disabled=end>=matches.length;
-        actions.append(prev,next);foot.append(E('span','',matches.length?(start+1)+'–'+end+' / '+matches.length.toLocaleString('en-US'):'0 项'),actions);
+        const actions=E('div'),prev=button(b('上一页','Previous'),()=>{page--;filter(true)}),next=button(b('下一页','Next'),()=>{page++;filter(true)});
+        prev.disabled=!page;next.disabled=end>=matchCount;
+        actions.append(prev,next);foot.append(E('span','',matchCount?(start+1)+'–'+end+' / '+matchCount.toLocaleString('en-US'):'0 项'),actions);
       }
       function filter(restorePage=false){
         const q=search.value.trim().toLowerCase(), counts=new Map();
+        const fileFilter=filenames?.value, sectionFilter=sections.value, stateFilter=definitions.value;
         if(!restorePage)page=0;
-        matches=[];let total=0;
+        matches=[];matchCount=0;let total=0;
         for(const [i,{entry,rows}] of groups.entries()){
-          if(filenames?.value&&filenames.value!==String(i))continue;
+          if(fileFilter&&fileFilter!==fileChoices[i][0])continue;
           for(const row of rows){
-            if(sections.value&&sections.value!==row.table||definitions.value&&definitions.value!==row.state)continue;
+            if(sectionFilter&&sectionFilter!==row.table||stateFilter&&stateFilter!==row.state)continue;
             if(q&&![row.name,row.type,ElfSymbolIndex.labels[row.type],row.binding,row.visibility,row.state,row.section,row.table,
               row.value,row.size,hex(row.offset),entry.path].some(v=>v!=null&&String(v).toLowerCase().includes(q)))continue;
             total++;counts.set(row.type,(counts.get(row.type)||0)+1);
-            if(!type||type===row.type)matches.push({fileIndex:i,row});
+            if(!type||type===row.type){
+              if(matchCount>=page*perPage && matches.length<perPage)matches.push({fileIndex:i,row});
+              matchCount++;
+            }
           }
         }
+        if(page>0 && !matches.length){page=0;filter(true);return}
         kinds.replaceChildren();
         function kindButton(key,label,count){
           const btn=button(label+' · '+count.toLocaleString('en-US'),()=>{settings.type=type=key;filter()},'kind-button');
@@ -1105,7 +1151,7 @@
       line.append(E('span','addr',o.toString(16).toUpperCase().padStart(8,'0')),oct,E('span','ascii',asc));pre.append(line)}
     wrap.append(pre);panel.append(wrap);const foot=E('div','pager'),act=E('div');const prev=button(b('上一页', 'Previous'),()=>{hexAt=Math.max(hexRowStart(start),hexAt-384);render()}),next=button(b('下一页', 'Next'),()=>{hexAt+=384;render()});prev.disabled=first===start;next.disabled=last>=end;act.append(prev,next);foot.append(E('span','mono',hex(first)+' – '+hex(last-1)),act);panel.append(foot);main.append(panel);
   }
-  function advanced(){const panel=E('section','panel'),bar=E('div','panel-head');bar.append(E('h2','',b('ELF 查看器','ELF Viewer')),E('span','subtle','v0.3.0 · MIT · '+b('本地运行','Runs Locally')));const frame=E('iframe','advanced');frame.title=views.advanced;frame.src='vendor/elf-viewer/index.html';panel.append(bar,frame);main.append(panel)}
+  function advanced(){const panel=E('section','panel'),bar=E('div','panel-head');bar.append(E('h2','',b('ELF 查看器','ELF Viewer')),E('span','subtle','v0.3.0 · MIT · '+b('本地运行','Runs Locally')));const frame=E('iframe','advanced');frame.title=views.advanced;frame.src=(host?.assets || '')+'vendor/elf-viewer/index.html';panel.append(bar,frame);main.append(panel)}
   window.addEventListener('message',e=>{const frame=main.querySelector('iframe');if(!frame||e.source!==frame.contentWindow||e.data?.type!=='elf-viewer-ready')return;if(location.protocol!=='file:'&&e.origin!==location.origin)return;
     frame.contentWindow.postMessage({type:'elf-viewer-open',file},location.protocol==='file:'?'*':location.origin)});
   function recentWorkspace(value){
@@ -1157,7 +1203,7 @@
         doc.tables.push({cat:'extra',name:name+' · '+type,count:records.length,extended:true,at:i=>records[i]});
       }
       const entry=workspace.entries[selectedIndex];
-      if(!largeFile(entry))entry.directory=ElfWorkspace.tableDirectory(doc);
+      entry.directory=ElfWorkspace.tableDirectory(doc);
       doc.warnings.push(...result.warnings);
       decoderStatus=result.warnings.length?b('部分区间解析失败','Some Ranges Could Not Be Decoded'):'';
     }catch(error){
@@ -1166,11 +1212,11 @@
     }finally{
       doc.deepPending=false;
     }
+    rangeIndex=null;
     if(view==='overview'||view==='extra'||(view==='summary'&&summarySection==='extra'))render();
     else navRender();
-    indexRanges(doc);
   }
-  async function selectFile(index,target='overview',path='',full=false,subtable){
+  async function selectFile(index,target='overview',path='',subtable){
     if(!workspace?.entries[index])return false;
     if(index===selectedIndex&&model){
       sourceQuery=path;
@@ -1185,9 +1231,12 @@
     decoderRequest?.abort();
     selectedIndex=index;
     nativeTableId=subtable?.nativeId;
-    const picker=$('#activeFile'), entry=workspace.entries[index];
-    picker.value=String(index);
-    picker.title=entry.path;
+    const entry=workspace.entries[index];
+    if(!host){
+      const picker=$('#activeFile');
+      picker.value=String(index);
+      picker.title=entry.path;
+    }
     file=entry.file;
     sourceQuery=path;
     model=null;
@@ -1197,17 +1246,44 @@
     markStart=markEnd=-1;
     rangeIndex=null;
     if($('#detail').open)$('#detail').close();
-    if(largeFile(entry) && !full){
+    if(target==='native'){
       loadingFile=false;
-      go('native');
+      go(target);
       return true;
     }
     go(target,null,subtable?.group);
     let buffer;
     try{
-      buffer=await file.arrayBuffer();
+      if(entry.libraryId){
+        const input=await host.read(entry, {
+          current:()=>seq===loadSeq && main.isConnected,
+          progress:bytes=>{
+            const status=main.querySelector('[role="status"]');
+            if(status && view!=='summary')status.textContent='正在读取 '+entry.name+' · '+bytesize(bytes)+' / '+bytesize(entry.size);
+          }
+        });
+        if(seq!==loadSeq)return false;
+        file=input;
+      }
+      buffer=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onprogress=event=>{
+          if(seq!==loadSeq){reader.abort();return}
+          const status=main.querySelector('[role="status"]');
+          if(status && view!=='summary')status.textContent=file.name+' · 读取 '+bytesize(event.loaded)+' / '+bytesize(file.size);
+        };
+        reader.onabort=()=>reject(new DOMException('已切换文件','AbortError'));
+        reader.onerror=()=>reject(reader.error);
+        reader.onload=()=>resolve(reader.result);
+        reader.readAsArrayBuffer(file);
+      });
       if(seq!==loadSeq)return false;
-      model=ElfAtlas.parse(buffer);
+      const parsed=await ElfAtlas.parseAsync(buffer,false,message=>{
+        const status=main.querySelector('[role="status"]');
+        if(status && view!=='summary')status.textContent=file.name+' · '+message;
+      },()=>seq===loadSeq);
+      if(seq!==loadSeq)return false;
+      model=parsed;
     }catch(error){
       if(seq===loadSeq){
         loadingFile=false;
@@ -1220,29 +1296,35 @@
     void extendAnalysis(model,buffer,seq,Boolean(subtable?.extended));
     if(view!=='summary')render();
     else navRender();
-    indexRanges(model);
     return true;
   }
 
-  function openWorkspace(entries,{summary=false,isDemo=false}={}){
-    summarySection='files';
-    workspace={entries,isDemo,directoryView:{},sourcePaths:new Map(),indexed:0,sourceErrors:0,indexing:false};
+  function openWorkspace(entries,{summary=false,isDemo=false,target="overview",index=0}={}){
+    if(!host)summarySection='files';
+    workspace={entries,isDemo,directoryView:{}};
     selectedIndex=-1;
     $('#fileCount').textContent=entries.length+' 个 ELF 文件';
-    const options=document.createDocumentFragment();
-    for(const [index,{path}] of entries.entries()){
-      const option=E('option','',path);
-      option.value=String(index);
-      options.append(option);
+    if(!host){
+      const options=document.createDocumentFragment();
+      for(const [index,{path}] of entries.entries()){
+        const option=E('option','',path);
+        option.value=String(index);
+        options.append(option);
+      }
+      $('#activeFile').replaceChildren(options);
     }
-    $('#activeFile').replaceChildren(options);
-    if(!summary)return selectFile(0);
+    if(!summary && index>=0)return selectFile(index,target);
     loadSeq++;
     decoderRequest?.abort();
     model=file=null;
-    fileView='overview';
+    fileView=summary?'overview':target;
     if($('#detail').open)$('#detail').close();
-    go('summary');
+    if(host){
+      selectedIndex=index;
+      view=summary?'summary':target;
+      host.navigate(view,entries[index]?.catalogId,summarySection);
+      render();
+    }else go('summary');
     return true;
   }
 
@@ -1312,28 +1394,41 @@
     if(entries?.length&&(await openWorkspace(entries,{summary:isBatch(entries)})||importSeq!==before))return;
     if(globalThis.ELF_DEMO)demo();
   }
-  $('#openBtn').onclick=()=>$('#file').click();
-  $('#folderBtn').onclick=()=>$('#folder').click();
-  $('#demoBtn').onclick=demo;
-  $('#analysisTab').onclick=()=>{if(view==='summary')go(catNames[summarySection]?summarySection:fileView)};
-  $('#summaryTab').onclick=()=>{if(view!=='summary'){if(catNames[view])summarySection=view;go('summary')}};
-  $('#activeFile').onchange=e=>selectFile(Number(e.target.value),fileView);
-  for(const input of [$('#file'),$('#folder')]){
-    input.onchange=()=>{
-      const entries=Array.from(input.files,ElfWorkspace.fileEntry);
-      input.value='';
-      if(entries.length)void importFiles(()=>({entries,unreadable:0}));
-    };
-  }
-  $('#menu').onclick=()=>$('#sidebar').classList.toggle('show');
   $('#closeDetail').onclick=()=>$('#detail').close();$('#detail').addEventListener('click',e=>{if(e.target===e.currentTarget&&e.offsetX<0)$('#detail').close()});
-  let dragDepth=0;document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types?.includes('Files')){e.preventDefault();dragDepth++;$('#dropMask').hidden=false}});
-  document.addEventListener('dragover',e=>e.preventDefault());document.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('#dropMask').hidden=true});
-  document.addEventListener('drop',e=>{
-    e.preventDefault();
-    dragDepth=0;
-    $('#dropMask').hidden=true;
-    if(e.dataTransfer?.types?.includes('Files'))void importFiles(()=>ElfWorkspace.droppedFiles(e.dataTransfer));
-  });
-  render();restoreLastWorkspace();
-})();
+  if(!host){
+    $('#openBtn').onclick=()=>$('#file').click();
+    $('#folderBtn').onclick=()=>$('#folder').click();
+    $('#menu').onclick=()=>$('#sidebar').classList.toggle('show');
+    $('#demoBtn').onclick=demo;
+    $('#analysisTab').onclick=()=>{if(view==='summary')go(catNames[summarySection]?summarySection:fileView)};
+    $('#summaryTab').onclick=()=>{if(view!=='summary'){if(catNames[view])summarySection=view;go('summary')}};
+    $('#activeFile').onchange=e=>selectFile(Number(e.target.value),fileView);
+    for(const input of [$('#file'),$('#folder')]){
+      input.onchange=()=>{
+        const entries=Array.from(input.files,ElfWorkspace.fileEntry);
+        input.value='';
+        if(entries.length)void importFiles(()=>({entries,unreadable:0}));
+      };
+    }
+    let dragDepth=0;root.addEventListener('dragenter',e=>{if(e.dataTransfer?.types?.includes('Files')){e.preventDefault();dragDepth++;$('#dropMask').hidden=false}});
+    root.addEventListener('dragover',e=>e.preventDefault());root.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('#dropMask').hidden=true});
+    root.addEventListener('drop',e=>{
+      e.preventDefault();
+      dragDepth=0;
+      $('#dropMask').hidden=true;
+      if(e.dataTransfer?.types?.includes('Files'))void importFiles(()=>ElfWorkspace.droppedFiles(e.dataTransfer));
+    });
+    render();restoreLastWorkspace();return;
+  }
+  return function show(target,entries,id,category='files'){
+    const index=entries.findIndex(entry=>entry.catalogId===id);
+    const summary=target==='summary';
+    if(summary)summarySection=category;
+    if(workspace?.entries!==entries)return openWorkspace(entries,{target,summary,index});
+    if(summary){go('summary');return}
+    if(index<0)return openWorkspace(entries,{target,index});
+    if(index!==selectedIndex || !model)return selectFile(index,target);
+    go(target);
+  };
+};
+if(document.querySelector('#shell'))globalThis.mountElfInspector(document);

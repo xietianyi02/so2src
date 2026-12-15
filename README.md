@@ -19,6 +19,10 @@
 
 ## 当前评测范围
 
+当前范围固定为 `935553.probe.files/vast/lib/` 中截至 2026-12-14 的 52 个原库。仅使用获准的原库，保持盲测封存。整库进度以 52 为分母，未评估项单列。有效结果须来自工作台新建的在线作业，以隔离重编后的独立整库验收为准。见[项目约束](AGENTS.md)。
+
+### 历史记录
+
 2026-12-13 按[架构优先与反过拟合原则](agent.md#架构优先与反过拟合原则)清理专用改写后，[四个已知 C++ 库的五份历史草稿](results/cpp-replay-20261212/README.md)从三个库整库通过降至一个。另有 [8 份 M4 已交付工程](results/cpp-replay-20261212/archive-replay.json)通过禁网复建。前者复用草稿，后者复用现成工程。陌生库盲测须从封存的原始 ELF 启动，单独统计。
 
 ## 快速开始
@@ -29,21 +33,11 @@
 web/.venv/bin/python -B web/workbench.py
 ```
 
-在[输入库](http://127.0.0.1:8780/#libraries)选择或导入 `.so`，创建批次并开始运行。在[模型设置](http://127.0.0.1:8780/#models)选择本机 Codex（默认）、OpenAI API 或兼容接口。[设置说明](web/README.md#在工作台切换模型)介绍如何保存项目密钥和测试连接。运行会向所选服务发送函数证据、候选源码和修复反馈。仅用本机工具时，在启动命令前加 `SO2SRC_SOURCE_MODE=evidence`，并准备 Kuna。也可以直接运行[单库离线示例](web/README.md#从一个-so-导出源码并独立复验)。
+先在[模型设置](http://127.0.0.1:8780/#models)确认在线模型，再从[ELF 列表](http://127.0.0.1:8780/#libraries)选择获准的原库，创建批次并开始运行。运行会向所选服务发送函数证据、候选源码和修复反馈。参见[模型设置说明](web/README.md#在工作台切换模型)。
 
-运行中，从[批次管理](http://127.0.0.1:8780/#batches)进入「单库运行」。进度条显示当前文件或当前一组试验的完成比例，[剩余时间](web/README.md#进度和剩余时间)会标明适用范围。展开「还原开销」下的[逐次请求明细](web/README.md#用量和费用)，可核对普通输入、缓存输入、输出和估算费用。
+在[还原任务](http://127.0.0.1:8780/#batches)打开「单库运行」，展开「ELF 取证流程」查看 [7 组 23 步](web/ELF_RECOVERY.md#取证步骤与进度)。取证阶段的[剩余时间](web/README.md#进度和剩余时间)只覆盖当前步骤。进入源码生成后，可在「还原开销」中查看[逐次模型请求](web/README.md#用量和费用)。
 
-只想核对两份 ELF 时，安装 Python 依赖后即可运行以下示例，无需服务、模型或编译器。
-
-```sh
-out=$(mktemp -d)
-web/.venv/bin/python -I web/independent_verify.py \
-  web/static/sample/original.so web/static/sample/bucket_rea.so \
-  --ledger "$out/instructions.jsonl"
-cat "$out/instructions.jsonl"
-```
-
-样例中 4 条指令、11 个可执行映射字节全部相同，两个文件的 SHA-256 不同。此命令只比较已有的 ELF，源码复建另有[独立检查](web/verifier/README.md#复验)。
+**再次处理同一个文件**时，续跑与新作业共用[统一取证缓存](web/README.md#统一-elf-取证缓存)。需要从零取证时，在「ELF 列表 → 取证缓存」清除对应文件或全部缓存，再新建批次。清除缓存保留原库、作业记录和交付文件。
 
 ## 从哪里开始
 
@@ -51,11 +45,12 @@ cat "$out/instructions.jsonl"
 | --- | --- |
 | 部署工作台、配置模型、恢复中断任务 | [工作台指南](web/README.md) |
 | 理解批内依赖、单库执行图和验收条件 | [系统架构](ARCHITECTURE.md) · [函数与布局修复](ARCHITECTURE.md#函数与布局修复) |
+| 理解缓存命中、重新计算和并发限制 | [取证架构](ARCHITECTURE.md#elf-取证与统一缓存) · [大库取证与恢复](web/README.md#大库取证与恢复) |
 | 跟踪取证、源码修复、发布与前端代码 | [开发指南](web/DEVELOPMENT.md) |
 | 选择编译器、配置 sysroot 或固定 OCI 镜像 | [工具链](web/TOOLCHAINS.md) |
 | 核对函数、结构体偏移和未知区间 | [交付目录与定界账本](web/verifier/README.md) |
 | 运行评测、比较开销、复建归档 | [评测指南](web/evals/README.md) · [M4 结果](results/issue-2-m4/README.md) · [M5 结果](results/issue-3-m5/README.md) |
-| 按文件偏移查看字节、符号、重定位和 DWARF | [ELF Atlas](elf-inspector/README.md) |
+| 按文件偏移查看字节、符号、重定位和 DWARF | [工作台 · 分析工具](web/README.md) |
 
 [项目目标](agent.md)记录验收原则和待讨论项。[初版设计](SO到源码的自动还原方案.md)与[开源项目调研](SO到源码工程的开源项目调研.md)保留当时的方案和实验，当前流程以[系统架构](ARCHITECTURE.md)为准。
 

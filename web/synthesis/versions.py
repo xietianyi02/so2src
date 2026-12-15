@@ -4,6 +4,7 @@ from pathlib import Path
 import shlex
 
 import dependency_graph
+from forensics import tables
 from rebuild import digest
 import run_metrics
 from stage_runtime import read_json
@@ -52,10 +53,19 @@ class Inputs:
                     raise ValueError("unknown evidence table")
                 path = work / name
                 self.tables[path] = version(path)
+                # Canonically written ledgers already have precisely the bytes
+                # covered by contentSha256. Older formats still require parsing.
+                if ("member" not in ref and name in {"function-evidence.json", "analysis-evidence.json"}
+                        and self.tables[path] == ref["contentSha256"]):
+                    continue
                 value = read_json(path)
+                if name == "init-evidence.json" and any(
+                    fn.get("sourceIncludes") for fn in value["initializers"].values()
+                ):
+                    raise ValueError("旧作业包含预制初始化定义，请从工作台用原始 ELF 新建作业")
                 if "member" in ref:
                     value = value[ref["member"]]
-            if run_metrics.identity(value) != ref["contentSha256"]:
+            if tables.identity(value) != ref["contentSha256"]:
                 raise ValueError("stale graph input " + name)
         self.target = target_inputs(work, profile)
         self.revision = self.receipt()
@@ -66,7 +76,7 @@ class Inputs:
     def check(self, headers):
         if self.receipt() != self.revision:
             current = dependency_graph.read(self.work)
-            if run_metrics.identity(current) != run_metrics.identity(self.graph):
+            if tables.identity(current) != tables.identity(self.graph):
                 raise ValueError("obsolete graph revision")
             self.revision = self.receipt()
         if (any(version(path) != value for path, value in self.tables.items())

@@ -97,9 +97,8 @@ def collect(path, units, *, progress=streaming.quiet):
             previous = sec, va
         functions = {}
         factory = InstructionInfoFactory()
-        for u in units:
-            if not u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init")):
-                continue
+        startup = [u for u in units if u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init"))]
+        for u in streaming.tracked(startup, progress, "分析初始化函数"):
             start = u["address"]
             sec, off = index.image.locate(start)
             regs, rows = {}, []
@@ -141,14 +140,14 @@ def collect(path, units, *, progress=streaming.quiet):
                     row.update(write=operand(0), value=value, width=MemorySizeExt.size(ins.memory_size))
                     # A PIC store often uses a register just loaded through
                     # the GOT. Keep that provenance separate from direct
-                    # RIP-relative destination evidence used by factory runs.
+                    # RIP-relative destination evidence.
                     if row["write"] is None and ins.memory_index == Register.NONE:
                         base = regs.get(ins.memory_base)
                         loaded = base.get("load") if isinstance(base, dict) else None
                         if isinstance(loaded, dict) and loaded.get("got"):
                             row["writeTarget"] = dict(got=loaded["got"], displacement=ins.memory_displacement)
                         elif isinstance(base, dict) and base.get("symbol"):
-                            row["writeTarget"] = dict(symbol=base["symbol"],
+                            row["writeTarget"] = dict(symbol=base["symbol"], size=base.get("size"),
                                 displacement=base.get("displacement", 0) + ins.memory_displacement)
                 for used in info.used_registers():
                     if used.access in (
@@ -197,26 +196,10 @@ def collect(path, units, *, progress=streaming.quiet):
                             row["call"] = {"load": {"got": bound[0]}}
             functions[hex(start)] = dict(name=u["name"], events=rows)
         references = {}
-        for u in streaming.tracked(units, progress, "索引静态引用"):
-            start = u["address"]
-            if hex(start) in functions:
-                continue
-            section, offset = index.image.locate(start)
-            if section is None:
-                continue
-            rows = []
-            for ins in Decoder(64, index.image.data(section)[offset : offset + u["size"]], ip=start):
-                if ins.is_ip_rel_memory_operand:
-                    dest = index.describe(ins.ip_rel_memory_address)
-                elif ins.flow_control in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH):
-                    if start <= ins.near_branch_target < start + u["size"]:
-                        continue
-                    dest = index.describe(ins.near_branch_target)
-                else:
-                    continue
-                rows.append([ins.ip, dest])
-            if rows:
-                references[hex(start)] = rows
+        inputs = (dict(address=u["address"], size=u["size"], skip=hex(u["address"]) in functions)
+                  for u in units)
+        for rows in address_batches(path, index, inputs, len(units), _references, None, progress, "索引静态引用"):
+            references.update(rows)
         return dict(initializers=functions, relativeTables=table_groups, references=references)
 
 
@@ -233,19 +216,23 @@ def compact(ledger, addresses):
             pool.append(value)
         return pooled[key]
 
-    functions = {}
+    functions, associations = {}, {}
     for addr in addresses:
         fn = ledger["initializers"].get(addr)
         if fn:
+            facts = {k: fn[k] for k in ("callTypes", "objectStores", "objectArguments", "constructorStorage") if k in fn}
+            if facts:
+                associations[addr] = facts
             functions[addr] = [
                 [e["pc"], "call", entry(e["call"]), *[entry(v) for v in e["args"]]]
                 if "call" in e
-                else [e["pc"], "write", entry(e["write"]), entry(e["value"])]
+                else [e["pc"], "write", entry(e["write"] or e.get("writeTarget")), entry(e["value"]), e.get("width")]
                 for e in fn["events"]
             ]
     return dict(
         operands=pool,
         functions=functions,
+        associations=associations,
         relativeTables=[
             [t["start"], entry(t["destination"]), [entry(v) for v in t["entries"]]]
             for t in ledger["relativeTables"]
@@ -253,122 +240,56 @@ def compact(ledger, addresses):
     )
 
 
-def factory_runs(function):
-    """Identify consecutive initializations of namespace-local aggregates from scalar calls.
-
-    Every store in a match must consume an unmodified integer return register of
-    that exact call. Only unambiguous Itanium functions with unsigned int arguments
-    and two-word local objects are currently eligible.
-    """
-    import re
-
-    rows = function["events"]
-    runs, current = [], []
-    i = 0
-    while i + 2 < len(rows):
-        call, first, second = rows[i : i + 3]
-        target = call.get("call") or {}
-        target = target.get("load", target)
-        name = target.get("got") or target.get("plt") or ""
-        signature = re.fullmatch(r"_ZN(?:[0-9]+[A-Za-z_]\w*?)+E(j+)", name)
-        dest = first.get("write") or {}
-        high = second.get("write") or {}
-        local = re.fullmatch(r"_ZL([0-9]+)([A-Za-z_]\w*)", dest.get("symbol", ""))
-        argc = len(signature[1]) if signature else 0
-        args = call.get("args", [])[:argc]
-        if (
-            signature
-            and 0 < argc <= len(ARGS)
-            and len(args) == argc
-            and all(type(a) is int for a in args)
-            and local
-            and int(local[1]) == len(local[2])
-            and high.get("symbol") == local[0]
-            and dest.get("displacement") == 0
-            and high.get("displacement") == 8
-            and first.get("value") == {"returnedAt": call["pc"], "register": "rax"}
-            and second.get("value") == {"returnedAt": call["pc"], "register": "rdx"}
-            and all(s.get("width") == 8 for s in (first, second))
-            and dest.get("size") == 16
-        ):
-            if not current or current[-1]["function"] != name or current[-1]["end"] != i:
-                current = []
-                runs.append(current)
-            current.append(dict(start=i, end=i + 3, symbol=local[2], args=args, function=name))
-            i += 3
-        else:
-            current = []
-            i += 1
-    return [run for run in runs if len(run) >= 3]
-
-
-def factory_headers(run):
-    """Separate declarations from ordered definitions so earlier calls share the same ABI."""
-    import hashlib
-
-    name, argc = run[0]["function"], len(run[0]["args"])
-    key = hashlib.sha256(name.encode()).hexdigest()[:16]
-    ns = "so2src_factory_" + key
-    header = ns + ".hpp"
-    api = [
-        "#pragma once",
-        f"namespace {ns} {{",
-        "struct result { unsigned long low, high; };",
-        f'extern "C" result {name}(' + ", ".join(["unsigned int"] * argc) + ");",
-        "}",
-        "",
-    ]
-    definitions = ["#pragma once", f'#include "{header}"']
-    definitions += [
-        f"static __attribute__((used)) {ns}::result {r['symbol']} = {ns}::{name}("
-        + ", ".join(str(a) + "u" for a in r["args"])
-        + ");"
-        for r in run
-    ]
-    return header, "\n".join(api), "\n".join(definitions) + "\n"
-
-
-def unused_factory_results(original, candidate):
-    """Identify extra stores of scalar factory return values in an initializer's common call prefix."""
-    import re
-
-    def calls(fn):
-        positions = [i for i, e in enumerate(fn["events"]) if "call" in e]
-        for i, end in zip(positions, [*positions[1:], len(fn["events"])]):
-            event = fn["events"][i]
-            ref = event["call"] if isinstance(event["call"], dict) else {}
-            ref = ref.get("load", ref)
-            if not isinstance(ref, dict):
-                ref = {}
-            yield ref.get("got") or ref.get("plt"), event, fn["events"][i + 1 : end]
-
-    outputs = {}
-    for (left, a, old_stores), (right, b, new_stores) in zip(calls(original), calls(candidate)):
-        if not left or left != right:
-            break
-        signature = re.fullmatch(r"_ZN(?:[0-9]+[A-Za-z_]\w*?)+E(j+)", left)
-        if not signature:
+def _references(index, batch, context):
+    references = {}
+    for u in batch:
+        start = u["address"]
+        if u["skip"]:
             continue
-        argc = len(signature[1])
-        args = a["args"][:argc]
-        if len(args) != argc or args != b["args"][:argc] or any(type(v) is not int for v in args):
-            break
-        if old_stores or len(new_stores) != 2:
+        section, offset = index.image.locate(start)
+        if section is None:
             continue
-        low, high = new_stores
-        target = low.get("write") or {}
-        other = high.get("write") or {}
-        if (
-            isinstance(target, dict)
-            and isinstance(other, dict)
-            and target.get("symbol")
-            and target.get("size") == 16
-            and target.get("displacement") == 0
-            and other.get("symbol") == target["symbol"]
-            and other.get("displacement") == 8
-            and low.get("width") == high.get("width") == 8
-            and low.get("value") == {"register": "rax", "returnedAt": b["pc"]}
-            and high.get("value") == {"register": "rdx", "returnedAt": b["pc"]}
-        ):
-            outputs[target["symbol"]] = left
-    return outputs
+        rows = []
+        for ins in Decoder(64, index.image.data(section)[offset : offset + u["size"]], ip=start):
+            if ins.is_ip_rel_memory_operand:
+                dest = index.describe(ins.ip_rel_memory_address)
+            elif ins.flow_control in (FlowControl.CALL, FlowControl.UNCONDITIONAL_BRANCH):
+                if start <= ins.near_branch_target < start + u["size"]:
+                    continue
+                dest = index.describe(ins.near_branch_target)
+            else:
+                continue
+            rows.append([ins.ip, dest])
+        if rows:
+            references[hex(start)] = rows
+    return references
+
+
+def _init_address_worker(path, run, context):
+    global _address_stream, _address_run, _address_context, _addresses
+    _address_stream = Path(path).open("rb")
+    _addresses = Addresses(ELFFile(_address_stream))
+    _address_run, _address_context = run, context
+
+
+def _address_batch(batch):
+    return _address_run(_addresses, batch, _address_context)
+
+
+def address_batches(path, index, inputs, total, run, context, progress, label):
+    from forensics.capacity import Capacity, MIB
+    from forensics.functions import groups
+    cost = Path(path).stat().st_size + 768 * MIB
+    workers = min((total + 255) // 256, Capacity().slots(cost=cost))
+    tasks = groups(inputs, 256, 256 << 10)
+    if workers < 2 or progress is streaming.quiet:
+        done = 0
+        for batch in tasks:
+            yield run(index, batch, context)
+            done += len(batch)
+            progress(label, done, total, "函数")
+        return
+    for _, rows in streaming.cpu_tasks(tasks, _address_batch, progress, label, total, "函数",
+                                       workers=workers, cost=cost, initializer=_init_address_worker,
+                                       initargs=(path, run, context)):
+        yield rows

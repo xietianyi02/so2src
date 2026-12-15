@@ -11,6 +11,37 @@ def attribute(die, name, default=None):
     return value.value if value else default
 
 
+def member_bit_start(member, offset, bits, width, record_size):
+    """Translate a little-endian DWARF member position into record-relative bits."""
+    absolute = attribute(member, "data_bit_offset")
+    if absolute is not None:
+        return absolute if type(absolute) is int else None
+    if type(offset) is not int:
+        return None
+    if bits is None:
+        return offset * 8
+    storage = attribute(member, "byte_size", width)
+    legacy = member.attributes.get("DW_AT_bit_offset")
+    if (not legacy or type(legacy.value) is not int or type(storage) is not int
+            or type(bits) is not int or storage <= 0 or bits <= 0):
+        return None
+    # A packed field can straddle the nominal storage unit. Some producers
+    # emit the resulting negative MSB-relative distance in an unsigned form.
+    start = 8 * (offset + storage) - legacy.value - bits
+    if start < 0 and type(record_size) is int and 0 <= offset < record_size:
+        form_bytes = {"DW_FORM_data1": 1, "DW_FORM_data2": 2,
+                      "DW_FORM_data4": 4, "DW_FORM_data8": 8, "DW_FORM_udata": 8}
+        encoded = form_bytes.get(legacy.form)
+        if encoded:
+            modulus = 1 << (encoded * 8)
+            candidate = start + modulus
+            limit = 8 * (offset + storage)
+            if (modulus // 2 <= legacy.value < modulus and bits <= 8 * storage
+                    and 8 * offset <= candidate < limit < candidate + bits <= 8 * record_size):
+                return candidate
+    return start
+
+
 def spelling(die, default=""):
     return attribute(die, "name", default.encode()).decode(errors="replace")
 
@@ -345,16 +376,9 @@ class LayoutTypes:
             typ, suffix, width, align = base
             offset = attribute(member, "data_member_location", 0 if union else None)
             bits = attribute(member, "bit_size")
-            start = attribute(member, "data_bit_offset")
-            if not isinstance(start, int):
-                if not isinstance(offset, int):
-                    return None
-                start = offset * 8
-                if bits is not None:
-                    legacy = attribute(member, "bit_offset")
-                    if not isinstance(legacy, int) or not isinstance(bits, int):
-                        return None
-                    start += 8*attribute(member, "byte_size", width) - legacy - bits
+            start = member_bit_start(member, offset, bits, width, size)
+            if start is None:
+                return None
             if bits is not None and (not isinstance(bits, int) or not 0 < bits <= 8*width or suffix):
                 return None
             if bits is None and start % 8:

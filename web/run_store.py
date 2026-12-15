@@ -7,6 +7,9 @@ import sqlite3
 from uuid import uuid4
 
 
+UNFINISHED = ("queued", "running", "paused")
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
@@ -26,6 +29,10 @@ class RunStore:
                 CREATE TABLE IF NOT EXISTS job_dependencies(
                     consumer TEXT, soname TEXT, provider TEXT, cyclic INTEGER,
                     PRIMARY KEY(consumer,soname));
+                CREATE TABLE IF NOT EXISTS evidence_pauses(
+                    batch TEXT NOT NULL, lib TEXT NOT NULL, released INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(batch,lib));
+                CREATE TABLE IF NOT EXISTS isolated_batches(batch TEXT PRIMARY KEY);
                 CREATE INDEX IF NOT EXISTS events_by_job ON events(job, seq);
             """)
 
@@ -67,6 +74,13 @@ class RunStore:
                 """SELECT d.soname,d.cyclic,j.id,j.lib,j.state FROM job_dependencies AS d
                    JOIN jobs AS j ON j.id=d.provider WHERE d.consumer=?""", (consumer,))}
 
+    def batch_scope(self, job):
+        """An explicitly isolated job can only consult the selected workspace files."""
+        with closing(self.connect()) as db:
+            return frozenset(lib for lib, in db.execute(
+                """SELECT m.lib FROM jobs j JOIN isolated_batches b ON b.batch=j.batch
+                   JOIN jobs m ON m.batch=b.batch WHERE j.id=?""", (job,))) or None
+
     def summaries(self):
         with closing(self.connect()) as db:
             return [
@@ -94,13 +108,37 @@ class RunStore:
         with closing(self.connect()) as db, db:
             db.execute("UPDATE jobs SET state='queued' WHERE state='running'")
 
+    def resume(self, ids):
+        if not isinstance(ids, list) or not ids or not all(isinstance(key, str) for key in ids):
+            raise ValueError("请选择已完成 ELF 取证的任务")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for key in dict.fromkeys(ids):
+                row = db.execute(
+                    "SELECT batch,lib FROM jobs WHERE id=? AND state='paused' AND stage='evidence'",
+                    (key,),
+                ).fetchone()
+                if not row or not db.execute(
+                    "UPDATE evidence_pauses SET released=1 WHERE batch=? AND lib=? AND released=0",
+                    (row["batch"], row["lib"]),
+                ).rowcount:
+                    raise ValueError("任务未在等待继续，请刷新任务状态")
+                db.execute(
+                    "UPDATE jobs SET state='queued',stage='source',reason=?,changed=? WHERE id=?",
+                    ("取证已完成，等待调度源码生成", now(), key),
+                )
+
     def next_job(self):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            # Evidence reads provider types from the original inputs. Only the
+            # released source/build phase needs to wait for rebuilt providers.
             row = db.execute(
-                """SELECT j.* FROM jobs AS j WHERE j.state='queued' AND NOT EXISTS (
+                """SELECT j.*,e.released AS evidenceReleased FROM jobs AS j
+                   LEFT JOIN evidence_pauses e ON e.batch=j.batch AND e.lib=j.lib
+                   WHERE j.state='queued' AND (e.released=0 OR NOT EXISTS (
                     SELECT 1 FROM job_dependencies d JOIN jobs p ON p.id=d.provider
-                    WHERE d.consumer=j.id AND d.cyclic=0 AND p.state IN ('running','queued'))
+                    WHERE d.consumer=j.id AND d.cyclic=0 AND p.state IN ('running','queued','paused')))
                    ORDER BY j.rowid LIMIT 1"""
             ).fetchone()
             if row:

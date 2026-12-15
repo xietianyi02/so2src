@@ -61,11 +61,6 @@ def prepare(request, lookup, *, overhead=0):
         }
 
     texts = {}
-    if request.get("initializerTables"):
-        texts.update(request.pop("initializerTables"))
-        request["staticDefinitionHeaders"] = [
-            dict(item, sourceTable=item["header"]) for item in request["staticDefinitionHeaders"]
-        ]
     if request.get("phase") == "cluster":
         texts.update(request.pop("clusterTables", {}))
     if request.get("fullInterface"):

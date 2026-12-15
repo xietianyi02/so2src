@@ -1,7 +1,10 @@
+import { analysisTools, createAnalysis, toolLink, resetAnalysisSelection } from "./analysis.js?v=server2";
+import { elfList, excluded, removeEntry, restoreCatalog, restoreRegistered, scanFiles, migrateCatalog, elfRequest } from "./elf-catalog.js?v=server2";
+import "/atlas/workspace.js?v=catalog1";
 import { modelSummary, modelView } from "./models.js";
-import { tickClocks } from "./usage.js?v=progress2";
+import { tickClocks } from "./usage.js?v=evidence13";
 import { showSource } from "./sources.js";
-import { runViews } from "./jobs.js?v=progress2";
+import { runViews } from "./jobs.js?v=scope2";
 import { drawLayers } from "./layers.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -14,7 +17,13 @@ const esc = (value) =>
       ],
   );
 const icon = (name) => `<i data-lucide="${esc(name)}" aria-hidden="true"></i>`;
-const icons = () => window.lucide?.createIcons();
+function icons() {
+  if (!window.lucide || !document.querySelector("i[data-lucide]")) return;
+  window.lucide.createIcons();
+  // Lucide copies the placeholder attribute to the SVG and would replace it again.
+  for (const svg of document.querySelectorAll("svg[data-lucide]"))
+    svg.removeAttribute("data-lucide");
+}
 const badge = (s, c = "") => `<span class="badge ${c}">${esc(s)}</span>`;
 const link = (text, href, ic = "arrow-up-right") =>
   `<a class="linkbtn" href="${esc(href)}">${esc(text)} ${icon(ic)}</a>`;
@@ -28,7 +37,7 @@ const route = () => {
   const [page = "overview", id = ""] = (
     location.hash.slice(1) || "overview"
   ).split("/");
-  return { page, id };
+  return { page: page === "atlas" ? "elf-native" : page, id };
 };
 const go = (page, id = "") => {
   const h = `#${page}${id ? "/" + encodeURIComponent(id) : ""}`;
@@ -49,6 +58,14 @@ const notice = (s) =>
   `<div class="alert">${icon("info")}<span>${esc(s)}</span></div>`;
 const blank = (ic, title, sub, action = "") =>
   `<div class="empty">${icon(ic)}<h3>${esc(title)}</h3><p>${esc(sub)}</p>${action}</div>`;
+const runMode = (batch) => (batch.pauseAfterEvidence ? "ELF 取证后暂停" : "完整流程") +
+  (batch.batchOnly ? " · 仅限批内库" : "");
+function resumeButton(jobs) {
+  const title = data.model.offline ? "请启用在线模型后再继续" : "使用 " + modelSummary(data.model) + " 生成源码";
+  const label = jobs.length === 1 ? "继续还原" : `继续已暂停的 ${jobs.length} 个库`;
+  return `<button class="btn primary" data-action="resume" data-jobs="${esc(jobs.map(j => j.id).join(","))}"
+    data-revision="${esc(data.model.revision)}" title="${esc(title)}" ${data.model.offline ? "disabled" : ""}>${icon("play")}${label}</button>`;
+}
 const runUI = runViews({
   esc,
   icon,
@@ -58,6 +75,7 @@ const runUI = runViews({
   pagehead,
   factrows,
   blank,
+  resumeButton,
 });
 let requestId,
   latestWorkspaceRequest = 0;
@@ -129,7 +147,7 @@ async function runPage(page, id, token) {
         historical,
       ) +
       (page === "job" ? "" : picker(page, job.id)) +
-      runUI.details(detail, page);
+      runUI.details(detail, page, modelSummary(data.model));
     if (sameJob)
       for (const [id, open] of openEvents) {
         const e = view.querySelector('[data-event="' + id + '"]');
@@ -140,30 +158,54 @@ async function runPage(page, id, token) {
   }
   icons();
 }
+function paintResources(stats) {
+  const bar = $("#resources");
+  bar.hidden = !stats;
+  if (!stats) return;
+  const meter = (index, value, label) => {
+    const item = bar.children[index];
+    const progress = item.querySelector("progress");
+    progress.hidden = value == null;
+    progress.value = value ?? 0;
+    item.querySelector("strong").textContent = label;
+  };
+  meter(0, stats.cpu, stats.cpu == null ? "采集中" : stats.cpu + "%");
+  const gib = n => (n / 2 ** 30).toFixed(1);
+  const used = stats.total - stats.available;
+  meter(1, 100 * used / stats.total, gib(used) + " / " + gib(stats.total) + " GiB");
+  const pools = Object.values(stats.probes);
+  for (const job of data.jobs) {
+    const step = job.evidence;
+    if (job.state === "running" && step?.poolSize && Date.now()/1000 - step.updated < 6)
+      pools.push({maximum: step.poolSize, running: step.inFlight, buffered: step.buffered, label: step.label,
+                  lanes: step.jobsPerBatch, engine: step.engine, limit: step.workerLimit});
+  }
+  const sum = key => pools.reduce((n, pool) => n + (pool[key] ?? 0), 0);
+  const max = sum("maximum"), busy = sum("running");
+  const pct = max ? Math.round(100 * busy / max) : null;
+  meter(2, pct, max ? busy + " / " + max + " · " + pct + "%" : "暂无采样");
+  const stage = pools.find(p => p.label);
+  bar.querySelector("small").textContent = stage?.engine ? stage.label + " · 上限 " + stage.limit + " 路" : stage
+    ? stage.label + (stage.lanes ? " · 每批最多 " + stage.lanes + " 路" : "") + " · 待合并 " + sum("buffered") + " 批"
+    : max ? [
+    "编译排队 " + sum("queued"),
+    "DWARF " + sum("readers") + " 路",
+    "准备 " + sum("preparing"),
+    "收尾 " + sum("finishing"),
+    "待收尾 " + sum("ready"),
+  ].join(" · ") : "";
+}
+
 async function refreshWorkspace() {
   const seq = ++latestWorkspaceRequest;
   const next = await request("/api/workspace");
-  // Summaries signal changes. Fetch counters only when an active step changes.
-  await Promise.all(next.jobs.filter(j => j.state === "running" && j.stage === "evidence").map(async j => {
-    const old = data?.jobs.find(item => item.id === j.id);
-    if (old?.evidence && old.reason === j.reason && old.evidenceActive === j.evidenceActive &&
-        old.changed === j.changed && old.activity?.[0] === j.activity?.[0]) {
-      j.evidence = old.evidence;
-      return;
-    }
-    try {
-      const detail = await request("/api/job?id=" + encodeURIComponent(j.id));
-      if (detail.progress?.evidence) j.evidence = detail.progress.evidence;
-    } catch {
-      // Keep the workspace usable if a job changes state during the poll.
-    }
-  }));
   if (seq !== latestWorkspaceRequest) return false;
   const changed =
     !data ||
     JSON.stringify([next.jobs, next.batches, next.libraries, next.exports, next.model]) !==
       JSON.stringify([data.jobs, data.batches, data.libraries, data.exports, data.model]);
   data = next;
+  paintResources(next.resources);
   return changed;
 }
 const navGroups = [
@@ -171,8 +213,8 @@ const navGroups = [
     "工作空间",
     [
       ["overview", "总览", "layout-dashboard"],
-      ["batches", "批次管理", "layers-3"],
-      ["libraries", "输入库", "database"],
+      ["batches", "还原任务", "layers-3"],
+      ["libraries", "ELF 列表", "database"],
       ["models", "模型设置", "sliders-horizontal"],
     ],
   ],
@@ -185,7 +227,7 @@ const navGroups = [
       ["outputs", "还原源码", "folder-code"],
     ],
   ],
-  ["分析工具", [["atlas", "ELF Atlas", "scan-search"]]],
+  ["分析工具", analysisTools],
 ];
 const titles = Object.fromEntries(
   navGroups.flatMap(([, ns]) => ns.map(([k, t]) => [k, t])),
@@ -203,7 +245,7 @@ const stages = [
     outputs: "输入清单、文件大小与架构",
     next: "批次选择输入后，可逐库查看字段证据。",
     page: "libraries",
-    cta: "查看输入库",
+    cta: "查看 ELF 列表",
   },
   {
     id: "evidence",
@@ -211,13 +253,13 @@ const stages = [
     ic: "scan-search",
     status: "已接入",
     state: "ready",
-    tool: "ELF Atlas",
+    tool: "ELF 分析工具",
     desc: "从原库读取段、节、符号、重定位和 DWARF 证据。",
     inputs: "已登记的 ELF 文件",
     outputs: "表目录、文件偏移、字段解释和原始字节",
     next: "证据不足时，应回到对应文件区间或换一种分析视图。",
-    page: "atlas",
-    cta: "打开 ELF Atlas",
+    page: "elf-native",
+    cta: "打开字段取证",
   },
   {
     id: "source",
@@ -277,11 +319,10 @@ const stages = [
   },
 ];
 let data = null,
-  factsCache = new Map(),
   graphCleanup,
   renderToken = 0,
   messageTimer;
-let tableState = { query: "", order: "name", page: 0 };
+let tableState = { query: "", order: "local", page: 0 };
 const view = $("#view"),
   dialog = $("#dialog");
 const menuButton = $('[data-action="menu"]');
@@ -316,12 +357,32 @@ function toast(msg) {
   messageTimer = setTimeout(() => ($("#toast").textContent = ""), 3000);
 }
 function nav(active) {
-  $("#nav").innerHTML = navGroups
-    .map(
-      ([group, items]) =>
-        `<div class="navgroup">${esc(group)}</div>${items.map(([k, t, ic]) => `<a class="navitem" ${active === k ? 'aria-current="page"' : ""} href="#${k}">${icon(ic)}<span>${esc(t)}</span>${k === "libraries" && data ? `<span class="navnum">${data.libraries.length}</span>` : ""}</a>`).join("")}`,
-    )
-    .join("");
+  const rail = $("#nav");
+  if (!rail.childElementCount) {
+    rail.innerHTML = navGroups.map(([group, items]) =>
+      `<div class="navgroup">${esc(group)}</div>` +
+      items.map(([key, title, glyph]) =>
+        `<a class="navitem" data-page="${key}" href="${esc(toolLink(key))}">${icon(glyph)}<span>${esc(title)}</span>${key === "libraries" ? '<span class="navnum" hidden></span>' : ""}</a>`
+      ).join("")
+    ).join("");
+    icons();
+  }
+  for (const item of rail.querySelectorAll(".navitem")) {
+    const key = item.dataset.page;
+    if (key === active) {
+      if (!item.hasAttribute("aria-current")) item.setAttribute("aria-current", "page");
+    } else if (item.hasAttribute("aria-current")) {
+      item.removeAttribute("aria-current");
+    }
+    const href = toolLink(key);
+    if (item.getAttribute("href") !== href) item.setAttribute("href", href);
+  }
+  const count = rail.querySelector(".navnum");
+  const total = data && elfList(data).length;
+  if (data && count.textContent !== String(total)) {
+    count.textContent = total;
+    count.hidden = false;
+  }
 }
 function stageStrip(selected = "") {
   return `<ol class="pipe">${stages.map((s) => `<li><a class="stage" ${selected === s.id ? 'aria-current="step"' : ""} href="#pipeline/${s.id}"><span class="stage-icon">${icon(s.ic)}</span><strong>${s.name}</strong>${selected ? `<small>${s.status}</small>` : ""}</a></li>`).join("")}</ol>`;
@@ -329,9 +390,21 @@ function stageStrip(selected = "") {
 function metric(label, value, unit, ic) {
   return `<div class="metric"><dt><span class="ico">${icon(ic)}</span>${esc(label)}</dt><dd>${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ""}</dd></div>`;
 }
-function table(libs, compact = false) {
-  if (!libs.length) return blank("search-x", "没有匹配的输入库", "调整查询后重试。");
-  return `<div class="table-scroll" tabindex="0" role="region" aria-label="输入库列表"><table><thead><tr><th>库文件</th>${compact ? "" : "<th>对象格式</th>"}<th>架构</th><th>大小</th><th aria-label="打开"></th></tr></thead><tbody>${libs.map((l) => `<tr data-href="#library/${esc(l.id)}"><td><a href="#library/${esc(l.id)}" class="filename">${icon("file-box")}${esc(l.name)}</a></td>${compact ? "" : `<td class="mono small">${esc(l.kind)}</td>`}<td class="small mono">${esc(l.arch)}</td><td class="small mono">${formatSize(l.size)}</td><td>${icon("chevron-right")}</td></tr>`).join("")}</tbody></table></div>`;
+function fileLink(row) {
+  return (row.analysisOnly ? "#elf-overview/" : "#library/") + row.id;
+}
+function table(libs, compact = false, manage = false) {
+  if (!libs.length) return blank("search-x", "没有匹配的 ELF 文件", "调整查询后重试。");
+  const rows = libs.map(l => {
+    const href = esc(fileLink(l));
+    const path = l.path && l.path !== l.name ? `<div class="small elf-path">${esc(l.path)}</div>` : "";
+    return `<tr data-href="${href}"><td><a href="${href}" class="filename">${icon("file-box")}${esc(l.name)}</a>${compact ? "" : path}</td>
+      ${compact ? "" : `<td class="mono small">${esc(l.kind)}</td>`}
+      <td class="small mono">${esc(l.arch)}</td><td class="small mono">${formatSize(l.size)}</td>
+      ${compact ? "" : `<td>${l.analysisOnly ? badge("仅分析", "blue") : badge("已登记")}</td>`}
+      <td>${manage ? `<button class="linkbtn remove-file" data-action="remove-file" data-key="${esc(l.id)}" aria-label="移除 ${esc(l.path)}">移除</button>` : icon("chevron-right")}</td></tr>`;
+  });
+  return `<div class="table-scroll" tabindex="0" role="region" aria-label="ELF 列表"><table><thead><tr><th>文件名</th>${compact ? "" : "<th>对象格式</th>"}<th>架构</th><th>大小</th>${compact ? "" : "<th>状态</th>"}<th>${manage ? "操作" : ""}</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 function sampleCard() {
   const orig = data.sample.original,
@@ -341,78 +414,84 @@ function sampleCard() {
  <div class="record-data"><b>${same ? orig.size : 0} / ${orig.size}</b><small>B · .text 实际编码</small></div><div class="bar" aria-hidden="true"><i style="width:${same ? 100 : 0}%"></i></div><p class="subnote">Linux x86-64 · 独立实验样例</p></div>`;
 }
 function overview() {
-  const libs = data.libraries,
+  const libs = elfList(data),
     bytes = libs.reduce((s, l) => s + l.size, 0);
   const running = data.jobs.filter(j => j.state === "running");
   const recent = running.concat(data.jobs.filter(j => j.state !== "running").slice(0, Math.max(0, 4 - running.length)));
-  const featured = [
-    "liborion_cpp_stripe.so",
-    "liborion_cpp.so",
-    "libmock_cpp_data_provider.so",
-  ];
-  const rows = [...libs]
-    .sort(
-      (a, b) =>
-        (featured.includes(a.name) ? featured.indexOf(a.name) : 10) -
-          (featured.includes(b.name) ? featured.indexOf(b.name) : 10) ||
-        a.name.localeCompare(b.name),
-    )
-    .slice(0, 4);
+  const rows = [...libs].sort((a, b) =>
+    Number(!!b.analysisOnly) - Number(!!a.analysisOnly) || a.name.localeCompare(b.name)
+  ).slice(0, 4);
   return (
     pagehead(
       "工作台总览",
       "",
-      btn("创建批次", "new", "plus", true),
+      link("字节漫游 · 编译与还原", "/journey/", "book-open") +
+        btn("创建批次", "new", "plus", true),
     ) +
     `<section class="hero"><div class="hero-content"><h2>ELF <span>→</span> SRC</h2><p>Linux 共享库的源码还原与逐指令验收</p><a class="hero-link" href="#pipeline">查看流程编排 ${icon("arrow-right")}</a></div><div class="hero-visual" aria-hidden="true"><canvas class="hero-art"></canvas></div></section>
- <dl class="metrics" aria-label="工作区指标">${metric("已登记输入库", libs.length, "个", "database")}${metric("输入总大小", formatSize(bytes).split(" ")[0], formatSize(bytes).split(" ")[1], "hard-drive")}${metric("已建批次", data.batches.length, "个", "layers-3")}${metric("指令复验通过", new Set(data.jobs.filter((j) => j.state === "passed").map((j) => j.lib)).size, "个", "badge-check")}</dl>
+ <dl class="metrics" aria-label="工作区指标">${metric("ELF 文件", libs.length, "个", "database")}${metric("文件总大小", formatSize(bytes).split(" ")[0], formatSize(bytes).split(" ")[1], "hard-drive")}${metric("已建批次", data.batches.length, "个", "layers-3")}${metric("指令复验通过", new Set(data.jobs.filter((j) => j.state === "passed").map((j) => j.lib)).size, "个", "badge-check")}</dl>
  <section class="panel full-gap">${panelhead("最近运行", "activity", link("查看批次", "#batches", "arrow-right"))}${runUI.list(recent)}</section>
  <section class="panel full-gap">${panelhead("还原流水线", "git-branch")}${stageStrip()}</section>
- <div class="split"><section class="panel">${panelhead("输入库", "database", link("查看全部", "#libraries", "arrow-right"))}${table(rows, true)}</section>
+ <div class="split"><section class="panel">${panelhead("ELF 列表", "database", link("查看全部", "#libraries", "arrow-right"))}${table(rows, true)}</section>
  <section class="panel">${panelhead("历史验证样例", "fingerprint")}${sampleCard()}<a class="row-link" href="#build/history">查看样例字节对照 ${icon("arrow-right")}</a></section></div>
  <p class="workspace-path">${icon("folder-closed")}<span>输入目录 <code>${esc(data.directory)}</code></span></p>`
   );
 }
 function libraries() {
+  const total = elfList(data).length;
+  const hidden = excluded(data).length;
+  const registered = data.libraries.length - hidden;
   return (
     pagehead(
-      "输入库",
-      `已登记 ${data.libraries.length} 个本机文件`,
-      `${btn("导入 ELF", "import", "upload")}${btn("创建批次", "new", "plus", true)}`,
+      "ELF 列表",
+      `共 ${total} 个文件 · ${registered} 个已登记 · ${total - registered} 个仅分析`,
+      `${data.evidenceCache ? btn("取证缓存", "cache", "database") : ""}${btn("上传文件", "open-files", "file-up")}${btn("上传目录", "open-folder", "folder-open")}${btn("登记共享库", "import", "upload")}${btn("创建批次", "new", "plus", true)}`,
     ) +
-    `<section class="panel"><div class="tools"><label class="filter">${icon("search")}<input id="lib-query" type="search" placeholder="搜索文件名" aria-label="搜索文件名" value="${esc(tableState.query)}"></label><select id="lib-sort" aria-label="输入库排序"><option value="name">名称排序</option><option value="large">大小从大到小</option><option value="small">大小从小到大</option></select></div><div id="lib-results"></div></section>`
+    `<input hidden id="elf-folder" type="file" webkitdirectory multiple>
+    <input hidden id="elf-files" type="file" multiple>
+    <div class="catalog-info">
+      <span id="folder-status" class="subnote" role="status">可拖入文件或目录。上传的 ELF 由本机后端保存并自动解析，仅用于分析。</span>
+      <div class="actions">${hidden ? btn("恢复已移除的登记文件（" + hidden + "）", "restore-files", "undo-2") : ""}${link("查看目录汇总", "#elf-summary", "folders")}</div>
+    </div>
+    <div id="elf-index-status" class="subnote" role="status"></div>
+    <section class="panel full-gap"><div class="tools"><label class="filter">${icon("search")}<input id="lib-query" type="search" placeholder="搜索文件名或路径" aria-label="搜索文件名或路径" value="${esc(tableState.query)}"></label><select id="lib-sort" aria-label="ELF 列表排序"><option value="local">仅分析优先</option><option value="name">名称排序</option><option value="large">大小从大到小</option><option value="small">大小从小到大</option></select></div><div id="lib-results"></div></section>`
   );
 }
 function libraryRows() {
   const st = tableState;
-  const all = data.libraries
-    .filter((l) => l.name.toLowerCase().includes(st.query.toLowerCase()))
-    .sort((a, b) =>
-      st.order === "name"
-        ? a.name.localeCompare(b.name)
-        : (st.order === "large" ? b.size - a.size : a.size - b.size) ||
-          a.name.localeCompare(b.name),
-    );
+  const all = elfList(data)
+    .filter(l => l.path.toLowerCase().includes(st.query.trim().toLowerCase()))
+    .sort((a, b) => {
+      const byName = a.name.localeCompare(b.name) || a.path.localeCompare(b.path);
+      if (st.order === "local") return Number(!!b.analysisOnly) - Number(!!a.analysisOnly) || byName;
+      if (st.order === "large") return b.size - a.size || byName;
+      if (st.order === "small") return a.size - b.size || byName;
+      return byName;
+    });
   const pages = Math.max(1, Math.ceil(all.length / 12));
   st.page = Math.max(0, Math.min(st.page, pages - 1));
   $("#lib-results").innerHTML =
-    table(all.slice(st.page * 12, (st.page + 1) * 12)) +
+    table(all.slice(st.page * 12, (st.page + 1) * 12), false, true) +
     `<div class="pagination"><span>${all.length} 个结果 · 第 ${st.page + 1} / ${pages} 页</span><button class="btn" data-action="prev" ${st.page === 0 ? "disabled" : ""}>上一页</button><button class="btn" data-action="next" ${st.page + 1 >= pages ? "disabled" : ""}>下一页</button></div>`;
   icons();
 }
 function batches() {
   const running = data.jobs.filter(j => j.state === "running");
   let body = data.batches.length
-    ? `<div class="table-scroll"><table><thead><tr><th>批次名称</th><th>输入库</th><th>状态</th><th>创建时间</th></tr></thead><tbody>${data.batches.map((b) => `<tr data-href="#batch/${b.id}"><td><a href="#batch/${b.id}">${esc(b.name)}</a></td><td>${b.libs.length}</td><td>${runUI.tag(b.status)}</td><td class="small mono">${esc(formatDate(b.created))}</td></tr>`).join("")}</tbody></table></div>`
+    ? `<div class="table-scroll"><table><thead><tr><th>批次名称</th><th>SO 数量</th><th>运行方式</th><th>状态</th><th>创建时间</th></tr></thead>
+      <tbody>${data.batches.map((b) => `<tr data-href="#batch/${b.id}"><td><a href="#batch/${b.id}">${esc(b.name)}</a></td>
+        <td>${b.libs.length}</td><td>${runMode(b)}</td><td>${runUI.tag(b.status)}
+        ${b.status === "running" && b.pausedCount ? badge(b.pausedCount + " 个等待继续", "amber") : ""}</td>
+        <td class="small mono">${esc(formatDate(b.created))}</td></tr>`).join("")}</tbody></table></div>`
     : blank(
         "layers-3",
         "尚未创建批次",
-        "从已登记的输入库中选择文件，保存本机批次草稿。",
+        "从 ELF 列表中选择已登记的共享库，保存本机批次草稿。",
         btn("创建第一个批次", "new", "plus", true),
       );
   return (
     pagehead(
-      "批次管理",
+      "还原任务",
       "本机持久保存的任务清单",
       btn("创建批次", "new", "plus", true),
     ) +
@@ -423,14 +502,19 @@ function batches() {
 function batch(id) {
   const b = data.batches.find((x) => x.id === id);
   if (!b) return missing("批次");
+  const jobs = jobsFor(id);
+  const paused = jobs.filter(j => j.state === "paused");
+  const resume = paused.length ? `<div class="tools">
+    <p class="section-body">${paused.length} 个库已完成取证，等待继续。当前模型为 ${esc(modelSummary(data.model))}。</p>
+    ${jobs.length === 1 || paused.length > 1 ? resumeButton(paused) : ""}</div>` : "";
   return (
     pagehead(
       b.name,
-      `批次 · ${esc(formatDate(b.created))}`,
-      link("返回批次", "#batches", "arrow-left"),
+      `${runMode(b)} · ${formatDate(b.created)}`,
+      link("返回批次", "#batches", "arrow-left") + btn("按原批次新建", "copy-batch", "plus"),
     ) +
     `<section class="panel">${panelhead("批次进度", "workflow", runUI.tag(b.status))}
-    ${b.status === "draft" ? `<p class="section-body">已选择 ${b.libs.length} 个输入库。当前使用 ${esc(modelSummary(data.model))}。</p>${btn("开始运行", "start-batch", "play", true)}` : runUI.list(jobsFor(b.id))}
+    ${b.status === "draft" ? `<p class="section-body">已选择 ${b.libs.length} 个 SO 文件。当前使用 ${esc(modelSummary(data.model))}。</p>${btn(b.pauseAfterEvidence ? "开始取证" : "开始运行", "start-batch", "play", true)}` : resume + runUI.list(jobs, {allowResume: jobs.length > 1})}
     </section>${runUI.metrics(b.metrics)}<section class="panel full-gap">${panelhead("批次输入", "database")}${table(b.libs.map((id) => data.libraries.find((l) => l.id === id)).filter(Boolean))}</section>`
   );
 }
@@ -469,7 +553,7 @@ function pipeline(id) {
      ["输入", s.inputs],
      ["输出", s.outputs],
    ],
- )}${link(s.cta, "#" + s.page, "arrow-right")}</section>
+ )}${link(s.cta, toolLink(s.page), "arrow-right")}</section>
  <section class="panel">${panelhead("节点路由", "git-fork")}<p class="section-body">${s.next}</p><h3 class="minor">运行记录</h3><p class="subnote">${data.jobs.length ? link("查看单库执行记录", "#batches", "arrow-right") : "尚无执行记录。"}</p></section></div>`
   );
 }
@@ -669,30 +753,38 @@ function historicalOutputs() {
       )}</div>${link("查看验证记录", "#build/history", "arrow-right")}</section></div>`
   );
 }
-function atlas(id) {
-  const libs = data.libraries;
-  const l =
-    libs.find((l) => l.id === id) ||
-    libs.find((l) => l.name === "liborion_cpp_stripe.so") ||
-    libs[0];
-  if (!l)
-    return (
-      pagehead("ELF Atlas") +
-      blank(
-        "database",
-        "尚无输入库",
-        "先导入本机 ELF 文件。",
-        btn("导入 ELF", "import"),
-      )
-    );
-  return (
-    pagehead(
-      "ELF Atlas",
-      "原始字节、文件偏移与结构化字段",
-      link("完整 Atlas", "/atlas/index.html", "external-link"),
-    ) +
-    `<section class="panel"><div class="tools"><h2 class="section-title">${icon("scan-search")} 字段取证</h2><select id="atlas-select" aria-label="选择取证输入库">${libs.map((x) => `<option value="${esc(x.id)}" ${x.id === l.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div><iframe class="fieldframe" title="ELF Atlas 字段查看器" src="/evidence.html?id=${encodeURIComponent(l.id)}"></iframe></section>`
-  );
+let showAnalysis, analysisLoading;
+async function renderAnalysis(page, id, token) {
+  try {
+    if (!showAnalysis) {
+      nav(page);
+      view.innerHTML = pagehead(titles[page]) + '<div class="loading">正在载入分析工具…</div>';
+      icons();
+      analysisLoading ??= createAnalysis(view, () => data);
+      showAnalysis = await analysisLoading;
+      if (token !== renderToken) return;
+    }
+    if (showAnalysis(page, id, pagehead(titles[page]))) {
+      analysisNavigation(page);
+      return;
+    }
+    view.innerHTML = pagehead("未找到 ELF 文件") + notice("该文件不在当前 ELF 列表中。请到列表中上传或恢复文件。") + link("返回 ELF 列表", "#libraries", "arrow-left");
+  } catch (error) {
+    analysisLoading = null;
+    if (token !== renderToken) return;
+    view.innerHTML = pagehead(titles[page]) + notice("分析工具加载失败 · " + error.message);
+  }
+  nav(page);
+  icons();
+}
+
+function analysisNavigation(page) {
+  $("#crumb").textContent = titles[page];
+  document.title = titles[page] + " · so2src";
+  view.querySelector(".heading h1").textContent = titles[page];
+  nav(page);
+  icons();
+  $("#nav [aria-current]")?.scrollIntoView({ block: "nearest" });
 }
 function missing(s) {
   return (
@@ -709,18 +801,27 @@ async function library(id, token) {
   }
   view.innerHTML =
     pagehead(
-      l.name,
+      esc(l.name),
       "单库概览",
-      link("返回输入库", "#libraries", "arrow-left"),
+      link("返回 ELF 列表", "#libraries", "arrow-left"),
     ) + `<div class="loading">正在读取 ELF…</div>`;
   icons();
   try {
-    if (!factsCache.has(id)) {
-      const facts = await request("/api/library?id=" + encodeURIComponent(id));
-      factsCache.set(id, facts);
+    let f;
+    while (!f) {
+      const [row]=await elfRequest("status",{ids:[id]});
+      if (renderToken!==token) return;
+      if (!row || row.state==="failed") throw Error(row?.message || "该文件不在 ELF 列表中");
+      if (row.available) {
+        const manifest=await elfRequest("fields?"+new URLSearchParams({id}));
+        f=manifest.facts;
+        if (!f) throw Error("索引缺少文件信息，请更新后端索引");
+      } else {
+        view.querySelector(".loading").textContent=row.message;
+        await new Promise(resolve=>setTimeout(resolve,1000));
+      }
+      if (renderToken!==token) return;
     }
-    if (renderToken !== token) return;
-    const f = factsCache.get(id);
     const memberships = data.batches.filter((b) => b.libs.includes(id));
     const runs = memberships.length
       ? memberships
@@ -732,9 +833,9 @@ async function library(id, token) {
       : "尚未加入批次";
     view.innerHTML =
       pagehead(
-        l.name,
+        esc(l.name),
         "单库概览",
-        `<a class="btn primary" href="#atlas/${esc(id)}">${icon("scan-search")}打开字段取证</a>`,
+        `<a class="btn primary" href="#elf-native/${esc(id)}">${icon("scan-search")}打开字段取证</a>`,
       ) +
       `<div class="split equal" style="margin-top:0"><section class="panel">${panelhead("文件信息", "file-box")}${factrows(
         [
@@ -763,6 +864,13 @@ function render() {
   graphCleanup = null;
   $("#crumb").textContent = titles[parent] || "总览";
   document.title = `${titles[parent] || "工作台"} · so2src`;
+  const analysis = analysisTools.some(([key]) => key === page);
+  $("#crumb-group").textContent = analysis ? "分析工具" : "工作空间";
+  if (analysis) {
+    delete view.dataset.job;
+    void renderAnalysis(page, id, token);
+    return;
+  }
   nav(parent);
   if (page === "models") {
     modelView(view, data.model, { esc, icon, icons, pagehead, panelhead, request, changed: settings => {
@@ -779,7 +887,6 @@ function render() {
     attempts: historicalAttempts,
     build: historicalBuild,
     outputs: historicalOutputs,
-    atlas,
   };
   const legacy =
     id === "history" ||
@@ -797,14 +904,9 @@ function render() {
   icons();
   if (page === "overview")
     graphCleanup = drawLayers(view.querySelector("canvas"));
-  const fieldFrame = view.querySelector(".fieldframe");
-  if (fieldFrame) {
-    fieldFrame.addEventListener("load", () => {
-      fieldFrame.contentDocument.addEventListener("keydown", workspaceShortcut);
-    });
-  }
   if (page === "libraries") {
     $("#lib-sort").value = tableState.order;
+    void catalogProgress($("#elf-index-status"),elfList(data).map(row=>row.id));
     libraryRows();
   }
 }
@@ -815,11 +917,54 @@ function modal(title, body, footer = "") {
   dialog.showModal();
   icons();
 }
+let cacheEntries = [];
+async function cacheDialog() {
+  try {
+    const { entries } = await request("/api/evidence-cache");
+    cacheEntries = entries;
+    const total = entries.reduce((n, entry) => n + entry.bytes, 0);
+    modal("ELF 取证缓存", `
+      <p class="subnote">续跑与新任务共用同一份取证缓存。清除后需要重新计算，原库与作业记录保留。</p>
+      <div class="pickbox full-gap">${entries.map(row => `
+        <div class="cache-line"><div><strong>${esc(row.name)}</strong>
+        <small title="${esc(row.snapshot)}">SHA256 ${esc(row.snapshot.slice(0, 16))}… · ${formatSize(row.bytes)}${row.pending ? " · 待清除" : row.active ? " · 使用中" : ""}</small></div>
+        <button class="btn" data-action="cache-confirm" data-key="${esc(row.generation)}" ${row.pending ? "disabled" : ""} aria-label="清除 ${esc(row.name)} 的缓存">清除</button></div>`).join("") ||
+        '<p class="subnote">暂无共享取证缓存</p>'}</div>`,
+      `<small>${entries.length} 个文件 · ${formatSize(total)}</small>
+       <button class="btn" data-action="dismiss">关闭</button>
+       ${entries.length ? btn("清除全部缓存", "cache-confirm", "trash-2") : ""}`);
+  } catch (error) { toast(error.message); }
+}
+function confirmCache(key) {
+  const selected = cacheEntries.filter(row => !key || row.generation === key);
+  if (!selected.length) return;
+  const subject = key ? esc(selected[0].name) : "全部 " + selected.length + " 个文件";
+  modal("确认清除取证缓存？",
+    `<p>将清除${subject}的共享工具结果。正在使用的缓存将在本次取证结束后清除。下次运行会重新计算。</p>
+     <p id="modal-error" role="alert" class="error"></p>`,
+    btn("取消", "cache") + '<button class="btn primary" id="clear-cache">确认清除</button>');
+  $("#clear-cache").onclick = async (event) => {
+    const button = event.currentTarget;
+    if (submitting) return;
+    submitting = button.disabled = true;
+    try {
+      const result = await request("/api/evidence-cache/clear", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: true, generations: selected.map(row => row.generation) }),
+      });
+      dialog.close();
+      toast(`已清除 ${result.removed} 项` + (result.deferred ? `，另有 ${result.deferred} 项将在取证结束后清除` : ""));
+      await cacheDialog();
+    } catch (error) {
+      $("#modal-error").textContent = error.message;
+    } finally { submitting = button.disabled = false; }
+  };
+}
 let chosen = new Set(),
   submitting = false;
 function updatePicker() {
   const term = $("#pick-filter").value.trim().toLowerCase();
-  const libs = data.libraries.filter((l) =>
+  const libs = elfList(data).filter((l) => !l.analysisOnly &&
     l.name.toLowerCase().includes(term),
   );
   $("#pickbox").innerHTML = libs.length
@@ -829,25 +974,44 @@ function updatePicker() {
             `<label class="picker"><input type="checkbox" data-lib="${esc(l.id)}" ${chosen.has(l.id) ? "checked" : ""}><span>${esc(l.name)}</span><small>${formatSize(l.size)}</small></label>`,
         )
         .join("")
-    : `<div class="empty">没有匹配的输入库</div>`;
+    : `<div class="empty">没有匹配的 SO 文件</div>`;
   updateSelection();
 }
 function updateSelection() {
-  $("#pick-count").textContent = `已选 ${chosen.size} 个输入库`;
+  $("#pick-count").textContent = `已选 ${chosen.size} 个 SO 文件`;
+  $("#start-selected").textContent = $("#pause-after-evidence").checked ? "开始取证" : "开始运行";
   $("#start-selected").disabled = $("#save-batch").disabled =
     !chosen.size || !$("#batch-name").value.trim() || submitting;
 }
-function newBatch() {
+function newBatch(previous = null) {
+  if (previous) {
+    const available = new Set(elfList(data).filter(l => !l.analysisOnly).map(l => l.id));
+    if (previous.libs.some(id => !available.has(id))) return toast("原批次有输入已不可用");
+    if (previous.pauseAfterEvidence && !data.supportsEvidencePause) return toast("当前服务不支持取证后暂停");
+  }
   requestId = crypto.randomUUID().replaceAll("-", "");
-  chosen = new Set();
+  chosen = new Set(previous?.libs ?? []);
   submitting = false;
   modal(
     "创建批次",
     `<p class="subnote">当前使用 ${esc(modelSummary(data.model))}。${data.model.offline ? "" : "运行会向所选服务发送函数证据和源码。"}编译和验证在本机完成。</p><label class="field-label full-gap" for="batch-name">批次名称</label><input id="batch-name" class="input" maxlength="96" value="还原批次 ${String(data.batches.length + 1).padStart(2, "0")}">
- <div class="label-row full-gap"><label class="field-label" for="pick-filter">输入库</label><button class="linkbtn" data-action="pick-all">选择筛选结果</button></div>
+ <div class="field-label full-gap" id="run-mode-label">运行方式</div>
+ <div class="model-options run-mode" role="radiogroup" aria-labelledby="run-mode-label">
+   <label><input type="radio" name="run-mode" value="full" checked>
+     <span>${icon("play")}完整流程</span><small>取证后自动生成源码、编译并验收。</small></label>
+   <label><input type="radio" name="run-mode" id="pause-after-evidence" value="pause" ${data.supportsEvidencePause ? "" : "disabled"}>
+     <span>${icon("pause")}ELF 取证后暂停</span><small>${data.supportsEvidencePause ? "先查看证据，点击「继续还原」后再调用模型。" : "请重启工作台以启用暂停功能。"}</small></label>
+ </div>
+ <label class="picker"><input type="checkbox" id="batch-only">只在已选库和工具链中查找依赖与外部类型</label>
+ <div class="label-row full-gap"><label class="field-label" for="pick-filter">已登记的共享库</label><button class="linkbtn" data-action="pick-all">选择筛选结果</button></div>
  <div class="filter">${icon("search")}<input id="pick-filter" placeholder="按文件名筛选"></div><div class="pickbox" id="pickbox"></div><p id="modal-error" role="alert" class="error"></p>`,
     `<small id="pick-count"></small><button class="btn" id="save-batch" data-action="save-batch">保存草稿</button><button class="btn primary" id="start-selected" data-action="start-selected">开始运行</button>`,
   );
+  if (previous) {
+    $("#batch-name").value = previous.name.slice(0, 91) + " · 重跑";
+    $("#pause-after-evidence").checked = !!previous.pauseAfterEvidence;
+    $("#batch-only").checked = !!previous.batchOnly;
+  }
   updatePicker();
   $("#batch-name").focus();
   $("#batch-name").select();
@@ -865,6 +1029,8 @@ async function saveBatch(start = false) {
         name: $("#batch-name").value.trim(),
         libs: [...chosen],
         requestId,
+        pauseAfterEvidence: $("#pause-after-evidence").checked,
+        batchOnly: $("#batch-only").checked,
         modelRevision: data.model.revision,
         start,
       }),
@@ -872,7 +1038,7 @@ async function saveBatch(start = false) {
     await refreshWorkspace();
     dialog.close();
     go("batch", b.id);
-    toast(start ? "批次已提交至本机执行器" : "批次草稿已保存");
+    toast(!start ? "批次草稿已保存" : b.pauseAfterEvidence ? "批次已提交，ELF 取证完成后将暂停" : "批次已提交至本机执行器");
   } catch (e) {
     if ($("#modal-error")) $("#modal-error").textContent = e.message;
   } finally {
@@ -883,7 +1049,7 @@ async function saveBatch(start = false) {
 function importDialog() {
   modal(
     "导入本机共享库",
-    `<p class="subnote">可多选 ELF 文件。文件保存在本机工作区，完成后可从输入库创建批次。</p><label class="field-label full-gap" for="import-files">选择文件</label><input type="file" id="import-files" multiple class="input"><div id="import-status" role="status" class="modal-status"></div>`,
+    `<p class="subnote">可多选 ET_DYN 共享库。文件保存在本机工作区，完成后可从 ELF 列表创建批次。仅需分析时，请使用「上传文件」或「上传目录」。</p><label class="field-label full-gap" for="import-files">选择文件</label><input type="file" id="import-files" multiple class="input"><div id="import-status" role="status" class="modal-status"></div>`,
     `${btn("关闭", "dismiss")}<button class="btn primary" id="do-import" data-action="upload" disabled>导入文件</button>`,
   );
 }
@@ -911,11 +1077,13 @@ async function upload() {
       );
       if (!data.libraries.some((l) => l.id === added.id))
         data.libraries.push(added);
+      if (excluded(data).some(row => row.id === added.id)) await restoreRegistered([added]);
       count++;
     } catch (e) {
       errors.push(`${file.name} · ${e.message}`);
     }
   }
+  await restoreCatalog().catch(error=>errors.push(error.message));
   uploading = false;
   go("libraries");
   render();
@@ -931,7 +1099,7 @@ async function upload() {
 function searchDialog() {
   modal(
     "搜索工作台",
-    `<label class="filter">${icon("search")}<input id="cmd-query" placeholder="搜索页面或输入库" aria-label="搜索页面或输入库" autocomplete="off"></label><div class="search-results" id="cmd-results"></div>`,
+    `<label class="filter">${icon("search")}<input id="cmd-query" placeholder="搜索页面或 ELF 文件" aria-label="搜索页面或 ELF 文件" autocomplete="off"></label><div class="search-results" id="cmd-results"></div>`,
   );
   commandResults("");
   $("#cmd-query").focus();
@@ -941,11 +1109,11 @@ function commandResults(q) {
   const pages = navGroups
     .flatMap(([, ns]) => ns)
     .filter(([k, t]) => t.toLowerCase().includes(q) || k.includes(q))
-    .map(([k, t, ic]) => [ic, t, "页面", "#" + k]);
-  const libs = data.libraries
-    .filter((l) => l.name.toLowerCase().includes(q))
+    .map(([k, t, ic]) => [ic, t, "页面", toolLink(k)]);
+  const libs = elfList(data)
+    .filter(l => l.path.toLowerCase().includes(q))
     .slice(0, 18)
-    .map((l) => ["file-box", l.name, "输入库", "#library/" + l.id]);
+    .map((l) => ["file-box", l.path, "ELF 文件", fileLink(l)]);
   const found = [...pages, ...libs];
   $("#cmd-results").innerHTML = found.length
     ? found
@@ -957,13 +1125,51 @@ function commandResults(q) {
     : `<p class="empty">没有找到相关页面或文件</p>`;
   icons();
 }
+async function catalogProgress(node,ids) {
+  if (!node?.isConnected || !ids.length) return;
+  try {
+    const rows = await elfRequest("status",{ids});
+    const ready=rows.filter(row=>row.state==="ready").length;
+    const failed=rows.filter(row=>row.state==="failed").length;
+    const running=rows.find(row=>row.state==="running");
+    node.textContent="后端索引 · 已完成 "+ready+" / "+ids.length+
+      (failed?" · 失败 "+failed+"，可在目录汇总中重试":"")+
+      (running?" · "+running.path+" · "+running.message:"");
+    if (rows.length!==ids.length) {
+      const before=elfList(data);
+      await restoreCatalog();
+      if (node.isConnected && before!==elfList(data)) filesChanged(false);
+      else node.textContent="部分登记文件暂不可用，请检查原始目录。";
+    } else if (ready+failed<ids.length) setTimeout(()=>catalogProgress(node,ids),1500);
+  } catch(error) {node.textContent="无法读取解析进度 · "+error.message}
+}
+async function migrateFiles() {
+  if (catalogBusy) return;
+  catalogBusy=true;
+  try {
+    const result=await migrateCatalog((done,total)=>{
+      const status=$("#folder-status");
+      if (status) status.textContent="正在迁移旧浏览器文件到后端 · "+done+" / "+total;
+    });
+    if (result) {
+      filesChanged(false);
+      toast(result.errors.length ? "有 "+result.errors.length+" 项迁移失败，已保留原记录 · "+result.errors[0] : "旧 ELF 列表已迁移到后端");
+    }
+  } catch (error) {toast("旧目录迁移未完成 · "+error.message)}
+  finally {catalogBusy=false}
+}
 async function boot() {
   try {
     await refreshWorkspace();
+    try {
+      await restoreCatalog(data);
+      void migrateFiles();
+    } catch (error) {toast("分析服务不可用 · "+error.message)}
     $("#online").textContent = "本机在线";
     $("#online").classList.remove("off");
     render();
   } catch (e) {
+    paintResources(null);
     $("#online").classList.add("off");
     $("#online").textContent = "连接异常";
     nav("");
@@ -1003,8 +1209,42 @@ document.addEventListener("click", (event) => {
   }
   if (!data) return;
   switch (a) {
+    case "compare-views":
+      compareViews(el.dataset.job);
+      break;
+    case "cache":
+      if (!submitting) void cacheDialog();
+      break;
+    case "cache-confirm":
+      confirmCache(el.dataset.key);
+      break;
+    case "copy-batch": {
+      const previous = data.batches.find(b => b.id === route().id);
+      if (previous) newBatch(previous);
+      break;
+    }
     case "new":
       newBatch();
+      break;
+    case "open-files":
+      if (catalogBusy) return toast("正在处理文件，请稍候");
+      $("#elf-files").click();
+      break;
+    case "remove-file": {
+      if (catalogBusy) break;
+      const row = elfList(data).find(entry => entry.id === el.dataset.key);
+      if (row) modal("从 ELF 列表移除文件",
+        `<p class="elf-path">${esc(row.path)}</p><p class="subnote full-gap">${row.analysisOnly ? "将删除后端保存的分析副本，未被其他文件引用的解析结果会一并清理。" : "将从列表和分析工具中移除，可在列表中恢复登记文件。"}磁盘原件和已有还原作业不受影响。</p>`,
+        btn("取消", "dismiss") + `<button class="btn primary" data-action="confirm-remove" data-key="${esc(row.id)}">确认移除</button>`);
+      break;
+    }
+    case "restore-files":
+    case "confirm-remove":
+      if (!catalogBusy) void changeCatalog(el);
+      break;
+    case "open-folder":
+      if (catalogBusy) return toast("正在处理文件，请稍候");
+      $("#elf-folder").click();
       break;
     case "import":
       importDialog();
@@ -1014,7 +1254,7 @@ document.addEventListener("click", (event) => {
       break;
     case "pick-all": {
       const q = $("#pick-filter").value.toLowerCase();
-      const shown = data.libraries.filter((l) =>
+      const shown = elfList(data).filter((l) => !l.analysisOnly &&
         l.name.toLowerCase().includes(q),
       );
       const all = shown.every((l) => chosen.has(l.id));
@@ -1025,15 +1265,20 @@ document.addEventListener("click", (event) => {
     case "start-selected":
       void saveBatch(true);
       break;
+    case "resume":
     case "start-batch":
       el.disabled = true;
       (async () => {
+        const resume = a === "resume";
         try {
-          await request("/api/start", {
+          await request(resume ? "/api/resume" : "/api/start", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id: route().id, modelRevision: data.model.revision }),
+            body: JSON.stringify(resume
+              ? { ids: el.dataset.jobs.split(","), modelRevision: el.dataset.revision }
+              : { id: route().id, modelRevision: data.model.revision }),
           });
+          if (resume) toast("已继续原作业，等待调度源码生成");
           await refreshWorkspace();
           render();
         } catch (e) {
@@ -1076,7 +1321,72 @@ document.addEventListener("input", (e) => {
       break;
   }
 });
+function filesChanged(reset = true) {
+  resetAnalysisSelection();
+  if (reset) tableState = {query: "", order: "local", page: 0};
+  const {page} = route();
+  if (["libraries", "overview"].includes(page) || page.startsWith("elf-")) render();
+  else nav($("#nav [aria-current]")?.dataset.page);
+}
+
+async function changeCatalog(button) {
+  const restore = button.dataset.action === "restore-files";
+  button.disabled = true;
+  try {
+    if (restore) await restoreRegistered(excluded(data));
+    else {
+      const row = elfList(data).find(entry => entry.id === button.dataset.key);
+      if (!row) return;
+      await removeEntry(row);
+      dialog.close();
+    }
+    filesChanged(restore);
+    toast(restore ? "已恢复登记文件" : "已从 ELF 列表移除");
+  } catch (error) {
+    button.disabled = false;
+    toast("列表更新失败 · " + error.message);
+  }
+}
+
+let catalogBusy = false;
+view.addEventListener("dragover", event => {
+  if (route().page === "libraries" && event.dataTransfer?.types.includes("Files")) event.preventDefault();
+});
+view.addEventListener("drop", event => {
+  if (!$("#folder-status") || !event.dataTransfer?.types.includes("Files")) return;
+  event.preventDefault();
+  if (!catalogBusy) void addToCatalog(ElfWorkspace.droppedFiles(event.dataTransfer));
+});
+async function addToCatalog(files) {
+  if (catalogBusy) return;
+  catalogBusy = true;
+  const status = $("#folder-status");
+  const buttons = view.querySelectorAll('[data-action="open-folder"], [data-action="open-files"], [data-action="remove-file"], [data-action="restore-files"]');
+  buttons.forEach(button => button.disabled = true);
+  status.textContent = "正在读取文件…";
+  try {
+    const result = await scanFiles(files, (done, total, path) => {
+      status.textContent = (path ? "正在上传 "+path : "后端识别文件") + " · "+done+" / "+total;
+      return true;
+    });
+    await restoreCatalog();
+    filesChanged();
+    toast(`识别到 ${result.entries.length} 个 ELF 文件，跳过 ${result.skipped} 个非 ELF 文件，${result.unreadable} 个无法读取` + (result.errors.length?" · "+result.errors[0]:""));
+  } catch (error) {
+    await restoreCatalog().then(()=>filesChanged(false)).catch(()=>{});
+    toast("上传未完成 · "+error.message);
+  } finally {
+    catalogBusy = false;
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
 document.addEventListener("change", (e) => {
+  if (["elf-folder", "elf-files"].includes(e.target.id)) {
+    const files = Array.from(e.target.files);
+    e.target.value = "";
+    if (files.length) void addToCatalog(files);
+  }
   if (e.target.id === "lib-sort") {
     tableState.order = e.target.value;
     tableState.page = 0;
@@ -1088,8 +1398,8 @@ document.addEventListener("change", (e) => {
       : chosen.delete(e.target.dataset.lib);
     updateSelection();
   }
+  if (e.target.name === "run-mode") updateSelection();
   if (e.target.id === "run-select") go(e.target.dataset.page, e.target.value);
-  if (e.target.id === "atlas-select") go("atlas", e.target.value);
   if (e.target.id === "import-files")
     $("#do-import").disabled = !e.target.files.length;
 });
@@ -1165,16 +1475,28 @@ document.addEventListener("click", event => {
   if (clear) changeRate(clear.form, true);
 });
 
+let catalogRefresh=0;
 async function pollRuns() {
   try {
     if (data && !document.hidden && !dialog.open && !document.activeElement.closest(".run-rate-form")) {
+      const previousFiles = elfList(data);
+      const backend=data.elfBackend;
       const updated = await refreshWorkspace();
+      if (!catalogBusy && (backend!==data.elfBackend || Date.now()-catalogRefresh>10000)) {
+        catalogRefresh=Date.now();
+        await restoreCatalog(data).catch(()=>{});
+      }
+      const filesUpdated = previousFiles !== elfList(data);
       if ($("#online").classList.contains("off")) {
         $("#online").textContent = "本机在线";
         $("#online").classList.remove("off");
       }
-      if (updated) {
+      if (updated || filesUpdated) {
         const { page } = route();
+        if (filesUpdated && !catalogBusy && (page === "libraries" || page.startsWith("elf-"))) {
+          render();
+          return;
+        }
         if (page === "outputs" && view.querySelector(".src-browser") &&
             data.jobs.some(j => j.id === view.dataset.job && j.hasSource)) return;
         if (
@@ -1187,13 +1509,13 @@ async function pollRuns() {
             "build",
             "outputs",
             "pipeline",
-            "library",
-          ].includes(page)
+            ].includes(page)
         )
           render();
       }
     }
   } catch (e) {
+    paintResources(null);
     $("#online").classList.add("off");
     $("#online").textContent = "连接中断，正在重试";
   } finally {
@@ -1206,3 +1528,70 @@ async function pollRuns() {
   }
 }
 setTimeout(pollRuns, 1400);
+
+function compareViews(id) {
+  modal("反编译结果对照", `<div class="decompiler-picker">
+    <label class="filter">${icon("search")}<input type="search" placeholder="函数名或十六进制地址" aria-label="查找函数"></label>
+    <select aria-label="函数"></select>
+    <button class="btn" disabled>上一页</button><button class="btn" disabled>下一页</button>
+    </div><p class="subnote" role="status"></p><div class="decompiler-grid"></div>`,
+    '<small>工具输出仅作取证参考，尚未核实与原函数等价。</small>'+btn("关闭","dismiss"));
+  const picker=dialog.querySelector(".decompiler-picker");
+  const search=picker.querySelector("input"), select=picker.querySelector("select");
+  const [prev,next]=picker.querySelectorAll("button");
+  const grid=dialog.querySelector(".decompiler-grid"), status=dialog.querySelector('[role="status"]');
+  let page=0, sequence=0, timer;
+  const read=params=>request("/api/decompiler-views?"+new URLSearchParams({id,...params}));
+  async function compare() {
+    const seq=++sequence;
+    grid.replaceChildren();
+    status.textContent="正在读取三份取证记录…";
+    try {
+      const result=await read({address:select.value});
+      if(seq!==sequence || !picker.isConnected) return;
+      status.textContent=select.selectedOptions[0].textContent;
+      for (const item of result.views) {
+        const card=document.createElement("section");
+        const title=document.createElement("h3"), code=document.createElement("pre");
+        title.textContent=item.engine+(item.millis==null?"":" · "+item.millis+" ms");
+        if (item.code && item.error) {
+          title.textContent+=" · 未导入 DWARF 的重试结果";
+          const warning=document.createElement("p");
+          warning.className="subnote";
+          warning.textContent=item.error;
+          card.append(title,warning);
+        } else card.append(title);
+        code.className="code";
+        code.textContent=item.code || item.error || "未取得伪代码";
+        card.append(code);
+        grid.append(card);
+      }
+    } catch(error) {if(seq===sequence) status.textContent=error.message}
+  }
+  async function list() {
+    const seq=++sequence;
+    prev.disabled=next.disabled=select.disabled=true;
+    status.textContent="正在查找函数…";
+    grid.replaceChildren();
+    try {
+      const result=await read({q:search.value.trim(),page});
+      if(seq!==sequence || !picker.isConnected) return;
+      select.replaceChildren(...result.matches.map(row=>new Option(row.address+" · "+row.name,row.address)));
+      prev.disabled=!page;
+      next.disabled=!result.more;
+      select.disabled=!select.length;
+      if(select.length) void compare();
+      else status.textContent="未找到匹配的函数";
+    } catch(error) {if(seq===sequence) status.textContent=error.message}
+  }
+  search.oninput=()=>{
+    sequence++;
+    clearTimeout(timer);
+    page=0;
+    timer=setTimeout(list,220);
+  };
+  select.onchange=compare;
+  prev.onclick=()=>{page--;void list()};
+  next.onclick=()=>{page++;void list()};
+  void list();
+}

@@ -15,7 +15,36 @@ globalThis.ElfAtlas = (() => {
   const safe=v=>BigInt(v)>=0n&&BigInt(v)<=BigInt(Number.MAX_SAFE_INTEGER)?Number(v):Infinity;
   const textDecoder=new TextDecoder();
   const hasMagic=bytes=>bytes[0]===127&&bytes[1]===69&&bytes[2]===76&&bytes[3]===70;
-  function parse(buffer,mode=false){
+  function identity(buffer){
+    const bytes=new Uint8Array(buffer);
+    if(bytes.length<20 || ![1,2].includes(bytes[5]))return {arch:'未知',kind:'未知'};
+    const dv=new DataView(buffer), le=bytes[5]===1;
+    return {arch:lookup(machine,dv.getUint16(18,le)),kind:'ET_'+lookup(types,dv.getUint16(16,le))};
+  }
+  // Both readers use the same parser. A worker can drain it synchronously;
+  // interactive file views yield between sections and line-table units.
+  function parse(buffer,mode=false,progress){
+    const steps=parseSteps(buffer,mode);
+    for(let step;;){
+      step=steps.next();
+      if(step.done)return step.value;
+      progress?.(step.value);
+    }
+  }
+  async function parseAsync(buffer,mode,progress,current){
+    const steps=parseSteps(buffer,mode);
+    let deadline=performance.now()+10;
+    for(let step;;){
+      step=steps.next();
+      if(step.done)return step.value;
+      if(performance.now()<deadline)continue;
+      progress?.(step.value);
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(current && !current())throw new DOMException('已切换文件','AbortError');
+      deadline=performance.now()+10;
+    }
+  }
+  function* parseSteps(buffer,mode){
     const workspaceIndex=mode==='workspace';
     const bytes=new Uint8Array(buffer), dv=new DataView(buffer), size=bytes.length;
     if(size<16||!hasMagic(bytes))throw Error('文件缺少完整的 ELF 标识（7F 45 4C 46）。');
@@ -88,9 +117,9 @@ globalThis.ElfAtlas = (() => {
     for(const s of sections){s.name=stringAt(sections[stridx],s.nameOff)||('#'+s.i);if(s.type!==0&&s.type!==8&&!valid(s.off,s.len))warn(s.name+' 的文件范围超出文件大小。')}
     if(mode===true){
       for(const s of sections){
-        if(s.type===1&&s.len&&valid(s.off,s.len)&&!(s.flags&2048)&&/^\.debug_line(\.dwo)?$/.test(s.name))dwarfUnits(s);
+        if(s.type===1&&s.len&&valid(s.off,s.len)&&!(s.flags&2048)&&/^\.debug_line(\.dwo)?$/.test(s.name))yield* dwarfUnits(s);
       }
-      return {tables};
+      return {tables,warnings};
     }
     const pType=['p_type',4,'此程序头描述的段类型。',segmentType],pFlags=['p_flags',4,'段的读、写和执行权限。',v=>bits(v,[[4,'R'],[2,'W'],[1,'X']])];
     const pCore=[['p_offset',w,'段起始文件偏移。'],['p_vaddr',w,'装载时段的虚拟地址。'],['p_paddr',w,'物理地址，普通用户空间 ELF 通常不使用。'],['p_filesz',w,'段在文件中的字节数。'],['p_memsz',w,'段在内存中的字节数，可以大于文件大小。']];
@@ -268,7 +297,7 @@ globalThis.ElfAtlas = (() => {
       }
       return {directoryCount:directories.length-directoryStart,fileCount:files.length-fileStart};
     }
-    function dwarfUnits(s){
+    function* dwarfUnits(s){
       const end=s.off+s.len,units=[];let pos=s.off;
       while(pos+4<=end&&units.length<100000){
         const first=Number(read(pos,4)),large=first===0xffffffff, lenBytes=large?12:4;
@@ -302,28 +331,34 @@ globalThis.ElfAtlas = (() => {
         return record('Unit #'+i+' · DWARF '+ver,f,kind,{off:u.pos,len:u.stop-u.pos});
       };
       if(isLine){
-        const records=units.map((_,i)=>unitRecord(i));
+        const records=[];
+        for(let i=0;i<units.length;i++){
+          records.push(unitRecord(i));
+          yield s.name+' · '+(i+1)+' / '+units.length+' 个单元';
+        }
         table('extra',s.name+' · DWARF 单元',records.length,i=>records[i]);
         table('sources',s.name+' · 源码目录',directories.length,i=>directories[i]);
         table('sources',s.name+' · 源码文件',files.length,i=>files[i]);
       }else table('extra',s.name+' · DWARF 单元',units.length,unitRecord);
     }
-    function scanStrings(s){
+    function* scanStrings(s){
       const end=Math.min(size,s.off+s.len);if(!valid(s.off,0))return;
       const starts=[];let p=s.off;
-      while(p<end&&starts.length<250000){starts.push(p);while(p<end&&bytes[p])p++;p++}
+      while(p<end&&starts.length<250000){starts.push(p);while(p<end&&bytes[p])p++;p++;
+        if(starts.length%4096===0)yield s.name+' · '+starts.length+' 个字符串';
+      }
       if(p<end)warn(s.name+' 的字符串索引仅列出前 250000 项，其余可用字节视图查看。');
       table('strings',s.name,starts.length,i=>{const o=starts[i];let e=o;while(e<end&&bytes[e])e++;const val=stringAt(s,o-s.off);return record(val||'空字符串（Empty String）',[raw('string',o,e-o+(e<end?1:0),'字符串的节内偏移为 '+hex(o-s.off)+'。',val||'NUL')],'STRTAB')});
     }
-    function decodeSection(s){
+    function* decodeSection(s){
       if(!valid(s.off,s.len)||!s.len||s.type===8)return;
       if(workspaceIndex&&s.type!==2&&s.type!==11){
-        if(s.type===1&&!(s.flags&2048)&&/^\.debug_(line|info|types)(\.dwo)?$/.test(s.name))dwarfUnits(s);
+        if(s.type===1&&!(s.flags&2048)&&/^\.debug_(line|info|types)(\.dwo)?$/.test(s.name))yield* dwarfUnits(s);
         return;
       }
       const str=s.strings||sections[s.link];
       if((s.flags&2048)!==0){const n=wide?24:12;if(s.len>=n)table('extra',s.name+' · 压缩头',1,()=>record('Compression header',fields(s.off,[['ch_type',4,'压缩算法编号。',v=>lookup({1:'ZLIB',2:'ZSTD'},v)],...(wide?[['ch_reserved',4,'保留字段。']]:[]),['ch_size',w,'解压后的内容长度。',dec],['ch_addralign',w,'原始节对齐。',dec]]),'SHF_COMPRESSED'));return}
-      if(s.type===1&&/^\.debug_(info|types|line)(\.dwo)?$/.test(s.name)){dwarfUnits(s);return}
+      if(s.type===1&&/^\.debug_(info|types|line)(\.dwo)?$/.test(s.name)){yield* dwarfUnits(s);return}
       if(s.type===1&&/^\.got(?:\.plt)?$/.test(s.name)&&(!s.stride||s.stride===w)){
         fixed(s,w,'extra',(o,i)=>record('['+i+'] '+hex(read(o,w)),
           [field('got_entry',o,w,'全局偏移表中此槽位的文件初始值。')],'全局偏移表（Global Offset Table）'));
@@ -347,7 +382,7 @@ globalThis.ElfAtlas = (() => {
           return record(hex(f[0].v)+(symName?' · '+symName:''),f,rela?'RELA':'REL')});
       }else if(s.type===6){fixed(s,2*w,'dynamic',o=>{const f=dynFields(o,str);return record(f[0].value,f,f[1].value)})}
       else if(s.type===7)notes(s);
-      else if(s.type===3||(s.type===1&&(s.name==='.comment'||((s.flags&32)&&s.stride===1))))scanStrings(s);
+      else if(s.type===3||(s.type===1&&(s.name==='.comment'||((s.flags&32)&&s.stride===1))))yield* scanStrings(s);
       else if([14,15,16,19,18,17,0x6fffffff].includes(s.type)){const n=s.type===0x6fffffff?2:[17,18].includes(s.type)?4:w;
         fixed(s,n,s.type===19?'relocs':'extra',(o,i)=>{let d='指针数组条目的虚拟地址。',name='pointer';if(s.type===19){name='relr';d='最低位为 0 时为重定位地址，为 1 时为压缩位图。'}else if(s.type===0x6fffffff){name='versym';d='低 15 位为版本索引；最高位表示隐藏。'}else if([17,18].includes(s.type)){name=s.type===17&&i===0?'flags':'section_index';d='节组标志或关联的节编号。'}return record('['+i+'] '+hex(read(o,n)),[field(name,o,n,d)],lookup(st,s.type))})}
       else if(s.type===0x6ffffffd||s.type===0x6ffffffe){
@@ -373,7 +408,10 @@ globalThis.ElfAtlas = (() => {
         }
       }
     }
-    for(const s of sections)decodeSection(s);
+    for(const s of sections){
+      yield* decodeSection(s);
+      yield '节 '+(s.i+1)+' / '+sections.length+' · '+s.name;
+    }
     const mapped=v=>{if(v===undefined||v===null)return null;const a=BigInt(v);
       for(const p of segments){if(p.type!==1||!valid(p.off,p.len)||a<p.va)continue;const delta=a-p.va;if(delta<BigInt(p.len))return {off:p.off+Number(delta),available:p.len-Number(delta)}}return null};
     const vmap=v=>mapped(v)?.off??null;
@@ -395,12 +433,12 @@ globalThis.ElfAtlas = (() => {
         const tags=new Map();let end=p.off;while(end+2*w<=p.off+p.len&&(end-p.off)/(2*w)<1000000){const t=read(end,w,true),v=read(end+w,w);tags.set(Number(t),v);end+=2*w;if(t===0n)break}
         const strOff=vmap(tags.get(5)),str=strOff===null?null:{off:strOff,len:safe(tags.get(10)||0n)};
         fixed({...p,name:'PT_DYNAMIC',len:end-p.off},2*w,'dynamic',o=>{const f=dynFields(o,str);return record(f[0].value,f,f[1].value)});
-        if(!workspaceIndex&&str&&valid(str.off,str.len))scanStrings({...str,name:'DT_STRTAB'});
+        if(!workspaceIndex&&str&&valid(str.off,str.len))yield* scanStrings({...str,name:'DT_STRTAB'});
         const n=dynamicSymbolCount(tags),symMap=mapped(tags.get(6)),stride=safe(tags.get(11)||BigInt(wide?24:16));let symbolTable=null;
-        if(n!==null&&symMap&&stride>=(wide?24:16)&&n*stride<=symMap.available){symbolTable={off:symMap.off,len:n*stride,stride,type:11,flags:0,strings:str,name:'DT_SYMTAB'};decodeSection(symbolTable)}
+        if(n!==null&&symMap&&stride>=(wide?24:16)&&n*stride<=symMap.available){symbolTable={off:symMap.off,len:n*stride,stride,type:11,flags:0,strings:str,name:'DT_SYMTAB'};yield* decodeSection(symbolTable)}
         else if(tags.has(6))warn('已定位 DT_SYMTAB，但无法从哈希表和段边界可靠确定其条目数。');
         for(const [tag,sz,ty,ent,name] of [[7,8,4,9,'DT_RELA'],[17,18,9,19,'DT_REL'],[36,35,19,37,'DT_RELR'],[23,2,tags.get(20)===7n?4:9,0,'DT_JMPREL']]){
-          const off=vmap(tags.get(tag));if(off!==null&&tags.get(sz))decodeSection({off,len:safe(tags.get(sz)),stride:ent?safe(tags.get(ent)||0n):0,type:ty,flags:0,name,symbolTable})}
+          const off=vmap(tags.get(tag));if(off!==null&&tags.get(sz))yield* decodeSection({off,len:safe(tags.get(sz)),stride:ent?safe(tags.get(ent)||0n):0,type:ty,flags:0,name,symbolTable})}
       }}
     return {bytes,size,wide,le,h,header,sections,segments,tables,warnings,fmt,arch:ho('e_machine').value,type:ho('e_type').value,catNames};
   }
@@ -411,5 +449,5 @@ globalThis.ElfAtlas = (() => {
     }
   }
   const sourcePaths=buffer=>Array.from(sourceRecords(parse(buffer,true)),record=>record.source);
-  return {parse,hasMagic,sourceRecords,sourcePaths,hex,catNames,sectionType:n=>lookup(st,n),segmentType:n=>lookup(pt,n)};
+  return {parse,parseAsync,hasMagic,identity,sourceRecords,sourcePaths,hex,catNames,sectionType:n=>lookup(st,n),segmentType:n=>lookup(pt,n)};
 })();

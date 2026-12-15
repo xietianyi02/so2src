@@ -1,4 +1,4 @@
-const ElfWorkspace = (() => {
+globalThis.ElfWorkspace = (() => {
   'use strict';
 
   const fileEntry = file => ({file, path:file.webkitRelativePath || file.name});
@@ -42,16 +42,19 @@ const ElfWorkspace = (() => {
     return {entries, unreadable};
   }
 
-  async function scan(entries, report) {
+  async function scan(entries, report, describe=false) {
     const matches = [];
     let skipped = 0, unreadable = 0;
     const batchSize = 32;
     for (let start = 0; start < entries.length; start += batchSize) {
       const batch = entries.slice(start, start + batchSize);
-      const headers = await Promise.allSettled(batch.map(({file}) => file.slice(0, 4).arrayBuffer()));
+      const headers = await Promise.allSettled(batch.map(({file}) => file.slice(0, describe ? 20 : 4).arrayBuffer()));
       for (const [index, header] of headers.entries()) {
         if (header.status === 'rejected') unreadable++;
-        else if (ElfAtlas.hasMagic(new Uint8Array(header.value))) matches.push(batch[index]);
+        else if (ElfAtlas.hasMagic(new Uint8Array(header.value))) {
+          const entry = batch[index];
+          matches.push(describe ? {...entry, ...ElfAtlas.identity(header.value)} : entry);
+        }
         else skipped++;
       }
       if (!report(start + batch.length, entries.length)) return null;

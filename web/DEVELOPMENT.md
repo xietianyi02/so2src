@@ -9,6 +9,8 @@
 | 问题 | 从哪里跟踪 | 核对什么 |
 | --- | --- | --- |
 | 为什么作业还在等待 | [工作区](workbench.py) → [依赖图](batch_dependencies.py) → [队列](run_store.py) → [执行器](executor.py) | `job_dependencies`、提供方状态和 `dependency-provenance.json` |
+| 同一个文件为何重新取证 | [取证入口](forensics/worker.py) → [缓存目录与锁](forensics/shared_cache.py) → [取证阶段](forensics/stages.py) | 对照原库摘要、`cache-generation` 和[各阶段复用条件](../ARCHITECTURE.md#缓存的复用边界) |
+| 取证为何没有占满 CPU | [并发预算](forensics/capacity.py) → [布局调度](forensics/layout_pipeline.py) 或 [反编译批次](forensics/functions.py) | 看 `layout-load.json` 的准备、编译和收尾数，或 `progress.evidence` 中的批次与重试状态 |
 | 剩余时间或费用从哪里来 | [计量](run_metrics.py) → [进度估算](run_progress.py) → [单库视图](static/usage.js) | [单库接口](#进度和费用如何更新)的 `progress`、`metrics.requests` 和 `metrics.billingGroups` |
 | 为什么某个函数没有源码 | [输入与取证](forensics/stages.py) → [函数发现](function_discovery.py) → [翻译单元划分](project_layout.py) | `index.json` 的 `units`、`translationUnits` 和 `evidence.json` 中同一地址的记录 |
 | 哪一轮改动了源码 | [生成](synthesis/stages.py) → [模型请求](model_agent.py) → [适配器](synthesis/providers.py) | 单库事件、`source-checkpoints/`、`model-calls.jsonl` 和各轮 `source-map.json` |
@@ -22,7 +24,36 @@
 
 [翻译单元划分](project_layout.py)优先使用 DWARF 范围，再用 `STT_FILE`、调用关系和展开信息补充分组。[DWARF 头文件](dwarf_header_gen.py)、[依赖库类型](provider_types.py)和[静态初始化记录](init_evidence.py)为声明与全局定义提供依据。文件名和分组可能与原工程不同。同名函数要结合地址和所属翻译单元定位。
 
+### 取证进程与缓存目录
+
+[工作台执行器](executor.py)在启动工作线程后通过 `isolated` 调度取证。进程内的 `_slot` 串行接纳整库任务，每次用 `spawn` 启动短生命周期的取证进程。读取器和编译器的并行度由各阶段单独管理。取证结束后释放整库解析对象，其他执行图节点可继续使用作业证据。
+
+[EvidenceWorker](forensics/worker.py)计算当前快照摘要，调用 [acquire](forensics/shared_cache.py) 后将 `cache_dir` 传给取证节点。工作台的数据路径分工如下。
+
+| 路径 | 职责 |
+| --- | --- |
+| `runs/<job-id>/` | 当前快照、日志、进度、实际依赖与后续节点使用的证据。`cache-generation` 记录本次取得的目录标识。 |
+| `evidence-cache/<sha256>/<generation>/` | 同一内容的作业直接共用该目录下的类型、函数和其他索引。工作台不在作业之间复制 SQLite 文件。 |
+| `runs/checkpoints.sqlite` | LangGraph 按作业 ID 恢复执行图节点。清除取证缓存不会回退执行图。 |
+
+[目录管理](forensics/shared_cache.py)用根目录的 `.lock` 保护创建、列举和清理。取证进程在整个节点持有目录的 `.lease`。清理请求按页面确认的版本标识匹配，使用中时写入 `.discard`，退出取证后再删除。若进程异常中断，同一作业可凭版本标识继续使用待清理目录，其他作业取得新版本前会清理已释放的旧目录。初始化证据用硬链接发布，修改时要写入临时文件再替换，避免改动旧作业的验收输入。
+
+### 修改取证算法时的失效条件
+
+- [DWARF 地址索引](forensics/streaming.py)在 `source` 表保存输入摘要、pyelftools 版本和结构版本。当前版本为 2，`ranges` 按单元偏移校验内容摘要。[外部基类扫描](provider_types.py)使用独立的 `inheritance-v1` 键。
+- [类型布局](forensics/layout_pipeline.py)的 `_generator_key` 列出声明生成、DWARF 类型读取、ABI 和头文件探测所用模块。混合职责模块只取相关函数或类的实现。新增影响输出的依赖时同步维护这份清单。`context_keys` 还核对实际符号定义、数据绑定、解析器、工具链、头文件目录和环境。无法取得完整指纹时，本次布局只使用内存数据库。
+- `layout-generator-v2` 首次使用时重新生成旧版布局。旧表只保存合并摘要，无法证明每项输入兼容，因此保留原记录，不把旧键直接映射到新键。更换反编译器、修改页面或模型调度不单独触发布局重算。
+- [初始化记录](forensics/stages.py)使用版本 2 的缓存记录。比对解析实现、工具版本和有序函数清单（地址、大小、名称）的摘要，同时核对原库快照和证据文件。每次按当前编译单元重新计算对象、调用签名和声明位置。版本 1 的缓存自动失效。
+- [多工具取证](forensics/decompiler_views.py)在同一原始输入上串行运行三套引擎。Kuna 返回原始入口地址。[Ghidra](forensics/decompilers/So2srcExport.java) 通过 ELF 文件偏移查找唯一的可执行映射。[angr](forensics/decompilers/angr_export.py) 按加载基址换算入口并反查文件偏移。仅接受准确入口，缺失和歧义另记。各自的伪代码单独保存，工具间的一致意见不能替代指令比对。
+- Ghidra 单次导入后使用独立的原生反编译器并行处理入口。angr 协调进程按内存预算派生独立的 Python 进程，每路使用全部入口建立 CFG。各引擎由单一写入方逐行传递结果，`@pool` 记录只报告分配路数和在途函数数，不重置超时。单函数预算为 60 秒。首次输出前最多等待两小时，此后连续五分钟无结果会停止该工具并保留已记录的结果。成功项写入共享的 `extra-pseudocode.sqlite`，作业另存自己的压缩副本。模型在 `pseudocodeViews` 查看本次允许的引擎，使用 `pseudo-<engine>-<address>` 查询当前请求涉及的入口。每页最多 12 条，每条 512 字符。模型查询仍经过源码安全检查，工作台按纯文本展示原始工具输出。
+- [函数反编译](forensics/functions.py)使用 `decompile-function-v2`、原库摘要、Kuna 可执行文件摘要和基础选项构造上下文，按地址和长度查找。批次大小和工作进程数未进入函数键。改变结果语义时同步更新键版本，避免把旧结果解释为新语义。
+- [BatchCache](forensics/capacity.py)对压缩记录核对摘要。反编译每批返回后由独立连接事务提交有效函数。进度可以先于有序合并更新。最后逐函数读回并执行源码安全检查，缓存命中不授予对象证明。
+
 ### 调用点与异常清理
+
+[图模式取证索引](forensics/evidence_index.py)只在一次取证中共享内存里的地址与重定位数据。调用分片另外保留数据访问记录，构图时校验数量和地址顺序。行号、内联、签名及类型共用编译单元遍历，每路按展开调试节大小加 1 GiB 定容。跨单元引用要等全部类型节点安装后再绑定。已校验的类型和关联分片最多保留 96 MiB 压缩内容，且限制在初始可用余量的 1/16 以内。
+
+[大表写入](forensics/tables.py)在行边界分块。调用和中间表示两份表使用与 `run_metrics.identity` 一致的规范 JSON 计算摘要。生成阶段先核对实际文件 SHA-256，旧格式仍解析并按内容计算。图本身保留插入顺序，事实摘要按原规则独立计算。单库运行页的[性能明细](ELF_PERFORMANCE.md)从步骤切换记录提取计时，不解析大表。
 
 [调用证据](function_evidence.py)用 pyelftools 0.32 读取 DWARF 行号、内联区间、FDE 和常见隐式 LPStart 的 Itanium LSDA，结合 iced-x86 1.21.0 列出调用、着陆点和可达的清理调用。`scopeTree.groups` 按着陆点分组，用 `callSiteIndices` 关联受保护的 PC 区间和 action 过滤器。`cleanup` 是节点索引，沿 `scopeTree.nodes[].parent` 可以还原公共清理后缀。只有单一路径中相同的调用 PC 才能共享节点。分支、环和截断路径标记为歧义。遇到不支持的编码会记入 `notes`。
 
@@ -178,21 +209,29 @@ node --check web/static/models.js
 
 | 本机只读请求 | 返回内容 |
 | --- | --- |
-| `GET /api/workspace` | 库、批次、作业和 `exports`。作业结束后，`hasSource` 和 `hasCandidate` 分别表示存在 `project.zip` 和 `candidate.zip`。 |
+| `GET /api/workspace` | 库、批次、作业、`exports` 和 `resources`。取证中的作业可带 `evidence`。作业结束后，`hasSource` 和 `hasCandidate` 分别表示存在 `project.zip` 和 `candidate.zip`。 |
+| `GET /api/evidence-cache` | `entries[]` 按缓存版本列出 `name`、`snapshot`、`generation`、`bytes`、`active` 和 `pending`。 |
 | `GET /api/job?id=<job-id>` | 事件、`progress` 和 `metrics`。逐次用量在 `metrics.requests`。`partial` 作业的 `replays` 按原库摘要关联独立归档，整库复验通过项排在离线候选前面。 |
 | `GET /api/instructions?id=<job-id>&turn=<n>` | 已完成比对的候选轮次的指令页面。 |
 | `GET /api/source?id=<id>` | `files` 为允许浏览的相对路径，`boundaries` 为账本摘要和函数列表。历史包可能返回 `null`。 |
 | `GET /api/source?id=<id>&file=<path>` | `tokens` 为着色类别和文本组成的序列，`size` 为原文件字节数。路径须在返回的文件列表内。 |
 | `GET /api/artifact?id=<job-id>&file=<name>` | 已结束作业的 `report.json`、`project.zip`、`candidate.zip` 或 `boundaries.json`。下载候选包使用原作业 ID。可下载的 `export-<名称>` 只提供 `project.zip`。 |
 
+「输入库 → 取证缓存」二次确认后由工作台向 `POST /api/evidence-cache/clear` 提交 `confirm: true` 和选中的 `generations` 数组。服务检查本机来源，返回立即清除的 `removed` 和延后清除的 `deferred` 数量。全部清除也只包含确认时列出的版本。
+
 源码浏览接口用作业 ID 读取 `project.zip`，用 `candidate-<job-id>` 读取 `candidate.zip`，用 `export-<名称>` 读取 `exports/<名称>/`。不会直接访问 `attempt-<n>/`。只允许 `.c`、`.cpp`、`.h` 和 `.hpp`，文件超过 1 MiB 时省略语法着色，超过 16 MiB 时需在本地查看。接口对不存在的文件返回 404，归档损坏或超限时返回 422。
 
 ### 进度和费用如何更新
+
+[页面估时](static/usage.js)使用 `(completed - restored) / elapsed`，缺省恢复数按零处理。当前步骤已运行至少 5 秒、有正吞吐且总量已知时，用尚未处理的数量除以该速率。实际新增量不足扣除恢复量后总数的 2% 时标为初估。整批返回、慢函数和集中重试都会让短期估算波动。
+
+同一步骤的常规进度更新约每秒一次，切换或完成时可立即写入。`finishedSteps` 记录本次取证进程已经离开的步骤。跨重启排查时按 `evidence-steps.jsonl` 中的时间区分各次进入，同一步骤可能出现多次。`processPeakRSS` 仅反映报告进程的历史峰值，整机资源看 `resources`。
 
 [工作台](static/workbench.js)轮询 `/api/workspace`。运行中作业的 `activity` 记录两个日志的字节数。作业状态或日志大小变化时，单库页重新读取 `/api/job`。浏览器每秒更新计时，在编辑单价时暂停轮询。见[数据流图](../ARCHITECTURE.md#运行进度与开销)。
 
 | 单库接口字段 | 数据来源与含义 |
 | --- | --- |
+| `progress.evidence` | [取证进度](forensics/streaming.py)记录 `label`、`completed`、`total`、`unit`、`elapsed`、`updated` 和 `finishedSteps`。按阶段附加 `restored`、`poolSize`、`inFlight`、`jobsPerBatch`、`batchLimit`、`retrying` 等。 |
 | `progress.source` | [源码组装](source_batches.py)写入 `sourceProgress`。`sizes` 是各批定义数，步骤总数为 `1 + len(sizes)`，其中一步是共享声明。`completed` 包含复用并复查通过的步骤。旧版单文件任务可由本轮写入的检查点推断，标记 `inferred`。 |
 | `progress.work` | [参数与链接试验](permuter/stages.py)、[函数修复](function_repair.py)写入 `workPlan` 与 `workDone`。只累计当前阶段最后一个计划的完成项，至少处理两项才按平均速度估算 `seconds`。 |
 | `progress.estimate` | `scope` 取 `job`（整库）、`previous`（根据上轮估算当前文件）或 `file`（根据本轮估算当前文件）。`lowSeconds` 和 `highSeconds` 表示返回时的剩余秒数。缺少估计时，前端可用 `work.seconds` 展示当前试验的估时。 |

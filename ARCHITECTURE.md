@@ -12,7 +12,7 @@ so2src 在一台主机上运行。SQLite 保存批次、依赖和作业，LangGr
 | 保留全部候选实现时能复现多少？ | `candidate`，导出失败时看 `candidateError` | 可选的 `candidate.zip`，账本为版本 2，标记 `CANDIDATE_OBJECT` |
 | 正式工程还能交付哪些实现？ | `boundaries`，隔离失败时看 `boundaries.error` | `project.zip` 中的版本 1 账本，单独复验的函数标记为 `EXACT_OBJECT` |
 
-[入口与调度](#入口与调度) · [单库执行图](#单库执行图) · [函数与布局修复](#函数与布局修复) · [运行进度与开销](#运行进度与开销) · [验收条件](#验收条件) · [源码发布与浏览](#源码发布与浏览) · [状态与落盘](#状态与落盘) · [复核与边界](#复核与边界)
+[入口与调度](#入口与调度) · [单库执行图](#单库执行图) · [ELF 取证与统一缓存](#elf-取证与统一缓存) · [函数与布局修复](#函数与布局修复) · [运行进度与开销](#运行进度与开销) · [验收条件](#验收条件) · [源码发布与浏览](#源码发布与浏览) · [状态与落盘](#状态与落盘) · [复核与边界](#复核与边界)
 
 本页描述当前实现。开发、重构与评测遵循[架构优先与反过拟合原则](agent.md#架构优先与反过拟合原则)。通用机制无法覆盖的差异应保留在 `partial` 报告中，记录未匹配范围、证据和架构缺口。样本名、摘要、地址、业务符号或历史草稿句式均不得作为生产代码的特判条件。
 
@@ -20,34 +20,26 @@ so2src 在一台主机上运行。SQLite 保存批次、依赖和作业，LangGr
 
 ```mermaid
 flowchart TD
-  UI["浏览器 · 导入与创建批次"] --> HTTP["workbench.py"]
-  HTTP --> WS["Workspace · 登记输入与批次"]
-  CLI["harness.py · 单库或套件"] --> WS
-  DRAFT["refine.py · 原库与历史草稿"] --> WS
+  UI["工作台 · 选择原库并确认在线模型"] --> HTTP["workbench.py"]
+  HTTP --> WS["Workspace · 登记批次"]
   WS --> Q["RunStore · SQLite 依赖队列"]
   Q --> R["Runner.work · 领取作业"]
   R --> G["LangGraph · 单库还原"]
   G --> P["publish · 选轮、定界与发布"]
   P --> OUT["报告、交付工程与可选的完整候选"]
-  OUT -->|已结束的作业| B["源码浏览器"]
-  OUT -->|命令行评测| A["解包、重新编译与独立验收"]
-  OLD["bounded.py · 可信旧包与原库"] --> EX["exports 下的交付目录"]
-  EX --> B
-  REP["replay.py · 原库与归档回执"] --> REBUILD["禁网复建旧包并核对历史结论"]
+  OUT --> B["源码浏览器"]
+  HTTP -->|查询与清除| CACHE["统一取证缓存"]
+  G <-->|仅 evidence 节点| CACHE
 ```
 
-| 入口 | 工作区 | 如何执行 |
-| --- | --- | --- |
-| [工作台](web/workbench.py) | 持久目录，由 `--data-dir` 指定 | `Runner.start()` 默认启动 2 个工作线程，`SO2SRC_WORKERS` 可调。关闭浏览器不影响正在运行的服务。 |
-| [命令行评测](web/harness.py) | 临时工作区，结果保存在 `--output` | `--input` 运行单库，`--suite` 将套件各库放入同一批次。`Runner.work(until_empty=True)` 同步处理队列，退出后清理临时数据库和轮次目录。 |
-| [历史草稿复跑](web/evals/refine.py) | 在新的 `--out` 目录中保留任务和各轮产物 | 校验原库摘要，重新取证并核对翻译单元和函数归属。`DraftRunner` 首轮复用草稿正文，后续走离线编译、修复、验收与发布。 |
-| [归档重放](web/evals/replay.py) | 读取既有归档和回执 | 跳过队列与生成，用当前脚本复建，核对历史结果。复现历史失败时 `independentExact` 仍为 `false`。 |
-| [归档定界](web/evals/bounded.py) | 从原库和可信 `source.zip` 创建新目录 | 重新比对旧候选，复用部分交付流程。可将输出置于工作区的 `exports/` 供浏览。原归档保持不变。 |
+当前还原从[工作台](web/workbench.py)选择 [52 个原库范围](agent.md)内获准使用的文件。每次新建作业都固化原始 ELF，并要求在线模型实际参与源码生成或修复。历史命令行评测、草稿重放和归档复建只用于解释既有记录，分别统计。
+
+`Runner.start()` 默认启动两个作业线程，由 `SO2SRC_WORKERS` 控制。工作台进程通过[取证入口](web/forensics/worker.py)限制同一时间只处理一个完整 ELF 的取证，其他作业可以执行不同阶段。关闭浏览器不影响服务端作业。
 
 ### 批内依赖怎样影响运行
 
 1. **登记输入。** 目录扫描按相对路径分配 `lib-…`，网页导入按内容 SHA-256 分配 `input-…`。`Workspace` 在事务中为每个 `(batch, lib)` 建立唯一作业。输入快照在作业开始时复制。
-2. **排队。** [依赖解析](web/batch_dependencies.py)用 `DT_NEEDED` 匹配批内 `DT_SONAME`，缺少 SONAME 时使用登记名称。多个提供方同时命中会拒绝入队。[RunStore.next_job](web/run_store.py) 用 `BEGIN IMMEDIATE` 领取作业。非环依赖等待提供方结束排队和运行，环内作业可先行。
+2. **排队。** [依赖解析](web/batch_dependencies.py)用 `DT_NEEDED` 匹配批内 `DT_SONAME`，缺少 SONAME 时使用登记名称。多个提供方同时命中会拒绝入队。[RunStore.next_job](web/run_store.py) 用 `BEGIN IMMEDIATE` 领取作业。完整流程和继续还原均等待非环提供方结束，环内作业可先行。选择取证后暂停时，各库可先从原库提取类型证据，暂未就绪的非环依赖在继续生成源码前准备。
 3. **链接。** [Runner.dependencies](web/toolchains/build.py) 优先使用通过独立复验的批内重建库并核对摘要。暂时取不到时，根据导出符号和版本生成临时链接桩。批外依赖按[工具链规则](web/TOOLCHAINS.md#依赖查找与复建)查找。实际来源记录在 `dependencyInputs`。
 4. **批内重链。** 使用 `stub` 的工程即使通过隔离复建也只能到 `partial`。无可领取作业时，`Runner.relink_batches` 检查没有在途任务的批次。提供方的重建件齐备后，复用选定源码和构建参数，新建一轮链接、验收、复建并重新发布。
 
@@ -56,6 +48,8 @@ flowchart TD
 ## 单库执行图
 
 [Runner.graph](web/executor.py) 注册七个节点，每个工作线程编译一次图，按作业 ID 设置 `thread_id`。当前统一使用 `generic` 工作流。虚线表示提前结束搜索，已有结果交给 `publish` 处理。
+
+「ELF 取证后暂停」批次在 `workspace.sqlite` 的 `evidence_pauses` 表为每个成员保存一次继续标记。执行器在第一次 `source` 前同步保存 LangGraph 检查点，将作业设为 `paused` 并释放线程。服务重启保留暂停状态。点击「继续还原」后，工作台在同一事务中更新标记并将原作业重新入队。后续修复回到 `source` 时不再暂停。取证阻塞仍走原来的 `publish` 路径。
 
 ```mermaid
 flowchart TD
@@ -79,7 +73,7 @@ flowchart TD
 | 节点 | 职责 | 主要产物 |
 | --- | --- | --- |
 | [input、evidence](web/forensics/stages.py) | 固化输入。由[ELF 解析器](web/elf_verify.py)检查小端 ELF64、x86-64、`ET_DYN`、无 `PT_INTERP` 和可定位的 `.text`。结合符号、DWARF、展开表和[可达控制流](web/function_discovery.py)建立函数清单，推断翻译单元。 | `original.so`、`index.json`、`evidence.json` |
-| [source](web/synthesis/stages.py) | 依据 Kuna、反汇编和类型证据生成或修订 C/C++。按需调用[模型适配器](web/synthesis/providers.py)。执行[源码检查](web/source_safety.py)，将函数与翻译单元关联。 | `src/`、`include/`、`project.json` |
+| [source](web/synthesis/stages.py) | 依据 Kuna、反汇编和类型证据生成或修订 C/C++。通过[模型适配器](web/synthesis/providers.py)请求在线模型。执行[源码检查](web/source_safety.py)，将函数与翻译单元关联。 | `src/`、`include/`、`project.json` |
 | [compile](web/toolchains/build.py) | 根据工具链记录和 ELF 证据选择参数，先用[代表函数试编](web/permuter/stages.py)缩小范围，再构建完整工程。 | `toolchain.json`、`build.sh`、目标文件和 `candidate.so` |
 | [verify](web/verifier/stages.py) | 比对整库和函数，记录最优轮次，决定修复对象和下一步。 | `verify.json`、`instructions.jsonl`、`source-map.json` |
 | [clean](web/rebuild.py) | 在空目录禁网复建已匹配的候选，独立检查重建库。 | `clean/candidate.so`、`clean/independent.json` |
@@ -87,7 +81,7 @@ flowchart TD
 
 ### 库内生成与调度
 
-批内依赖图决定先还原哪个库。单库执行图管理取证、生成、验证和发布。[M6 P2](https://github.com/xietianyi02/so2src/issues/5)保留两种调度方式。`SO2SRC_SCHEDULER=legacy` 是默认模式，保持主线的 TU 顺序。设为 `graph` 时，[串行调度器](web/scheduler.py)接管首轮骨架与就绪定义簇、后续修订、候选复验和停滞预检。两种方式共用多文件快照、源码安全检查、隔离与包外验收。未结束的检查点绑定原调度模式。
+批内依赖图决定先还原哪个库。新作业默认使用 `graph`，[串行调度器](web/scheduler.py)负责首轮骨架与就绪定义簇、后续修订、候选复验和停滞预检。取证和目标编译可以在一个调度动作内并行。未结束的检查点绑定原调度模式。`legacy` 相关内容用于理解历史翻译单元（TU）顺序与旧记录。
 
 #### 两种模式共用的工程
 
@@ -103,7 +97,7 @@ flowchart TD
 2. 指针可以只看前向声明，普通调用需要签名。只有未满足的布局、按值 ABI 和真实内联、模板、清理依赖参与 Tarjan 缩点。[就绪队列](web/synthesis/graph_generation.py)优先生成可为多个调用者提供证据的簇，按原 TU 与入口顺序写回，不随请求次序重排发射。
 3. 每簇写回后立即[完整编译对应 TU](web/synthesis/cluster.py)，连同可用的同库对象重新对账。无法唯一发射或解析的引用保持待定。共享偏移或调用约定偏差暂停受影响的使用者，允许一次接口修订。新接口须重新通过探针和对象检查，丢失旧证明则回滚。
 4. [已证样板](web/synthesis/graph_objects.py)只能取自本库当前版本的 `OBJECT_PROVEN` 完整定义。摘录只读，附接口、文件、选项和对象凭据，随输入改变失效。声明、正常退出与异常清理约束随生成和修复请求一起切片。定义到齐后全量编译、链接、复核和隔离复建。缺定义时可单独复验无阻塞的子集，不能计为整库通过。
-5. 离线启动时，生成器根据原型位置、Clang 声明及目标 ABI 测量定位缺失声明。`dependency-graph.json.pendingFunctions` 保留 `PENDING` 根节点与依赖它的调用者。尚可独立验证的同 TU 及其他 TU 簇继续处理。仅有声明或类型测量的单元不能登记对象证明。历史草稿的[头文件契约](web/evals/README.md#离线复跑历史草稿)与从原始 ELF 生成骨架分开记录。
+5. 在历史离线记录中，生成器根据原型位置、Clang 声明及目标 ABI 测量定位缺失声明。`dependency-graph.json.pendingFunctions` 保留 `PENDING` 根节点与依赖它的调用者。尚可独立验证的同 TU 及其他 TU 簇继续处理。仅有声明或类型测量的单元不能登记对象证明。历史草稿的[头文件契约](web/evals/README.md#离线复跑历史草稿)与从原始 ELF 生成骨架分开记录。
 
 #### 图调度的提交边界
 
@@ -118,9 +112,53 @@ flowchart TD
 - 编译或链接失败时，[诊断器](web/diagnostics.py)区分声明、导入、函数与工具链问题。可重试的问题带着编译器反馈回到 `source`。普通构建轮数由 `SO2SRC_MAX_TURNS` 限制，默认 8 轮。
 - 已链接时，[函数比较器](web/function_diff.py)按入口相对偏移对照指令，[目标文件比较器](web/obj_verify.py)解析重定位和引用目标。`object_exact` 成立的函数进入 `source-map.json` 的 `frozen`，后续试编会检查它们是否退化。
 - `repair-functions` 使用[局部修复](web/function_repair.py)，每个函数另有 `SO2SRC_FUNCTION_ROUNDS` 预算，默认 8 轮。`repair-layout` 尝试[链接布局、顺序或可见性调整](web/layout_align.py)。两条路径都通过 `source` 回到构建流程。串行图调度同时检查作业总轮次预算。
-- 节点受阻、停止搜索或用尽预算时，执行器尝试发布已有结果。若没有已链接候选，部分 C++ 工程还能单独试编有证据的静态初始化定义。`clean` 失败也进入发布，保留失败原因。
+- 节点受阻、停止搜索或用尽预算时，执行器尝试发布已有结果。发布阶段不生成初始化定义，也不单独试编初始化回退候选。`clean` 失败也进入发布，保留失败原因。
 
 取证、局部搜索和模型请求的实现详见[开发指南](web/DEVELOPMENT.md)。安装和参数优先级见[工具链文档](web/TOOLCHAINS.md)。
+
+## ELF 取证与统一缓存
+
+新作业和断点续跑共用一套取证索引。作业 ID 决定执行图从哪个节点恢复，原始 ELF 的 SHA-256 决定取证节点打开哪个缓存目录。同名文件内容变化会分开保存，内容相同的文件改名后仍可复用。新作业始终从自己的原始输入快照开始。
+
+```mermaid
+flowchart TD
+  I["input · runs/作业 ID/original.so"] --> H["计算 SHA-256"]
+  H --> L["取得该文件的取证缓存使用锁"]
+  L --> E["逐阶段读取索引并校验"]
+  E -->|有效| M["按原顺序合并"]
+  E -->|缺失、过期或失败| T["工具计算缺项"]
+  T -->|提交可复用结果| C[("evidence-cache/摘要/版本/")]
+  C -.->|后续读取| E
+  T --> M
+  M --> A["重查依赖、检查源码、构建本次证据与依赖图"]
+  A --> O["写入作业证据并释放使用锁"]
+  O -->|证据就绪| S["source · 在线生成与修复"]
+  O -->|阻塞| B["记录原因与未覆盖范围"]
+```
+
+### 缓存的复用边界
+
+[取证进程](web/forensics/worker.py)在整个取证节点内持有[缓存使用锁](web/forensics/shared_cache.py)。不同阶段直接读写同一目录中的不同数据表。作业目录下的 `cache-generation` 只记录目录版本。每项结果能否采用，由读它的分析模块决定。
+
+| 内容 | 复用条件与粒度 | 仍需执行的工作 |
+| --- | --- | --- |
+| [DWARF 地址索引](web/forensics/streaming.py) | 快照、pyelftools 版本和表结构版本一致，按编译单元偏移读取并核对摘要 | 解析 ELF、发现函数入口、反汇编、重建归属关系 |
+| [初始类型布局](web/forensics/layout_pipeline.py) | 核对实现、工具链、编译参数、头文件目录、解析器和环境指纹，再按单元偏移、语言和源文件校验。仅保存无需头文件探测或最后一轮探测通过的单元 | 未通过的探测、指纹不完整的布局和外部类型合并 |
+| [初始化与静态引用](web/forensics/stages.py) | 核对记录版本、原库、函数清单、工具版本、相关实现和证据摘要 | 保留完整事件顺序，按当前布局重新关联调用签名与静态对象 |
+| [外部基类引用](web/provider_types.py) | 按索引版本、原库、pyelftools 版本和单元偏移校验 | 在本次依赖范围内重查符号、提取定义 |
+| [Kuna 函数结果](web/forensics/functions.py) | 按缓存格式、原库、工具摘要、取证选项、地址和长度查找。核对压缩数据摘要、地址、错误标记和非空代码 | 补算缺项，按原函数顺序合并，再执行源码安全检查 |
+| [Ghidra 和 angr 函数结果](web/forensics/decompiler_views.py) | 在 `extra-pseudocode.sqlite` 中按引擎、版本、适配脚本、原库及入口集合分开保存。逐地址核对压缩结果摘要 | 各自补算缺项，保留全库分析上下文。单库记录分别显示各引擎的缓存命中、新取得和未取得数量 |
+| [调用、类型与中间表示](web/forensics/evidence_index.py) | 调用及中间表示按函数批次保存，DWARF 按单元拆分。绑定原始快照、对应实现、解析工具和实际分析输入，核对各分片摘要 | 重新绑定调用位置、处理跨单元依赖，按原顺序构图。环境指纹不完整时不跨作业复用 DWARF 分片 |
+
+初始化证据同时供本次验收使用。作业文件和缓存通过硬链接共享已写完的数据，更新时原子替换。清除缓存后作业保留证据，因此页面所列文件大小未必等于实际释放的磁盘空间。在线模型回复、候选源码、编译链接结果与独立验收结论均不进入取证缓存。
+
+### 并发与恢复
+
+- **类型布局**最多两个 DWARF 读取器负责准备和收尾，编译池独立执行头文件探测。默认最多六路编译。协调器按内存余量预取，复用内容相同的在途探测，并将收尾交还原读取器。未命中缓存的单元在收尾后计入进度。
+- **反编译**默认最多同时运行两批 Kuna，每批最多三个工作进程、512 个函数或 512 KiB 代码，超大函数单独处理。各工作进程各自加载输入。系统可用内存不足时暂缓追加第二批。每批返回后按函数提交有效结果，未返回的在途批次需重新计算。失败项跨批汇集，详见[重试与资源预算](web/README.md#执行图与持久化)。
+- **多路取证**中，Ghidra 共享一次程序导入，angr 按已建图进程的常驻内存调整并发。后续的调用证据与中间表示可交叠写入和分析。地址归属、跨单元依赖与证据摘要确定后才进入源码生成。详见[取证耗时与优化方案](web/ELF_PERFORMANCE.md)。
+- **重启**时执行器可重新进入取证节点，重建内存中的索引和依赖关系。恢复数是整组命中的数量，未必是连续的前若干项。相同的一组失败探测可能在每次重启后再次出现。
+- **清除**时工作台按用户确认的缓存版本操作。空闲目录立即删除，使用中的目录标为待清除，取证退出时释放。清除不会重置 LangGraph 节点或撤销已发布结果。[操作说明](web/README.md#统一-elf-取证缓存)
 
 ## 函数与布局修复
 
@@ -154,6 +192,11 @@ flowchart TD
 ```mermaid
 flowchart LR
   R["执行器"] --> E["SQLite · 阶段与轮次"]
+  R --> F["evidence-progress.json · 当前取证步骤"]
+  F --> P
+  F --> W["GET /api/workspace"]
+  L["整机 CPU、内存和 layout-load.json"] --> W
+  W --> UI
   R --> A["activity.jsonl · 步骤、试验与请求开始"]
   R --> C["model-calls.jsonl · 请求结果与用量"]
   A --> M["run_metrics.py · 按请求 ID 合并"]
@@ -167,6 +210,7 @@ flowchart LR
   J --> UI["浏览器 · 进度、逐次明细与费用折算"]
 ```
 
+- **取证分 7 组 23 步。** [步骤对照表](web/ELF_RECOVERY.md#取证步骤与进度)列出执行顺序和计量单位。页面按当前步骤扣除恢复量后计算吞吐，估时只覆盖这一步。
 - **进度按当前环节统计。** 分批生成按通过检查的步骤计数。参数试编、候选链接和函数修复按已处理项计数。换文件、切换试验或开始新一轮时，分母可能变化。最近一次指令比对结果单列。
 - **估时取决于可比样本。** [进度模块](web/run_progress.py)先尝试估算本次作业到结束的时间，历史样本包含 `partial`。样本不足时只估算当前文件或一组试验。详见[估时条件与接口](web/DEVELOPMENT.md#进度和费用如何更新)。
 - **开销跨轮累计。** [计量模块](web/run_metrics.py)保留失败和重试的用量，按服务、模型和单次输入长度分组。[浏览器](web/static/usage.js)按组折算费用，调整单价不会改写日志或评测结果。[计量口径与算例](web/evals/README.md#开销与开关对照)
@@ -224,11 +268,22 @@ flowchart TD
 ├── workspace.sqlite                 输入、批次、成员、作业、依赖边和事件
 ├── inputs/input-<sha256>            持久导入的原件
 ├── exports/<名称>/                  单独放入工作区的定界工程
+├── evidence-cache/<sha256>/<generation>/
+│   ├── cu-index.sqlite             DWARF 地址范围和符号
+│   ├── layout-index.sqlite         初始类型布局
+│   ├── init-checkpoint.json        初始化证据版本和摘要
+│   ├── init-evidence.json          初始化证据硬链接
+│   ├── external-index.sqlite       外部基类引用
+│   └── decompile-functions.sqlite  按函数保存的 Kuna 结果
 └── runs/
     ├── worker.lock                 执行器进程锁
     ├── checkpoints.sqlite          LangGraph 检查点
     └── <job-id>/
         ├── original.so             作业快照
+        ├── cache-generation        当前取证缓存版本标识
+        ├── evidence-progress.json  最新取证进度
+        ├── evidence-steps.jsonl    取证步骤开始记录
+        ├── layout-load.json        布局阶段临时负载采样
         ├── index.json              函数与翻译单元清单
         ├── evidence.json           反汇编、反编译与关联证据
         ├── function-evidence.json  调用点、控制流与异常清理证据
@@ -254,7 +309,7 @@ flowchart TD
         └── project.zip             交付工程及附加证据
 ```
 
-`queued` 与 `running` 属于队列状态，`matched` 是图内的中间状态。作业完成后，`passed` 表示通过整库验收，`partial` 表示仍有差异或等待重链，`blocked` 表示某个阶段无法继续，执行器外层捕获的异常记为 `failed`。失败早于发布时可能只有队列事件。
+`queued` 与 `running` 属于队列状态，`matched` 是图内的中间状态。作业完成后，`passed` 表示通过整库验收，`partial` 表示仍有差异或等待重链，`blocked` 表示某个阶段无法继续，执行器外层捕获的异常记为 `failed`，主动停止的记录可标为 `cancelled`。失败早于发布时可能只有队列事件。
 
 ## 复核与边界
 

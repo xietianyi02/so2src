@@ -20,6 +20,7 @@ globalThis.ElfNative = (() => {
     return json('/api/files', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file});
   }
   async function readManifest(entry) {
+    if (entry.fields) return entry.fields();
     if (!entry.id) {
       entry.pending ??= upload(entry.file).finally(()=>{delete entry.pending});
       entry.id = (await entry.pending).id;
@@ -107,7 +108,7 @@ globalThis.ElfNative = (() => {
       const q = params();
       q.set('table',select.value); q.set('offset',offset); q.set('limit','24');
       try {
-        const result = await json('/api/fields?'+q);
+        const result = entry.fields ? await entry.fields(select.value, offset, () => seq===sequence && box.isConnected) : await json('/api/fields?'+q);
         if (seq!==sequence || !box.isConnected) return;
         const t = manifest.tables.find(t=>t.id===select.value);
         seek.value = hex(offset);
@@ -154,10 +155,10 @@ globalThis.ElfNative = (() => {
         }
         if (manifest.warnings.length) box.insertBefore(el('p',manifest.warnings.join(' · '),'warnings'),tools);
         tools.hidden = pager.hidden = false;
-        await page(0);
+        await page(entry.initialOffset ?? 0);
       } catch(error) {
         status.textContent = '读取失败 · '+error.message;
-        if (entry.file && entry.id) {
+        if (!entry.libraryId && entry.file && entry.id) {
           const retry = el('button','重新登记文件','outline');
           retry.onclick = () => {delete entry.id; mount(parent,entry,tableId)};
           status.append(retry);

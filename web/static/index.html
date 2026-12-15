@@ -7,11 +7,11 @@
     <meta name="theme-color" content="#171d2a" media="(prefers-color-scheme: dark)" />
     <title>so2src · 还原工作台</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/ui.css?v=pause1" />
     <link rel="stylesheet" href="/sources.css" />
-    <link rel="stylesheet" href="/usage.css?v=progress2" />
+    <link rel="stylesheet" href="/usage.css?v=evidence13" />
     <script defer src="/vendor/lucide.min.js"></script>
-    <script type="module" src="/workbench.js?v=progress2"></script>
+    <script type="module" src="/workbench.js?v=copybatch1"></script>
   </head>
   <body>
     <a class="skip-link" href="#view">跳到主内容</a>
@@ -46,7 +46,7 @@
             <i data-lucide="panel-left" aria-hidden="true"></i>
           </button>
           <i class="desk" data-lucide="panels-top-left" aria-hidden="true"></i>
-          <span>工作空间</span>
+          <span id="crumb-group">工作空间</span>
           <i class="crumb-separator" data-lucide="chevron-right" aria-hidden="true"></i>
           <strong id="crumb">总览</strong>
         </div>
@@ -63,6 +63,11 @@
           <span id="online" class="local-status" role="status">连接中</span>
         </div>
       </header>
+      <section id="resources" aria-label="本机实时资源" hidden>
+        <div><span>CPU</span><progress aria-label="整机 CPU 使用率" max="100"></progress><strong></strong></div>
+        <div><span>内存</span><progress aria-label="整机内存使用率" max="100"></progress><strong></strong></div>
+        <div><span>取证并发</span><progress aria-label="取证并发利用率" max="100"></progress><strong></strong><small></small></div>
+      </section>
       <main id="view" tabindex="-1">
         <div class="loading">正在载入工作区…</div>
       </main>

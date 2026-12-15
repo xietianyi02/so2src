@@ -5,7 +5,8 @@ from hashlib import sha256
 
 import dependency_graph as graph
 import source_batches
-from forensics import itanium
+from forensics import itanium, streaming
+from forensics.capacity import MIB, ceiling, spare
 from iced_x86 import (
     Decoder,
     FlowControl,
@@ -20,12 +21,17 @@ from init_evidence import Addresses
 
 def _symbols(elf):
     funcs, objects, exported = defaultdict(set), defaultdict(set), defaultdict(set)
+    weak = set()
     for name in (".dynsym", ".symtab"):
         table = elf.get_section_by_name(name)
         for sym in table.iter_symbols() if table else ():
-            if not sym.name or not isinstance(sym["st_shndx"], int):
+            if not isinstance(sym["st_shndx"], int):
                 continue
             address = sym["st_value"]
+            if name == ".dynsym" and sym["st_info"]["bind"] == "STB_WEAK":
+                weak.add((sym.name, address))
+            if not sym.name:
+                continue
             typ = sym["st_info"]["type"]
             if typ == "STT_FUNC":
                 funcs[address].add(sym.name)
@@ -34,16 +40,16 @@ def _symbols(elf):
                     exported[address].add(sym.name)
             elif typ in ("STT_OBJECT", "STT_TLS") and sym["st_size"]:
                 objects[address, sym["st_shndx"]].add((sym.name, sym["st_size"]))
-    return funcs, objects, exported
+    return funcs, objects, exported, weak
 
 
-def _original(facts, elf, index):
-    funcs, objects, exported = _symbols(elf)
-    table = elf.get_section_by_name(".dynsym")
-    weak = {(s.name, s["st_value"]) for s in table.iter_symbols()
-            if s["st_info"]["bind"] == "STB_WEAK" and isinstance(s["st_shndx"], int)} if table else set()
+def _original(facts, elf, index, progress=streaming.quiet):
+    funcs, objects, exported, weak = _symbols(elf)
+    storage = defaultdict(list)
+    for va, section in objects:
+        storage[section].append(va)
     functions, globals_ = defaultdict(set), defaultdict(set)
-    for u in facts.units:
+    for u in streaming.tracked(facts.units, progress, "构建函数节点"):
         a = u["address"]
         ref = graph.source_ref("index.json", address=hex(a))
         owner = facts.owners.get(a, {})
@@ -73,10 +79,9 @@ def _original(facts, elf, index):
                          flags=section["sh_flags"], alignment=section["sh_addralign"],
                          mergedConstants=bool(section["sh_flags"] & 0x10),
                          sha256=sha256(index.image.data(i)).hexdigest())
-        for (va, shndx) in objects:
-            if shndx == i:
-                facts.relate(sec, f"global:{i}:{va:x}", "storage-section", "build-input",
-                             graph.source_ref("original.so", section=i, address=hex(va)))
+        for va in storage[i]:
+            facts.relate(sec, f"global:{i}:{va:x}", "storage-section", "build-input",
+                         graph.source_ref("original.so", section=i, address=hex(va)))
     return functions, globals_
 
 
@@ -146,14 +151,8 @@ def _call(facts, functions, consumer, site, reference, candidates):
                  dict(reference, encoding=encoding, symbol=name), confidence=certainty)
 
 
-def _data_references(facts, unit, index, objects, factory):
-    """Track a GOT address to a dereference only within an unambiguous basic block."""
-    base = unit["address"]
-    section, offset = index.image.locate(base)
-    if section is None:
-        return
-    consumer = facts.by_address[base]
-    code = list(Decoder(64, index.image.data(section)[offset:offset+unit["size"]], ip=base))
+def data_accesses(code, factory):
+    """Track potential pointers within a basic block. Resolve providers only in the graph."""
     starts = {ins.near_branch_target for ins in code if ins.flow_control in
               (FlowControl.CONDITIONAL_BRANCH, FlowControl.UNCONDITIONAL_BRANCH)}
     modes = {OpAccess.WRITE: "write", OpAccess.READ_WRITE: "read-write",
@@ -162,16 +161,48 @@ def _data_references(facts, unit, index, objects, factory):
     for ins in code:
         if ins.ip in starts:
             pointers.clear()
+        if not pointers and not ins.is_ip_rel_memory_operand:
+            continue
         info = factory.info(ins)
         memory = next(iter(info.used_memory()), None)
         mode = modes.get(memory.access, "address") if memory else "address"
         target = None
         if ins.is_ip_rel_memory_operand:
-            ref = index.describe(ins.ip_rel_memory_address)
+            yield ins.ip, ins.ip_rel_memory_address, mode, ins.mnemonic == Mnemonic.LEA, None, None
+            if (ins.mnemonic in (Mnemonic.LEA, Mnemonic.MOV) and ins.op0_kind == OpKind.REGISTER
+                    and RegisterExt.is_gpr64(ins.op0_register)):
+                target = ins.ip
+        elif memory and not ins.memory_index and ins.memory_base in pointers:
+            yield ins.ip, None, mode, False, pointers[ins.memory_base], ins.memory_displacement
+        if pointers:
+            for used in info.used_registers():
+                if "write" in modes.get(used.access, ""):
+                    pointers.pop(RegisterExt.full_register(used.register), None)
+        if ins.flow_control != FlowControl.NEXT:
+            pointers.clear()
+        elif target is not None:
+            pointers[ins.op0_register] = target
+
+
+def _data_references(facts, unit, index, objects, factory, trace, references):
+    base = unit["address"]
+    consumer = facts.by_address[base]
+    if trace is None:
+        section, offset = index.image.locate(base)
+        if section is None:
+            return
+        code = list(Decoder(64, index.image.data(section)[offset:offset+unit["size"]], ip=base))
+        trace = data_accesses(code, factory)
+    origins = {}
+    for pc, address, mode, lea, source, displacement in trace:
+        if address is not None:
+            key = hex(pc)
+            ref = references.get(key)
+            if ref is None or ref["target"] != hex(address):
+                ref = index.describe(address)
             name = ref.get("symbol") or ref.get("got")
-            address = ins.ip_rel_memory_address
-            evidence = graph.source_ref("original.so", pc=hex(ins.ip), target=hex(address))
-            if ins.mnemonic == Mnemonic.LEA and address in facts.by_address:
+            evidence = graph.source_ref("original.so", pc=key, target=hex(address))
+            if lea and address in facts.by_address:
                 # Passing a callback requires its declaration and a resolvable
                 # definition at link time, even if it is never called here.
                 facts.relate(facts.by_address[address], consumer, "function-address", "signature", evidence)
@@ -183,29 +214,20 @@ def _data_references(facts, unit, index, objects, factory):
                     facts.unresolved(consumer, "ambiguous-storage", evidence, candidates=sorted(choices))
                 else:
                     provider, = choices
-                    if ins.mnemonic == Mnemonic.LEA or "got" in ref:
+                    if lea or "got" in ref:
                         mode = "address"
-                        if (ins.mnemonic in (Mnemonic.LEA, Mnemonic.MOV) and ins.op0_kind == OpKind.REGISTER
-                                and RegisterExt.is_gpr64(ins.op0_register)):
-                            target = provider, evidence
+                        origins[pc] = provider, evidence
                     facts.relate(provider, consumer, "global-" + mode, "storage", evidence)
             elif ref.get("section", "").startswith(".rodata"):
                 idx, off = index.image.locate(address)
                 if idx is not None:
                     facts.relate(f"section:{idx}", consumer, "constant-pool", "build-input",
                                  dict(evidence, offset=off))
-        elif memory and not ins.memory_index and ins.memory_base in pointers:
-            provider, origin = pointers[ins.memory_base]
+        elif source in origins:
+            provider, origin = origins[source]
             facts.relate(provider, consumer, "global-" + mode, "storage",
-                         dict(origin, loadedAt=origin["pc"], pc=hex(ins.ip), displacement=ins.memory_displacement),
+                         dict(origin, loadedAt=origin["pc"], pc=hex(pc), displacement=displacement),
                          confidence="inferred")
-        for used in info.used_registers():
-            if "write" in modes.get(used.access, ""):
-                pointers.pop(RegisterExt.full_register(used.register), None)
-        if ins.flow_control != FlowControl.NEXT:
-            pointers.clear()
-        elif target:
-            pointers[ins.op0_register] = target
 
 
 def _initializers(facts, image, init, objects, functions):
@@ -219,8 +241,6 @@ def _initializers(facts, image, init, objects, functions):
         startup = by_pc[base] = facts.node("init:" + address, "GlobalInitNode", ref, role="initializer",
                                             function=fid, tu=facts.nodes[fid]["tu"], events=len(item["events"]))
         facts.relate(startup, fid, "initializer-body", "initializer-observation", ref)
-        for inc in item.get("sourceIncludes", ()):
-            facts.nodes[startup].setdefault("definitionHeaders", []).append("include/" + inc["header"])
         if base in facts.owners:
             facts.nodes[startup]["header"] = facts.owners[base]["header"]
         for i, event in enumerate(item["events"]):
@@ -360,32 +380,43 @@ def _inlines(facts, evidence, initialization, functions):
         facts.unresolved(None, "incomplete-evidence", graph.source_ref("function-evidence.json"), detail=note)
 
 
-def collect(facts, elf, evidence, initialization, analysis):
-    index = Addresses(elf)
-    functions, objects = _original(facts, elf, index)
+def collect(facts, elf, evidence, initialization, analysis, *, progress=streaming.quiet, passes=None):
+    index = passes.addresses if passes is not None else Addresses(elf)
+    functions, objects = _original(facts, elf, index, progress)
     slots = _slots(facts, index.image)
     factory = InstructionInfoFactory()
-    for u in facts.units:
+    traces = passes.data_accesses() if passes is not None else ((u["address"], None) for u in facts.units)
+    for u, (base, trace) in zip(streaming.tracked(facts.units, progress, "构建函数依赖边"), traces, strict=True):
+        if base != u["address"]:
+            raise ValueError("数据访问分片地址与函数索引不符")
         addr = hex(u["address"])
         unit = facts.by_address[u["address"]]
         if frame := evidence.get("frames", {}).get(addr):
             facts.nodes[unit]["fde"] = frame
         row = evidence["functions"].get(addr, {})
-        _data_references(facts, u, index, objects, factory)
+        references = {r["pc"]: r for r in row.get("references", ())} if trace else {}
+        _data_references(facts, u, index, objects, factory, trace, references)
         candidates = {v["pc"]: slots[v["slot"]] for v in
                       analysis.get("functions", {}).get(addr, {}).get("possibleVtableSlots", ())}
         for site in (*row.get("calls", ()), *row.get("tails", ())):
             ref = graph.source_ref("function-evidence.json", address=addr, pc=site["pc"],
                                    relocation=site.get("relocation"))
             _call(facts, functions, unit, site, ref, candidates.get(site["pc"], ()))
+    progress("关联初始化与内联依赖")
     _initializers(facts, index.image, initialization, objects, functions)
-    _inlines(facts, evidence, initialization, functions)
-    if any(t["language"] == "c++" for t in facts.plan):
+    cpp = any(t["language"] == "c++" for t in facts.plan)
+    parsing = None
+    if cpp:
         names = {r["name"] for r in facts.nodes.values() if r["kind"] == "FuncNode"}
         names.update(r.name for r in index.image.relocations[None].values() if r and r.name)
-        inline_names = {r["linkage"] for r in facts.nodes.values()
-                        if r["kind"] == "InlineNode" and r.get("linkage")}
-        parsed, failure = itanium.parse(names | inline_names)
+        inline_names = {r["linkage"] for r in evidence.get("inlineDefinitions", {}).values() if r.get("linkage")}
+        if passes is not None and ceiling() > 1 and spare() > 1024 * MIB:
+            # The external demangler only needs symbol strings, not the mutable graph.
+            parsing = passes.io_pool.submit(itanium.parse, names | inline_names)
+    _inlines(facts, evidence, initialization, functions)
+    if cpp:
+        progress("关联 C++ 符号")
+        parsed, failure = parsing.result() if parsing else itanium.parse(names | inline_names)
         if failure:
             facts.unresolved(None, "itanium-decoding", graph.source_ref("original.so"), error=failure)
         for row in facts.nodes.values():

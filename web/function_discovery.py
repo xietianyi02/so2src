@@ -43,7 +43,7 @@ def crt_pattern(cc):
         return re.compile(b"".join(pattern), re.DOTALL)
 
 
-def discover(elf, text, functions, unsized, crt=()):
+def discover(elf, text, functions, unsized, crt=(), *, progress=None):
     base = text["sh_addr"]
     data = text.data()
     end = base + len(data)
@@ -91,6 +91,8 @@ def discover(elf, text, functions, unsized, crt=()):
         start = pending.popleft()
         if start in checked:
             continue
+        if progress and len(checked) % 128 == 0:
+            progress("定位控制流入口", len(checked), len(entries), "个入口")
         checked.add(start)
         known_size = functions.get(start, {}).get("size")
         limit = start + known_size if known_size else end
@@ -134,3 +136,5 @@ def discover(elf, text, functions, unsized, crt=()):
             else:
                 name, hidden = unsized.get(start, (f"sub_{start:x}", True))
                 functions[start] = dict(name=name, address=start, size=stop-start, hidden=hidden, origin="control-flow")
+    if progress:
+        progress("定位控制流入口", len(checked), len(entries), "个入口")

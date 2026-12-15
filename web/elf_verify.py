@@ -65,7 +65,7 @@ def digest(path):
         return file_digest(stream, "sha256").hexdigest()
 
 
-def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
+def inspect(path, *, work=None, cache_dir=None, progress=streaming.quiet, defer_headers=False):
     """Index every sized function in .text. The verifier independently covers every executable mapping."""
     with path.open("rb") as stream:
         elf = ELFFile(stream)
@@ -93,13 +93,14 @@ def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
         functions = {}
         unsized = {}
         # Prefer exported names over internal aliases at the same address.
-        for section in (
-            elf.get_section_by_name(".dynsym"),
-            elf.get_section_by_name(".symtab"),
-        ):
-            if section is None:
-                continue
+        tables = [section for name in (".dynsym", ".symtab") if (section := elf.get_section_by_name(name)) is not None]
+        total = sum(section.num_symbols() for section in tables)
+        scanned = 0
+        for section in tables:
             for sym in section.iter_symbols():
+                scanned += 1
+                if scanned % 128 == 0 or scanned == total:
+                    progress("索引 ELF 符号", scanned, total, "个符号")
                 if sym.name.startswith("_Z") or sym.name == "__gxx_personality_v0":
                     cxx.add(section.name)
                 addr, size = sym["st_value"], sym["st_size"]
@@ -126,7 +127,7 @@ def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
         fingerprint = digest(path)
         ownership = []
         if dwarf:
-            for cu, intervals, symbols in streaming.address_index(dwarf, work, fingerprint, progress):
+            for cu, intervals, symbols in streaming.address_index(dwarf, work, fingerprint, progress, cache_dir=cache_dir):
                 key = ("DWARF", cu.cu_offset)
                 ownership.extend((a, b, key) for a, b in intervals)
                 attributes = cu.get_top_DIE().attributes
@@ -143,7 +144,7 @@ def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
                                                         origin="DWARF", hidden=addr not in unsized))
         progress("解析异常展开表")
         if dwarf and dwarf.has_EH_CFI():
-            for entry in dwarf.EH_CFI_entries():
+            for entry in streaming.tracked(dwarf.EH_CFI_entries(), progress, "解析异常展开表", "条记录"):
                 header = getattr(entry, "header", {})
                 addr, size = header.get("initial_location"), header.get(
                     "address_range", 0
@@ -173,7 +174,7 @@ def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
         cfg_roots = {a: v for a, v in unsized.items() if not has_init or not v[1]}
         crt = [(u["address"], u["address"] + u["size"]) for u in runtime_units(path)
                if u["name"] in ("frame_dummy", "__do_global_dtors_aux", "register_tm_clones", "deregister_tm_clones")]
-        discover(elf, text, functions, cfg_roots, crt)
+        discover(elf, text, functions, cfg_roots, crt, progress=progress)
         comments = elf.get_section_by_name(".comment")
         switches = elf.get_section_by_name(".GCC.command.line")
         versions = elf.get_section_by_name(".gnu.version_r")
@@ -198,7 +199,7 @@ def inspect(path, *, work=None, progress=streaming.quiet, defer_headers=False):
         instructions(stream, text, units, got_imports, hints, progress, parallel=work is not None)
         progress("归属编译单元")
         plan = project_layout.infer(elf, dwarf, units, "c++" if cxx else "c", ownership,
-                                    defer_headers=defer_headers)
+                                    defer_headers=defer_headers, progress=progress)
         del ownership
         if plan:
             plan[0]["dataSections"] = sorted({s.name for s in elf.iter_sections() if s["sh_flags"] & 6 == 2})

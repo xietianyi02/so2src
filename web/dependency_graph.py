@@ -14,20 +14,20 @@ from pathlib import Path
 from elftools.common.exceptions import ELFError, DWARFError
 from elftools.elf.elffile import ELFFile
 
-from forensics import ir
+from forensics import ir, streaming, tables
 import function_evidence
 import init_evidence
 import project_layout
 from rebuild import digest
 import run_metrics
 import toolchains
-from stage_runtime import write_json
 
 
 SCHEMA = 1
 VERSION = 1
 HARD = frozenset({"complete-layout", "by-value-abi", "inline-definition", "template-definition",
                   "cleanup-definition", "joint-layout"})
+ORDERING = HARD | {"signature"}
 ENTITIES = {"TypeNode", "FuncNode", "InlineNode", "GlobalInitNode", "BuildInputNode"}
 
 
@@ -138,7 +138,7 @@ def condense(nodes, edges, *, satisfied=(), blocked=(), waiting=None):
             continue
         if e.get("hard", True) and e["requires"] in HARD:
             hard[a].add(b)
-        if e["requires"] in HARD | {"signature"} and a != b:
+        if e["requires"] in ORDERING and a != b:
             consumers[a].add(b)
             providers[b].add(a)
     groups = tarjan(active, hard)
@@ -154,17 +154,19 @@ def condense(nodes, edges, *, satisfied=(), blocked=(), waiting=None):
     rows, pending = {}, {}
     for group in groups:
         key = group[0]
-        calls = set().union(*(providers[v] for v in group)) - set(group)
-        dependents = set().union(*(consumers[v] for v in group)) - set(group)
+        members = set(group)
+        calls = set().union(*(providers.get(v, ()) for v in group)) - members
+        dependents = set().union(*(consumers.get(v, ()) for v in group)) - members
+        needs, releases = incoming.get(key, ()), outgoing.get(key, ())
         cost = sum(nodes[v].get("estimatedCost", 0) for v in group)
         confidence = sum(nodes[v].get("confidence") == "confirmed" for v in group)
         age = max(waiting.get(v, 0) for v in group)
-        reasons = dict(unblocks=len(outgoing[key]), consumers=len(dependents), pendingProviders=len(calls),
+        reasons = dict(unblocks=len(releases), consumers=len(dependents), pendingProviders=len(calls),
                        confirmed=confidence, estimatedCost=cost, waited=age, stableKey=key)
-        rank = [-len(outgoing[key]), int(bool(calls)), -len(dependents), -confidence, cost, -age, key]
-        rows[key] = dict(id=key, members=group, needs=sorted(incoming[key]), releases=sorted(outgoing[key]),
+        rank = [-len(releases), int(bool(calls)), -len(dependents), -confidence, cost, -age, key]
+        rows[key] = dict(id=key, members=group, needs=sorted(needs), releases=sorted(releases),
                          priority=rank, reasons=reasons, blocked=bool(unavailable.intersection(group)))
-        pending[key] = len(incoming[key])
+        pending[key] = len(needs)
     ready = [k for k in rows if not pending[k] and not rows[k]["blocked"]]
     ready.sort(key=lambda k: rows[k]["priority"])
     queue = [rows[k]["priority"] for k in ready]
@@ -172,7 +174,7 @@ def condense(nodes, edges, *, satisfied=(), blocked=(), waiting=None):
     while queue:
         key = heapq.heappop(queue)[-1]
         order.append(key)
-        for child in outgoing[key]:
+        for child in outgoing.get(key, ()):
             pending[child] -= 1
             if not pending[child] and not rows[child]["blocked"]:
                 heapq.heappush(queue, rows[child]["priority"])
@@ -201,11 +203,11 @@ def _facts_digest(graph):
     original = {k: graph[k] for k in ("schema", "version", "originalSha256", "sources", "entities",
                                     "edges", "unresolved")}
     original["conflicts"] = [item for item in graph["conflicts"] if item["revision"] == 1]
-    return run_metrics.identity(original)
+    return tables.identity(original)
 
 
 def save(work, graph):
-    write_json(Path(work) / "dependency-graph.json", graph)
+    return tables.write(Path(work) / "dependency-graph.json", graph)
 
 
 def _build_inputs(facts, profile, providers):
@@ -216,6 +218,7 @@ def _build_inputs(facts, profile, providers):
     roots = {k: profile[k] for k in ("root", "sysroot", "targetIncludeRoots") if k in profile}
     reference = source_ref("index.json", field="translationUnits")
     headers = project_layout.headers(facts.plan)
+    root_digest = run_metrics.identity(roots)
     for path, data in sorted(headers.items()):
         facts.node("header:" + path, "BuildInputNode", reference, role="header",
                    path=path, sha256=sha256(data).hexdigest())
@@ -224,7 +227,7 @@ def _build_inputs(facts, profile, providers):
         flags = tu.get("flags", ())
         build = facts.node("tu:" + name, "BuildInputNode", reference, role="translation-unit", tu=name,
                            language=tu["language"], object=tu["object"], linkOrder=order,
-                           flags=flags, toolchain=settings, sysrootIdentity=run_metrics.identity(roots),
+                           flags=flags, toolchain=settings, sysrootIdentity=root_digest,
                            macroOptions=[f for f in (*settings.get("cflags", ()), *flags) if f.startswith(("-D", "-U"))],
                            emissionOrder=[facts.by_address[a] for a in tu["addresses"] if a in facts.by_address])
         for path in [tu["header"], *tu.get("extraHeaders", ())]:
@@ -234,14 +237,14 @@ def _build_inputs(facts, profile, providers):
                 facts.relate(build, facts.by_address[a], "compiled-in", "build-input", reference)
     if providers:
         facts.node("providers", "BuildInputNode", source_ref("provider-types.json"),
-                   role="dependency-types", sha256=run_metrics.identity(providers))
+                   role="dependency-types", sha256=facts.value["sources"]["provider-types.json"]["contentSha256"])
         for tu in facts.plan:
             facts.relate("providers", "tu:" + tu["source"], "external-type-candidates", "evidence",
                          source_ref("provider-types.json"), confidence="inferred")
 
 
 def build(path, info=None, *, profile=None, evidence=None, analysis=None, initialization=None, providers=None,
-          declarations=None, recovered=None, pending_includes=None):
+          declarations=None, recovered=None, pending_includes=None, progress=streaming.quiet, index=None):
     """Build from an original ELF. Optional inputs are the job's existing evidence ledgers."""
     from elf_verify import inspect
     from forensics import graph_elf, graph_types
@@ -265,25 +268,32 @@ def build(path, info=None, *, profile=None, evidence=None, analysis=None, initia
                            ("init-evidence.json", initialization), ("analysis-evidence.json", analysis),
                            ("provider-types.json", providers or None), ("evidence.json", recovered)):
         if data is not None:
-            graph["sources"][filename] = dict(contentSha256=run_metrics.identity(data))
+            content = index.source_digest(filename, data) if index is not None else tables.identity(data)
+            graph["sources"][filename] = dict(contentSha256=content)
     graph["sources"]["profile"] = dict(contentSha256=run_metrics.identity(profile))
     facts = Facts(graph, info)
     with path.open("rb") as stream:
         elf = ELFFile(stream)
-        graph_elf.collect(facts, elf, evidence, initialization, analysis)
+        graph_elf.collect(facts, elf, evidence, initialization, analysis, progress=progress, passes=index)
+        if index is not None:
+            index.release_elf()
         if pending_includes:
             project_layout.complete_headers(facts.plan, pending_includes, declarations, graph)
-        graph["sources"]["index.json"] = {"contentSha256": run_metrics.identity(info)}
+        graph["sources"]["index.json"] = {"contentSha256": tables.identity(info)}
         if declarations is not None:
             graph["sources"]["declaration-plan.json"] = {
-                "member": "units", "contentSha256": run_metrics.identity(declarations)}
+                "member": "units", "contentSha256": tables.identity(declarations)}
+        progress("归集依赖图输入")
         _build_inputs(facts, profile, providers)
         if elf.has_dwarf_info(strict=True):
             try:
-                graph_types.collect(facts, elf.get_dwarf_info(follow_links=False), profile)
+                projected = index if index is not None and index.complete else None
+                dwarf = None if projected is not None else elf.get_dwarf_info(follow_links=False)
+                graph_types.collect(facts, dwarf, profile, progress=progress, index=projected)
             except (ELFError, DWARFError, KeyError, IndexError, TypeError, ValueError,
                     AssertionError, NotImplementedError) as exc:
                 facts.unresolved(None, "dwarf-incomplete", source_ref("original.so"), error=str(exc)[:180])
+    progress("合并类型观察与冲突")
     graph_types.observations(facts, analysis)
     for file, manifest in (declarations or {}).items():
         for item in manifest.get("unprovenSystemTypes", ()):
@@ -292,7 +302,9 @@ def build(path, info=None, *, profile=None, evidence=None, analysis=None, initia
                              source_ref("declaration-plan.json", file=file, cu=item["cu"], die=item["die"]),
                              qualified=item["qualified"], classification=item["reason"])
     # Consumers can bind a cached decision to the input and the complete immutable facts.
+    progress("计算依赖图摘要")
     graph["factsSha256"] = _facts_digest(graph)
+    progress("计算依赖顺序")
     return refresh(graph)
 
 

@@ -158,19 +158,7 @@ class SourceStages:
                                                   for u in units if u["address"] not in data["initializers"]}
             starts = [u["address"] for u in units if u["address"] in data["initializers"]]
             if starts:
-                includes = []
-                for address in starts:
-                    fn = data["initializers"][address]
-                    fragments = fn.get("sourceIncludes", ())
-                    includes.extend(fragments)
-                    # Delete in reverse so event indices stay valid. Present the
-                    # includes to the model in original initialization order.
-                    for inc in reversed(fragments):
-                        lo, hi = inc["rows"]
-                        fn["events"][lo:hi] = []
                 context["initializationLedger"] = init_evidence.compact(data, starts)
-                if includes:
-                    context["staticDefinitionHeaders"] = includes
         if (work/"provider-types.json").is_file():
             context["providerTypeEvidence"] = read_json(work/"provider-types.json")
         if "translationUnit" in profile:
@@ -190,7 +178,7 @@ class SourceStages:
         assemble = partial(source_batches.assemble, lookup=lookup, generate=generate,
                            check_source=checked, checkpoint_dir=work / "source-checkpoints")
         compiler_generated = any(u["name"].startswith(("_GLOBAL__sub_I_", "__cxx_global_var_init")) for u in units)
-        if compiler_generated and context.get("staticDefinitionHeaders") and interface is None:
+        if compiler_generated and context.get("initializationLedger") and interface is None:
             initializers = [u for group in groups for u in group if compiler_init(u["name"])]
             bodies = [[u for u in group if not compiler_init(u["name"])] for group in groups]
             # C++ emits the startup symbol when compiling these non-local definitions.
@@ -213,7 +201,7 @@ class SourceStages:
     def generate_project(self, work, units, previous, feedback, profile, plan):
         parts = project_layout.texts(previous, plan) if previous else [""] * len(plan)
         dependencies = "".join(text for tu in plan for n, text in tu.get("extraHeaders", {}).items()
-                               if n.startswith(("include/dep_", "include/so2src_factory_")))
+                               if n.startswith("include/dep_"))
         drafts, calls = [], []
         index = {int(u["address"], 16): u for u in units}
         for tu, prior in zip(plan, parts, strict=True):
@@ -232,6 +220,9 @@ class SourceStages:
     def source(self, s):
         if model_settings.workbench is not None and s.get("scheduler") != "graph":
             return dict(status="blocked", halt=True, reason="请从工作台新建在线图调度作业"), {}
+        if not s.get("turn") and s.get("deferredDependencies"):
+            # Materialize the provider inputs before recording source/build hashes.
+            self.dependencies(s, s["deferredDependencies"])
         if s.get("scheduler") == "graph":
             import scheduler
             return scheduler.source(self, s)

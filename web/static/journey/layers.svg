@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 566 304" fill="none">
+  <title>从源码到共享库的三层结构</title>
+  <defs>
+    <linearGradient id="glass" x1=".1" x2=".95" y2="1">
+      <stop stop-color="#fff"/><stop offset=".54" stop-color="#f3f8ff"/><stop offset="1" stop-color="#cbdcff"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#aecbff"/><stop offset=".47" stop-color="#d1e4ff"/>
+      <stop offset=".5" stop-color="#b5ceff"/><stop offset=".54" stop-color="#93b7ff"/><stop offset="1" stop-color="#81a6ff"/>
+    </linearGradient>
+    <linearGradient id="middle" x2="1" y2=".38">
+      <stop stop-color="#c2d8ff"/><stop offset=".5" stop-color="#99b9ff"/><stop offset="1" stop-color="#759dfa"/>
+    </linearGradient>
+    <linearGradient id="mEdge">
+      <stop stop-color="#77a4ff"/><stop offset=".47" stop-color="#8ab0ff"/><stop offset=".5" stop-color="#6997ff"/>
+      <stop offset=".54" stop-color="#507df6"/><stop offset="1" stop-color="#345fed"/>
+    </linearGradient>
+    <linearGradient id="base" x2=".8" y2=".6">
+      <stop stop-color="#819aff"/><stop offset=".55" stop-color="#5079ff"/><stop offset="1" stop-color="#3159ff"/>
+    </linearGradient>
+    <linearGradient id="baseEdge">
+      <stop stop-color="#214de3"/><stop offset=".455" stop-color="#3565ff"/><stop offset=".5" stop-color="#234de7"/>
+      <stop offset=".55" stop-color="#1434bb"/><stop offset="1" stop-color="#1f42d8"/>
+    </linearGradient>
+    <linearGradient id="ink" x1=".1" x2=".85" y2="1"><stop stop-color="#2645dc"/><stop offset="1" stop-color="#507cff"/></linearGradient>
+    <radialGradient id="soft"><stop stop-color="#abc6ff" stop-opacity=".53"/><stop offset="1" stop-color="#a8c4ff" stop-opacity="0"/></radialGradient>
+    <pattern id="net" width="52" height="25" patternUnits="userSpaceOnUse">
+      <path d="M0 0 52 25M0 25 52 0" stroke="#7798dd" stroke-width=".7"/>
+    </pattern>
+    <radialGradient id="fade"><stop offset=".15" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <mask id="m"><ellipse cx="261" cy="157" rx="297" ry="185" fill="url(#fade)"/></mask>
+    <filter id="blur" color-interpolation-filters="sRGB" x="-35%" y="-60%" width="170%" height="220%">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <path id="slab" d="m-141-7 126-59q15-7 30 0L141-7q15 7 0 14L15 66q-15 7-30 0L-141 7q-15-7 0-14Z"/>
+    <path id="side" d="M-148.5 0v11q0 4 7.5 7L-15 77q15 7 30 0l126-59q7.5-3 7.5-7V0z"/>
+    <path id="shade" d="m-137 0 137 68L137 0 0-61Z" filter="url(#blur)" fill="#1032c8" fill-opacity=".38"/>
+    <g id="point"><circle r="4" fill="#edf4ff" stroke="#648aff"/><circle r="1.5" fill="#4d70ff"/></g>
+    <g id="cross" stroke="#6491ff" stroke-width="1.4"><path d="M-4 0h8M0-4v8"/></g>
+    <g id="pin" stroke="#d9e7ff" stroke-width="2"><path d="M0 0V-12m8 12V-8m8 8V-12m8 12V-8"/></g>
+  </defs>
+  <ellipse cx="262" cy="180" rx="244" ry="120" fill="url(#soft)"/>
+  <path d="M0 0h566v304H0z" opacity=".37" mask="url(#m)" fill="url(#net)"/>
+  <g stroke="#91b4ff" stroke-width="1" stroke-linejoin="round">
+    <path d="m42 153 57 27v31l110 52-38 18m-99-78 26 12v10l60 29m151-11 66 32 72-34 46 22M55 79l70 34 38-18M195 26l-54 26-33-16" opacity=".79"/>
+    <path d="M77 256l94-46m194-37 76 36h88m-385-29L46 134m46-87 68 33m155-53 51-24m-32 277 93-45" stroke-dasharray="3 5"/>
+  </g>
+  <use xlink:href="#point" x="42" y="153"/><use xlink:href="#point" x="72" y="203"/>
+  <use xlink:href="#point" x="171" y="281"/><use xlink:href="#point" x="55" y="79"/>
+  <use xlink:href="#point" x="493" y="263"/><use xlink:href="#point" x="108" y="36"/>
+  <use xlink:href="#cross" x="87" y="107"/><use xlink:href="#cross" x="121" y="264"/>
+  <use xlink:href="#cross" x="420" y="254"/><use xlink:href="#cross" x="362" y="28"/>
+  <g transform="translate(252 204)">
+    <use xlink:href="#shade" y="18"/>
+    <use xlink:href="#side" fill="url(#baseEdge)" stroke="#2851d4"/>
+    <use xlink:href="#slab" fill="url(#base)" stroke="#2f59ec"/>
+    <use xlink:href="#slab" transform="scale(.94)" stroke="#a4baff" stroke-width="1.2"/>
+    <g transform="matrix(1 .47 -1 .47 0 -68)" fill="#dae5ff" font-family="monospace" font-size="11" font-weight="bold" letter-spacing="3">
+      <text x="17" y="115">101001100110</text>
+      <text x="17" y="130">010110011011</text>
+      <text transform="translate(120 94) rotate(-90)">101001010</text>
+      <text transform="translate(133 99) rotate(-90)">001101010</text>
+    </g>
+    <g transform="matrix(1 -.47 0 1 32 60)" fill="#99d7ff"><circle r="2"/><circle cx="8" r="2"/><circle cx="16" r="2"/></g>
+    <g stroke="#89b0ff" stroke-width="1.4" opacity=".85"><path d="M-131 9v6m5-4v6m5-3v6m5-4v6m5-4v6m5-3v6m5-4v6m5-4v6m5-3v6"/></g>
+  </g>
+  <g stroke="#628bfb" stroke-dasharray="3.5 4" stroke-width="1.15"><path d="M104 86v114M400 86v114M252 134v130M161 117v121M343 117v121"/></g>
+  <g transform="translate(252 142)">
+    <use xlink:href="#shade" y="26"/>
+    <use xlink:href="#side" fill="url(#mEdge)" stroke="#4776f5"/>
+    <use xlink:href="#slab" fill="url(#middle)" stroke="#7298ff"/>
+    <use xlink:href="#slab" transform="scale(.94)" stroke="#d6e5ff" stroke-width="1.2"/>
+    <g transform="matrix(1 .47 -1 .47 0 -68)" stroke="white" stroke-width="1.5" stroke-linecap="round">
+      <path d="M18 127h13l15-15h14l8-8m-21 27 10-10h15l11-11m-10 22 12-12m21-11 12 12h10m-19-22 13 13h11m-20-21h11l7 7m-16-21h14m-14-9h9l8-8"/>
+      <g fill="white"><circle cx="18" cy="127" r="2"/><circle cx="47" cy="131" r="2"/><circle cx="73" cy="132" r="2"/><circle cx="128" cy="121" r="2"/><circle cx="133" cy="112" r="2"/><circle cx="131" cy="98" r="2"/><circle cx="129" cy="77" r="2"/></g>
+      <rect x="39" y="39" width="70" height="70" rx="7" fill="#628cf9" stroke="#d0e2ff" stroke-width="2"/>
+      <use xlink:href="#pin" transform="translate(60 119)"/><use xlink:href="#pin" transform="translate(118 81) rotate(-90)"/>
+    </g>
+  </g>
+  <g transform="translate(252 80)">
+    <use xlink:href="#shade" y="26"/>
+    <use xlink:href="#side" fill="url(#edge)" stroke="#7ca6ff"/>
+    <use xlink:href="#slab" fill="url(#glass)" stroke="#86a8fb" stroke-width="1.3"/>
+    <use xlink:href="#slab" transform="scale(.96)" stroke="white" stroke-width="2"/>
+    <g transform="matrix(1 .47 -1 .47 0 -68)">
+      <path d="M48 35h45m6 0h9M39 114h12m7 0h45" stroke="#9bbdff" stroke-width="4" stroke-linecap="round"/>
+      <g stroke="url(#ink)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M51 54 30 74l21 20m47-40 21 20-21 20M81 48 66 100"/>
+      </g>
+    </g>
+  </g>
+  <g stroke="#6384e7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m347 72 65-31h26m-68 100 49-23h19m-84 95 62-29h22"/>
+  </g>
+  <g fill="#3963ff" stroke="#eff5ff" stroke-width="2">
+    <circle cx="347" cy="72" r="4.5"/><circle cx="370" cy="141" r="4.5"/><circle cx="354" cy="213" r="4.5"/>
+  </g>
+  <g fill="#4465b0" font-family="ui-monospace,Menlo,monospace" font-size="14" font-weight="600">
+    <text x="448" y="46">add.cpp</text><text x="448" y="123">add.o</text><text x="448" y="189">libadd.so</text>
+  </g>
+  <g fill="#6c7f9d" font-family="system-ui,PingFang SC,sans-serif" font-size="12">
+    <text x="448" y="65">源文件</text><text x="448" y="142">目标文件</text><text x="448" y="208">共享库</text>
+  </g>
+</svg>
